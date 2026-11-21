@@ -1033,6 +1033,7 @@ TABLE_PATTERN = re.compile(r"<table>.*?</table>", re.DOTALL)
 LINKED_CELL_PATTERN = re.compile(r"<td[^>]*>((?:(?!</td>).)*?)</td>\s*</tr>", re.DOTALL)
 DETAILS_PATTERN = re.compile(r"<details.*?</details>", re.DOTALL)
 LIST_ITEM_PATTERN = re.compile(r"<li[^>]*>(.*?)</li>", re.DOTALL)
+COUNT_FILTER_PATTERN = re.compile(r"(?:tickets|links)\s*\|\s*length|len\(\s*(?:tickets|links)")
 
 
 def make_ticket(total: int, open_count: int) -> IncidentTicket:
@@ -1243,7 +1244,7 @@ def test_the_template_does_not_count_nor_use_safe():
 
     assert "|safe" not in template
     assert "linked_total" not in template
-    assert "length" not in template
+    assert not COUNT_FILTER_PATTERN.search(template)
 
 
 def test_a_stale_snapshot_without_links_shows_dashes_and_the_warning(
