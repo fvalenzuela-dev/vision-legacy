@@ -81,7 +81,7 @@ Todas las etapas las respetan. Por eso las etapas que las aplican en archivos di
 ## Etapas
 
 ### Etapa 1 — Hoja `components.css` y macros de campo
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** creamos `components.css` y lo enlazamos en `base.html` después de Pico. Mudamos ahí el `<style>` actual (decisión 5) y agregamos las clases de layout: `c-form`, `c-field` con sus anchos, `c-row`, `c-actions` y `c-inline-form`. Creamos `components/forms.html` con `field`, `field_row`, `actions` y `hidden_fields` (decisión 2). Ninguna pantalla las usa todavía, así que nada cambia a la vista.
@@ -135,7 +135,7 @@ Todas las etapas las respetan. Por eso las etapas que las aplican en archivos di
 - Documentación al día: `AGENTS.md` ("Estructura" e "Interfaz") describe `components.css` y `components/forms.html` con sus reglas.
 
 ### Etapa 2 — Macros `segmented`, `chips` y `button_group`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos a `components/forms.html` las tres macros de selección (decisión 2) y a `components.css` sus estilos (decisión 4). El seleccionado se pinta con `--pico-primary-background` / `--pico-primary-inverse`, y la ficha marcada con el borde `--pico-primary-border` y el fondo `--pico-primary-focus`. Todo con `:has(:checked)` y sin JavaScript nuevo. Seguimos sin tocar pantallas.
@@ -235,7 +235,7 @@ Agregamos `OPTIONAL_PLACEHOLDER = "Opcional"` a `ui_messages.py` para Solicitant
   - guardar funciona como antes.
 - Comparar con `Main.dc.html`: Tipo a la izquierda; Fecha, Duración y atajos en una línea a la derecha; Guardar a la derecha.
 
-**❓ Decisión pendiente:** un `<input type="text">` elimina los saltos de línea del valor (regla del navegador). Si un registro antiguo tiene un impacto de varias líneas y se edita y guarda, esas líneas quedan unidas en una. **Recomendación:** aceptarlo, porque el usuario ya aceptó Impacto de una línea y el texto no se pierde. La alternativa es mostrar `<textarea>` solo cuando el valor ya tiene saltos de línea, que agrega una rama y rompe la uniformidad.
+**✅ Decisión del usuario (2026-11-21):** Impacto se muestra como `<input type="text" name="impact">`, salvo que el valor a mostrar ya contenga saltos de línea (`\n` o `\r`): en ese caso se muestra `<textarea name="impact" rows="2">` con el valor, en la misma posición de la fila `split` y con el mismo placeholder. La condición se calcula en la ruta o en el formulario (Python), no en la plantilla, y se prueba: (a) edición de un registro con impacto `"línea 1\nlínea 2"` → `<textarea name="impact"` con el texto y sin `<input ... name="impact"`; (b) impacto de una línea → `<input type="text" name="impact"`; (c) alta vacía → `<input>`. La validación del servidor no cambia.
 
 **Lista para aprobar cuando:**
 - `/records/new` y `/records/<id>/edit` usan `segmented`, `chips`, `button_group`, `field`, `field_row` y `actions`, con la estructura de los casos.
@@ -387,7 +387,7 @@ En `settings.html`, Sincronizar va dentro de `actions()` y el `<form>` recibe `c
 - **Pico estiliza `[role="group"]`** (botones unidos y ancho 100 %) y `fieldset`/`label` con márgenes propios → `components.css` los neutraliza solo dentro de `.c-button-group`, `.c-segmented`, `.c-chips` y `.c-field`, sin reglas globales que cambien otras pantallas.
 - **`:has()`** necesita navegadores de 2023 en adelante (Firefox 121+) → la app es local y de un solo usuario; sin `:has()` los radios y checkboxes siguen visibles y funcionales, solo pierden el resaltado.
 - **Radio oculto y accesibilidad** → se oculta con opacidad, no con `display: none`, para que siga siendo focusable y anunciado; el foco se ve con `:has(:focus-visible)` (criterio manual en la etapa 3).
-- **Impacto de varias líneas en registros antiguos** → ver la ❓ de la etapa 3.
+- **Impacto de varias líneas en registros antiguos** → resuelto en la etapa 3: se muestra `<textarea>` cuando el valor ya tiene saltos de línea.
 - **Dos entornos Jinja** → las macros no dependen de globals ni del contexto. La etapa 1 las prueba sobre el entorno real, no sobre uno inventado.
 - **`|xmlattr` con claves inválidas** lanza error al renderizar → las claves de `attrs` son literales de las plantillas, nunca datos; una prueba lo documenta.
 - **El PR #4 (`feature/quitar-issues-registros`) aún no se mergea** → si cambia antes de mergearse, esta rama debe traer esos cambios con un merge (sin rebase, para no reescribir los commits 🔴/🟢). `record_form.html` es el archivo con más riesgo de conflicto.
@@ -404,3 +404,5 @@ En `settings.html`, Sincronizar va dentro de `actions()` y el `<form>` recibe `c
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261121_componentes-formulario.md`.
+- Tanda 1 (base `ec2d5ca`): E1 APROBADA (reviewer 0.90, test-reviewer 0.90) · E2 APROBADA (reviewer 0.90, test-reviewer 0.90) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: faltan pruebas de escape de `textarea`, `placeholder` e `id` en `field` (mutantes `|safe` sobreviven); el `onclick` de `button_group` se prueba solo por subcadena; dos `@media (max-width: 576px)` seguidos en `components.css`; `legend { grid-column }` de `.c-chips` posiblemente sin efecto (confirmar en la revisión visual).
