@@ -8,12 +8,30 @@
   body > header > nav ul { flex-wrap: wrap; }
 }
 
+/* Compact density: Pico raises --pico-font-size at five breakpoints, so each one is pinned again. */
+:root {
+  --pico-font-size: 100%;
+  --pico-spacing: .75rem;
+  --pico-form-element-spacing-vertical: .4rem;
+  --pico-form-element-spacing-horizontal: .65rem;
+  --pico-typography-spacing-vertical: .75rem;
+}
+
+@media (min-width: 576px) { :root { --pico-font-size: 100%; } }
+@media (min-width: 768px) { :root { --pico-font-size: 100%; } }
+@media (min-width: 1024px) { :root { --pico-font-size: 100%; } }
+@media (min-width: 1280px) { :root { --pico-font-size: 100%; } }
+@media (min-width: 1536px) { :root { --pico-font-size: 100%; } }
+
+html { font-size: 15px; }
+h1 { font-size: 1.6rem; margin-bottom: 1rem; }
+body > main { padding-block: 1rem; }
+
 /* Forms */
 .c-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  --pico-form-element-spacing-vertical: .5rem;
+  gap: 14px;
 }
 
 .c-form > * { margin: 0; }
@@ -22,24 +40,40 @@
   display: flex;
   flex-direction: column;
   gap: .25rem;
-  font-size: 14px;
+  margin-bottom: 0;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .c-field input,
 .c-field select,
-.c-field textarea { margin-bottom: 0; }
+.c-field textarea {
+  margin-bottom: 0;
+  font-size: 15px;
+  font-weight: 400;
+}
 
-.c-field--narrow { width: 6rem; }
+.c-field input:not([type=checkbox]):not([type=radio]),
+.c-field select,
+.c-segmented__option,
+.c-chip,
+.c-button-group > button {
+  box-sizing: border-box;
+  height: 2.4rem;
+}
+
+.c-field--narrow { width: 7rem; }
 .c-field--date { width: 10rem; }
 
 .c-row { display: grid; gap: 1rem; }
 .c-row--auto { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
-.c-row--split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.c-row--inline { display: flex; flex-wrap: wrap; align-items: flex-end; }
+.c-row--split { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.c-row--inline { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: .75rem; }
 
 .c-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 .c-actions > * { margin-bottom: 0; }
+.c-actions > button { width: auto; padding-inline: 1.5rem; }
 
 .c-inline-form { display: inline; }
 
@@ -53,23 +87,31 @@
 
 .c-segmented legend,
 .c-chips legend {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   margin-bottom: .25rem;
 }
 
 .c-segmented__options {
   display: flex;
-  border: var(--pico-border-width) solid var(--pico-form-element-border-color);
+  width: max-content;
+  max-width: 100%;
+  outline: var(--pico-border-width) solid var(--pico-form-element-border-color);
+  outline-offset: calc(-1 * var(--pico-border-width));
   border-radius: var(--pico-border-radius);
   overflow: hidden;
 }
 
 .c-segmented__option {
   position: relative;
-  flex: 1;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   margin: 0;
-  padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal);
+  padding: 0 var(--pico-form-element-spacing-horizontal);
+  font-size: 14px;
   text-align: center;
   cursor: pointer;
 }
@@ -110,8 +152,12 @@
 
 .c-chip {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-self: stretch;
   margin: 0;
-  padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal);
+  padding: 0 var(--pico-form-element-spacing-horizontal);
+  font-size: 14px;
   border: var(--pico-border-width) solid var(--pico-form-element-border-color);
   border-radius: var(--pico-border-radius);
   cursor: pointer;
@@ -124,22 +170,26 @@
 
 .c-button-group {
   display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
+  flex-wrap: nowrap;
+  gap: .35rem;
   width: auto;
   margin: 0;
 }
 
 .c-button-group > button {
   width: auto;
+  flex: 0 0 auto;
   margin: 0;
-  padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal);
+  padding: 0 .75rem;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 @media (max-width: 576px) {
   .c-chips--3,
   .c-chips--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .c-segmented__options { flex-wrap: wrap; }
+  .c-row--inline { flex-wrap: wrap; }
   .c-row--auto,
   .c-row--split { grid-template-columns: 1fr; }
 }
