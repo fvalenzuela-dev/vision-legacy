@@ -4,11 +4,14 @@ import csv
 import io
 from collections.abc import Iterable, Sequence
 
+from fastapi.responses import Response
+
 CSV_BOM = "﻿"
 CSV_DELIMITER = ";"
 CSV_LINE_TERMINATOR = "\r\n"
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 FORMULA_ESCAPE = "'"
+CSV_MEDIA_TYPE = "text/csv"
 
 type Cell = str | int
 
@@ -44,3 +47,20 @@ def to_csv(headers: Sequence[str], rows: Iterable[Sequence[Cell]]) -> str:
     for row in rows:
         writer.writerow([_neutralize(cell) for cell in row])
     return f"{CSV_BOM}{buffer.getvalue()}"
+
+
+def csv_download(content: str, filename: str) -> Response:
+    """Wrap CSV text in a response that the browser downloads as ``filename``.
+
+    Args:
+        content: Whole CSV text, as built by ``to_csv``.
+        filename: Name of the downloaded file.
+
+    Returns:
+        A ``text/csv`` response with an attachment ``Content-Disposition``.
+    """
+    return Response(
+        content,
+        media_type=CSV_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

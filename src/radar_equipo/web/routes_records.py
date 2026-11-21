@@ -37,7 +37,6 @@ DONE_NOTICES = {
     DELETED_DONE: ui_messages.RECORD_DELETED_NOTICE,
 }
 LIST_ITEM_SEPARATOR = ", "
-CSV_MEDIA_TYPE = "text/csv"
 SAVED_FLAG = "1"
 SAVED_REDIRECT = f"{NEW_RECORD_PATH}?saved={SAVED_FLAG}"
 ISSUES_FIELD = "issues"
@@ -398,7 +397,7 @@ class RecordFilters:
         return urlencode({key: str(value) for key, value in values.items() if value is not None})
 
 
-def _optional_int(raw: str) -> int | None:
+def optional_int(raw: str) -> int | None:
     """Return the number in ``raw``, ``None`` if blank.
 
     Raises:
@@ -418,7 +417,7 @@ def _page_number(raw: str) -> int:
     Raises:
         ValueError: If the text is not a number or the page is lower than 1.
     """
-    page = _optional_int(raw)
+    page = optional_int(raw)
     if page is None:
         return records.FIRST_PAGE
     if page < records.FIRST_PAGE:
@@ -426,7 +425,7 @@ def _page_number(raw: str) -> int:
     return page
 
 
-def _optional_date(raw: str) -> dt.date | None:
+def optional_date(raw: str) -> dt.date | None:
     """Return the ISO date in ``raw``, ``None`` if blank (``ValueError`` if invalid)."""
     text = raw.strip()
     return dt.date.fromisoformat(text) if text else None
@@ -448,11 +447,11 @@ def get_filters(
     """
     try:
         return RecordFilters(
-            date_from=_optional_date(date_from),
-            date_to=_optional_date(date_to),
+            date_from=optional_date(date_from),
+            date_to=optional_date(date_to),
             kind=records.RecordKind(kind) if kind.strip() else None,
-            person_id=_optional_int(person_id),
-            area_id=_optional_int(area_id),
+            person_id=optional_int(person_id),
+            area_id=optional_int(area_id),
             issue_key=issue_key.strip() or None,
             page=_page_number(page),
         )
@@ -592,8 +591,4 @@ def export_records(session: SessionDep, filters: FiltersDep) -> Response:
         date_from=filters.date_from or ui_messages.CSV_OPEN_START,
         date_to=filters.date_to or ui_messages.CSV_OPEN_END,
     )
-    return Response(
-        content,
-        media_type=CSV_MEDIA_TYPE,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return csv_export.csv_download(content, filename)
