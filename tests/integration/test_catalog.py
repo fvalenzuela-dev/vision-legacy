@@ -132,10 +132,9 @@ def test_catalog_no_longer_exposes_the_manual_edit_api(name: str):
 
 def make_grid_people(session: Session) -> None:
     """Ana (active, email), beto (inactive, account id only) and Ca (active, no account)."""
-    ana = catalog.create_person(session, "Ana", email="ana@x.cl")
-    set_account(session, ana.id, "acc-zzz")
+    catalog.create_person(session, "Ana", email="ana@x.cl")
     beto = catalog.create_person(session, "beto")
-    set_account(session, beto.id, "acc-beto")
+    set_account(session, beto.id, "zeta-beto")
     catalog.deactivate_person(session, beto.id)
     catalog.create_person(session, "Ca")
 
