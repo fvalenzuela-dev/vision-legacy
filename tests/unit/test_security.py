@@ -106,6 +106,7 @@ def test_is_allowed_origin_falls_back_to_referer_when_origin_is_missing(referer:
         "http://localhost:8000@evil.com/x",
         "/records",
         "localhost:8000/records",
+        "http://[::1/records",
     ],
 )
 def test_is_allowed_origin_rejects_missing_origin_without_valid_referer(referer: str | None):
