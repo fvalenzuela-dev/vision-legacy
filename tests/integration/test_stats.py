@@ -14,7 +14,6 @@ EMERGENCY = records.RecordKind.EMERGENCY
 UNOFFICIAL = records.RecordKind.UNOFFICIAL
 BLOCKED = "blocked"
 RELATED = "related"
-TOP_AREAS = 5
 TOP_REQUESTERS = 5
 TOP_ISSUES = 10
 MEETING_PERSON_MINUTES = 180
@@ -139,7 +138,6 @@ def test_empty_period_has_zero_totals_and_lists_active_people(
         ("Luis", 0, 0),
     ]
     assert kind_figures(result.members[0].by_kind)[MEETING] == (0, 0, 0.0)
-    assert result.areas == []
     assert result.requesters == []
     assert result.issues == []
     assert [week.week_start for week in result.weekly] == [
@@ -153,13 +151,12 @@ def test_empty_period_has_zero_totals_and_lists_active_people(
     assert all(sum(week.by_kind.values()) == 0 for week in result.weekly)
 
 
-def test_deleted_records_do_not_count(session: Session, ana: int, support: int):
-    add(session, [ana], minutes=20, area_id=support, requester="Carla")
+def test_deleted_records_do_not_count(session: Session, ana: int):
+    add(session, [ana], minutes=20, requester="Carla")
     deleted_id = add(
         session,
         [ana],
         minutes=45,
-        area_id=support,
         requester="Carla",
         issues=[{"issue_key": "PROJ-1", "relation": BLOCKED}],
     )
@@ -170,7 +167,6 @@ def test_deleted_records_do_not_count(session: Session, ana: int, support: int):
     assert result.team.record_count == 1
     assert result.team.person_minutes == 20
     assert result.members[0].minutes == 20
-    assert result.areas[0].person_minutes == 20
     assert result.requesters[0].person_minutes == 20
     assert result.issues == []
 
@@ -230,43 +226,6 @@ def test_requesters_order_by_count_then_minutes_then_name_and_keep_the_top_five(
         "c-small",
     ]
     assert len(result) == TOP_REQUESTERS
-
-
-@pytest.fixture
-def support(session: Session) -> int:
-    return catalog.create_area(session, "Support").id
-
-
-def test_areas_keep_the_top_five_by_person_minutes_with_ties_by_name(
-    session: Session, ana: int, luis: int
-):
-    names = ["Zeta", "Alfa", "Beta", "Gamma", "Delta", "Epsilon", "Omega"]
-    minutes = [100, 10, 10, 70, 60, 50, 5]
-    for name, amount in zip(names, minutes, strict=True):
-        area_id = catalog.create_area(session, name).id
-        add(session, [ana, luis], minutes=amount, area_id=area_id)
-
-    result = report(session).areas
-
-    assert [item.name for item in result] == ["Zeta", "Gamma", "Delta", "Epsilon", "Alfa"]
-    assert [item.person_minutes for item in result] == [200, 140, 120, 100, 20]
-    assert [item.record_count for item in result] == [1, 1, 1, 1, 1]
-    assert len(result) == TOP_AREAS
-
-
-def test_records_without_area_form_a_row_with_no_id(session: Session, ana: int, support: int):
-    add(session, [ana], minutes=10, area_id=support)
-    add(session, [ana], minutes=30)
-    add(session, [ana], minutes=40)
-
-    result = report(session).areas
-
-    assert [
-        (item.area_id, item.name, item.record_count, item.person_minutes) for item in result
-    ] == [
-        (None, None, 2, 70),
-        (support, "Support", 1, 10),
-    ]
 
 
 def test_issue_counts_records_blocked_ones_and_person_minutes(
@@ -374,7 +333,6 @@ def test_record_without_participants_counts_minutes_but_adds_no_person_minutes(
     assert result.team.record_count == 2
     assert result.team.minutes == 35
     assert result.team.person_minutes == 10
-    assert result.areas[0].person_minutes == 10
     assert result.weekly[2].by_kind[MEETING] == 10
 
 
@@ -471,3 +429,19 @@ def test_period_totals_match_the_team_figures_of_the_report(session: Session, an
     assert totals.record_count == result.team.record_count
     assert totals.minutes == result.team.minutes
     assert totals.person_minutes == result.team.person_minutes
+
+
+def test_stats_report_has_no_area_figures():
+    assert "areas" not in stats.StatsReport.model_fields
+    assert not hasattr(stats, "AreaStats")
+
+
+def test_stats_ignore_the_legacy_area_of_a_record(session: Session, ana: int):
+    area_id = catalog.create_area(session, "Support").id
+    add(session, [ana], minutes=40, area_id=area_id, requester="Carla")
+
+    result = report(session)
+
+    assert "areas" not in result.model_dump()
+    assert result.team.person_minutes == 40
+    assert [(item.requester, item.person_minutes) for item in result.requesters] == [("Carla", 40)]
