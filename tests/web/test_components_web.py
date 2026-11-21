@@ -463,6 +463,22 @@ def test_tabs_without_items_render_nothing():
     assert "fieldset" not in html
 
 
+def test_tabs_with_an_empty_generator_render_nothing():
+    source = '{% call(payload) forms.tabs("Responsable", "t", items) %}{{ payload }}{% endcall %}'
+
+    html = render(source, items=(item for item in []))
+
+    assert "fieldset" not in html
+
+
+def test_tabs_with_a_generator_render_every_item():
+    source = '{% call(payload) forms.tabs("Responsable", "t", items) %}{{ payload }}{% endcall %}'
+
+    html = render(source, items=((str(index), "L", "P") for index in range(2)))
+
+    assert len(tags_of(html, "input")) == 2
+
+
 def test_tabs_escape_legend_label_key_and_payload():
     source = '{% call(payload) forms.tabs(legend, "t", items) %}<i>{{ payload }}</i>{% endcall %}'
     items = [(QUOTE_PAYLOAD, SCRIPT_PAYLOAD, SCRIPT_PAYLOAD)]
