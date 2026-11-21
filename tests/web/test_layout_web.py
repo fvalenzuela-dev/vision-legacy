@@ -368,3 +368,19 @@ def test_page_disables_htmx_history_restore_as_hx_request(new_client, path):
     response = client.get(path)
 
     assert HTMX_CONFIG_META in response.text
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_menu_strip_is_a_full_width_header_with_a_container_nav(new_client, path):
+    client = new_client()
+
+    response = client.get(path)
+
+    headers = parse_elements(response.text, "header")
+    navs = [n for n in parse_elements(response.text, "nav") if n["parent"][0] == "header"]
+    assert len(headers) == 1
+    assert has_class(headers[0]["attrs"], "c-app-header")
+    assert not has_class(headers[0]["attrs"], "container")
+    assert len(navs) == 1
+    assert has_class(navs[0]["attrs"], "container")
+    assert [tag for tag, _ in headers[0]["ancestors"]] == ["html", "body"]

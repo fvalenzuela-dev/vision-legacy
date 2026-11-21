@@ -52,6 +52,8 @@ KEY_VARIABLES = [
     "--c-notice-color",
     "--c-error-background",
     "--c-error-color",
+    "--c-header-background",
+    "--c-header-border",
     *HEADING_VARIABLES,
 ]
 APPROVED_VALUES = [
@@ -59,6 +61,8 @@ APPROVED_VALUES = [
     ("--pico-background-color", "#ffffff", "#121212"),
     ("--pico-primary", "#b45309", "#f59e0b"),
     ("--pico-primary-hover", "#92400e", "#fbbf24"),
+    ("--c-header-background", "#f6f5f3", "#1c1b19"),
+    ("--c-header-border", "#dcd9d3", "#34312c"),
 ]
 CONTRAST_PAIRS = [
     ("--pico-color", "--pico-background-color"),
@@ -70,6 +74,8 @@ CONTRAST_PAIRS = [
     ("--pico-primary-inverse", "--pico-primary-hover-background"),
     ("--pico-secondary-inverse", "--pico-secondary-background"),
     ("--pico-primary", "--pico-background-color"),
+    ("--pico-primary", "--c-header-background"),
+    ("--pico-color", "--c-header-background"),
 ]
 TRANSLUCENT_VARIABLES = ["--pico-secondary-focus", "--pico-text-selection-color"]
 EIGHT_DIGIT_HEX_PATTERN = re.compile(r"^#[0-9a-fA-F]{8}$")
@@ -230,3 +236,15 @@ def test_card_shadow_uses_the_graphite_tone_of_its_theme_translucent(theme):
 
 def test_card_shadow_is_the_same_in_media_dark_and_data_theme_dark():
     assert parse_blocks()["media"][SHADOW_VARIABLE] == parse_blocks()["dark"][SHADOW_VARIABLE]
+
+
+def test_app_header_rule_paints_a_full_width_strip_with_palette_tokens():
+    css = read_css()
+
+    rule = re.search(r"^\.c-app-header\s*\{([^{}]*)\}", css, re.MULTILINE)
+
+    assert rule
+    assert "background: var(--c-header-background)" in rule[1]
+    assert "border-bottom: 1px solid var(--c-header-border)" in rule[1]
+    assert "margin-bottom: var(--pico-spacing)" in rule[1]
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", rule[1])
