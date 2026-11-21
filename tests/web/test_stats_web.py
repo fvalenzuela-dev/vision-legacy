@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from area_sql import insert_area, set_record_area
 from radar_equipo.domain import catalog, records
 from radar_equipo.web import deps
 
@@ -72,7 +73,7 @@ def read_csv(response: httpx.Response) -> list[list[str]]:
     return list(csv.reader(io.StringIO(response.text.removeprefix("﻿")), delimiter=";"))
 
 
-def add_record(session: Session, person_ids: list[int], **overrides: object) -> None:
+def add_record(session: Session, person_ids: list[int], **overrides: object) -> records.Record:
     """Create a record for the given people with optional field overrides."""
     values: dict[str, object] = {
         "kind": "meeting",
@@ -82,21 +83,20 @@ def add_record(session: Session, person_ids: list[int], **overrides: object) -> 
         "description": "Weekly sync",
     }
     values.update(overrides)
-    records.create_record(session, records.RecordInput.model_validate(values), lambda: NOW)
+    return records.create_record(session, records.RecordInput.model_validate(values), lambda: NOW)
 
 
 @pytest.fixture
 def people(session: Session) -> dict[str, int]:
     """Create Ana, Luis and Eva, a meeting of the three and an emergency of Eva."""
     ids = {name: catalog.create_person(session, name).id for name in ("Ana", "Eva", "Luis")}
-    support = catalog.create_area(session, "Support").id
-    add_record(
+    with_area = add_record(
         session,
         list(ids.values()),
-        area_id=support,
         requester="Gerencia ",
         issues=[{"issue_key": "PROJ-1", "relation": "blocked"}],
     )
+    set_record_area(session, with_area.id, insert_area(session, "Support"))
     add_record(session, [ids["Eva"]], kind="emergency", duration_min=30, date=dt.date(2026, 11, 12))
     return ids
 

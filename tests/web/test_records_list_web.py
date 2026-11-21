@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from area_sql import insert_area, read_record_area, set_record_area
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record
 from radar_equipo.web import deps
@@ -43,7 +44,8 @@ UPDATED_NOTICE = "El registro se actualizó correctamente."
 DELETED_NOTICE = "El registro se eliminó correctamente."
 CONFIRM_TEXT = "¿Eliminar este registro?"
 INVALID_DURATION_TEXT = "La duración debe estar entre 1 y 1440 minutos."
-INVALID_AREA_TEXT = "El área no existe o está inactiva. Elija una de la lista."
+AREA_FIELD = 'name="area"'
+AREA_DATALIST = '<datalist id="areas-list"'
 INACTIVE_PERSON_TEXT = "Seleccione solo personas activas."
 EMPTY_TEXT = "No hay registros para los filtros elegidos."
 NEXT_PAGE_LINK = "page=2"
@@ -85,7 +87,6 @@ def edit_form(person_id: int, **overrides: str | list[str]) -> dict[str, str | l
         "date": "2026-03-12",
         "duration_min": "45",
         "person_ids": [str(person_id)],
-        "area": "",
         "requester": "",
         "impact": "",
         "description": "Edited description",
@@ -295,15 +296,15 @@ def test_edit_form_is_preloaded_with_the_record_and_posts_to_its_id(
     new_client: ClientFactory, session: Session
 ):
     ana = catalog.create_person(session, "Ana Activa")
-    area = catalog.create_area(session, "Soporte")
     record = add_record(
         session,
         [ana.id],
-        area_id=area.id,
         requester="Marta",
         description="Original text",
         date=dt.date(2026, 3, 10),
     )
+
+    set_record_area(session, record.id, insert_area(session, "Soporte"))
 
     response = new_client().get(f"/records/{record.id}/edit")
 
@@ -311,19 +312,19 @@ def test_edit_form_is_preloaded_with_the_record_and_posts_to_its_id(
     assert f'action="/records/{record.id}"' in response.text
     assert 'value="2026-03-10"' in response.text
     assert "Original text" in response.text
-    assert 'value="Soporte"' in response.text
+    assert AREA_FIELD not in response.text
+    assert AREA_DATALIST not in response.text
+    assert 'value="Soporte"' not in response.text
     assert 'value="Marta"' in response.text
 
 
-def test_edit_form_keeps_people_and_area_that_were_deactivated_since(
+def test_edit_form_keeps_people_that_were_deactivated_since(
     new_client: ClientFactory, session: Session
 ):
     ana = catalog.create_person(session, "Ana Activa")
     old = catalog.create_person(session, "Iván Inactivo")
-    area = catalog.create_area(session, "Antigua")
-    record = add_record(session, [ana.id, old.id], area_id=area.id)
+    record = add_record(session, [ana.id, old.id])
     catalog.deactivate_person(session, old.id)
-    catalog.deactivate_area(session, area.id)
 
     response = new_client().get(f"/records/{record.id}/edit")
 
@@ -368,21 +369,34 @@ def test_update_saves_the_changes_and_touches_updated_at(
     assert saved.updated_at == LATER
 
 
-def test_update_keeps_a_deactivated_area_and_person_when_unchanged(
+def test_update_keeps_a_deactivated_person_when_unchanged(
     new_client: ClientFactory, session: Session, app_url: str
 ):
     old = catalog.create_person(session, "Iván Inactivo")
-    area = catalog.create_area(session, "Antigua")
-    record = add_record(session, [old.id], area_id=area.id)
+    record = add_record(session, [old.id])
     catalog.deactivate_person(session, old.id)
-    catalog.deactivate_area(session, area.id)
+
+    response = post_form(new_client(), app_url, f"/records/{record.id}", edit_form(old.id))
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert stored(session, record.id).description == "Edited description"
+
+
+def test_update_keeps_the_area_the_record_already_had(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+    area_id = insert_area(session, "Antigua")
+    set_record_area(session, record.id, area_id)
 
     response = post_form(
-        new_client(), app_url, f"/records/{record.id}", edit_form(old.id, area="Antigua")
+        new_client(), app_url, f"/records/{record.id}", edit_form(ana.id, area="Otra")
     )
 
     assert response.status_code == SEE_OTHER_STATUS
-    assert stored(session, record.id).area_id == area.id
+    assert stored(session, record.id).description == "Edited description"
+    assert read_record_area(session, record.id) == area_id
 
 
 def test_update_with_invalid_data_shows_errors_keeping_the_values(
@@ -405,7 +419,7 @@ def test_update_with_invalid_data_shows_errors_keeping_the_values(
     assert stored(session, record.id).description == "Weekly sync"
 
 
-def test_update_with_an_unknown_area_or_inactive_new_person_shows_errors(
+def test_update_with_an_inactive_new_person_shows_an_error(
     new_client: ClientFactory, session: Session, app_url: str
 ):
     ana = catalog.create_person(session, "Ana Activa")
@@ -415,11 +429,8 @@ def test_update_with_an_unknown_area_or_inactive_new_person_shows_errors(
     client = new_client()
     path = f"/records/{record.id}"
 
-    area_error = post_form(client, app_url, path, edit_form(ana.id, area="Nowhere"))
     person_error = post_form(client, app_url, path, edit_form(inactive.id))
 
-    assert area_error.status_code == UNPROCESSABLE_STATUS
-    assert INVALID_AREA_TEXT in area_error.text
     assert person_error.status_code == UNPROCESSABLE_STATUS
     assert INACTIVE_PERSON_TEXT in person_error.text
 

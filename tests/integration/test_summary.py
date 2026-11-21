@@ -4,6 +4,7 @@ import httpx
 import pytest
 from sqlalchemy.orm import Session
 
+from area_sql import insert_area, set_record_area
 from jira_fakes import ANA_ACCOUNT, NOW, FakeJira, jira_settings
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog, records, stats, summary
@@ -53,15 +54,14 @@ def team(session: Session) -> dict[str, int]:
     ana = catalog.create_person(session, "Ana")
     catalog.set_jira_account_id(session, ana.id, ANA_ACCOUNT)
     luis = catalog.create_person(session, "Luis")
-    area = catalog.create_area(session, "Support")
-    add_record(
+    with_area = add_record(
         session,
         [ana.id, luis.id],
-        area_id=area.id,
         requester="Gerencia",
         impact="High",
         issues=[{"issue_key": "PROJ-1", "relation": "blocked"}],
     )
+    set_record_area(session, with_area.id, insert_area(session, "Support"))
     add_record(session, [luis.id], kind="emergency", duration_min=30, description="Outage")
     return {"ana": ana.id, "luis": luis.id}
 

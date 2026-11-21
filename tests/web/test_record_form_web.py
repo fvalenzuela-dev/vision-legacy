@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from area_sql import insert_area, read_record_area, set_record_area
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record, RecordIssue, RecordPerson
 from radar_equipo.web import deps
@@ -23,7 +24,9 @@ SAVED_NOTICE = "El registro se guardó correctamente."
 NOT_FOUND_TEXT = "No se encontró el registro."
 NO_PERSON_TEXT = "Seleccione al menos una persona."
 DURATION_TEXT = "La duración debe estar entre 1 y 1440 minutos."
-UNKNOWN_AREA_TEXT = "El área no existe o está inactiva. Elija una de la lista."
+AREA_FIELD = 'name="area"'
+AREA_DATALIST = '<datalist id="areas-list"'
+AREA_LABEL_MARKUP = "<label>Área"
 INACTIVE_PERSON_TEXT = "Seleccione solo personas activas."
 DESCRIPTION_TEXT = "La descripción es obligatoria y puede tener hasta 2000 caracteres."
 DUPLICATE_ISSUES_TEXT = "Revise los issues: use el formato PROJ-123, sin repetir y hasta 10."
@@ -51,7 +54,6 @@ def valid_form(person_id: int, **overrides: str | list[str]) -> dict[str, str | 
         "date": "2026-03-10",
         "duration_min": "30",
         "person_ids": [str(person_id)],
-        "area": "",
         "requester": "",
         "impact": "",
         "description": "Production incident",
@@ -100,17 +102,17 @@ def test_form_lists_only_active_people(new_client: ClientFactory, session: Sessi
     assert "Iván Inactivo" not in response.text
 
 
-def test_form_offers_active_areas_in_a_datalist(new_client: ClientFactory, session: Session):
+def test_new_form_has_no_area_field_nor_datalist(new_client: ClientFactory, session: Session):
     client = new_client()
-    catalog.create_area(session, "Soporte")
-    old = catalog.create_area(session, "Antigua")
-    catalog.deactivate_area(session, old.id)
+    insert_area(session, "Soporte")
 
     response = client.get(FORM_PATH)
 
-    assert "<datalist" in response.text
-    assert 'value="Soporte"' in response.text
-    assert 'value="Antigua"' not in response.text
+    assert response.status_code == OK_STATUS
+    assert AREA_FIELD not in response.text
+    assert AREA_DATALIST not in response.text
+    assert AREA_LABEL_MARKUP not in response.text
+    assert 'value="Soporte"' not in response.text
 
 
 def test_layout_menu_links_to_the_record_form(new_client: ClientFactory):
@@ -149,7 +151,6 @@ def test_from_record_copies_the_record_with_todays_date(
     client.app.dependency_overrides[deps.get_clock] = fixed_clock(SANTIAGO_LATE_NIGHT_UTC)
     ana = catalog.create_person(session, "Ana Pérez")
     bea = catalog.create_person(session, "Bea Soto")
-    area = catalog.create_area(session, "Soporte")
     original = records.create_record(
         session,
         records.RecordInput(
@@ -157,11 +158,11 @@ def test_from_record_copies_the_record_with_todays_date(
             date=dt.date(2026, 1, 5),
             duration_min=45,
             person_ids=[ana.id, bea.id],
-            area_id=area.id,
             description="Copy me please",
             issues=[records.IssueLink(issue_key="PROJ-9", relation=records.IssueRelation.BLOCKED)],
         ),
     )
+    set_record_area(session, original.id, insert_area(session, "Soporte"))
 
     response = client.get(FORM_PATH, params={"from_record": original.id})
 
@@ -172,7 +173,9 @@ def test_from_record_copies_the_record_with_todays_date(
     assert 'value="emergency" checked' in text
     assert f'value="{ana.id}" checked' in text
     assert f'value="{bea.id}" checked' in text
-    assert 'value="Soporte"' in text
+    assert AREA_FIELD not in text
+    assert AREA_DATALIST not in text
+    assert 'value="Soporte"' not in text
     assert 'value="PROJ-9"' in text
     assert 'value="blocked" selected' in text
     assert "Copy me please" in text
@@ -276,11 +279,9 @@ def test_post_valid_form_saves_the_record_and_redirects(
     client = new_client()
     ana = catalog.create_person(session, "Ana Pérez")
     bea = catalog.create_person(session, "Bea Soto")
-    area = catalog.create_area(session, "Soporte")
     data = valid_form(
         ana.id,
         person_ids=[str(ana.id), str(bea.id)],
-        area=" soporte ",
         requester="Carla",
         impact="Orders stopped",
         issue_key=["proj-5", "", "PROJ-6"],
@@ -295,7 +296,7 @@ def test_post_valid_form_saves_the_record_and_redirects(
     assert saved.kind == "emergency"
     assert saved.date == dt.date(2026, 3, 10)
     assert saved.duration_min == 30
-    assert saved.area_id == area.id
+    assert read_record_area(session, saved.id) is None
     assert saved.requester == "Carla"
     assert saved.impact == "Orders stopped"
     people = set(session.scalars(select(RecordPerson.person_id)))
@@ -341,7 +342,6 @@ def test_form_without_saved_flag_shows_no_notice(new_client: ClientFactory):
         ({"person_ids": []}, NO_PERSON_TEXT),
         ({"duration_min": "0"}, DURATION_TEXT),
         ({"duration_min": "abc"}, DURATION_TEXT),
-        ({"area": "Nowhere"}, UNKNOWN_AREA_TEXT),
         ({"description": "   "}, DESCRIPTION_TEXT),
         ({"description": LONG_TEXT}, DESCRIPTION_TEXT),
         (
@@ -360,7 +360,6 @@ def test_post_invalid_form_shows_the_error_keeping_the_values(
 ):
     client = new_client()
     person = catalog.create_person(session, "Ana Pérez")
-    catalog.create_area(session, "Soporte")
     data = valid_form(person.id, requester="Carla", impact="Kept impact", **overrides)
 
     response = post_form(client, app_url, RECORDS_PATH, data)
@@ -373,19 +372,18 @@ def test_post_invalid_form_shows_the_error_keeping_the_values(
     assert stored_records(session) == []
 
 
-def test_post_with_an_inactive_area_name_is_rejected(
+def test_post_with_a_leftover_area_field_saves_without_area(
     new_client: ClientFactory, session: Session, app_url: str
 ):
     client = new_client()
     person = catalog.create_person(session, "Ana Pérez")
-    area = catalog.create_area(session, "Antigua")
-    catalog.deactivate_area(session, area.id)
+    insert_area(session, "Soporte")
 
-    response = post_form(client, app_url, RECORDS_PATH, valid_form(person.id, area="Antigua"))
+    response = post_form(client, app_url, RECORDS_PATH, valid_form(person.id, area="Soporte"))
 
-    assert response.status_code == UNPROCESSABLE_STATUS
-    assert UNKNOWN_AREA_TEXT in response.text
-    assert stored_records(session) == []
+    assert response.status_code == SEE_OTHER_STATUS
+    [saved] = stored_records(session)
+    assert read_record_area(session, saved.id) is None
 
 
 def test_post_with_an_inactive_person_is_rejected(

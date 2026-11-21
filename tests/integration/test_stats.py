@@ -3,6 +3,7 @@ from datetime import date, datetime
 import pytest
 from sqlalchemy.orm import Session
 
+from area_sql import insert_area, set_record_area
 from radar_equipo.domain import catalog, periods, records, stats
 from radar_equipo.models import Record, RecordPerson
 
@@ -437,8 +438,8 @@ def test_stats_report_has_no_area_figures():
 
 
 def test_stats_ignore_the_legacy_area_of_a_record(session: Session, ana: int):
-    area_id = catalog.create_area(session, "Support").id
-    add(session, [ana], minutes=40, area_id=area_id, requester="Carla")
+    record_id = add(session, [ana], minutes=40, requester="Carla")
+    set_record_area(session, record_id, insert_area(session, "Support"))
 
     result = report(session)
 

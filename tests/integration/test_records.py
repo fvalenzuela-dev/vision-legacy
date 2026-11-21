@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from area_sql import insert_area, read_record_area, set_record_area
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record, RecordIssue, RecordPerson
 
@@ -64,15 +65,12 @@ def luis(session: Session) -> int:
 
 @pytest.fixture
 def support(session: Session) -> int:
-    return catalog.create_area(session, "Support").id
+    return insert_area(session, "Support")
 
 
-def test_create_record_persists_people_area_issues_and_clock(
-    session: Session, ana: int, luis: int, support: int
-):
+def test_create_record_persists_people_issues_and_clock(session: Session, ana: int, luis: int):
     data = build_input(
         [ana, luis],
-        area_id=support,
         requester="Carla",
         impact="Two hours lost",
         issues=[issue("PROJ-1"), issue("PROJ-2", RELATION_BLOCKED)],
@@ -83,7 +81,7 @@ def test_create_record_persists_people_area_issues_and_clock(
     stored = session.get(Record, record.id)
     assert stored is not None
     assert (stored.kind, stored.date, stored.duration_min) == ("meeting", RECORD_DATE, 30)
-    assert (stored.requester, stored.impact, stored.area_id) == ("Carla", "Two hours lost", support)
+    assert (stored.requester, stored.impact) == ("Carla", "Two hours lost")
     assert (stored.created_at, stored.updated_at, stored.deleted_at) == (NOW, NOW, None)
     people = session.scalars(select(RecordPerson.person_id).order_by(RecordPerson.person_id))
     assert list(people) == sorted([ana, luis])
@@ -213,14 +211,15 @@ def test_create_record_rejects_inactive_person(session: Session, ana: int):
         records.create_record(session, build_input([ana]), clock=fixed_clock(NOW))
 
 
-def test_create_record_rejects_missing_or_inactive_area(session: Session, ana: int, support: int):
-    with pytest.raises(records.InvalidAreaError):
-        records.create_record(
-            session, build_input([ana], area_id=MISSING_ID), clock=fixed_clock(NOW)
-        )
-    catalog.deactivate_area(session, support)
-    with pytest.raises(records.InvalidAreaError):
-        records.create_record(session, build_input([ana], area_id=support), clock=fixed_clock(NOW))
+def test_create_record_leaves_the_area_empty(session: Session, ana: int):
+    record = records.create_record(session, build_input([ana]), clock=fixed_clock(NOW))
+
+    assert read_record_area(session, record.id) is None
+
+
+def test_record_input_has_no_area_field_and_the_area_error_is_gone(ana: int):
+    assert "area_id" not in records.RecordInput.model_fields
+    assert not hasattr(records, "InvalidAreaError")
 
 
 def test_update_record_keeps_people_that_were_deactivated_later(
@@ -250,9 +249,7 @@ def test_update_record_rejects_adding_an_inactive_person(session: Session, ana: 
         )
 
 
-def test_update_record_replaces_people_issues_and_area(
-    session: Session, ana: int, luis: int, support: int
-):
+def test_update_record_replaces_people_and_issues(session: Session, ana: int, luis: int):
     record = records.create_record(
         session, build_input([ana], issues=[issue("PROJ-1")]), clock=fixed_clock(NOW)
     )
@@ -260,28 +257,31 @@ def test_update_record_replaces_people_issues_and_area(
     records.update_record(
         session,
         record.id,
-        build_input([luis], area_id=support, issues=[issue("PROJ-2")], date=None),
+        build_input([luis], issues=[issue("PROJ-2")], date=None),
         clock=fixed_clock(LATER),
     )
 
     stored = session.get(Record, record.id)
     assert stored is not None
-    assert (stored.area_id, stored.date) == (support, RECORD_DATE)
+    assert stored.date == RECORD_DATE
     assert list(session.scalars(select(RecordPerson.person_id))) == [luis]
     assert list(session.scalars(select(RecordIssue.issue_key))) == ["PROJ-2"]
 
 
-def test_update_record_keeps_an_area_deactivated_later(session: Session, ana: int, support: int):
-    record = records.create_record(
-        session, build_input([ana], area_id=support), clock=fixed_clock(NOW)
-    )
-    catalog.deactivate_area(session, support)
+def test_update_record_keeps_the_area_the_record_already_had(
+    session: Session, ana: int, support: int
+):
+    record = records.create_record(session, build_input([ana]), clock=fixed_clock(NOW))
+    set_record_area(session, record.id, support)
 
-    updated = records.update_record(
-        session, record.id, build_input([ana], area_id=support), clock=fixed_clock(LATER)
+    records.update_record(
+        session, record.id, build_input([ana], description="Edited"), clock=fixed_clock(LATER)
     )
 
-    assert updated.area_id == support
+    assert read_record_area(session, record.id) == support
+    stored = session.get(Record, record.id)
+    assert stored is not None
+    assert stored.description == "Edited"
 
 
 def test_update_record_raises_not_found_for_missing_or_deleted(session: Session, ana: int):
