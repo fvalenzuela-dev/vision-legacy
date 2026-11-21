@@ -55,7 +55,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   avisa si sus permisos son más abiertos que `600`). Variables en `.env.example`; ver `README.md`.
 - Las credenciales (`JIRA_API_TOKEN` es `SecretStr`) nunca se registran en logs ni se muestran.
 - `JIRA_PROJECT` (opcional) se valida con `PROJECT_KEY_PATTERN`, solo lo usa Sincronizar y solo
-  entra en una JQL por `build_project_assignees_jql` (regla en "Jira"); sin él, `POST /settings/jira/sync` avisa y no llama a Jira.
+  entra en una JQL por `build_project_assignees_jql` (regla en "Jira"); sin él,
+  `POST /settings/jira/sync` avisa y no llama a Jira.
 - No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
 - Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
 
@@ -103,7 +104,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `JIRA_PROJECT`, esta última solo en `build_project_assignees_jql`: la valida otra vez con
   `PROJECT_KEY_PATTERN`, la pone siempre entre comillas dobles y lanza `ValueError` antes de armar
   nada. Al cambiar esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el
-  `ORDER BY` lo agrega la app. La ventana de Sincronizar es `PROJECT_PEOPLE_WINDOW_DAYS` (90).
+  `ORDER BY` lo agrega la app. La ventana de Sincronizar es `PROJECT_PEOPLE_WINDOW_DAYS`
+  (su valor vive en `jira/jql.py`).
 - `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
   `validate_jql`, `list_assignable_users` (lectura, `GET`; la clave del proyecto
   va como parámetro de consulta y se valida con `PROJECT_KEY_PATTERN`) y `list_project_assignees`

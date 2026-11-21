@@ -364,6 +364,11 @@ class JiraClient:
 
         Returns:
             The parsed issues and whether the page cap or a repeated token cut the search short.
+
+        Raises:
+            JiraAuthError: If Jira rejects the login.
+            JiraQueryError: If Jira rejects the query.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
         """
         parsed: list[Parsed] = []
         seen_tokens: set[str] = set()
