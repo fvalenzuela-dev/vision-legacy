@@ -26,6 +26,8 @@ NEW_RECORD_PATH = "/records/new"
 RECORDS_PATH = "/records"
 RECORD_FORM_TEMPLATE = "record_form.html"
 LINE_BREAKS = ("\n", "\r")
+INPUT_CONTROL = "input"
+TEXTAREA_CONTROL = "textarea"
 RECORDS_LIST_TEMPLATE = "records_list.html"
 RECORDS_TABLE_TEMPLATE = "records_table.html"
 EXPORT_PATH = f"{RECORDS_PATH}/export.csv"
@@ -70,8 +72,16 @@ class RecordForm(BaseModel):
 
 
 def _impact_control(impact: str) -> str:
-    """Return the control that shows ``impact``: a textarea if it has line breaks, else an input."""
-    return "textarea" if any(line_break in impact for line_break in LINE_BREAKS) else "input"
+    """Return the control that shows ``impact``.
+
+    Args:
+        impact: Impact text to show in the form.
+
+    Returns:
+        ``TEXTAREA_CONTROL`` if the text has line breaks, else ``INPUT_CONTROL``.
+    """
+    has_line_breaks = any(line_break in impact for line_break in LINE_BREAKS)
+    return TEXTAREA_CONTROL if has_line_breaks else INPUT_CONTROL
 
 
 def _render_form(
