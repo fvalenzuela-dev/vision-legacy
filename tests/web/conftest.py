@@ -4,9 +4,9 @@ from collections.abc import Callable
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from jira_fakes import NOW, FakeJira, jira_settings
 from sqlalchemy.orm import Session, sessionmaker
 
+from jira_fakes import NOW, FakeJira, jira_settings
 from radar_equipo import app as app_module
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.web import deps
