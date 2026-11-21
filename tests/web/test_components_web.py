@@ -1,10 +1,12 @@
 import re
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 
 from radar_equipo.web import routes_settings
 
+COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
 IMPORT_FORMS = '{% import "components/forms.html" as forms %}'
 SCRIPT_PAYLOAD = "<script>alert(1)</script>"
 QUOTE_PAYLOAD = '"><script>alert(1)</script>'
@@ -203,3 +205,137 @@ def test_components_stylesheet_prefixes_new_classes_with_c(new_client):
     new_classes = set(CLASS_SELECTOR_PATTERN.findall(css)) - LEGACY_CLASSES
     assert new_classes
     assert all(name.startswith("c-") for name in new_classes)
+
+
+KIND_OPTIONS = '[("meeting","Reunión"),("emergency","Emergencia")]'
+PEOPLE_OPTIONS = '[(1,"Ana"),(2,"Bea"),(3,"Carla")]'
+SHORTCUTS = '[(15,"15 min"),(60,"1 h")]'
+
+
+def tags_with_parent(html: str, name: str) -> list[tuple[dict, dict]]:
+    """Return ``(attrs, parent attrs)`` for each ``name`` start tag."""
+
+    class Tree(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.stack: list[dict] = []
+            self.found: list[tuple[dict, dict]] = []
+
+        def handle_starttag(self, tag, attrs):
+            attributes = dict(attrs)
+            if tag == name:
+                self.found.append((attributes, self.stack[-1] if self.stack else {}))
+            if tag not in ("input", "br"):
+                self.stack.append(attributes)
+
+        def handle_endtag(self, tag):
+            if tag not in ("input", "br") and self.stack:
+                self.stack.pop()
+
+    tree = Tree()
+    tree.feed(html)
+    return tree.found
+
+
+def test_segmented_renders_radios_inside_option_labels():
+    html = render(
+        f"{{{{ forms.segmented('Tipo', 'kind', {KIND_OPTIONS},"
+        " selected='emergency', required=true) }}"
+    )
+
+    assert '<fieldset class="c-segmented">' in html
+    assert "<legend>Tipo</legend>" in html
+    radios = tags_with_parent(html, "input")
+    assert [attrs["name"] for attrs, _ in radios] == ["kind", "kind"]
+    assert all(attrs["type"] == "radio" and "required" in attrs for attrs, _ in radios)
+    assert all(parent["class"] == "c-segmented__option" for _, parent in radios)
+    assert '<input type="radio" name="kind" value="emergency" checked required>' in html
+    assert "checked" not in next(attrs for attrs, _ in radios if attrs["value"] == "meeting")
+
+
+def test_segmented_without_selection_checks_nothing():
+    html = render(f'{{{{ forms.segmented("Tipo", "kind", {KIND_OPTIONS}) }}}}')
+
+    assert not [attrs for attrs in tags_of(html, "input") if "checked" in attrs]
+    assert not [attrs for attrs in tags_of(html, "input") if "required" in attrs]
+
+
+def test_chips_render_checkboxes_inside_chip_labels():
+    html = render(
+        f'{{{{ forms.chips("Personas", "person_ids", {PEOPLE_OPTIONS}, selected=["1","3"]) }}}}'
+    )
+
+    assert '<fieldset class="c-chips c-chips--4">' in html
+    boxes = tags_with_parent(html, "input")
+    assert [attrs["name"] for attrs, _ in boxes] == ["person_ids"] * 3
+    assert all(attrs["type"] == "checkbox" for attrs, _ in boxes)
+    assert all(parent["class"] == "c-chip" for _, parent in boxes)
+    assert 'value="1" checked' in html
+    assert 'value="3" checked' in html
+    assert "checked" not in next(attrs for attrs, _ in boxes if attrs["value"] == "2")
+
+
+def test_chips_compare_selected_values_as_text():
+    html = render(f'{{{{ forms.chips("P", "person_ids", {PEOPLE_OPTIONS}, selected=[1]) }}}}')
+
+    assert 'value="1" checked' in html
+    assert len([attrs for attrs in tags_of(html, "input") if "checked" in attrs]) == 1
+
+
+def test_chips_empty_options_show_the_empty_text_only():
+    html = render('{{ forms.chips("P", "person_ids", [], empty_text="No hay personas activas.") }}')
+
+    assert "<p>No hay personas activas.</p>" in html
+    assert not tags_of(html, "input")
+
+
+def test_chips_empty_options_without_empty_text_show_no_paragraph():
+    html = render('{{ forms.chips("P", "person_ids", []) }}')
+
+    assert not tags_of(html, "p")
+    assert not tags_of(html, "input")
+
+
+def test_chips_columns_set_the_modifier_class():
+    html = render(f'{{{{ forms.chips("P", "person_ids", {PEOPLE_OPTIONS}, columns=2) }}}}')
+
+    assert '<fieldset class="c-chips c-chips--2">' in html
+
+
+def test_button_group_renders_shortcut_buttons_with_a_constant_onclick():
+    html = render(
+        f'{{{{ forms.button_group("Duraciones frecuentes", {SHORTCUTS}, target="duration_min") }}}}'
+    )
+
+    assert '<div role="group" class="c-button-group" aria-label="Duraciones frecuentes">' in html
+    buttons = tags_of(html, "button")
+    assert [button["data-value"] for button in buttons] == ["15", "60"]
+    for button in buttons:
+        assert button["type"] == "button"
+        assert button["class"] == "secondary outline"
+        assert button["data-target"] == "duration_min"
+    assert len({button["onclick"] for button in buttons}) == 1
+    assert "data-value" in buttons[0]["onclick"]
+
+
+def test_selection_macros_escape_every_received_text():
+    html = render(
+        "{{ forms.segmented(payload, 'k', [('v', payload)]) }}"
+        "{{ forms.chips(payload, 'p', [('v', payload)]) }}"
+        "{{ forms.button_group(payload, [('v', payload)], target=payload) }}",
+        payload=SCRIPT_PAYLOAD,
+    )
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+    assert "alert(1)" not in "".join(button["onclick"] for button in tags_of(html, "button"))
+
+
+def test_components_stylesheet_highlights_selection_with_has():
+    css = COMPONENTS_CSS.read_text()
+
+    for selector in (".c-segmented__option", ".c-chip"):
+        rules = [rule for rule in css.split("}") if selector in rule.split("{")[0]]
+        assert any(":has(" in rule.split("{")[0] for rule in rules), selector
+    assert ":has(:checked)" in css
+    assert ":has(:focus-visible)" in css
