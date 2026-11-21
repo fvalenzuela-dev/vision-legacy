@@ -5,13 +5,14 @@ Every operation that writes is atomic: it validates first and commits once at th
 
 import datetime as dt
 import re
-from collections.abc import Callable, Iterable
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Sequence
 from enum import StrEnum
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
-from sqlalchemy import delete, exists, select
+from sqlalchemy import ColumnElement, and_, delete, exists, select
 from sqlalchemy.orm import Session
 
 from radar_equipo.domain.catalog import CatalogError, NotFoundError
@@ -363,3 +364,42 @@ def list_records(
     query = query.order_by(Record.date.desc(), Record.id.desc())
     query = query.limit(PAGE_SIZE).offset((page - FIRST_PAGE) * PAGE_SIZE)
     return list(session.scalars(query))
+
+
+def active_in_period(date_from: dt.date, date_to: dt.date) -> ColumnElement[bool]:
+    """Return the condition of records that are not deleted and fall in the period (inclusive)."""
+    return and_(Record.deleted_at.is_(None), Record.date >= date_from, Record.date <= date_to)
+
+
+def people_names_by_record(session: Session, record_ids: Sequence[int]) -> dict[int, list[str]]:
+    """Map each record id to the names of its people, ordered by name."""
+    names: defaultdict[int, list[str]] = defaultdict(list)
+    query = (
+        select(RecordPerson.record_id, Person.name)
+        .join(Person, Person.id == RecordPerson.person_id)
+        .where(RecordPerson.record_id.in_(record_ids))
+        .order_by(Person.name)
+    )
+    for record_id, name in session.execute(query):
+        names[record_id].append(name)
+    return names
+
+
+def issue_links_by_record(
+    session: Session, record_ids: Sequence[int]
+) -> dict[int, list[tuple[str, str]]]:
+    """Map each record id to its ``(issue_key, relation)`` pairs, ordered by key."""
+    links: defaultdict[int, list[tuple[str, str]]] = defaultdict(list)
+    query = (
+        select(RecordIssue.record_id, RecordIssue.issue_key, RecordIssue.relation)
+        .where(RecordIssue.record_id.in_(record_ids))
+        .order_by(RecordIssue.issue_key)
+    )
+    for record_id, issue_key, relation in session.execute(query):
+        links[record_id].append((issue_key, relation))
+    return links
+
+
+def area_names(session: Session) -> dict[int, str]:
+    """Map every area id to its name."""
+    return {area_id: name for area_id, name in session.execute(select(Area.id, Area.name))}

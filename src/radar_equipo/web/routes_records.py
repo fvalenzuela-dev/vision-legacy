@@ -1,7 +1,6 @@
 """Record screen: quick form to log meetings, emergencies and unofficial tasks."""
 
 import datetime as dt
-from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -18,7 +17,7 @@ from sqlalchemy.orm import Session
 from radar_equipo.domain import catalog, records
 from radar_equipo.domain.records import Clock
 from radar_equipo.messages import INVALID_FILTER_MESSAGE
-from radar_equipo.models import Area, Person, Record, RecordIssue, RecordPerson
+from radar_equipo.models import Area, Record, RecordIssue, RecordPerson
 from radar_equipo.web import csv_export, ui_messages
 from radar_equipo.web.deps import get_clock, get_session
 from radar_equipo.web.routes_settings import TEMPLATES_DIR
@@ -495,24 +494,9 @@ class RecordRow:
 def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
     """Add people, area and issue texts to the records, using one query per relation."""
     ids = [item.id for item in items]
-    people: defaultdict[int, list[str]] = defaultdict(list)
-    people_query = (
-        select(RecordPerson.record_id, Person.name)
-        .join(Person, Person.id == RecordPerson.person_id)
-        .where(RecordPerson.record_id.in_(ids))
-        .order_by(Person.name)
-    )
-    for record_id, name in session.execute(people_query):
-        people[record_id].append(name)
-    issues: defaultdict[int, list[str]] = defaultdict(list)
-    issues_query = (
-        select(RecordIssue.record_id, RecordIssue.issue_key)
-        .where(RecordIssue.record_id.in_(ids))
-        .order_by(RecordIssue.issue_key)
-    )
-    for record_id, issue_key in session.execute(issues_query):
-        issues[record_id].append(issue_key)
-    area_names = {area_id: name for area_id, name in session.execute(select(Area.id, Area.name))}
+    people = records.people_names_by_record(session, ids)
+    issues = records.issue_links_by_record(session, ids)
+    area_names = records.area_names(session)
     return [
         RecordRow(
             record_id=item.id,
@@ -524,7 +508,7 @@ def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
             requester=item.requester or "",
             impact=item.impact or "",
             description=item.description,
-            issues=issues[item.id],
+            issues=[issue_key for issue_key, _ in issues[item.id]],
         )
         for item in items
     ]

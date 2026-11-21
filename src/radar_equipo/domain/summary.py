@@ -4,13 +4,20 @@
 """
 
 import datetime as dt
-from collections import defaultdict
 
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from radar_equipo.domain.records import Clock, IssueRelation, RecordKind
+from radar_equipo.domain.records import (
+    Clock,
+    IssueRelation,
+    RecordKind,
+    active_in_period,
+    area_names,
+    issue_links_by_record,
+    people_names_by_record,
+)
 from radar_equipo.domain.stats import StatsReport, compute_stats
 from radar_equipo.jira.incidents import (
     IncidentService,
@@ -20,11 +27,7 @@ from radar_equipo.jira.incidents import (
 )
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.models import (
-    Area,
-    Person,
     Record,
-    RecordIssue,
-    RecordPerson,
     utc_now,
 )
 
@@ -98,27 +101,14 @@ def _summary_records(session: Session, date_from: dt.date, date_to: dt.date) -> 
     items = list(
         session.scalars(
             select(Record)
-            .where(Record.deleted_at.is_(None), Record.date >= date_from, Record.date <= date_to)
+            .where(active_in_period(date_from, date_to))
             .order_by(Record.date, Record.id)
         )
     )
     ids = [item.id for item in items]
-    people: dict[int, list[str]] = defaultdict(list)
-    for record_id, name in session.execute(
-        select(RecordPerson.record_id, Person.name)
-        .join(Person, Person.id == RecordPerson.person_id)
-        .where(RecordPerson.record_id.in_(ids))
-        .order_by(Person.name)
-    ):
-        people[record_id].append(name)
-    areas = {area_id: name for area_id, name in session.execute(select(Area.id, Area.name))}
-    issues: dict[int, list[SummaryIssueLink]] = defaultdict(list)
-    for link in session.scalars(
-        select(RecordIssue).where(RecordIssue.record_id.in_(ids)).order_by(RecordIssue.issue_key)
-    ):
-        issues[link.record_id].append(
-            SummaryIssueLink(issue_key=link.issue_key, relation=IssueRelation(link.relation))
-        )
+    people = people_names_by_record(session, ids)
+    issues = issue_links_by_record(session, ids)
+    areas = area_names(session)
     return [
         SummaryRecord(
             kind=RecordKind(item.kind),
@@ -129,7 +119,10 @@ def _summary_records(session: Session, date_from: dt.date, date_to: dt.date) -> 
             impact=item.impact,
             description=item.description,
             requester=item.requester,
-            issues=issues[item.id],
+            issues=[
+                SummaryIssueLink(issue_key=issue_key, relation=IssueRelation(relation))
+                for issue_key, relation in issues[item.id]
+            ],
         )
         for item in items
     ]

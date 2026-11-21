@@ -10,10 +10,9 @@ import datetime as dt
 from pydantic import BaseModel
 from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session
-from sqlalchemy.sql.elements import ColumnElement
 
 from radar_equipo.domain.periods import validate_period
-from radar_equipo.domain.records import RecordKind
+from radar_equipo.domain.records import RecordKind, active_in_period
 from radar_equipo.models import Area, Person, Record, RecordIssue, RecordPerson
 
 TOP_AREAS = 5
@@ -136,11 +135,6 @@ _PERSON_MINUTES = func.sum(
 )
 
 
-def _in_period(date_from: dt.date, date_to: dt.date) -> ColumnElement[bool]:
-    """Return the condition of records that are not deleted and fall in the period."""
-    return and_(Record.deleted_at.is_(None), Record.date >= date_from, Record.date <= date_to)
-
-
 def _team(session: Session, date_from: dt.date, date_to: dt.date) -> TeamStats:
     """Compute the team totals and the breakdown by kind."""
     rows = session.execute(
@@ -151,7 +145,7 @@ def _team(session: Session, date_from: dt.date, date_to: dt.date) -> TeamStats:
             _PERSON_MINUTES,
         )
         .outerjoin(_PARTICIPANTS, _PARTICIPANTS.c.record_id == Record.id)
-        .where(_in_period(date_from, date_to))
+        .where(active_in_period(date_from, date_to))
         .group_by(Record.kind)
     ).all()
     figures = {RecordKind(kind): (count, pm) for kind, count, _, pm in rows}
@@ -177,7 +171,8 @@ def _members(session: Session, date_from: dt.date, date_to: dt.date) -> list[Mem
         .select_from(Person)
         .outerjoin(RecordPerson, RecordPerson.person_id == Person.id)
         .outerjoin(
-            Record, and_(Record.id == RecordPerson.record_id, _in_period(date_from, date_to))
+            Record,
+            and_(Record.id == RecordPerson.record_id, active_in_period(date_from, date_to)),
         )
         .group_by(Person.id, Record.kind)
         .order_by(Person.name, Person.id)
@@ -207,7 +202,7 @@ def _areas(session: Session, date_from: dt.date, date_to: dt.date) -> list[AreaS
         select(Record.area_id, Area.name, func.count(Record.id), _PERSON_MINUTES)
         .outerjoin(_PARTICIPANTS, _PARTICIPANTS.c.record_id == Record.id)
         .outerjoin(Area, Area.id == Record.area_id)
-        .where(_in_period(date_from, date_to))
+        .where(active_in_period(date_from, date_to))
         .group_by(Record.area_id, Area.name)
         .order_by(_PERSON_MINUTES.desc(), Area.name, Record.area_id)
         .limit(TOP_AREAS)
@@ -225,7 +220,7 @@ def _requesters(session: Session, date_from: dt.date, date_to: dt.date) -> list[
     rows = session.execute(
         select(requester, count, _PERSON_MINUTES)
         .outerjoin(_PARTICIPANTS, _PARTICIPANTS.c.record_id == Record.id)
-        .where(_in_period(date_from, date_to), requester != EMPTY_TEXT)
+        .where(active_in_period(date_from, date_to), requester != EMPTY_TEXT)
         .group_by(requester)
         .order_by(count.desc(), _PERSON_MINUTES.desc(), requester)
         .limit(TOP_REQUESTERS)
@@ -244,7 +239,7 @@ def _issues(session: Session, date_from: dt.date, date_to: dt.date) -> list[Issu
         select(RecordIssue.issue_key, count, _PERSON_MINUTES, blocked)
         .join(Record, Record.id == RecordIssue.record_id)
         .outerjoin(_PARTICIPANTS, _PARTICIPANTS.c.record_id == Record.id)
-        .where(_in_period(date_from, date_to))
+        .where(active_in_period(date_from, date_to))
         .group_by(RecordIssue.issue_key)
         .order_by(count.desc(), _PERSON_MINUTES.desc(), RecordIssue.issue_key)
         .limit(TOP_ISSUES)
@@ -267,7 +262,7 @@ def _weekly(session: Session, date_from: dt.date, date_to: dt.date) -> list[Week
     rows = session.execute(
         select(Record.date, Record.kind, _PERSON_MINUTES)
         .outerjoin(_PARTICIPANTS, _PARTICIPANTS.c.record_id == Record.id)
-        .where(_in_period(date_from, date_to))
+        .where(active_in_period(date_from, date_to))
         .group_by(Record.date, Record.kind)
     ).all()
     first_week = _monday(date_from)
