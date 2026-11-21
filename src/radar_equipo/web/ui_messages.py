@@ -45,6 +45,7 @@ KIND_LABELS = {
 DATE_LABEL = "Fecha"
 DURATION_LABEL = "Duración (minutos)"
 DURATION_SHORTCUTS = ((15, "15 min"), (30, "30 min"), (60, "1 h"), (120, "2 h"))
+DURATION_SHORTCUTS_LABEL = "Duraciones frecuentes"
 PEOPLE_LEGEND = "Personas"
 NO_ACTIVE_PEOPLE_TEXT = "No hay personas activas: agréguelas en Configuración."
 AREA_LABEL = "Área"

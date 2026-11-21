@@ -17,17 +17,17 @@
     <label>{{ ui.DATE_LABEL }} <input type="date" name="date" value="{{ form.date }}"></label>
   </p>
 
-  <p>
+  <div>
     <label>{{ ui.DURATION_LABEL }}
       <input type="number" name="duration_min" value="{{ form.duration_min }}" required>
     </label>
-    <div role="group" class="secondary">
+    <div role="group" class="secondary" aria-label="{{ ui.DURATION_SHORTCUTS_LABEL }}">
       {% for minutes, label in ui.DURATION_SHORTCUTS %}
       <button type="button" class="secondary" data-minutes="{{ minutes }}"
               onclick="this.form.duration_min.value = this.dataset.minutes">{{ label }}</button>
       {% endfor %}
     </div>
-  </p>
+  </div>
 
   <fieldset>
     <legend>{{ ui.PEOPLE_LEGEND }}</legend>
