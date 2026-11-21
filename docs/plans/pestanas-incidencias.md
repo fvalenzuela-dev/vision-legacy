@@ -8,6 +8,8 @@
 
 Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones largas: una por persona, luego "Sin asignar" y luego los de fuera del catálogo. Con varias personas hay que desplazarse mucho para encontrar a alguien. Las secciones pasan a ser **pestañas**: una por persona, luego "Sin asignar" y, si hay tickets fuera del catálogo, "Otros". Cada pestaña muestra cuántos tickets tiene ("Ana Gómez (3)"). Todo sigue sin JavaScript: son radios reales estilizados con CSS, como `segmented` y `chips`.
 
+Además (etapa 4), el filtro de Incidencias se simplifica a **Incidencias abiertas**, **Mes en curso** y **Año en curso**, sin tocar Estadísticas.
+
 ## Lo que sabemos hoy
 
 - **Reparto de tickets:** `IncidentService._distribute` (`src/radar_equipo/jira/incidents.py:331-357`) separa sin asignar, personas del catálogo (activas, más las inactivas con tickets, ordenadas por `name.casefold()`) y responsables fuera del catálogo (`OutsideAssignee`, ordenados por nombre). Los resultados quedan en `IncidentsView.unassigned`, `.people` (`PersonIncidents` con `person_id`, `name`, `active`, `tickets`) y `.outside` (`incidents.py:61-90`).
@@ -65,6 +67,7 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 |---|---|---|
 | 1 | 1, 2 | Piezas independientes con la API fijada en las decisiones 1, 3 y 4: la función de dominio y la macro con su CSS, sin tocar la pantalla. Son 6 archivos y unas 350 líneas, sin prueba manual. |
 | 2 | 3 | Va sola: incluye la revisión visual del usuario en claro, oscuro y móvil. |
+| 3 | 4 | Va sola: termina con una revisión visual breve del usuario. Toca 9 archivos (uno más que el tope de 8) con unas 250 líneas; se mantiene en una etapa porque los valores nuevos de `JiraFilter` y el cierre de Estadísticas tienen que entrar juntos (si no, el selector de Estadísticas los mostraría) y dos de los 9 son `README.md` y `AGENTS.md` con pocas líneas. |
 
 ## Etapas
 
@@ -218,6 +221,90 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 **Cambio pedido en la segunda revisión visual (2026-11-21, revisión 3):**
 - **Solo personas activas con pestaña** (reemplaza la decisión 1 del usuario): una persona inactiva nunca tiene pestaña propia, aunque tenga tickets. Sus tickets no se pierden: van a la pestaña "Otros" como un grupo más, con su nombre, junto a los responsables fuera del catálogo y ordenados por nombre. "Otros" aparece si hay tickets fuera del catálogo **o** de personas inactivas, y su cifra los incluye. El cambio vive en `incident_tabs` (dominio); `IncidentsView`, `_distribute`, `all_tickets`, `ticket_total`, `PeriodSummary` y Estadísticas no cambian.
 
+### Etapa 4 — Filtros "Mes en curso" y "Año en curso" en Incidencias
+**Estado:** ⬜ Pendiente
+**Tanda:** 3
+
+**Qué vamos a hacer:** el filtro de Incidencias pasa a ofrecer solo **Incidencias abiertas** (`open`), **Mes en curso** (`current_month`) y **Año en curso** (`current_year`). Agregamos esos dos valores al enum cerrado `JiraFilter`; su cláusula usa las funciones de Jira `startOfMonth()` y `startOfYear()` sobre el campo de fecha configurado. `week`, `month`, `year` y `range` se quedan en el enum para Estadísticas, pero Incidencias responde `400` si llegan. Estadísticas y el resumen JSON no cambian: siguen ofreciendo y aceptando exactamente lo de hoy, y rechazan los dos valores nuevos.
+
+**Lo que sabemos hoy (etapa 4):**
+- `jira/jql.py`: `JiraFilter` tiene `open`, `week`, `month`, `year` y `range`. `build_filter_clause` devuelve `OPEN_CLAUSE`, `RANGE_CLAUSE` o, para el resto, `RELATIVE_CLAUSE` con `RELATIVE_DAYS[jira_filter]` (último `return`, sin rama propia). `LABELS` tiene las cuatro etiquetas sin rango y `filter_label` la usa; esa etiqueta se guarda en el snapshot y la pantalla la muestra en `.c-status-bar` como "<etiqueta> · Actualizado a las HH:MM" (`incidents.html:55`).
+- `cache_key` es el SHA-256 de la JQL final, así que cada cláusula distinta ya tiene su propia caché. Con `startOfMonth()` la JQL no lleva fechas de la app: la clave es la misma todos los días.
+- `routes_incidents.py`: `INCIDENT_FILTERS = tuple(LABELS)` (las cuatro sin rango); `parse_jira_filter` acepta cualquier valor del enum y `parse_incidents_filter` lo limita a `INCIDENT_FILTERS`. La plantilla arma el `<select>` desde `filters` y `filter_labels`, así que **no hay que tocar `incidents.html`**.
+- `routes_stats.py`: `FILTER_OPTION_LABELS = {**LABELS, RANGE: ...}` y el contexto pasa `jira_filters: list(JiraFilter)`; `stats.html:9` hace `filter_labels[item]` por cada miembro del enum. **Si solo agregáramos los valores al enum, Estadísticas fallaría al renderizar (falta la etiqueta) o, si los agregamos a `LABELS`, los mostraría en su selector.** `_jira_filter` usa `parse_jira_filter`, así que hoy aceptaría `current_month` en `/stats` y en `/stats/summary.json`.
+- `domain/summary.py`: `SummaryMeta.jira_filter` es un `JiraFilter`; el resumen se alimenta de `_jira_filter` de Estadísticas.
+- El campo de fecha se configura con `JIRA_CAMPO_FECHA` (`config.py:63`, lista cerrada `created`, `updated`, `resolutiondate`).
+- `tests/jira_fakes.py`: `FakeJira.jqls()` devuelve las JQL recibidas y `count(path)` las llamadas; sirven para afirmar la JQL exacta y el uso de la caché.
+
+**Decisiones de esta etapa:**
+1. **Estadísticas rechaza los valores nuevos (`400`).** Recomendación aplicada: Estadísticas declara su propia lista `STATS_FILTERS = (OPEN, WEEK, MONTH, YEAR, RANGE)`. Su selector se arma solo con esa lista (el contexto deja de usar `list(JiraFilter)`) y `_jira_filter` solo acepta esos valores. Por qué: el usuario pidió que Estadísticas y el resumen no cambien. Aceptar valores que el selector no ofrece sería un comportamiento oculto nuevo. Además, `meta.jira_filter` de `PeriodSummary` podría tomar valores nuevos, y eso es un cambio de contrato que obliga a actualizar la arquitectura de la fase 2 (`AGENTS.md`, "Dominio").
+2. **Una sola función para "filtro ofrecido por la pantalla" (`R-10`).** En vez de dos validaciones parecidas, `routes_incidents` expone `parse_offered_filter(raw_filter, offered)`: el vacío vale `open` y cualquier valor fuera de `offered` lanza `JiraRequestError` con `INVALID_INCIDENTS_FILTER_ERROR`. Incidencias la llama con `INCIDENT_FILTERS` y Estadísticas con `STATS_FILTERS`. Si `parse_jira_filter` o `parse_incidents_filter` quedan sin otro uso, se eliminan (en la tanda 2 hubo un rechazo por código muerto, `T-01`).
+3. **`INCIDENT_FILTERS` se declara explícito:** `(JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)`, ya no `tuple(LABELS)`, porque `LABELS` ahora incluye etiquetas que Incidencias no ofrece.
+4. **Cláusula de calendario con constantes de módulo** en `jql.py`: por ejemplo `CALENDAR_CLAUSE = "{field} >= {start}"` y `CALENDAR_STARTS = {CURRENT_MONTH: "startOfMonth()", CURRENT_YEAR: "startOfYear()"}`. Solo se interpolan el campo de la lista cerrada (ya validado por `_check_date_field`) y esas constantes, y la regla de "Jira" de `AGENTS.md` se mantiene. Como `open`, el filtro ignora `date_from` y `date_to`. `build_filter_clause` gana una rama explícita y deja de caer en `RELATIVE_DAYS` por descarte.
+5. **Etiquetas:** `ui_messages.FILTER_LABEL_CURRENT_MONTH = "Mes en curso"` y `FILTER_LABEL_CURRENT_YEAR = "Año en curso"`, agregadas a `LABELS`. La barra de estado queda, por ejemplo, "Mes en curso · Actualizado a las 10:42", sin cambiar la plantilla. Las etiquetas de `week`, `month` y `year` se quedan porque las usa Estadísticas.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/jql.py` — `CURRENT_MONTH` y `CURRENT_YEAR` en `JiraFilter`, constantes de la cláusula de calendario, rama en `build_filter_clause`, etiquetas en `LABELS`. Se actualizan el docstring del módulo y el de `JiraFilter`, que hoy dice "offered by the incidents screen".
+- `src/radar_equipo/web/ui_messages.py` — dos etiquetas nuevas.
+- `src/radar_equipo/web/routes_incidents.py` — `INCIDENT_FILTERS` explícito y `parse_offered_filter`.
+- `src/radar_equipo/web/routes_stats.py` — `STATS_FILTERS`, `FILTER_OPTION_LABELS` solo con esa lista, `jira_filters` del contexto y `_jira_filter` con `parse_offered_filter`.
+- `tests/unit/test_jql.py` — JQL, etiquetas y caché de los filtros nuevos; ajuste de `test_filter_enum_values`.
+- `tests/web/test_incidents_web.py` — selector, JQL enviada, `400` y ajuste de las pruebas que hoy usan `week` (`WEEK_PARAMS`, `FILTER_VALUES`, `test_incidents_filter_offers_only_the_four_filters_and_no_date_fields`): pasan a `current_month` y a tres opciones, y cuentan como nuevas (`T-12`).
+- `tests/web/test_stats_summary_web.py` — Estadísticas y resumen sin cambios y con `400` para los valores nuevos (ya tiene las pruebas del selector de Jira de Estadísticas).
+- `README.md` y `AGENTS.md` — ver abajo.
+
+**Documentación (R-09):**
+- `README.md`, tabla de filtros de **Incidencias Jira** (`README.md:152-157`): las filas pasan a `open` (por defecto), `current_month` ("Mes en curso": del campo `JIRA_CAMPO_FECHA` desde el primer día del mes) y `current_year` ("Año en curso": desde el 1 de enero). La frase del `400` nombra `week`, `month`, `year` y `range` como filtros que Incidencias no ofrece. Una línea aclara que Jira calcula el inicio del mes y del año con la zona horaria de la cuenta configurada. El párrafo de Estadísticas (`README.md:104`) no cambia.
+- `AGENTS.md`, "Jira": `jql.py` también interpola las funciones constantes `startOfMonth()`/`startOfYear()`, solo para `current_month`/`current_year` y siempre sobre el campo de la lista cerrada.
+- `AGENTS.md`, "Interfaz", párrafo de Incidencias (`AGENTS.md:101-107`): `INCIDENT_FILTERS` es `open`, `current_month` y `current_year`. Las dos pantallas validan con `parse_offered_filter`: Incidencias responde `400` ante `week`, `month`, `year` y `range`, y Estadísticas, que ofrece `STATS_FILTERS`, ante `current_month` y `current_year`. Se quita la mención a `parse_jira_filter` si desaparece.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias (`jql.py`) y funcionales web (`TestClient` con `FakeJira`), más la revisión visual breve del usuario.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - **JQL exacta (unitaria):** `build_filter_clause(CURRENT_MONTH, "created", None, None)` → `created >= startOfMonth()`; `CURRENT_YEAR` → `created >= startOfYear()`.
+  - **Campo configurado:** con `updated` y con `resolutiondate` → `updated >= startOfMonth()` y `resolutiondate >= startOfYear()`.
+  - **Sin fechas de la app:** con `date_from`/`date_to` dados, la cláusula es la misma que sin ellos y no contiene `20` ni comillas.
+  - **Campo fuera de la lista** (`summary`, `created OR 1=1`) con los filtros nuevos → `InvalidDateFieldError`. La prueba parametrizada existente sobre `list(JiraFilter)` ya los incluye al existir los valores.
+  - **JQL final:** `build_final_jql(BASE_JQL, clause(CURRENT_MONTH), "created")` → `(project = A OR project = B) AND created >= startOfMonth() ORDER BY priority DESC, created DESC`.
+  - **Caché:** las claves de `open`, `current_month`, `current_year` y `week` sobre la misma base son las cuatro distintas; la de `current_month` es igual al SHA-256 del texto fijo de arriba (no depende del día).
+  - **Etiquetas:** `filter_label(CURRENT_MONTH, None, None) == "Mes en curso"` y `filter_label(CURRENT_YEAR, None, None) == "Año en curso"`; las de `week`, `month` y `year` no cambian.
+  - **Enum:** `[m.value for m in JiraFilter]` incluye `current_month` y `current_year` además de los cinco de hoy (prueba modificada).
+  - **Selector de Incidencias (web):** `GET /incidents` → las opciones son, en orden, `open`, `current_month` y `current_year`, con los textos "Incidencias abiertas", "Mes en curso" y "Año en curso"; sin `week`, `month`, `year` ni `range`.
+  - **JQL enviada:** `GET /incidents?filter=current_month` → `200`, la última JQL de `FakeJira.jqls()` termina en `AND created >= startOfMonth() ORDER BY priority DESC, created DESC`, la opción `current_month` sale `selected` y el campo oculto de Refrescar vale `current_month`.
+  - **Barra de estado:** con `filter=current_year`, `.c-status-bar` dice "Año en curso · Actualizado a las …".
+  - **Refrescar:** `POST /incidents/refresh` con `filter=current_year` → `200`, llama otra vez a Jira aunque haya caché, con `startOfYear()`.
+  - **Caché en la pantalla:** `GET` de `current_month` dos veces → una sola llamada a Jira; luego `current_year` → una llamada más (dos en total).
+  - **`400` en `GET`:** `filter=week`, `month`, `year`, `range` y `foo` → `400` con "El filtro elegido no existe." y ninguna llamada a Jira.
+  - **`400` en Refrescar:** `POST /incidents/refresh` con los mismos valores → `400` y ninguna llamada a Jira.
+  - **Sin filtro:** `GET /incidents` → sigue usando `open`.
+  - **Estadísticas sin cambios:** `GET /stats` → el selector "Filtro de Jira" tiene exactamente `open`, `week`, `month`, `year` y `range`, con los mismos textos de hoy. Es de caracterización: pasa en el rojo y protege el verde.
+  - **Estadísticas rechaza los nuevos:** `GET /stats?jira_filter=current_month` y `GET /stats/summary.json?jira_filter=current_year` → `400` y ninguna llamada a Jira. Es de caracterización: hoy ya responden `400` porque el valor no existe, y debe seguir así con el valor en el enum.
+  - **Estadísticas sigue aceptando lo suyo:** `GET /stats?jira_filter=week` y `range` → `200`; las pruebas existentes siguen en verde.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/unit/test_jql.py tests/web/test_incidents_web.py tests/web/test_stats_summary_web.py tests/web/test_stats_web.py` y la suite completa con cobertura; `uv run diff-cover coverage.xml --compare-branch=<SHA base de la tanda 3> --fail-under=80`.
+- `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src`.
+- `grep -n "startOf" src/` solo encuentra constantes de `jql.py`.
+- **Revisión visual breve del usuario** con `uv run radar-equipo` y Jira configurado, en `/incidents`:
+  - el selector muestra solo "Incidencias abiertas", "Mes en curso" y "Año en curso";
+  - con "Mes en curso", la barra dice "Mes en curso · Actualizado a las …" y los tickets son los del mes (contrastar con el mismo filtro en Jira);
+  - "Año en curso" carga (si pasa de 2000 tickets, aparece el aviso de tope);
+  - en `/stats`, el selector de Jira sigue como antes.
+
+**Lista para aprobar cuando:**
+- `JiraFilter` tiene `current_month` y `current_year`, cuyas cláusulas son exactamente `<campo> >= startOfMonth()` y `<campo> >= startOfYear()`. Solo interpolan el campo de la lista cerrada y constantes de módulo (`R-05`, `R-07`), y en `jql.py` no entra ningún valor del navegador.
+- `/incidents` ofrece solo `open`, `current_month` y `current_year`, con "Incidencias abiertas", "Mes en curso" y "Año en curso". `week`, `month`, `year` y `range` responden `400` en `GET` y en Refrescar, sin llamar a Jira.
+- La barra de estado muestra "Mes en curso" o "Año en curso" antes de "· Actualizado …", sin cambios en `incidents.html`.
+- Cada filtro tiene su propia clave de caché, y la de los filtros de calendario no cambia con el día.
+- Estadísticas ofrece exactamente los mismos cinco filtros con los mismos textos, y `/stats` y `/stats/summary.json` responden `400` ante `current_month` y `current_year`. `PeriodSummary`, `domain/summary.py` y `stats.html` no cambian (`git diff`).
+- La lectura del filtro ofrecido vive en una sola función (`parse_offered_filter`) que usan las dos pantallas (`R-10`), y no queda código sin uso.
+- Los textos nuevos viven en `ui_messages.py` (`R-06`, `R-07`).
+- El usuario aprueba la revisión visual breve.
+- Documentación al día: `README.md` describe los tres filtros de Incidencias y la zona horaria de Jira, y `AGENTS.md` ("Jira" e "Interfaz") describe las funciones de calendario, `INCIDENT_FILTERS`, `STATS_FILTERS` y `parse_offered_filter`.
+
 ## Riesgos y cosas a vigilar
 
 - **Una tabla ancha estira la página dentro del `fieldset`** → `min-width: 0` en `.c-tabs` y `.c-tabs__panel`, y la tabla dentro de `.overflow-auto`; se mira en la revisión visual a 375 px.
@@ -225,6 +312,10 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 - **El `legend` dentro de un `fieldset` flexible** no participa del flex (lo dibuja el navegador). Va arriba de las pestañas, que es lo esperado; se confirma en la revisión visual.
 - **La pestaña elegida se pierde al refrescar o filtrar** (vuelve a la primera). Es lo acordado: no va en la URL. Queda escrito en `README.md`.
 - **Las pruebas que miran texto de toda la página** ven también los paneles ocultos → para afirmar a qué pestaña pertenece cada ticket se busca dentro del panel, no en `response.text`.
+- **Etapa 4: zona horaria de `startOfMonth()`/`startOfYear()`.** Jira las calcula con la zona horaria de la cuenta usada por la app, no con la hora de Santiago, y el corte puede moverse unas horas → queda escrito en `README.md` y se contrasta en la revisión visual.
+- **Etapa 4: caché al cambiar de mes.** La JQL de calendario no cambia de un día a otro, así que un snapshot del día 30 a las 23:55 puede servirse el día 1 a las 00:05, dentro de `JIRA_CACHE_TTL_MIN` → aceptable porque el TTL es corto y Refrescar ignora la caché; no se agrega lógica de fecha a la clave.
+- **Etapa 4: "Año en curso" puede traer muchos tickets.** El tope de 2000 y su aviso ya existen → se mira en la revisión visual.
+- **Etapa 4: valores nuevos que se cuelan en Estadísticas.** Su selector hoy recorre todo `JiraFilter` → `STATS_FILTERS` explícito y la prueba de caracterización del selector de `/stats`.
 
 ## Fuera de alcance
 
@@ -233,6 +324,8 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 - Marcar visualmente a las personas inactivas en su pestaña.
 - Usar `tabs` en otras pantallas.
 - Cambiar la paleta o agregar tokens nuevos.
+- Etapa 4: ofrecer "Mes en curso" o "Año en curso" en Estadísticas o en el resumen JSON, quitar `week`, `month`, `year` o `range` del enum, y cambiar `PeriodSummary`.
+- Etapa 4: ordenar los grupos de "Otros" con `casefold` (menor de la tanda 2). Queda fuera para no pasar más del tope de tamaño de la tanda 3; ver la respuesta al orquestador.
 
 ## Bitácora
 - Reporte de telemetría: `<dir>/vision-legacy/20261121_pestanas-incidencias.md`.
