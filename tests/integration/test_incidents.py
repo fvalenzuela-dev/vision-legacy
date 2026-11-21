@@ -811,6 +811,18 @@ def test_comment_unseen_follows_the_last_comment_author(
     assert first_ticket(view).comment_unseen is unseen
 
 
+def test_the_stored_snapshot_does_not_contain_the_comment_body(session: Session):
+    body = "private text of the comment"
+    comment = comment_field("acc-zoe")
+    comment["comments"][0]["body"] = {"type": "doc", "text": body}
+    fake = FakeJira([ok(issue_json("OPS-1", None, comment=comment))])
+
+    make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert only_snapshot(session).issues_json is not None
+    assert body not in (only_snapshot(session).issues_json or "")
+
+
 def test_two_services_sharing_a_client_read_myself_once_across_refreshes(session: Session):
     fake = FakeJira([ok(issue_json("OPS-1", None)), ok(issue_json("OPS-1", None))])
     settings = make_settings()
