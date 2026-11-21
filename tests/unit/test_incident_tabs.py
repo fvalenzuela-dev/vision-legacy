@@ -217,3 +217,17 @@ def test_inactive_tickets_stay_in_the_view_and_the_tab_total():
 
     assert len(view.people) == 1
     assert sum(tab.count for tab in tabs) == incidents.ticket_total(view)
+
+
+def test_outside_groups_are_sorted_ignoring_case():
+    view = make_view(
+        outside=[
+            OutsideAssignee(name="Zoe", tickets=[make_ticket("OPS-1")]),
+            OutsideAssignee(name="alberto", tickets=[make_ticket("OPS-2")]),
+            OutsideAssignee(name="Ana", tickets=[make_ticket("OPS-3")]),
+        ]
+    )
+
+    outside_tab = incidents.incident_tabs(view)[-1]
+
+    assert [group.name for group in outside_tab.groups] == ["alberto", "Ana", "Zoe"]
