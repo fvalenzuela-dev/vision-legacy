@@ -61,18 +61,12 @@ class Person(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
-class Area(Base):
-    """Area that originates interruptions."""
-
-    __tablename__ = "area"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String(NAME_MAX_LENGTH), unique=True)
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
-
-
 class Record(Base):
-    """Meeting, emergency or unofficial task logged for the team."""
+    """Meeting, emergency or unofficial task logged for the team.
+
+    The ``record.area_id`` column and the ``area`` table still exist in the database as legacy
+    data. They are deliberately not mapped, so no ORM path can read or write them.
+    """
 
     __tablename__ = "record"
     __table_args__ = (
@@ -88,7 +82,6 @@ class Record(Base):
     date: Mapped[date] = mapped_column(Date)
     duration_min: Mapped[int] = mapped_column(Integer)
     requester: Mapped[str | None] = mapped_column(String(REQUESTER_MAX_LENGTH))
-    area_id: Mapped[int | None] = mapped_column(ForeignKey("area.id"))
     impact: Mapped[str | None] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

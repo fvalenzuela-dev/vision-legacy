@@ -60,6 +60,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Alembic se configura en `[tool.alembic]` de `pyproject.toml`; `migrations/env.py` toma la ruta de
   `Settings.db_path`. Aplicar a mano: `uv run alembic upgrade head`.
 - Crear una migración: `uv run alembic revision -m "..."`.
+- La tabla `area` y la columna `record.area_id` quedan en la base como datos heredados: el modelo
+  no las mapea y ninguna migración las borra ni las modifica.
 - Sin tipos exclusivos de SQLite; los datos JSON se guardan como texto.
 - Las pruebas usan bases temporales en `tmp_path`, nunca `data/radar.db`.
 
