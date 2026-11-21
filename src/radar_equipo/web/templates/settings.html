@@ -43,38 +43,6 @@
   <button type="submit">{{ ui.ADD_PERSON_BUTTON }}</button>
 </form>
 
-<h2>{{ ui.AREAS_HEADING }}</h2>
-{% if not areas %}<p>{{ ui.NO_AREAS_TEXT }}</p>{% endif %}
-<div class="overflow-auto">
-<table>
-  {% for area in areas %}
-  <tr class="{{ '' if area.active else 'inactive' }}">
-    <td>
-      <form method="post" action="/settings/areas/{{ area.id }}">
-        <input name="name" value="{{ area.name }}" aria-label="{{ ui.NAME_LABEL }}" required>
-        <button type="submit" class="secondary outline">{{ ui.SAVE_BUTTON }}</button>
-      </form>
-    </td>
-    <td>{{ ui.ACTIVE_STATUS if area.active else ui.INACTIVE_STATUS }}</td>
-    <td>
-      <form method="post" action="/settings/areas/{{ area.id }}">
-        {% if area.active %}
-        <input type="hidden" name="action" value="deactivate">
-        <button type="submit" class="secondary outline">{{ ui.DEACTIVATE_BUTTON }}</button>
-        {% else %}
-        <input type="hidden" name="action" value="activate">
-        <button type="submit" class="secondary outline">{{ ui.ACTIVATE_BUTTON }}</button>
-        {% endif %}
-      </form>
-    </td>
-  </tr>
-  {% endfor %}
-</table>
-</div>
-<form method="post" action="/settings/areas">
-  <input name="name" placeholder="{{ ui.NAME_LABEL }}" aria-label="{{ ui.NAME_LABEL }}" required>
-  <button type="submit">{{ ui.ADD_AREA_BUTTON }}</button>
-</form>
 <h2>{{ ui.JIRA_HEADING }}</h2>
 <p>
   {% if jira.state == states.NOT_CONFIGURED %}{{ ui.JIRA_NOT_CONFIGURED_TEXT }}

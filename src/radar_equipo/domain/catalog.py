@@ -1,4 +1,4 @@
-"""Catalog of people and areas: validation, duplicate detection and (de)activation.
+"""Catalog of people: validation, duplicate detection and (de)activation.
 
 Entries are never deleted; they are deactivated so the history keeps its references.
 """
@@ -13,9 +13,9 @@ from radar_equipo.messages import (
     INVALID_NAME_MESSAGE,
     NOT_FOUND_MESSAGE,
 )
-from radar_equipo.models import NAME_MAX_LENGTH, Area, Person
+from radar_equipo.models import NAME_MAX_LENGTH, Person
 
-type CatalogEntry = Person | Area
+type CatalogEntry = Person
 
 
 class CatalogError(Exception):
@@ -222,72 +222,3 @@ def list_people(session: Session, active_only: bool = False) -> list[Person]:
         The matching people.
     """
     return _list_entries(session, Person, active_only)
-
-
-def create_area(session: Session, name: str) -> Area:
-    """Create an active area.
-
-    Args:
-        session: Database session.
-        name: Area name; trimmed and unique ignoring case.
-
-    Returns:
-        The persisted area.
-
-    Raises:
-        ValidationError: If the name is empty or longer than 100 characters.
-        DuplicateNameError: If another area has the same name, ignoring case.
-    """
-    return _create_entry(session, Area, name)
-
-
-def update_area(session: Session, area_id: int, name: str) -> Area:
-    """Rename an area.
-
-    Args:
-        session: Database session.
-        area_id: Id of the area to edit.
-        name: New name; trimmed and unique ignoring case.
-
-    Returns:
-        The updated area.
-
-    Raises:
-        NotFoundError: If the area does not exist.
-        ValidationError: If the name is empty or longer than 100 characters.
-        DuplicateNameError: If another area has the same name, ignoring case.
-    """
-    area = _rename_entry(session, Area, area_id, name)
-    session.commit()
-    return area
-
-
-def deactivate_area(session: Session, area_id: int) -> Area:
-    """Deactivate an area, keeping all its data.
-
-    Raises:
-        NotFoundError: If the area does not exist.
-    """
-    return _set_active(session, Area, area_id, active=False)
-
-
-def activate_area(session: Session, area_id: int) -> Area:
-    """Activate an area again.
-
-    Raises:
-        NotFoundError: If the area does not exist.
-    """
-    return _set_active(session, Area, area_id, active=True)
-
-
-def list_areas(session: Session, active_only: bool = False) -> list[Area]:
-    """List areas ordered by name.
-
-    Args:
-        session: Database session.
-        active_only: When true, inactive areas are left out.
-
-    Returns:
-        The matching areas.
-    """
-    return _list_entries(session, Area, active_only)

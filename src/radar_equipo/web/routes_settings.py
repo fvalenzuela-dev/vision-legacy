@@ -1,4 +1,4 @@
-"""Settings screen: create, edit and deactivate people and areas."""
+"""Settings screen: create, edit and deactivate people."""
 
 from collections.abc import Callable
 from functools import partial
@@ -57,7 +57,7 @@ def _render_settings(
     jira_users: list[JiraUser] | None = None,
     search_person_id: int | None = None,
 ) -> HTMLResponse:
-    """Render the settings screen with every person and area, optionally with an error.
+    """Render the settings screen with every person, optionally with an error.
 
     Args:
         request: Current request; its application state holds the Jira connection.
@@ -68,7 +68,6 @@ def _render_settings(
     """
     context = {
         "people": catalog.list_people(session),
-        "areas": catalog.list_areas(session),
         "error": error,
         "jira": request.app.state.jira_connection,
         "states": ConnectionState,
@@ -146,7 +145,7 @@ def _apply_change(
 
 @router.get(SETTINGS_PATH, response_class=HTMLResponse)
 def show_settings(request: Request, session: SessionDep) -> HTMLResponse:
-    """Show the people and areas catalogs."""
+    """Show the people catalog."""
     return _render_settings(request, session)
 
 
@@ -188,36 +187,6 @@ def edit_person(
             _update_person_with_account, session, person_id, name, email, jira_account_id
         )
     return _apply_change(request, session, change, ui_messages.PERSON_DUPLICATE_NAME_ERROR)
-
-
-@router.post("/settings/areas")
-def create_area(request: Request, session: SessionDep, name: NameForm) -> Response:
-    """Create an area, or show the validation error in Spanish."""
-    return _apply_change(
-        request,
-        session,
-        partial(catalog.create_area, session, name),
-        ui_messages.AREA_DUPLICATE_NAME_ERROR,
-    )
-
-
-@router.post("/settings/areas/{area_id}")
-def edit_area(
-    area_id: int,
-    request: Request,
-    session: SessionDep,
-    name: OptionalForm = "",
-    action: OptionalForm = "",
-) -> Response:
-    """Rename an area or, with ``action``, activate or deactivate it."""
-    change: Callable[[], object]
-    if action == DEACTIVATE_ACTION:
-        change = partial(catalog.deactivate_area, session, area_id)
-    elif action == ACTIVATE_ACTION:
-        change = partial(catalog.activate_area, session, area_id)
-    else:
-        change = partial(catalog.update_area, session, area_id, name)
-    return _apply_change(request, session, change, ui_messages.AREA_DUPLICATE_NAME_ERROR)
 
 
 def _parse_person_id(raw: str) -> int | None:

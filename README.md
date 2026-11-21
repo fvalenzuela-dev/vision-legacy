@@ -49,9 +49,9 @@ uv run radar-equipo
 Abra `http://127.0.0.1:8000` (o el puerto configurado). La aplicación escucha siempre en
 `127.0.0.1`; no hay opción para cambiarlo.
 
-Primer paso: abra **Configuración** (`/settings`) y cargue las personas del equipo y las áreas.
-Cada persona puede tener un `accountId` de Jira, que se pega a mano (es opcional). Las personas y
-las áreas no se borran: se desactivan, y los registros anteriores conservan su referencia.
+Primer paso: abra **Configuración** (`/settings`) y cargue las personas del equipo.
+Cada persona puede tener un `accountId` de Jira, que se pega a mano (es opcional). Las personas no
+se borran: se desactivan, y los registros anteriores conservan su referencia.
 
 Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
 (`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
