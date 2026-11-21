@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ ui.RECORDS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
+{% block content %}
+<h1>{{ ui.RECORDS_TITLE }}</h1>
+{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+
+<form method="get" action="{{ records_path }}" hx-get="{{ records_path }}" hx-target="#records-table"
+      hx-trigger="change, keyup changed delay:300ms from:#issue_key" hx-push-url="true">
+  <label>{{ ui.DATE_FROM_LABEL }} <input type="date" name="date_from" value="{{ filters.date_from or '' }}"></label>
+  <label>{{ ui.DATE_TO_LABEL }} <input type="date" name="date_to" value="{{ filters.date_to or '' }}"></label>
+  <label>{{ ui.KIND_LEGEND }}
+    <select name="kind">
+      <option value="">{{ ui.ALL_OPTION }}</option>
+      {% for value, label in kinds.items() %}
+      <option value="{{ value }}" {{ 'selected' if filters.kind == value else '' }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>{{ ui.PERSON_FILTER_LABEL }}
+    <select name="person_id">
+      <option value="">{{ ui.ALL_OPTION }}</option>
+      {% for person in people %}
+      <option value="{{ person.id }}" {{ 'selected' if filters.person_id == person.id else '' }}>{{ person.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>{{ ui.AREA_LABEL }}
+    <select name="area_id">
+      <option value="">{{ ui.ALL_OPTION }}</option>
+      {% for area in areas %}
+      <option value="{{ area.id }}" {{ 'selected' if filters.area_id == area.id else '' }}>{{ area.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>{{ ui.ISSUES_LEGEND }} <input id="issue_key" name="issue_key" value="{{ filters.issue_key or '' }}"></label>
+  <button type="submit">{{ ui.FILTER_BUTTON }}</button>
+</form>
+
+<div id="records-table">
+  {% include "records_table.html" %}
+</div>
+{% endblock %}

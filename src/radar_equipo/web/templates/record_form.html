@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}{{ ui.RECORD_FORM_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
+{% block title %}{{ form_title }} · {{ ui.APP_TITLE }}{% endblock %}
 {% block content %}
-<h1>{{ ui.RECORD_FORM_TITLE }}</h1>
+<h1>{{ form_title }}</h1>
 {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
 {% for error in errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
 
-<form method="post" action="/records">
+<form method="post" action="{{ form_action }}">
   <fieldset>
     <legend>{{ ui.KIND_LEGEND }}</legend>
     {% for value, label in ui.KIND_LABELS.items() %}

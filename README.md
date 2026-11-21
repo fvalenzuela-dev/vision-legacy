@@ -61,6 +61,16 @@ hay errores, se conservan los valores ingresados. Para precargar un issue use
 `/records/new?issue_key=PROJ-123`; para **duplicar un registro**, `/records/new?from_record=<id>`
 (copia tipo, personas, área, issues y descripción, con la fecha de hoy).
 
+Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
+página por rango de fechas, tipo, persona, área e issue, y se pagina de a 50. Cada fila tiene
+**Editar** (el mismo formulario, con los datos del registro) y **Eliminar** (pide confirmación; el
+registro deja de mostrarse pero se conserva en la base). **Exportar CSV**
+(`/records/export.csv`, con los mismos filtros y todas las páginas) descarga
+`registros_<desde>_<hasta>.csv` en UTF-8 con BOM y separador `;`, el formato que Excel abre sin
+pasos extra con configuración regional de Chile. Las celdas que empiezan con `=`, `+`, `-` o `@`
+se prefijan con `'` para que no se ejecuten como fórmulas. El formato se cambia en las constantes
+de `src/radar_equipo/web/csv_export.py`.
+
 ## Datos
 
 La base SQLite queda en `data/radar.db` (o en `RADAR_DB_PATH`) y se crea sola al arrancar, en modo

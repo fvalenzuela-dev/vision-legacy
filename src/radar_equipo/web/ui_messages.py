@@ -12,6 +12,7 @@ from radar_equipo.models import MAX_DURATION_MIN, MIN_DURATION_MIN, REQUESTER_MA
 APP_TITLE = "Radar Equipo"
 MENU_SETTINGS = "Configuración"
 MENU_RECORD_FORM = "Registrar"
+MENU_RECORDS = "Registros"
 SETTINGS_TITLE = "Configuración"
 PEOPLE_HEADING = "Personas"
 AREAS_HEADING = "Áreas"
@@ -78,3 +79,36 @@ INVALID_ISSUES_ERROR = (
     f"Revise los issues: use el formato PROJ-123, sin repetir y hasta {MAX_ISSUES}."
 )
 INVALID_FORM_ERROR = "Revise los datos ingresados."
+
+RECORDS_TITLE = "Registros"
+RECORD_EDIT_TITLE = "Editar registro"
+DATE_FROM_LABEL = "Desde"
+DATE_TO_LABEL = "Hasta"
+PERSON_FILTER_LABEL = "Persona"
+ALL_OPTION = "Todos"
+FILTER_BUTTON = "Filtrar"
+MINUTES_HEADING = "Minutos"
+ACTIONS_HEADING = "Acciones"
+EDIT_LINK = "Editar"
+DELETE_BUTTON = "Eliminar"
+DELETE_CONFIRMATION = "¿Eliminar este registro?"
+EXPORT_CSV_LINK = "Exportar CSV"
+NO_RECORDS_TEXT = "No hay registros para los filtros elegidos."
+PREVIOUS_PAGE_LINK = "Anterior"
+NEXT_PAGE_LINK = "Siguiente"
+RECORD_UPDATED_NOTICE = "El registro se actualizó correctamente."
+RECORD_DELETED_NOTICE = "El registro se eliminó correctamente."
+CSV_HEADERS = (
+    "Fecha",
+    "Tipo",
+    "Duración (min)",
+    "Personas",
+    "Área",
+    "Solicitante",
+    "Impacto",
+    "Descripción",
+    "Issues",
+)
+CSV_FILENAME = "registros_{date_from}_{date_to}.csv"
+CSV_OPEN_START = "inicio"
+CSV_OPEN_END = "fin"
