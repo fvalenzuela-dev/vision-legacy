@@ -504,7 +504,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 - Documentación al día: `README.md` explica el listado y la exportación.
 
 ### Etapa 11 — Dominio de estadísticas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 10
 
 **Qué vamos a hacer:** agregamos `domain/stats.py` con `compute_stats(session, date_from, date_to) -> StatsReport` (Pydantic), calculado con consultas SQL de SQLAlchemy y excluyendo los registros borrados. Reglas (de la arquitectura, `radar-equipo.md:184`):
@@ -553,7 +553,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 - Documentación al día: `AGENTS.md` define horas-persona y la semana ISO.
 
 ### Etapa 12 — Pantalla "Estadísticas" y exportación CSV
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 10
 
 **Qué vamos a hacer:** creamos `GET /stats?from=&to=` (por defecto, los últimos 30 días hasta hoy en Santiago), con tablas del equipo, por miembro (selector de persona que filtra con HTMX), top de áreas, solicitantes e issues, y la serie semanal. `GET /stats/export.csv?from=&to=&section=` exporta una sección (`by_kind`, `by_member`, `areas`, `requesters`, `issues`, `weekly`; enum cerrado), reutilizando `csv_export.py`. El conteo de tickets de Jira llega en la etapa 17.
@@ -876,3 +876,4 @@ Agregamos `GET /stats/summary.json?from=&to=&jira_filter=` (descarga `resumen_<d
 - Tanda 7 (E8): base `1aefb8e` · E8 APROBADA (reviewer 0.86, test-reviewer 0.92) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E7 (`pydantic` explícito, commit `39978f0`). Menores: atomicidad persona + accountId compensada en la web (mover al dominio: `create_person`/`update_person` con `jira_account_id`); búsqueda 404 duplicada en la ruta; plantillas con literales de acciones y rutas; AGENTS.md sin `web/ui_messages.py` ni `web/deps.py` en "Estructura" y una línea > 100 caracteres.
 - Tanda 8 (E9): base `c92dbb8` · E9 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E8 (AGENTS.md, commit `3dfc04e`) y la corrección de un bug de E7 (textos opcionales en blanco en `RecordInput`, regresión `ff73c62`). Menores: el tope de 10 issues en la precarga depende solo del recorte de `_render_form`; los issues copiados se ordenan por clave; mensaje poco preciso ante un id de persona no numérico.
 - Tanda 9 (E10): base `78bf855` · E10 APROBADA (reviewer 0.85, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E7 (`kind: RecordKind`, `page >= 1`; commits `129f145`, `e6241b2`). Pendiente: prueba manual del CSV en Excel por el usuario. Menores: separador `', '` repetido en la plantilla; README no menciona tab/CR en la neutralización; restauración de historial HTMX sin caché devuelve solo el fragmento; tras editar/borrar se pierden los filtros; página vacía si el total es múltiplo de 50.
+- Tanda 10 (E11, E12): base `7e55a16` · E11 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.94; mutación stats.py 94,6 %, periods.py 100 %) · E12 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.94) · cobertura global 100 % · tiempos en el reporte. Corregido: OverflowError con fechas extremas (nunca 500), errores de período por tipo. Pendiente: prueba manual de Estadísticas en el navegador por el usuario. Menores: mutante sobreviviente en el cálculo de semanas cuando `date_to` es domingo (falta prueba de claves exactas); `try` de `_load_report` abarca también `compute_stats`; `person_minutes` en `MemberStats.by_kind` guarda minutos simples; solicitante mostrado en minúsculas.
