@@ -9,8 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
-from issue_sql import insert_record_issue, read_record_issues
 from html_tree import has_class, parse_elements
+from issue_sql import insert_record_issue, read_record_issues
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record
 from radar_equipo.web import deps
