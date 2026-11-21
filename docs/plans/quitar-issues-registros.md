@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/quitar-issues-registros` (ya existe, creada desde `main` en `f0a5eb4`)
 **Fecha:** 2026-11-21
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -272,7 +272,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Uso", Registrar) ya no menciona issues ni la precarga por `issue_key`.
 
 ### Etapa 6 — Modelo y mensajes sin `RecordIssue` (los datos quedan en la base)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 5
 
 **Qué vamos a hacer:** dejamos de mapear `RecordIssue` en `models.py` y borramos `RELATION_VALUES` e `ISSUE_KEY_MAX_LENGTH`, que solo usaba esa clase. Quitamos de `messages.py` `INVALID_ISSUE_KEY_MESSAGE` y `DUPLICATE_ISSUE_KEY_MESSAGE`, sin uso desde la etapa 5. **No** se crea ninguna migración: la tabla `record_issue` sigue en la base con sus datos y su `CHECK` (decisión 1). Si quedó alguna referencia, mypy y las pruebas la delatan.
@@ -334,3 +334,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 2 (base `1d9d9a2`): E3 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: la arquitectura ya describe el estado final (se cumple al cerrar E4 y E5); `read_record_issues` de `tests/issue_sql.py` aún sin uso (lo usa E5); solapamiento leve entre pruebas de áreas e issues en `test_summary.py`.
 - Tanda 3 (base `918f751`): E4 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: ninguna prueba afirma `hx-trigger="change"` en Registros; `ISSUE_HEADER` de la prueba duplica `ui_messages.ISSUES_LEGEND` (desaparece en E5).
 - Tanda 4 (base `baae8cd`): E5 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Incluye el menor de E4 (`2ff075b`, aserción `hx-trigger="change"`). Menores: el `grep` sobre `tests` del criterio deja 4 coincidencias, todas aserciones de ausencia o campos sobrantes del `POST` (cumple el espíritu); `_validation_errors` podría no depender de la clave `""`; la aserción `count_record_issues == 0` al crear es débil por sí sola.
+- Tanda 5 (base `e19f29c`): E6 APROBADA (reviewer 0.92, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: la prueba de borrado lógico en `test_models.py` usa el ORM (el dominio ya lo cubre `test_records.py`); `alembic check` no funciona porque `migrations/env.py` no define `target_metadata`; si algún día se configura, el autogenerate propondría borrar `record_issue`, `area` y `record.area_id`.
