@@ -223,7 +223,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Uso", Registros) ya no menciona el filtro por issue.
 
 ### Etapa 5 — Formulario de registro sin issues (alta, edición, duplicar y precarga), conservando los vínculos
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** quitamos el fieldset "Issues de Jira" del formulario de alta, edición y duplicado, y la precarga por `?issue_key=`. Se mantienen Tipo, Fecha, Duración, Personas, Solicitante, Impacto y Descripción (decidido por el usuario). En el dominio sale todo lo de issues de `records.py` y `_replace_links` pasa a reemplazar solo las personas: crear o editar ya no lee ni escribe `record_issue`, así que un registro editado **conserva** sus vínculos heredados (decisión 1). Este cambio de dominio va en la misma etapa que el formulario: separado, editar borraría los vínculos.
@@ -333,3 +333,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 1 (base `b5114b1`): E1 APROBADA (reviewer 0.93, test-reviewer 0.95) · E2 APROBADA (reviewer 0.93, test-reviewer 0.95) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: `README.md:90` quedó con una línea corta tras el reflujo; `test_incidents_tables_have_no_empty_header` cuenta `<th>`/`<table>` literales; la fixture de stats ya no tiene registros con issues.
 - Tanda 2 (base `1d9d9a2`): E3 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: la arquitectura ya describe el estado final (se cumple al cerrar E4 y E5); `read_record_issues` de `tests/issue_sql.py` aún sin uso (lo usa E5); solapamiento leve entre pruebas de áreas e issues en `test_summary.py`.
 - Tanda 3 (base `918f751`): E4 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: ninguna prueba afirma `hx-trigger="change"` en Registros; `ISSUE_HEADER` de la prueba duplica `ui_messages.ISSUES_LEGEND` (desaparece en E5).
+- Tanda 4 (base `baae8cd`): E5 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Incluye el menor de E4 (`2ff075b`, aserción `hx-trigger="change"`). Menores: el `grep` sobre `tests` del criterio deja 4 coincidencias, todas aserciones de ausencia o campos sobrantes del `POST` (cumple el espíritu); `_validation_errors` podría no depender de la clave `""`; la aserción `count_record_issues == 0` al crear es débil por sí sola.
