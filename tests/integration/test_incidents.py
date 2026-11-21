@@ -30,25 +30,45 @@ OPEN = JiraFilter.OPEN
 WEEK = JiraFilter.WEEK
 RANGE = JiraFilter.RANGE
 FIRST_DAY = dt.date(2026, 1, 1)
+OLD_PAYLOAD_AGE_MIN = 1
 
 type Reply = httpx.Response | Exception
 
 
+def link_json(issue_key: str, category: str = "indeterminate") -> dict[str, Any]:
+    return {
+        "type": {"name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
+        "outwardIssue": {
+            "key": issue_key,
+            "fields": {
+                "summary": f"Summary of {issue_key}",
+                "status": {"name": "Some state", "statusCategory": {"key": category}},
+            },
+        },
+    }
+
+
 def issue_json(
-    issue_key: str, account_id: str | None = "acc-1", name: str = "Ana"
+    issue_key: str,
+    account_id: str | None = "acc-1",
+    name: str = "Ana",
+    links: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     assignee = None if account_id is None else {"accountId": account_id, "displayName": name}
+    fields: dict[str, Any] = {
+        "summary": f"Summary of {issue_key}",
+        "status": {"name": "Open"},
+        "assignee": assignee,
+        "priority": {"name": "High"},
+        "created": "2026-11-01T10:00:00.000-0300",
+        "updated": "2026-11-02T10:00:00.000-0300",
+        "resolutiondate": None,
+    }
+    if links is not None:
+        fields["issuelinks"] = links
     return {
         "key": issue_key,
-        "fields": {
-            "summary": f"Summary of {issue_key}",
-            "status": {"name": "Open"},
-            "assignee": assignee,
-            "priority": {"name": "High"},
-            "created": "2026-11-01T10:00:00.000-0300",
-            "updated": "2026-11-02T10:00:00.000-0300",
-            "resolutiondate": None,
-        },
+        "fields": fields,
     }
 
 
@@ -604,3 +624,114 @@ def test_ticket_total_is_none_without_a_usable_snapshot(status: IncidentsStatus)
     view = incidents.IncidentsView(status=status)
 
     assert incidents.ticket_total(view) is None
+
+
+def first_ticket(view: incidents.IncidentsView) -> incidents.IncidentTicket:
+    return view.unassigned[0]
+
+
+def test_tickets_carry_their_links_with_urls_and_open_ones_first(session: Session):
+    links = [link_json("OPS-10"), link_json("OPS-11", "done"), link_json("OPS-12", "new")]
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=links))])
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    ticket = first_ticket(view)
+    assert [link.issue_key for link in ticket.links] == ["OPS-10", "OPS-12", "OPS-11"]
+    assert [link.url for link in ticket.links] == [
+        "https://acme.atlassian.net/browse/OPS-10",
+        "https://acme.atlassian.net/browse/OPS-12",
+        "https://acme.atlassian.net/browse/OPS-11",
+    ]
+    assert [link.relation for link in ticket.links] == ["blocks"] * 3
+    assert [link.done for link in ticket.links] == [False, False, True]
+    assert ticket.linked_total == 3
+    assert ticket.linked_open == 2
+
+
+def test_a_ticket_without_links_has_zero_counts(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None))])
+
+    ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
+
+    assert ticket.links == ()
+    assert ticket.linked_total == 0
+    assert ticket.linked_open == 0
+
+
+def test_links_survive_the_cache(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=[link_json("OPS-10")]))])
+    service = make_service(session, fake)
+
+    first = first_ticket(service.get_incidents(OPEN, None, None))
+    cached = first_ticket(service.get_incidents(OPEN, None, None))
+
+    assert len(fake.requests) == 1
+    assert cached.links == first.links
+    assert cached.linked_total == 1
+
+
+def test_a_snapshot_of_the_old_format_is_not_reused_inside_the_ttl(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None)), ok(issue_json("OPS-2", None))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    row = only_snapshot(session)
+    old = json.loads(row.issues_json or "")
+    old.pop("version", None)
+    row.issues_json = json.dumps(old)
+    session.commit()
+    clock.advance(OLD_PAYLOAD_AGE_MIN)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert [t.issue_key for t in view.unassigned] == ["OPS-2"]
+    assert (
+        json.loads(only_snapshot(session).issues_json or "")["version"] == incidents.PAYLOAD_VERSION
+    )
+
+
+def test_a_snapshot_of_the_old_format_is_served_as_stale_when_jira_fails(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None)), httpx.Response(503), httpx.Response(503)])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    row = only_snapshot(session)
+    old = json.loads(row.issues_json or "")
+    old.pop("version", None)
+    for issue in old["issues"]:
+        issue.pop("links", None)
+    row.issues_json = json.dumps(old)
+    session.commit()
+    clock.advance(OLD_PAYLOAD_AGE_MIN)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.status is IncidentsStatus.OK
+    assert view.stale is True
+    assert any(SANTIAGO_TIME_TEXT in warning for warning in view.warnings)
+    assert first_ticket(view).links == ()
+
+
+def test_the_payload_version_is_stored_in_the_snapshot(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None))])
+
+    make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 2
+
+
+def test_links_do_not_change_the_ticket_counts(session: Session):
+    plain = FakeJira([ok(issue_json("OPS-1", None), issue_json("OPS-2", "acc-zoe", "Zoe"))])
+    linked_issues = [
+        issue_json("OPS-1", None, links=[link_json("OPS-10")]),
+        issue_json("OPS-2", "acc-zoe", "Zoe", links=[link_json("OPS-11"), link_json("OPS-12")]),
+    ]
+    with_links = FakeJira([ok(*linked_issues)])
+
+    plain_view = make_service(session, plain).get_incidents(OPEN, None, None)
+    linked_view = make_service(session, with_links).get_incidents(OPEN, None, None, True)
+
+    assert incidents.ticket_total(linked_view) == incidents.ticket_total(plain_view) == 2
+    assert len(incidents.all_tickets(linked_view)) == len(incidents.all_tickets(plain_view))

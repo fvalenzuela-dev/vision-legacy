@@ -29,6 +29,7 @@ EXPECTED_FIELDS = [
     "created",
     "updated",
     "resolutiondate",
+    "issuelinks",
 ]
 MAX_PAGES = 20
 PAGE_SIZE = 100
@@ -41,6 +42,7 @@ PUBLIC_METHODS = {
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
 PEOPLE_FIELDS = ["assignee"]
+SCRIPT_SUMMARY = "<script>alert(1)</script>"
 
 type Reply = httpx.Response | Exception
 
@@ -716,3 +718,170 @@ def test_private_request_methods_take_no_params_argument(name: str):
     method = getattr(JiraClient, name)
 
     assert "params" not in inspect.signature(method).parameters
+
+
+def link_json(
+    side: str = "outwardIssue",
+    issue_key: str = "OPS-9",
+    status: dict[str, Any] | None = None,
+    **type_overrides: Any,
+) -> dict[str, Any]:
+    link_type: dict[str, Any] = {"name": "Blocks", "inward": "is blocked by", "outward": "blocks"}
+    link_type.update(type_overrides)
+    linked: dict[str, Any] = {
+        "key": issue_key,
+        "fields": {
+            "summary": f"Summary of {issue_key}",
+            "status": status
+            if status is not None
+            else {"name": "In Progress", "statusCategory": {"key": "indeterminate"}},
+        },
+    }
+    return {"type": link_type, side: linked}
+
+
+def links_of(*links: Any, **fields: Any) -> tuple[Any, ...]:
+    reply = httpx.Response(
+        200, json={"issues": [issue_json("OPS-1", issuelinks=list(links), **fields)]}
+    )
+    issue = make_client(FakeJira([reply])).search_issues(JQL).issues[0]
+    return tuple(issue.links)
+
+
+def test_outward_link_becomes_a_linked_issue_with_the_outward_text():
+    links = links_of(link_json("outwardIssue"))
+
+    assert links == (
+        jira_client.LinkedIssue(
+            relation="blocks",
+            issue_key="OPS-9",
+            summary="Summary of OPS-9",
+            status="In Progress",
+            done=False,
+        ),
+    )
+
+
+def test_inward_link_uses_the_inward_text():
+    links = links_of(link_json("inwardIssue"))
+
+    assert len(links) == 1
+    assert links[0].relation == "is blocked by"
+    assert links[0].issue_key == "OPS-9"
+
+
+@pytest.mark.parametrize(
+    ("category", "done"),
+    [("done", True), ("new", False), ("indeterminate", False)],
+)
+def test_done_comes_from_the_status_category(category: str, done: bool):
+    status = {"name": "Whatever", "statusCategory": {"key": category}}
+
+    links = links_of(link_json(status=status))
+
+    assert len(links) == 1
+    assert links[0].done is done
+
+
+def test_a_status_named_done_in_an_open_category_is_not_done():
+    status = {"name": "Done", "statusCategory": {"key": "indeterminate"}}
+
+    links = links_of(link_json(status=status))
+
+    assert len(links) == 1
+    assert links[0].status == "Done"
+    assert links[0].done is False
+
+
+@pytest.mark.parametrize(
+    "overrides", [{"inward": None, "outward": None}, {"inward": "", "outward": ""}]
+)
+def test_a_type_without_direction_texts_falls_back_to_its_name(overrides: dict[str, Any]):
+    links = links_of(link_json("outwardIssue", **overrides), link_json("inwardIssue", **overrides))
+
+    assert [link.relation for link in links] == ["Blocks", "Blocks"]
+
+
+@pytest.mark.parametrize("missing", ["absent", "null", "empty"])
+def test_missing_null_or_empty_issuelinks_gives_no_links(missing: str):
+    fields: dict[str, Any] = {}
+    if missing == "null":
+        fields["issuelinks"] = None
+    reply_issue = issue_json("OPS-1", **fields)
+    if missing == "empty":
+        reply_issue["fields"]["issuelinks"] = []
+    reply = httpx.Response(200, json={"issues": [reply_issue]})
+
+    issue = make_client(FakeJira([reply])).search_issues(JQL).issues[0]
+
+    assert issue.links == ()
+
+
+@pytest.mark.parametrize("value", ["x", {"a": 1}, 5])
+def test_issuelinks_that_is_not_a_list_raises_unavailable(value: Any):
+    reply = httpx.Response(200, json={"issues": [issue_json("OPS-1", issuelinks=value)]})
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(FakeJira([reply])).search_issues(JQL)
+
+
+def test_unusable_links_are_skipped_and_the_valid_one_is_kept():
+    keyless = link_json("outwardIssue")
+    del keyless["outwardIssue"]["key"]
+    sideless = {"type": {"name": "Blocks"}}
+
+    links = links_of(keyless, sideless, "text", link_json("inwardIssue", "OPS-7"))
+
+    assert [link.issue_key for link in links] == ["OPS-7"]
+
+
+def test_a_linked_issue_without_status_or_summary_gets_empty_values():
+    link = link_json("outwardIssue")
+    del link["outwardIssue"]["fields"]["status"]
+    del link["outwardIssue"]["fields"]["summary"]
+
+    links = links_of(link)
+
+    assert len(links) == 1
+    assert links[0].status == ""
+    assert links[0].summary == ""
+    assert links[0].done is False
+
+
+def test_a_linked_issue_without_fields_gets_empty_values():
+    link = link_json("outwardIssue")
+    del link["outwardIssue"]["fields"]
+
+    links = links_of(link)
+
+    assert len(links) == 1
+    assert links[0].summary == ""
+    assert links[0].done is False
+
+
+def test_a_linked_summary_is_stored_verbatim():
+    link = link_json("outwardIssue")
+    link["outwardIssue"]["fields"]["summary"] = SCRIPT_SUMMARY
+
+    links = links_of(link)
+
+    assert len(links) == 1
+    assert links[0].summary == SCRIPT_SUMMARY
+
+
+def test_an_issue_json_of_the_previous_format_still_validates():
+    old = {
+        "issue_key": "OPS-1",
+        "summary": "s",
+        "status": "Open",
+        "assignee_account_id": None,
+        "assignee_name": None,
+        "priority": None,
+        "created": None,
+        "updated": None,
+        "resolved": None,
+    }
+
+    issue = jira_client.JiraIssue.model_validate(old)
+
+    assert issue.links == ()
