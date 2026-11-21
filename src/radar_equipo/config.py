@@ -44,6 +44,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         populate_by_name=False,
+        hide_input_in_errors=True,
     )
 
     port: int = Field(default=DEFAULT_PORT, validation_alias="RADAR_PORT", ge=1, le=65535)
