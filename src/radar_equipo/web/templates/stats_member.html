@@ -14,10 +14,10 @@
     {% for member in members %}
     <tr{% if not member.active %} class="inactive"{% endif %}>
       <td>{{ member.name }}</td>
-      <td>{{ ui.ACTIVE_STATUS if member.active else ui.INACTIVE_STATUS }}</td>
-      <td>{{ member.record_count }}</td>
-      <td>{{ member.minutes }}</td>
-      {% for item in member.by_kind %}<td>{{ format_share(item) }}</td>{% endfor %}
+      <td class="c-nowrap">{{ ui.ACTIVE_STATUS if member.active else ui.INACTIVE_STATUS }}</td>
+      <td class="c-nowrap">{{ member.record_count }}</td>
+      <td class="c-nowrap">{{ member.minutes }}</td>
+      {% for item in member.by_kind %}<td class="c-nowrap">{{ format_share(item) }}</td>{% endfor %}
     </tr>
     {% endfor %}
   </tbody>
