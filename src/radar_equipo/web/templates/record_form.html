@@ -21,10 +21,12 @@
     <label>{{ ui.DURATION_LABEL }}
       <input type="number" name="duration_min" value="{{ form.duration_min }}" required>
     </label>
-    {% for minutes, label in ui.DURATION_SHORTCUTS %}
-    <button type="button" data-minutes="{{ minutes }}"
-            onclick="this.form.duration_min.value = this.dataset.minutes">{{ label }}</button>
-    {% endfor %}
+    <div role="group" class="secondary">
+      {% for minutes, label in ui.DURATION_SHORTCUTS %}
+      <button type="button" class="secondary" data-minutes="{{ minutes }}"
+              onclick="this.form.duration_min.value = this.dataset.minutes">{{ label }}</button>
+      {% endfor %}
+    </div>
   </p>
 
   <fieldset>

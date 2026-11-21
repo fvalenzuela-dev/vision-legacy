@@ -5,6 +5,7 @@
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
 <form method="get" action="{{ stats_path }}">
+  <div class="grid">
   <label>{{ ui.DATE_FROM_LABEL }} <input type="date" name="from" value="{{ from_value }}"></label>
   <label>{{ ui.DATE_TO_LABEL }} <input type="date" name="to" value="{{ to_value }}"></label>
   {% if report %}
@@ -25,6 +26,7 @@
       {% endfor %}
     </select>
   </label>
+  </div>
   <button type="submit">{{ ui.FILTER_BUTTON }}</button>
 </form>
 
@@ -58,6 +60,7 @@
 
 <h2>{{ ui.TEAM_HEADING }}</h2>
 <p><a href="{{ export_urls.by_kind }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -80,6 +83,7 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 
 <h2>{{ ui.MEMBERS_HEADING }}</h2>
 <p><a href="{{ export_urls.by_member }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
@@ -90,6 +94,7 @@
 <h2>{{ ui.AREAS_HEADING_STATS }}</h2>
 <p><a href="{{ export_urls.areas }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if report.areas %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -108,11 +113,13 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
 
 <h2>{{ ui.REQUESTERS_HEADING }}</h2>
 <p><a href="{{ export_urls.requesters }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if report.requesters %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -131,11 +138,13 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
 
 <h2>{{ ui.ISSUES_HEADING }}</h2>
 <p><a href="{{ export_urls.issues }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if report.issues %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -156,10 +165,12 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
 
 <h2>{{ ui.WEEKLY_HEADING }}</h2>
 <p><a href="{{ export_urls.weekly }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -178,11 +189,13 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 <h2>{{ ui.JIRA_TICKETS_HEADING }}</h2>
 {% if jira_counts.problem %}
 <p>{{ jira_counts.problem }}</p>
 {% else %}
 {% for warning in jira_counts.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -199,6 +212,7 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% endif %}
 {% endif %}
 {% endblock %}

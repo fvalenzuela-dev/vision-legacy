@@ -6,6 +6,7 @@
 
 <form method="get" action="{{ records_path }}" hx-get="{{ records_path }}" hx-target="#records-table"
       hx-trigger="change, keyup changed delay:300ms from:#issue_key" hx-push-url="true">
+  <div class="grid">
   <label>{{ ui.DATE_FROM_LABEL }} <input type="date" name="date_from" value="{{ filters.date_from or '' }}"></label>
   <label>{{ ui.DATE_TO_LABEL }} <input type="date" name="date_to" value="{{ filters.date_to or '' }}"></label>
   <label>{{ ui.KIND_LEGEND }}
@@ -33,6 +34,7 @@
     </select>
   </label>
   <label>{{ ui.ISSUES_LEGEND }} <input id="issue_key" name="issue_key" value="{{ filters.issue_key or '' }}"></label>
+  </div>
   <button type="submit">{{ ui.FILTER_BUTTON }}</button>
 </form>
 

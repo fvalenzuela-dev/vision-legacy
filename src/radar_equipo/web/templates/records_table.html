@@ -1,5 +1,6 @@
 <p><a href="{{ export_path }}{{ '?' ~ export_query if export_query else '' }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if not rows %}<p>{{ ui.NO_RECORDS_TEXT }}</p>{% else %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -29,13 +30,14 @@
         <a href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
         <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" style="display: inline"
               onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
-          <button type="submit">{{ ui.DELETE_BUTTON }}</button>
+          <button type="submit" class="secondary outline">{{ ui.DELETE_BUTTON }}</button>
         </form>
       </td>
     </tr>
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% endif %}
 <p>
   {% if previous_query is not none %}

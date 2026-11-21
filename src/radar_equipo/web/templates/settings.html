@@ -6,6 +6,7 @@
 
 <h2>{{ ui.PEOPLE_HEADING }}</h2>
 {% if not people %}<p>{{ ui.NO_PEOPLE_TEXT }}</p>{% endif %}
+<div class="overflow-auto">
 <table>
   {% for person in people %}
   <tr class="{{ '' if person.active else 'inactive' }}">
@@ -15,7 +16,7 @@
         <input name="email" value="{{ person.email or '' }}" aria-label="{{ ui.EMAIL_LABEL }}">
         <input name="jira_account_id" value="{{ person.jira_account_id or '' }}"
                aria-label="{{ ui.JIRA_ACCOUNT_LABEL }}">
-        <button type="submit">{{ ui.SAVE_BUTTON }}</button>
+        <button type="submit" class="secondary outline">{{ ui.SAVE_BUTTON }}</button>
       </form>
     </td>
     <td>{{ ui.ACTIVE_STATUS if person.active else ui.INACTIVE_STATUS }}</td>
@@ -23,16 +24,17 @@
       <form method="post" action="/settings/people/{{ person.id }}">
         {% if person.active %}
         <input type="hidden" name="action" value="deactivate">
-        <button type="submit">{{ ui.DEACTIVATE_BUTTON }}</button>
+        <button type="submit" class="secondary outline">{{ ui.DEACTIVATE_BUTTON }}</button>
         {% else %}
         <input type="hidden" name="action" value="activate">
-        <button type="submit">{{ ui.ACTIVATE_BUTTON }}</button>
+        <button type="submit" class="secondary outline">{{ ui.ACTIVATE_BUTTON }}</button>
         {% endif %}
       </form>
     </td>
   </tr>
   {% endfor %}
 </table>
+</div>
 <form method="post" action="/settings/people">
   <input name="name" placeholder="{{ ui.NAME_LABEL }}" aria-label="{{ ui.NAME_LABEL }}" required>
   <input name="email" placeholder="{{ ui.EMAIL_LABEL }}" aria-label="{{ ui.EMAIL_LABEL }}">
@@ -43,13 +45,14 @@
 
 <h2>{{ ui.AREAS_HEADING }}</h2>
 {% if not areas %}<p>{{ ui.NO_AREAS_TEXT }}</p>{% endif %}
+<div class="overflow-auto">
 <table>
   {% for area in areas %}
   <tr class="{{ '' if area.active else 'inactive' }}">
     <td>
       <form method="post" action="/settings/areas/{{ area.id }}">
         <input name="name" value="{{ area.name }}" aria-label="{{ ui.NAME_LABEL }}" required>
-        <button type="submit">{{ ui.SAVE_BUTTON }}</button>
+        <button type="submit" class="secondary outline">{{ ui.SAVE_BUTTON }}</button>
       </form>
     </td>
     <td>{{ ui.ACTIVE_STATUS if area.active else ui.INACTIVE_STATUS }}</td>
@@ -57,16 +60,17 @@
       <form method="post" action="/settings/areas/{{ area.id }}">
         {% if area.active %}
         <input type="hidden" name="action" value="deactivate">
-        <button type="submit">{{ ui.DEACTIVATE_BUTTON }}</button>
+        <button type="submit" class="secondary outline">{{ ui.DEACTIVATE_BUTTON }}</button>
         {% else %}
         <input type="hidden" name="action" value="activate">
-        <button type="submit">{{ ui.ACTIVATE_BUTTON }}</button>
+        <button type="submit" class="secondary outline">{{ ui.ACTIVATE_BUTTON }}</button>
         {% endif %}
       </form>
     </td>
   </tr>
   {% endfor %}
 </table>
+</div>
 <form method="post" action="/settings/areas">
   <input name="name" placeholder="{{ ui.NAME_LABEL }}" aria-label="{{ ui.NAME_LABEL }}" required>
   <button type="submit">{{ ui.ADD_AREA_BUTTON }}</button>
