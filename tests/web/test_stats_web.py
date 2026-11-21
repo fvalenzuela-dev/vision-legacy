@@ -554,3 +554,10 @@ def test_stats_short_columns_do_not_wrap(new_client: ClientFactory, people: dict
     for cell in ("Reunión", "180", "85,7 %", "2026-11-09", "Activa", "60", "30"):
         assert f'<td class="c-nowrap">{cell}</td>' in response.text
     assert '<td class="c-nowrap">gerencia</td>' not in response.text
+
+
+def test_stats_member_names_do_not_wrap(new_client: ClientFactory, people: dict[str, int]):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    for name in people:
+        assert f'<td class="c-nowrap">{name}</td>' in response.text
