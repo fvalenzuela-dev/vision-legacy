@@ -36,7 +36,7 @@
       <td>
         <form method="post" action="/settings/people/{{ person.id }}"
               hx-post="/settings/people/{{ person.id }}" hx-target="#people-grid" hx-swap="outerHTML">
-          <input type="hidden" name="action" value="{{ 'deactivate' if person.active else 'activate' }}">
+          <input type="hidden" name="action" value="{{ deactivate_action if person.active else activate_action }}">
           <input type="hidden" name="status" value="{{ view.status }}">
           <input type="hidden" name="sort" value="{{ view.sort }}">
           <input type="hidden" name="order" value="{{ view.order }}">

@@ -160,6 +160,8 @@ def _grid_context(session: Session, view: GridView) -> dict[str, object]:
         "headers": view.headers(),
         "status_options": STATUS_OPTIONS,
         "all_status": catalog.PeopleStatus.ALL,
+        "activate_action": ACTIVATE_ACTION,
+        "deactivate_action": DEACTIVATE_ACTION,
         "ui": ui_messages,
     }
 
