@@ -135,8 +135,7 @@ variables de Jira, la sección **Jira** de **Configuración** lo indica.
 **Incidencias Jira** (`/incidents`) muestra los tickets en secciones: una por persona del
 catálogo con `accountId` (aunque tenga 0 tickets), **Sin asignar** y **Asignadas a personas fuera
 del catálogo**. Cada fila trae la clave con su enlace a Jira, resumen, estado, prioridad, creación
-y última actualización (hora de Santiago), y **Registrar tiempo**, que abre el formulario con el
-issue precargado. Filtros (`/incidents?filter=<valor>`):
+y última actualización (hora de Santiago). Filtros (`/incidents?filter=<valor>`):
 
 | Filtro | Tickets |
 |---|---|
