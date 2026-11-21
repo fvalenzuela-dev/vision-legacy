@@ -24,6 +24,7 @@ def set_record_area(session: Session, record_id: int, area_id: int) -> None:
 
 def read_record_area(session: Session, record_id: int) -> int | None:
     """Read the ``area_id`` of a record straight from the database."""
-    return session.scalar(
+    area_id: int | None = session.scalar(
         text("SELECT area_id FROM record WHERE id = :record_id"), {"record_id": record_id}
     )
+    return area_id
