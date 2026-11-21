@@ -172,7 +172,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 - Documentación al día: `README.md` tiene "Configuración" y "Uso", y `AGENTS.md` documenta dónde vive la configuración y la regla de solo `127.0.0.1`.
 
 ### Etapa 3 — Protección de Host y Origin
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** agregamos un middleware propio en `security.py` que aplica la decisión 7. Si el `Host` no es `127.0.0.1:<puerto>` ni `localhost:<puerto>`, responde `400`. En `POST`/`PUT`/`PATCH`/`DELETE`, si el `Origin` (o el `Referer`, si falta) no es la propia app, responde `403`. Los mensajes van en inglés y como constantes en `messages.py`. Así se evitan el DNS rebinding y que otra página del mismo navegador envíe formularios a la app.
@@ -873,3 +873,4 @@ Agregamos `GET /stats/summary.json?from=&to=&jira_filter=` (descarga `resumen_<d
 - Reporte de telemetría: `<dir>/vision-legacy/20261120_radar-equipo.md`.
 - Tanda 1 (E1): base `33109ab` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: agregar `python-multipart` en la primera etapa con formularios; aviso de deprecación httpx/TestClient; dependencias sin cotas (las fija `uv.lock`).
 - Tanda 2 (E2): base `f7040be` · E2 APROBADA tras 1 rechazo (reviewer REVISIÓN MANUAL 0.88 por credenciales → aprobada por el usuario; test-reviewer 0.94) · cobertura global 100 % · tiempos en el reporte. Decisión del usuario: con permisos abiertos en el archivo de entorno la app avisa y arranca igual. Menores: pruebas de límites de puerto, `JIRA_TIMEOUT_S=0` y permisos 0o640/0o604; `jira_configured` revisa solo 2 de 4 variables; `le=65535` sin constante.
+- Tanda 3 (E3): base `08362da` · E3 APROBADA (reviewer 0.90, test-reviewer 0.95; mutación 97,6 %) · cobertura global 100 % · tiempos en el reporte. Menores: cambiar en el 🔴 las pruebas existentes cuyo comportamiento se altera; mutmut fuera de las dependencias de desarrollo; futuras rutas WebSocket quedarían fuera del middleware.
