@@ -159,7 +159,7 @@ La JQL final es siempre:
 - Se muestra el último snapshot válido de esa clave con un aviso de antigüedad.
 - El registro de actividades y las estadísticas propias nunca dependen de Jira.
 
-**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()`, `validar_jql()`, `buscar_usuarios()` y `listar_usuarios_asignables()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
+**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()`, `validar_jql()` y `listar_usuarios_asignables()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
 
 ### Modelo de datos (MVP)
 
@@ -344,7 +344,7 @@ No quedan decisiones bloqueantes para el MVP. Lo que falta confirmar es técnico
 - Que `--json-schema` funcione con `--tools ""`. Plan B: pedir el JSON en `result` y validarlo con Pydantic.
 - Que `--strict-mcp-config` sin `--mcp-config` deje la sesión sin servidores MCP (por las dudas, también se usa `--disallowedTools "mcp__*"`).
 - Endpoint de validación de JQL de Jira Cloud (`/rest/api/3/jql/parse`) y su comportamiento actual.
-- Comportamiento de `nextPageToken` en `POST /rest/api/3/search/jql` (hay reportes comunitarios de tokens repetidos) y parámetros de `GET /rest/api/3/user/search`.
+- Comportamiento de `nextPageToken` en `POST /rest/api/3/search/jql` (hay reportes comunitarios de tokens repetidos).
 - Que `GET /rest/api/3/user/assignable/search` acepte `project`, `startAt` y `maxResults` y devuelva una lista JSON sin total (hipótesis de `list_assignable_users`; se verifica con el Jira real en la prueba manual de la etapa 14).
 - Disponibilidad de API tokens con alcance limitado en la organización de Jira Cloud.
 - Wheels de todas las dependencias para Python 3.15; versiones vigentes de `uv`, Jinja2, HTMX y `uvicorn`.

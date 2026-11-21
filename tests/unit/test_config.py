@@ -191,22 +191,8 @@ def test_rejects_invalid_project_keys(key: str):
         config.Settings(_env_file=None, JIRA_PROJECT=key)
 
 
-def test_jira_project_alone_is_valid_but_not_sync_ready():
+def test_jira_project_alone_is_valid_and_does_not_configure_jira():
     settings = config.Settings(_env_file=None, JIRA_PROJECT=PROJECT_KEY)
 
     assert settings.jira_configured is False
-    assert settings.jira_sync_ready is False
-
-
-@pytest.mark.parametrize(
-    ("jira_complete", "project", "expected"),
-    [(True, True, True), (True, False, False), (False, True, False), (False, False, False)],
-)
-def test_jira_sync_ready_needs_jira_and_project(jira_complete: bool, project: bool, expected: bool):
-    values: dict[str, Any] = dict(VALID_JIRA) if jira_complete else {}
-    if project:
-        values["JIRA_PROJECT"] = PROJECT_KEY
-
-    settings = config.Settings(_env_file=None, **values)
-
-    assert settings.jira_sync_ready is expected
+    assert settings.jira_project == PROJECT_KEY

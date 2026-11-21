@@ -115,11 +115,6 @@ class Settings(BaseSettings):
         """Whether every Jira variable is defined."""
         return self.jira_base_url is not None and self.jira_jql is not None
 
-    @property
-    def jira_sync_ready(self) -> bool:
-        """Whether Jira is configured and a project key is set, so people can be synchronized."""
-        return self.jira_configured and self.jira_project is not None
-
 
 def warn_if_file_too_open(path: Path) -> None:
     """Log a warning when the file is accessible to its group or to others.

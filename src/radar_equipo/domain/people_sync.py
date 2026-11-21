@@ -49,7 +49,7 @@ def _candidate_names(user: JiraUser) -> list[str]:
 def _free_name(session: Session, user: JiraUser, own_id: int | None) -> str | None:
     """Return the first candidate name no other person uses, or ``None``."""
     for name in _candidate_names(user):
-        if not catalog.name_is_taken(session, Person, name, own_id):
+        if not catalog.name_is_taken(session, name, own_id):
             return name
     return None
 

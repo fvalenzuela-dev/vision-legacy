@@ -29,7 +29,6 @@ logger = logging.getLogger(__name__)
 
 SEARCH_PATH = "/rest/api/3/search/jql"
 PARSE_PATH = "/rest/api/3/jql/parse"
-USERS_PATH = "/rest/api/3/user/search"
 ASSIGNABLE_USERS_PATH = "/rest/api/3/user/assignable/search"
 SEARCH_FIELDS = [
     "summary",
@@ -43,7 +42,6 @@ SEARCH_FIELDS = [
 PROBE_FIELDS = SEARCH_FIELDS[:1]
 PAGE_SIZE = 100
 MAX_PAGES = 20
-USER_PAGE_SIZE = 20
 ASSIGNABLE_PAGE_SIZE = 100
 MAX_USER_PAGES = 20
 PROBE_PAGE_SIZE = 1
@@ -394,28 +392,6 @@ class JiraClient:
         except JiraQueryError as error:
             return JqlValidation(valid=False, errors=list(error.messages))
         return JqlValidation(valid=True, errors=[])
-
-    def search_users(self, query: str) -> list[JiraUser]:
-        """Search Jira accounts by name or email, keeping only ``atlassian`` accounts.
-
-        Args:
-            query: Text to search.
-
-        Returns:
-            The matching people (apps and customers are filtered out).
-
-        Raises:
-            JiraAuthError: If Jira rejects the login.
-            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
-        """
-        response = self._request(
-            "GET", USERS_PATH, params={"query": query, "maxResults": USER_PAGE_SIZE}
-        )
-        data = _json_body(response)
-        if not isinstance(data, list):
-            raise _unavailable(JIRA_MALFORMED_REASON)
-        users = (_parse_user(raw) for raw in data)
-        return [user for user in users if user is not None]
 
     def list_assignable_users(self, project_key: str) -> AssignableUsers:
         """List the people assignable in a project, keeping only ``atlassian`` accounts.

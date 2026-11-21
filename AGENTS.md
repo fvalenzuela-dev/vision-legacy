@@ -50,7 +50,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   avisa si sus permisos son más abiertos que `600`). Variables en `.env.example`; ver `README.md`.
 - Las credenciales (`JIRA_API_TOKEN` es `SecretStr`) nunca se registran en logs ni se muestran.
 - `JIRA_PROJECT` (opcional) se valida con `PROJECT_KEY_PATTERN`, nunca entra en una JQL y solo
-  habilita Sincronizar (`Settings.jira_sync_ready`: Jira completo y proyecto definido).
+  lo usa Sincronizar; sin él, `POST /settings/jira/sync` avisa y no llama a Jira.
 - No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
 - Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
 
@@ -96,7 +96,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el `ORDER BY` lo agrega
   la app.
 - `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
-  `validate_jql`, `search_users` y `list_assignable_users` (lectura, `GET`; la clave del proyecto
+  `validate_jql` y `list_assignable_users` (lectura, `GET`; la clave del proyecto
   va como parámetro de consulta y se valida con `PROJECT_KEY_PATTERN`). No se agregan métodos que
   escriban en Jira.
 - `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está

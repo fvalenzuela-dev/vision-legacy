@@ -21,7 +21,6 @@ ASSIGNABLE_PATH = "/rest/api/3/user/assignable/search"
 ALLOWED = {
     ("POST", SEARCH_PATH),
     ("POST", PARSE_PATH),
-    ("GET", USERS_PATH),
     ("GET", ASSIGNABLE_PATH),
 }
 JQL = "(project = OPS) AND statusCategory != Done ORDER BY priority DESC, created DESC"
