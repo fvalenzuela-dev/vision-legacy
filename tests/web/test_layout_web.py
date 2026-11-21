@@ -340,7 +340,7 @@ def test_edit_record_button_group_is_outside_paragraph_and_labelled(new_client, 
     assert_button_group_is_valid_and_labelled(response.text)
 
 
-def test_records_filter_form_groups_its_labels_in_a_grid_and_keeps_htmx(new_client):
+def test_records_filter_form_groups_its_labels_in_a_row_and_keeps_htmx(new_client):
     client = new_client()
 
     response = client.get("/records")
@@ -358,7 +358,7 @@ def test_records_filter_form_groups_its_labels_in_a_grid_and_keeps_htmx(new_clie
     ]
     assert labels
     for label in labels:
-        assert has_class(label["parent"][1], "grid")
+        assert has_class(label["parent"][1], "c-row")
 
 
 @pytest.mark.parametrize("path", PAGES)
