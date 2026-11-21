@@ -6,7 +6,7 @@
 
 ## ¿Qué queremos lograr?
 
-Las personas del equipo dejan de cargarse a mano. Se traen desde Jira con un botón **Sincronizar**, que lee los usuarios asignables del proyecto configurado en `JIRA_PROJECT`. Las personas nuevas llegan inactivas y el líder activa las que quiera desde una grilla con orden por columna y filtro por estado. Además retiramos las **Áreas** de toda la aplicación (pantallas, dominio y contrato del resumen), sin borrar ni un dato de la base.
+Las personas del equipo dejan de cargarse a mano. Se traen desde Jira con un botón **Sincronizar**, que lee las personas asignadas a tickets recientes del proyecto configurado en `JIRA_PROJECT` (al principio se leían los usuarios asignables; ver decisión 9). Las personas nuevas llegan inactivas y el líder activa las que quiera desde una grilla con orden por columna y filtro por estado. Además retiramos las **Áreas** de toda la aplicación (pantallas, dominio y contrato del resumen), sin borrar ni un dato de la base.
 
 ## Lo que sabemos hoy
 
@@ -22,6 +22,9 @@ Las personas del equipo dejan de cargarse a mano. Se traen desde Jira con un bot
 - **Dobles de prueba.** `tests/jira_fakes.py:19` tiene la lista blanca `JIRA_ROUTES` y `FakeJira` falla con cualquier otra ruta. `tests/unit/test_jira_client.py:22, 37` fija las rutas y el conjunto `PUBLIC_METHODS`. El fixture `new_jira_client` (`tests/web/conftest.py`) arma `jira_settings(configured)` sin overrides.
 - **Configuración** (`config.py`): las cuatro variables de Jira van juntas o ninguna (`_validate_jira_completeness`, `:84-96`). `tests/conftest.py:26-36` limpia las variables de entorno conocidas.
 - **Patrón de filtros inválidos.** Registros y Estadísticas responden `400` con `INVALID_FILTER_MESSAGE` o un texto propio ante un valor fuera de la lista (`routes_records.py:409-458`, `routes_stats.py:432-435`). Registros usa `HX-Request` (`HTMX_REQUEST_HEADER`, `routes_records.py:31`) para devolver solo la tabla.
+- **Resultado de la prueba manual de la etapa 14 (2026-11-21).** Sincronizar contra el proyecto `LLT` trajo prácticamente todos los usuarios del sitio Jira. `user/assignable/search` devuelve a quien *puede* recibir tickets, y en ese sitio el permiso lo tiene casi todo el mundo. En `LLT` trabajan hoy unas 5 personas. Lo corrigen las etapas 15 y 16 (decisión 9).
+- **Búsqueda de tickets reutilizable.** `JiraClient.search_issues` (`jira/client.py:323-356`) hace `POST /rest/api/3/search/jql`, pagina con `nextPageToken` hasta `MAX_PAGES` (20) páginas de `PAGE_SIZE` (100) y marca `truncated`. Pide `SEARCH_FIELDS`, que ya incluye `assignee`. `_parse_issue` (`:180-198`) guarda solo `accountId` y `displayName` del asignado; `_parse_user` (`:208-219`) sí lee `accountType` y `emailAddress`. `jira/jql.py` ya tiene `RELATIVE_CLAUSE = "{field} >= -{days}d"` y `DATE_FIELDS` (incluye `updated`).
+- **Errores de búsqueda en Sincronizar.** La ruta (`routes_settings.py:250-275`) atrapa `JiraError` y muestra `error_text(classify_error(...))`. Un `400` de Jira (por ejemplo, un proyecto inexistente en la JQL) sale como `JIRA_STATE_INVALID_JQL` ("La JQL no es válida: <detalle de Jira>").
 - **Cobertura actual:** 100 % global.
 - **Lenguaje:** Python (skill `lang-python`). Comandos comunes de todas las etapas:
   - `uv run python -m pytest --cov --cov-branch --cov-report=xml`
@@ -35,7 +38,9 @@ Todas las etapas las respetan. Por eso, las etapas que las aplican en archivos d
 1. **Áreas: fuera del código, dentro de la base.** Ninguna migración borra la tabla `area` ni la columna `record.area_id`. Al terminar, el modelo **deja de mapear** `Area` y `Record.area_id` (etapa 6). Así ningún camino del ORM puede leer ni escribir esos datos por error. Las filas nuevas quedan con `area_id` en `NULL` y las ediciones no tocan el valor que ya tenía el registro. Es seguro porque el esquema lo fijan las migraciones (`target_metadata=None`). Mientras tanto, desde la etapa 4, `_apply` ya no escribe `area_id`, de modo que editar un registro conserva su área histórica.
 2. **Orden de retiro de áreas: de afuera hacia adentro.** Primero las pantallas que leen áreas, después el dominio que las calcula y al final el modelo. Cada etapa deja la app funcionando. Un enlace viejo con `?area_id=3` se ignora (FastAPI descarta parámetros desconocidos). `/stats/export.csv?section=areas` pasa a `400`, como cualquier sección inválida.
 3. **`JIRA_PROJECT`.** Es opcional e independiente de las cuatro variables de Jira (no entra en `_validate_jira_completeness`). Se valida con `PROJECT_KEY_PATTERN = ^[A-Z][A-Z0-9_]{1,9}$` (formato de clave de Jira Cloud: empieza con mayúscula, hasta 10 caracteres). No se pasa a mayúsculas: una clave en minúsculas es un error de configuración. Nunca entra en una JQL: viaja como parámetro de consulta (`params`) que codifica `httpx`.
+   - **Cambio de regla (2026-11-21, etapa 15):** desde la decisión 9, `JIRA_PROJECT` **sí entra en una JQL**, la de Sincronizar, y solo por `jql.build_project_assignees_jql`. Ver la decisión 9 para las condiciones.
 4. **Método nuevo de solo lectura.** `JiraClient.list_assignable_users(project_key) -> AssignableUsers` (`users: list[JiraUser]`, `truncated: bool`). **Hipótesis por verificar con el Jira real:** `GET /rest/api/3/user/assignable/search?project=<KEY>&startAt=<n>&maxResults=<m>` devuelve una lista JSON de usuarios (`accountId`, `displayName`, `accountType`, `emailAddress` opcional), sin total. Paginamos con `ASSIGNABLE_PAGE_SIZE = 100` hasta recibir una página con menos de 100 elementos crudos, con un tope `MAX_USER_PAGES = 20` (si se alcanza, `truncated=True`). Filtramos con `_parse_user` (solo `accountType == "atlassian"`) y quitamos duplicados por `accountId`. `JiraUser` gana `email: str | None = None` (Jira puede ocultarlo por privacidad). El método rechaza con `ValueError` una clave que no cumpla `PROJECT_KEY_PATTERN` (defensa en profundidad).
+   - **Hipótesis descartada (2026-11-21).** El endpoint responde como se supuso (lista JSON, paginación sin total), pero su **significado** no sirve: en el sitio del usuario devuelve casi todo el sitio, porque el permiso de ser asignado lo tiene casi todo el mundo. La decisión 9 reemplaza la fuente. `list_assignable_users`, `ASSIGNABLE_USERS_PATH`, `ASSIGNABLE_PAGE_SIZE` y `MAX_USER_PAGES` se retiran en la etapa 16. `JiraUser.email` y `_parse_user` se quedan: los usa la fuente nueva.
 5. **Sincronización en el dominio** (`domain/people_sync.py`). `sync_people(session, users) -> SyncResult` (`created`, `updated`, `unchanged`, `skipped`), todo en una sola transacción (se revierte si algo falla). Procesa los usuarios ordenados por `account_id`, para que el resultado sea determinista. Por cada usuario:
    - Si ya hay una persona con ese `jira_account_id`, actualiza el nombre (con la regla de choques de abajo) y el email solo si Jira trae uno. **No toca `active`.**
    - Si no existe, la crea **inactiva**, con `jira_account_id` y email.
@@ -55,6 +60,23 @@ Todas las etapas las respetan. Por eso, las etapas que las aplican en archivos d
    - Los empates se resuelven por nombre y luego por `id`.
 
    Las columnas son Nombre, Cuenta Jira (email o `accountId`; si no tiene, "Sin cuenta de Jira"), Estado y Acción. Los encabezados son enlaces con `hx-get` y `aria-sort`. El filtro es un `<select>` con `hx-get` al cambiar. Activar y desactivar usa `hx-post` y devuelve solo la tabla con el mismo filtro y orden (campos ocultos `status`, `sort` y `order`). Sin HTMX, redirige con `303` a `/settings?status=…&sort=…&order=…`. No se agregan dependencias: HTMX y Pico ya están en `web/static/`.
+9. **Fuente de la sincronización: personas asignadas a tickets recientes del proyecto** (decidido por el usuario el 2026-11-21, con la ventana de 90 días propuesta por el orquestador). Reemplaza la fuente de la decisión 4.
+   - **Quién cuenta.** Una persona es "del proyecto" si está asignada a algún ticket de `JIRA_PROJECT` actualizado en los últimos `PROJECT_PEOPLE_WINDOW_DAYS = 90` días. La constante vive en `jira/jql.py` y es **ajustable** en un solo lugar.
+   - **JQL** (`jql.build_project_assignees_jql(project_key) -> str`):
+     `project = "<KEY>" AND assignee IS NOT EMPTY AND updated >= -90d`.
+     La cláusula de fecha reutiliza `RELATIVE_CLAUSE` con el campo `updated` y la ventana (`R-10`). Es relativa, así que no depende del reloj de la app y las pruebas son deterministas. No lleva `ORDER BY` ni usa la JQL base (`JIRA_JQL`): son consultas independientes.
+   - **Regla de seguridad de la clave** (cambia la regla de la decisión 3 y la de `AGENTS.md` "Jira"):
+     1. La clave sale de la configuración, nunca del navegador. La ruta no lee ningún campo del formulario para armar la JQL.
+     2. `build_project_assignees_jql` vuelve a validar la clave con `PROJECT_KEY_PATTERN` (importado de `config.py`, sin copiarlo) y lanza `ValueError(INVALID_PROJECT_KEY_MESSAGE)` antes de componer nada.
+     3. La clave va **entre comillas dobles**. El patrón ya excluye comillas, espacios, paréntesis y guiones, así que no puede cerrar la cadena. Las comillas además evitan que una clave válida que coincide con una palabra reservada de JQL (`OR`, `IN`, `IS`, `NOT`) cambie el sentido de la consulta.
+     4. Es el **único** lugar donde un valor de configuración distinto de la JQL base entra en una JQL.
+   - **Método de lectura** (`JiraClient.list_project_assignees(project_key) -> ProjectUsers`). `AssignableUsers` se renombra a `ProjectUsers` (`users`, `truncated`), con los mismos campos. El método:
+     - arma la JQL con `build_project_assignees_jql`, así que una clave inválida da `ValueError` sin ninguna petición;
+     - busca con `POST /rest/api/3/search/jql` y `fields=["assignee"]`, para no traer datos que no usa;
+     - pagina con `nextPageToken`, con el mismo tope `MAX_PAGES` y las mismas reglas de `truncated` que `search_issues`. El bucle de paginación se extrae a un helper privado que comparten los dos métodos (`R-10`); `search_issues` no cambia de comportamiento;
+     - lee `fields.assignee` de cada ticket con `_parse_user`: sin asignado se ignora; cuenta distinta de `atlassian` (o sin `accountType`) se ignora; `emailAddress` es opcional. Quita duplicados por `accountId` (se queda el primero que aparece).
+   - **Por qué `_parse_user` estricto** aunque el encargo diga "si viene": Jira Cloud siempre envía `accountType` en el objeto de usuario, y reutilizar `_parse_user` evita una segunda regla de filtrado. Si en la prueba manual llegaran 0 personas, es lo primero que se revisa (ver Riesgos).
+   - **`sync_people` no cambia** (decisión 5): recibe la misma `list[JiraUser]`. Solo cambia la fuente.
 
 ## Tandas
 
@@ -70,6 +92,8 @@ Todas las etapas las respetan. Por eso, las etapas que las aplican en archivos d
 | 8 | 10, 11 | Agregar Sincronizar y retirar el flujo manual cambian la misma pantalla en bloques distintos, con el diseño fijado en las decisiones 6 y 7. Son 8 archivos y unas 500 líneas. |
 | 9 | 12, 13 | Limpieza del código sin uso y datos de la grilla en el dominio: archivos de dominio y cliente, 8 archivos. La etapa 12 va primero, así su "antes" es la base de la tanda. |
 | 10 | 14 | Va sola: pide una revisión visual manual de la grilla y una prueba manual de Sincronizar contra el Jira real del usuario. |
+| 11 | 15 | Va sola por el tope de tamaño: con la etapa 16 suma 11 archivos. Además cambia una regla de seguridad (JQL), que conviene revisar aislada. |
+| 12 | 16 | Va sola: pide la prueba manual del usuario contra `LLT` (y cierra la revisión visual pendiente de la etapa 14). |
 
 Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pruebas, `README.md` y `AGENTS.md` incluidos) y unas 600 líneas cambiadas.
 
@@ -613,7 +637,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `AGENTS.md` ("Dominio") nombra `people_grid`.
 
 ### Etapa 14 — Grilla de personas con HTMX y Pico (con revisión manual)
-**Estado:** ⬜ Pendiente
+**Estado:** 🔍 En revisión
 **Tanda:** 10
 
 **Qué vamos a hacer:** convertimos la tabla de personas de Configuración en la grilla de la decisión 8. `GET /settings` lee y valida `status`, `sort` y `order`; con `HX-Request` devuelve solo la grilla. Los encabezados ordenan, el `<select>` filtra y Activar/Desactivar responde con la grilla actualizada sin recargar la página. Cerramos con dos pruebas manuales del usuario: la revisión visual y Sincronizar contra su Jira real.
@@ -659,24 +683,154 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 
   Si el endpoint no responde como supone la decisión 4, se registra en la Bitácora y se abre una corrección (ver Riesgos).
 
+**Nota (2026-11-21) — las pruebas manuales se completan en la etapa 16.** La prueba manual (2) mostró que la fuente de la decisión 4 trae casi todo el sitio. No es un defecto de esta etapa: los revisores la aprobaron y no se reabre. La corrección va en las etapas 15 y 16 (decisión 9). Las dos pruebas manuales de arriba (la visual y la de Jira real) se hacen una sola vez, en la etapa 16, y su resultado cuenta para esta etapa y para aquella. El criterio "El usuario aprueba la revisión visual y la prueba de Sincronizar" de esta etapa se da por cumplido cuando se cumple el de la etapa 16.
+
 **Lista para aprobar cuando:**
 - La grilla ordena por las tres columnas, filtra por estado y activa/desactiva con HTMX, conservando filtro y orden.
 - Parámetros fuera de la lista responden `400` y ninguna acción que cambia datos usa `GET`.
 - El usuario aprueba la revisión visual y la prueba de Sincronizar contra su Jira.
 - Documentación al día: `README.md` ("Uso") explica la grilla y `AGENTS.md` ("Estructura" e "Interfaz") nombra `settings_people.html` y el patrón HTMX.
 
+### Etapa 15 — Personas asignadas del proyecto en `jira/` (JQL y método de lectura)
+**Estado:** ⬜ Pendiente
+**Tanda:** 11
+
+**Qué vamos a hacer:** agregamos la fuente nueva de la decisión 9, sin conectarla todavía a la pantalla. En `jira/jql.py` creamos `PROJECT_PEOPLE_WINDOW_DAYS` y `build_project_assignees_jql`, con la regla de seguridad de la clave. En `jira/client.py` agregamos `list_project_assignees`, que reutiliza la paginación de `search_issues`, y renombramos `AssignableUsers` a `ProjectUsers`. `list_assignable_users` sigue existiendo y la ruta sigue usándola: se retira en la etapa 16, así esta etapa deja la app igual que antes.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/jql.py` — `PROJECT_PEOPLE_WINDOW_DAYS = 90`, plantilla `PROJECT_ASSIGNEES_JQL` (constante de módulo, `R-07`) y `build_project_assignees_jql(project_key)`. El docstring del módulo suma la clave validada a la lista de lo que se interpola.
+- `src/radar_equipo/jira/client.py` — `ProjectUsers` (renombre de `AssignableUsers`; `list_assignable_users` pasa a devolverlo), `ASSIGNEE_FIELDS = ["assignee"]`, helper privado de paginación compartido con `search_issues` y el método `list_project_assignees`.
+- `tests/unit/test_jql.py` — casos nuevos.
+- `tests/unit/test_jira_client.py` — casos nuevos y `PUBLIC_METHODS` con `list_project_assignees`.
+- `AGENTS.md`, `docs/architecture/radar-equipo.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Jira": la regla de JQL pasa a decir que `jql.py` interpola valores del enum, fechas parseadas, un campo de fecha de la lista cerrada **y la clave `JIRA_PROJECT`, solo en `build_project_assignees_jql`, validada otra vez con `PROJECT_KEY_PATTERN` y entre comillas dobles**. El cliente expone también `list_project_assignees` (lectura). "Configuración": el bullet de `JIRA_PROJECT` deja de decir "nunca entra en una JQL" y remite a la regla de "Jira".
+- `docs/architecture/radar-equipo.md`:
+  - "Composición segura de la JQL" (`:115-135`): un párrafo con la JQL de Sincronizar, la ventana de 90 días y la regla de la clave.
+  - "Mapeo persona ↔ Jira" (`:145`): la fuente pasa a ser las personas asignadas a tickets del proyecto actualizados en los últimos 90 días, buscadas con `POST /rest/api/3/search/jql`.
+  - "Solo lectura por diseño" (`:162`): `listar_asignados_del_proyecto()` en lugar de `listar_usuarios_asignables()`.
+  - "A verificar" (`:348`): la hipótesis de `user/assignable/search` se marca como descartada el 2026-11-21, con el motivo (devuelve a quien *puede* recibir tickets, casi todo el sitio).
+  - La arquitectura describe el diseño que fija la decisión 9. El método viejo sigue en el código solo hasta la etapa 16 del mismo plan, por eso esta etapa ya no lo nombra. Así la etapa 16 cabe en el tope de 8 archivos.
+- `README.md` — sin cambios de documentación: el comportamiento visible cambia en la etapa 16.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias; las del cliente con `httpx.MockTransport` (lista blanca de rutas) y `sleep` inyectado. No se llama a Jira real.
+- Crítica: no. La clave viene de la configuración, no del navegador, y ya se valida al arrancar. Las pruebas de inyección de abajo cubren la regla nueva sin necesidad de mutación.
+- Casos de prueba (se escriben primero):
+  - JQL:
+    - `build_project_assignees_jql("LLT")` → exactamente `project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d`.
+    - `PROJECT_PEOPLE_WINDOW_DAYS == 90` y la JQL contiene `-{PROJECT_PEOPLE_WINDOW_DAYS}d` (la ventana sale de la constante).
+    - Clave válida que es palabra reservada: `"OR"` → `project = "OR" AND …` (va entre comillas).
+    - Claves inválidas → `ValueError` con `INVALID_PROJECT_KEY_MESSAGE` (parametrizada): `llt`, `LLT" OR "1"="1`, `LLT) OR (1=1`, `LLT OR project = X`, `A`, `ABCDEFGHIJK`, `""`, `" LLT"`, `"LLT\n"`.
+    - La JQL no contiene `ORDER BY` ni la JQL base.
+  - Cliente:
+    - Una página con tres tickets (Ana `atlassian` con email, Bea `atlassian` sin email, uno sin asignado) → `users` = Ana y Bea, `truncated=False`. Ana trae su email y Bea `email=None`. La única petición es `POST` a `SEARCH_PATH` con `jql == build_project_assignees_jql("LLT")` y `fields == ["assignee"]`.
+    - Ana asignada en tres tickets repartidos en dos páginas (`nextPageToken`) → aparece una sola vez, y la segunda petición lleva el token.
+    - Asignado con `accountType` `app` o `customer` → se ignora. Asignado sin `accountType` → se ignora (decisión 9).
+    - Sin tickets (`issues: []`) → `users == []`, `truncated=False`.
+    - `MAX_PAGES` páginas con token → se detiene en el tope y devuelve `truncated=True`. Token repetido → `truncated=True`.
+    - Ticket sin `fields`, o asignado `atlassian` sin `accountId` → `JiraUnavailableError`.
+    - `400` de Jira (proyecto inexistente) → `JiraQueryError` con los mensajes de Jira.
+    - `401` → `JiraAuthError`. `503` dos veces → `JiraUnavailableError` con un solo `sleep`.
+    - `list_project_assignees("llt")` y `list_project_assignees('LLT" OR "1"="1')` → `ValueError` y cero peticiones.
+    - `PUBLIC_METHODS == {"search_issues", "validate_jql", "list_assignable_users", "list_project_assignees"}` (falla en el rojo porque el método no existe).
+    - El token no aparece en el `repr` de ningún error del método nuevo (prueba existente, extendida).
+    - Las pruebas existentes de `search_issues` y `list_assignable_users` pasan sin cambios (protegen la extracción del helper de paginación y el renombre).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `grep -n "JIRA_PROJECT\|project_key" src/radar_equipo/jira/jql.py` → la clave solo aparece en `build_project_assignees_jql`.
+
+**Lista para aprobar cuando:**
+- `build_project_assignees_jql` devuelve la JQL de la decisión 9, con la clave entre comillas dobles y la ventana tomada de `PROJECT_PEOPLE_WINDOW_DAYS`.
+- Una clave que no cumple `PROJECT_KEY_PATTERN` nunca llega a una JQL ni a una petición: `ValueError` antes de componer.
+- `list_project_assignees` solo hace `POST` a `SEARCH_PATH` con `fields=["assignee"]`, ignora tickets sin asignado y cuentas que no son `atlassian`, quita duplicados por `accountId` y marca `truncated` con las mismas reglas que `search_issues`.
+- La paginación vive en un solo helper que usan `search_issues` y `list_project_assignees` (`R-10`), y las pruebas existentes de `search_issues` siguen en verde.
+- La app se comporta igual que antes: la ruta Sincronizar todavía no cambia.
+- Documentación al día: `AGENTS.md` ("Jira" y "Configuración") describe la regla nueva de la clave en la JQL y el método. La arquitectura describe la fuente nueva y marca como descartada la hipótesis de asignables.
+
+### Etapa 16 — Sincronizar usa las personas asignadas y se retira la fuente vieja (con prueba manual)
+**Estado:** ⬜ Pendiente
+**Tanda:** 12
+**Depende de:** etapa 15 aprobada (usa `list_project_assignees`).
+
+**Qué vamos a hacer:** la ruta `POST /settings/jira/sync` pasa a llamar a `client.list_project_assignees(settings.jira_project)`. Los avisos, conteos, errores y el aviso de truncado no cambian. Después retiramos lo que queda sin uso: `list_assignable_users`, `ASSIGNABLE_USERS_PATH`, `ASSIGNABLE_PAGE_SIZE`, `MAX_USER_PAGES` y la ruta de asignables en la lista blanca de los fakes. Cerramos con la prueba manual del usuario contra `LLT`, que también completa las pruebas manuales de la etapa 14.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/routes_settings.py` — `sync_jira_people` llama a `list_project_assignees`; docstring actualizado ("personas asignadas a tickets recientes del proyecto").
+- `src/radar_equipo/jira/client.py` — fuera `list_assignable_users`, `ASSIGNABLE_USERS_PATH`, `ASSIGNABLE_PAGE_SIZE` y `MAX_USER_PAGES` (cada uno se confirma sin uso con `grep`).
+- `tests/unit/test_jira_client.py` — se borran las pruebas de `list_assignable_users` y `ASSIGNABLE_PATH`; `PUBLIC_METHODS` vuelve a tener tres métodos.
+- `tests/jira_fakes.py` — fuera `ASSIGNABLE_USERS_PATH` de `JIRA_ROUTES` y los atributos `assignable_*` de `FakeJira`. `issue_json` gana `account_type: str | None = "atlassian"` y `email: str | None = None` para el asignado; `_parse_issue` los ignora, así que las pruebas de incidencias no cambian.
+- `tests/web/test_settings_jira_web.py` — las pruebas de Sincronizar pasan a armar `search_body` / `search_pages` con tickets; casos nuevos.
+- `README.md`, `AGENTS.md`, `.env.example` — ver Documentación.
+
+**Documentación (R-09):**
+- `README.md`:
+  - "Sincronizar personas" (`:155-159`): lee las personas asignadas a tickets del proyecto `JIRA_PROJECT` actualizados en los últimos 90 días (solo lectura: `POST /rest/api/3/search/jql`), en vez de los usuarios asignables. Agregar que quien no tuvo tickets en esa ventana no llega, y que las personas ya existentes nunca se borran.
+  - Tabla de "Configuración" (`:35`): `JIRA_PROJECT` = "Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan…".
+- `.env.example` (`:13-14`): el comentario de `JIRA_PROJECT` dice "people assigned to issues updated in the last 90 days" en vez de "assignable people".
+- `AGENTS.md` — "Jira": `JiraClient` expone únicamente `search_issues`, `validate_jql` y `list_project_assignees`.
+- `docs/architecture/radar-equipo.md` — sin cambios en esta etapa: ya la dejó al día la etapa 15 (ver allí por qué).
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: funcionales web (`TestClient` + `FakeJira` sobre `httpx.MockTransport`) y unitarias del cliente. Prueba manual del usuario contra su Jira real.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - Con `JIRA_PROJECT=OPS` y una búsqueda que devuelve tickets de Ana (dos tickets), Bea, un bot `app` y uno sin asignado → `200`, el aviso dice "2 nuevas" y, al recargar `/settings`, Ana y Bea aparecen como **Inactiva** y el bot no aparece.
+  - La sincronización hace exactamente una petición a `SEARCH_PATH` (`fake_jira.count`), y `fake_jira.jqls()[-1] == 'project = "OPS" AND assignee IS NOT EMPTY AND updated >= -90d'` con `fields == ["assignee"]`. Así se comprueba que la clave enviada es la de la configuración.
+  - Repetir la sincronización → "0 nuevas" y "2 sin cambios".
+  - Sin Jira configurado o sin `JIRA_PROJECT` → `422` con el aviso de hoy y ninguna petición a `SEARCH_PATH` (pruebas existentes, adaptadas a la ruta nueva).
+  - `400` de la búsqueda (proyecto inexistente, `errorMessages: ["The value 'OPS' does not exist for the field 'project'."]`) → `422`, el texto de `JIRA_STATE_INVALID_JQL` con el detalle de Jira, sin el token y sin cambios en `person`.
+  - `401` → `JIRA_AUTH_TEXT`; `503` dos veces → `JIRA_UNAVAILABLE_TEXT`. En los dos casos sin cambios en `person`.
+  - `MAX_PAGES` páginas con token → el aviso incluye `SYNC_TRUNCATED_TEXT`.
+  - `POST /settings/jira/sync` sin `Origin` → `403` y ninguna petición; `GET` → `405` (pruebas existentes).
+  - `not hasattr(JiraClient, "list_assignable_users")` y `not hasattr(client_module, "ASSIGNABLE_USERS_PATH")` (parametrizada); `PUBLIC_METHODS == {"search_issues", "validate_jql", "list_project_assignees"}`.
+  - `FakeJira` ante una petición a `/rest/api/3/user/assignable/search` → `AssertionError` por la lista blanca (caso explícito con `pytest.raises`).
+  - Las pruebas de incidencias, Estadísticas y resumen que usan `issue_json` siguen pasando sin cambios.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes; `grep -rn "assignable" src tests` no devuelve nada.
+- **Prueba manual del usuario (1), Jira real.** Con `JIRA_PROJECT=LLT` en su archivo de entorno, pulsar **Sincronizar personas desde Jira** y confirmar:
+  - la suma de nuevas, actualizadas, sin cambios y omitidas es cercana a 5 (las personas que hoy trabajan en `LLT`). Si la sincronización fallida ya las creó, saldrán como "sin cambios" o "actualizadas", no como nuevas;
+  - no aparecen bots ni cuentas de cliente;
+  - repetir no cambia nada;
+  - con una clave de proyecto inexistente (válida en formato, por ejemplo `ZZZ`), se muestra un error en español sin el token.
+- **Prueba manual del usuario (2), visual** (pendiente de la etapa 14). `uv run radar-equipo` y abrir `/settings` en ancho de escritorio y a 375 px. Ordenar por cada columna, filtrar por estado y activar/desactivar sin recarga completa. La grilla se desplaza en horizontal en móvil y se lee en tema claro y oscuro.
+- Si en (1) llegan 0 personas, revisar primero si el asignado trae `accountType` (decisión 9) y registrarlo en la Bitácora.
+
+**Lista para aprobar cuando:**
+- Sincronizar arma la JQL solo con `JIRA_PROJECT` de la configuración y busca con `POST /rest/api/3/search/jql`; ninguna petición va a `user/assignable/search`.
+- No quedan `list_assignable_users`, `ASSIGNABLE_USERS_PATH`, `ASSIGNABLE_PAGE_SIZE`, `MAX_USER_PAGES` ni la ruta de asignables en `JIRA_ROUTES`. El cliente tiene tres métodos públicos, todos de lectura.
+- Las reglas de `sync_people` (decisión 5) no cambian: `domain/people_sync.py` no aparece en el diff.
+- El usuario aprueba la prueba manual contra `LLT` (unas 5 personas) y la revisión visual de la grilla. Con eso se cierran las pruebas manuales de la etapa 14.
+- Documentación al día: `README.md` ("Sincronizar personas" y la fila `JIRA_PROJECT`), `.env.example` y `AGENTS.md` ("Jira") describen la fuente nueva y los tres métodos.
+
 ## Riesgos y cosas a vigilar
 
 - **Cambio del contrato de la fase 2** (`PeriodSummary` sin `stats.areas` ni `records[].area`) → la etapa 2 actualiza la arquitectura, `AGENTS.md` y el README en la misma revisión. Hoy no hay consumidores en el código (la fase 2 no existe), pero un JSON descargado antes ya no coincide con el nuevo. Lo dejamos dicho en la arquitectura.
 - **Pérdida de datos de áreas** → ninguna migración nueva; desde la etapa 4 el ORM deja de escribir `area_id` y en la etapa 6 deja de mapearlo. Pruebas con SQL directo demuestran que el dato sobrevive a crear, editar y borrar lógicamente. Si algún día se quiere recuperar, los datos siguen ahí.
 - **Hipótesis del endpoint de asignables** (`/rest/api/3/user/assignable/search`, paginación sin total, permisos "Browse projects"/"Assignable user") → se verifica en la prueba manual de la etapa 14. Si falla, las alternativas son `GET /rest/api/3/user/assignable/multiProjectSearch?projectKeys=<KEY>` o `GET /rest/api/3/user/search/query?query=…`. El cambio queda acotado a `client.py` y sus pruebas. Si se prefiere detectarlo antes, el usuario puede probar el botón al aprobarse la tanda 8.
+  - **Resultado (2026-11-21):** la hipótesis falló por significado, no por formato. El endpoint trae a todos los que *pueden* recibir tickets, que en el sitio del usuario es casi todo el sitio. Las alternativas de arriba tienen el mismo problema, porque también se basan en permisos. Se reemplaza por la decisión 9 (personas asignadas a tickets recientes), etapas 15 y 16.
+- **La clave del proyecto entra en una JQL** (cambio de la regla de la decisión 3 y de `AGENTS.md`) → la clave solo sale de la configuración, se valida dos veces con `PROJECT_KEY_PATTERN` (al arrancar y en `build_project_assignees_jql`) y va entre comillas dobles. Hay pruebas de inyección (`LLT" OR "1"="1`, `LLT) OR (1=1`, palabras reservadas). La etapa 15 cambia la regla de forma explícita en `AGENTS.md` y en la arquitectura, para que nadie la generalice a valores del navegador. Si algún día se amplía `PROJECT_KEY_PATTERN`, hay que revisar que siga sin admitir comillas ni barras invertidas.
+- **La ventana de 90 días deja fuera a alguien del equipo** (vacaciones largas, licencia, alguien que solo comenta y no se asigna tickets) → no se pierde nada: las personas existentes nunca se borran ni se desactivan (decisión 5). Si hace falta, se ajusta `PROJECT_PEOPLE_WINDOW_DAYS` en un solo lugar.
+- **Personas que la sincronización fallida ya creó** (casi todo el sitio, inactivas, en la base local del usuario) → la fuente nueva no las borra, porque la decisión 5 prohíbe borrar. Quedan inactivas y el filtro "Activas" de la grilla las oculta. Ver la ❓ decisión pendiente de abajo.
+- **❓ Decisión pendiente — limpiar las personas creadas por error.** Opciones: (a) dejarlas inactivas y usar el filtro de la grilla; (b) un plan aparte con una acción explícita para borrar personas **inactivas y sin registros** que no vinieron en la última sincronización; (c) que el usuario borre esas filas a mano en su base. **Recomendación: (a) en este plan**, y (b) como trabajo aparte solo si la grilla molesta. No se agrega aquí porque contradice la regla "no se borra a nadie" de la decisión 5 y merece su propia revisión.
+- **Proyecto con mucho movimiento** → la búsqueda trae como máximo `MAX_PAGES × PAGE_SIZE` (2000) tickets de los últimos 90 días; si se alcanza, el aviso de truncado lo dice. Con `fields=["assignee"]` cada página es liviana. Para `LLT` (5 personas) no es un problema.
+- **Asignados sin `accountType`** → `_parse_user` los ignora (decisión 9). Jira Cloud siempre lo envía, pero si la prueba manual trae 0 personas, es lo primero que se revisa.
+- **Cuentas desactivadas en Jira** que tuvieron tickets en la ventana → llegan como personas nuevas **inactivas**, igual que el resto, así que no aparecen en los formularios hasta que alguien las active. No filtramos por `active` de Jira: no lo pidió el usuario y no hace daño.
+- **Proyecto inexistente** → Jira responde `400` y el aviso usa el texto actual "La JQL no es válida: <detalle de Jira>". Es comprensible porque el detalle nombra el proyecto, pero habla de "JQL" aunque el usuario no escribió ninguna. Si molesta, se agrega un texto propio de Sincronizar en `ui_messages.py` (una constante más y un caso de prueba); no se incluye para no pasar el tope de archivos de la etapa 16.
 - **Email oculto por privacidad** → `email` queda `None` y la grilla muestra el `accountId`. Ordenar por cuenta sigue siendo determinista.
 - **Personas nuevas inactivas** → no aparecen en los formularios de Registros hasta activarlas. El README lo dice y el aviso de sincronización muestra cuántas son nuevas.
 - **Personas que salen del proyecto** → no se tocan y pueden seguir activas; el usuario las desactiva en la grilla. Es lo pedido: no se borra por la FK con registros.
 - **Regla de choques de nombre** → produce nombres con sufijo como `"Ana Gómez (abc123)"`. Es estable entre sincronizaciones, pero si el nombre base se libera, la siguiente sincronización quita el sufijo. Lo aceptamos: el `accountId` es la identidad y el nombre es solo una etiqueta.
 - **Clave de proyecto de más de 10 caracteres** → Jira Cloud limita la clave a 10. Si el sitio del usuario tuviera una más larga, se amplía `PROJECT_KEY_PATTERN` en un solo lugar.
 - **Rama sobre un PR sin merge** (`feature/mejoras-visuales`, PR #2) → si el PR #2 cambia antes del merge, se trae con `git merge` (sin `rebase`, para no reescribir los commits 🔴/🟢). Recomendamos hacer el merge del PR #2 a `main` antes de abrir el PR de esta rama y apuntarlo a `main`.
-- **Tamaño del trabajo** (14 etapas, 10 tandas) → el orden permite cortar después de la tanda 5 (áreas fuera) o de la 8 (sincronización funcionando) con la app sana.
+- **Tamaño del trabajo** (14 etapas, 10 tandas; desde el 2026-11-21, 16 etapas y 12 tandas) → el orden permite cortar después de la tanda 5 (áreas fuera) o de la 8 (sincronización funcionando) con la app sana. Tras la prueba manual de la etapa 14, la sincronización solo queda útil al aprobarse la tanda 12.
 
 ## Fuera de alcance
 
@@ -688,6 +842,9 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Escribir en Jira de cualquier forma.
 - Paginación de la grilla (son decenas de filas) y búsqueda por texto.
 - Pruebas end-to-end con navegador y pruebas de carga (app local de un usuario).
+- Hacer configurable la ventana de 90 días por variable de entorno (es una constante; se cambia en el código si hace falta).
+- Borrar o limpiar las personas que creó la sincronización con la fuente vieja (ver la decisión pendiente en Riesgos).
+- Filtrar por cuentas desactivadas en Jira o sumar a quienes solo comentan o reportan tickets.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
