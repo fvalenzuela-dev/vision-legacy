@@ -474,3 +474,32 @@ def test_ticket_cells_do_not_wrap_except_the_summary(new_jira_client: JiraClient
     for index, cell in enumerate(cells):
         is_summary = index % EXPECTED_COLUMNS == 1
         assert has_class(cell["attrs"], "c-nowrap") is not is_summary
+
+
+def test_refresh_form_shares_a_status_bar_with_the_updated_text(
+    new_jira_client: JiraClientFactory,
+):
+    page = new_jira_client().get(INCIDENTS_PATH).text
+
+    bar = page_forms(page, "post")[0]["parent"]
+    assert bar[0] == "div"
+    assert has_class(bar[1], "c-status-bar")
+    bar_html = page.split('<div class="c-status-bar">', 1)[1]
+    text_part, form_part = bar_html.split(f'<form method="post" action="{REFRESH_PATH}"', 1)
+    assert "Incidencias abiertas" in text_part
+    assert UPDATED_TEXT in text_part
+    assert "<form" not in text_part
+    assert "Incidencias abiertas" not in form_part.split("</form>", 1)[0]
+
+
+def test_refresh_button_is_secondary_outline_and_keeps_its_form_attributes(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client().get(INCIDENTS_PATH, params=RANGE_PARAMS)
+
+    form = page_forms(response.text, "post")[0]
+    buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
+    assert len(buttons) == 1
+    assert buttons[0]["attrs"]["class"] == "secondary outline"
+    assert form["attrs"]["method"] == "post"
+    assert form["attrs"]["action"] == REFRESH_PATH

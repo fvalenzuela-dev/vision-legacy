@@ -294,3 +294,11 @@ def test_option_focus_ring_uses_the_solid_primary_color(selector):
 
     assert "outline: 2px solid var(--pico-primary)" in body
     assert "--pico-primary-focus" not in body
+
+
+def test_status_bar_puts_the_text_left_and_the_action_right():
+    body = declarations(top_level_rules(), ".c-status-bar")
+
+    assert "display: flex" in body
+    assert "justify-content: space-between" in body
+    assert "align-items: center" in body
