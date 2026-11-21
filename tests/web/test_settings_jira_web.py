@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from html_tree import has_class, parse_elements
 from jira_fakes import ANA_ACCOUNT, SEARCH_PATH, FakeJira, issue_json
 from radar_equipo.domain import catalog
 from radar_equipo.models import Person
@@ -386,3 +387,19 @@ def test_fake_jira_rejects_the_assignable_users_route(fake_jira: FakeJira):
 
     with pytest.raises(AssertionError):
         fake_jira(request)
+
+
+def test_sync_button_sits_inside_the_actions_container_of_a_compact_form(
+    new_jira_client: JiraClientFactory,
+):
+    text = new_jira_client().get(SETTINGS_PATH).text
+
+    forms = [f for f in parse_elements(text, "form") if f["attrs"].get("action") == SYNC_PATH]
+    assert len(forms) == 1
+    assert forms[0]["attrs"]["method"] == "post"
+    assert has_class(forms[0]["attrs"], "c-form")
+    buttons = [b for b in parse_elements(text, "button") if b["parent"][0] == "div"]
+    sync = [b for b in buttons if has_class(b["parent"][1], "c-actions")]
+    assert len(sync) == 1
+    assert sync[0]["attrs"]["type"] == "submit"
+    assert ("form", forms[0]["attrs"]) in sync[0]["ancestors"]
