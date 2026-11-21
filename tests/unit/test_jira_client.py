@@ -219,9 +219,10 @@ def test_search_empty_result():
     assert result.truncated is False
 
 
-def test_server_error_then_success_retries_once_waiting_the_default():
+@pytest.mark.parametrize("status", [500, 503])
+def test_server_error_then_success_retries_once_waiting_the_default(status: int):
     waits: list[float] = []
-    fake = FakeJira([httpx.Response(503), page(["OPS-1"])])
+    fake = FakeJira([httpx.Response(status), page(["OPS-1"])])
 
     result = make_client(fake, waits).search_issues(JQL)
 
