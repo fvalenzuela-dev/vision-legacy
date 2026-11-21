@@ -1,0 +1,693 @@
+# configuracion-jira — Personas desde Jira, grilla de personas y adiós a las Áreas
+
+**Rama sugerida:** `feature/configuracion-jira` (ya existe, creada desde `feature/mejoras-visuales` en `62739f3`; el PR #2 de esa rama sigue abierto)
+**Fecha:** 2026-11-21
+**Estado:** 🟡 En curso
+
+## ¿Qué queremos lograr?
+
+Las personas del equipo dejan de cargarse a mano. Se traen desde Jira con un botón **Sincronizar**, que lee los usuarios asignables del proyecto configurado en `JIRA_PROJECT`. Las personas nuevas llegan inactivas y el líder activa las que quiera desde una grilla con orden por columna y filtro por estado. Además retiramos las **Áreas** de toda la aplicación (pantallas, dominio y contrato del resumen), sin borrar ni un dato de la base.
+
+## Lo que sabemos hoy
+
+- **Modelo.** `Person` (`models.py:49-61`): `name` único, `email`, `jira_account_id` único, `active`. `Area` (`models.py:64-71`) y `Record.area_id` (`models.py:91`). `RecordPerson` no tiene cascade, así que una persona con registros no se puede borrar.
+- **Esquema por migraciones.** `migrations/env.py:18` usa `target_metadata=None` y las pruebas migran con `db.upgrade_to_head` (`tests/conftest.py:19`). El esquema lo definen las migraciones, no `Base.metadata`. Por eso podemos dejar de mapear una tabla sin que Alembic proponga borrarla.
+- **Catálogo** (`domain/catalog.py`): CRUD genérico sobre `CatalogEntry = Person | Area` (`:18`), con `create_person`, `update_person`, `set_jira_account_id`, `activate/deactivate_person`, `list_people` y las funciones de áreas (`:227-293`).
+- **Áreas en registros** (`domain/records.py`): `InvalidAreaError` (`:55`), `RecordInput.area_id` (`:122`), `_ensure_area_is_valid` (`:182-190`), `_apply` escribe `record.area_id` (`:208`), filtro `area_id` en `list_records` (`:320-352`) y `area_names` (`:403-405`). En la web: `RecordForm.area`, `_resolve_area_id` y `keep_area_id` (`routes_records.py:69, 207-299, 353-360`), filtro y columna (`:381-392, 438-453, 473-507, 525, 552`), plantillas `record_form.html:41-45`, `records_list.html:28-35`, `records_table.html:11, 25` y la columna "Área" de `ui_messages.CSV_HEADERS` (`ui_messages.py:103`).
+- **Áreas en estadísticas y resumen.** `AreaStats`, `StatsReport.areas`, `_areas` y `TOP_AREAS` (`domain/stats.py:18, 58-61, 98, 208-221, 307`). `SummaryRecord.area` (`domain/summary.py:43-49, 111-118`). En la web: `StatsSection.AREAS` y `_areas_table` (`routes_stats.py:59, 263-273, 327`) y la tabla de `stats.html:94-110`.
+- **Áreas en Configuración.** Rutas `POST /settings/areas` y `/settings/areas/{id}` (`routes_settings.py:193-220`) y la sección de `settings.html:46-77`.
+- **Contrato de la fase 2.** `PeriodSummary` (`stats`, `records`, `jira`, `meta`) es el contrato de la fase 2. `AGENTS.md` ("Dominio") exige actualizar el diseño de la fase 2 si cambian sus campos. No hay un plan aparte de la fase 2: su diseño vive en `docs/architecture/radar-equipo.md` (secciones "Servicio resumen del período" y "Fase 2", y las líneas 79, 87, 88, 95, 167, 171, 185 y 225, que nombran áreas).
+- **Alta manual de personas.** `POST /settings/people` y la edición `POST /settings/people/{id}` (nombre, email y `accountId`; la misma ruta con `action=activate|deactivate`) en `routes_settings.py:153-190`. Búsqueda manual de cuentas: `POST /settings/jira/user-search` y `POST /settings/jira/assign` (`:240-285`), que usan `JiraClient.search_users` (`jira/client.py:375-395`, `GET /rest/api/3/user/search`).
+- **Cliente Jira** (`jira/client.py`): de solo lectura. Expone `search_issues`, `validate_jql` y `search_users`. `JiraUser` solo tiene `account_id` y `display_name` (`:111-117`). `_parse_user` ya descarta las cuentas que no son `atlassian` (`:191-198`). Reintenta una vez en red, `5xx` y `429` (`_request`, `:247-300`).
+- **Dobles de prueba.** `tests/jira_fakes.py:19` tiene la lista blanca `JIRA_ROUTES` y `FakeJira` falla con cualquier otra ruta. `tests/unit/test_jira_client.py:22, 37` fija las rutas y el conjunto `PUBLIC_METHODS`. El fixture `new_jira_client` (`tests/web/conftest.py`) arma `jira_settings(configured)` sin overrides.
+- **Configuración** (`config.py`): las cuatro variables de Jira van juntas o ninguna (`_validate_jira_completeness`, `:84-96`). `tests/conftest.py:26-36` limpia las variables de entorno conocidas.
+- **Patrón de filtros inválidos.** Registros y Estadísticas responden `400` con `INVALID_FILTER_MESSAGE` o un texto propio ante un valor fuera de la lista (`routes_records.py:409-458`, `routes_stats.py:432-435`). Registros usa `HX-Request` (`HTMX_REQUEST_HEADER`, `routes_records.py:31`) para devolver solo la tabla.
+- **Cobertura actual:** 100 % global.
+- **Lenguaje:** Python (skill `lang-python`). Comandos comunes de todas las etapas:
+  - `uv run python -m pytest --cov --cov-branch --cov-report=xml`
+  - `uv run diff-cover coverage.xml --compare-branch=<SHA base de la tanda> --fail-under=80`
+  - `uv run ruff check`, `uv run ruff format --check` y `uv run mypy src`
+
+### Decisiones de diseño que fija este plan
+
+Todas las etapas las respetan. Por eso, las etapas que las aplican en archivos distintos no dependen entre sí para revisarse.
+
+1. **Áreas: fuera del código, dentro de la base.** Ninguna migración borra la tabla `area` ni la columna `record.area_id`. Al terminar, el modelo **deja de mapear** `Area` y `Record.area_id` (etapa 6). Así ningún camino del ORM puede leer ni escribir esos datos por error. Las filas nuevas quedan con `area_id` en `NULL` y las ediciones no tocan el valor que ya tenía el registro. Es seguro porque el esquema lo fijan las migraciones (`target_metadata=None`). Mientras tanto, desde la etapa 4, `_apply` ya no escribe `area_id`, de modo que editar un registro conserva su área histórica.
+2. **Orden de retiro de áreas: de afuera hacia adentro.** Primero las pantallas que leen áreas, después el dominio que las calcula y al final el modelo. Cada etapa deja la app funcionando. Un enlace viejo con `?area_id=3` se ignora (FastAPI descarta parámetros desconocidos). `/stats/export.csv?section=areas` pasa a `400`, como cualquier sección inválida.
+3. **`JIRA_PROJECT`.** Es opcional e independiente de las cuatro variables de Jira (no entra en `_validate_jira_completeness`). Se valida con `PROJECT_KEY_PATTERN = ^[A-Z][A-Z0-9_]{1,9}$` (formato de clave de Jira Cloud: empieza con mayúscula, hasta 10 caracteres). No se pasa a mayúsculas: una clave en minúsculas es un error de configuración. Nunca entra en una JQL: viaja como parámetro de consulta (`params`) que codifica `httpx`.
+4. **Método nuevo de solo lectura.** `JiraClient.list_assignable_users(project_key) -> AssignableUsers` (`users: list[JiraUser]`, `truncated: bool`). **Hipótesis por verificar con el Jira real:** `GET /rest/api/3/user/assignable/search?project=<KEY>&startAt=<n>&maxResults=<m>` devuelve una lista JSON de usuarios (`accountId`, `displayName`, `accountType`, `emailAddress` opcional), sin total. Paginamos con `ASSIGNABLE_PAGE_SIZE = 100` hasta recibir una página con menos de 100 elementos crudos, con un tope `MAX_USER_PAGES = 20` (si se alcanza, `truncated=True`). Filtramos con `_parse_user` (solo `accountType == "atlassian"`) y quitamos duplicados por `accountId`. `JiraUser` gana `email: str | None = None` (Jira puede ocultarlo por privacidad). El método rechaza con `ValueError` una clave que no cumpla `PROJECT_KEY_PATTERN` (defensa en profundidad).
+5. **Sincronización en el dominio** (`domain/people_sync.py`). `sync_people(session, users) -> SyncResult` (`created`, `updated`, `unchanged`, `skipped`), todo en una sola transacción (se revierte si algo falla). Procesa los usuarios ordenados por `account_id`, para que el resultado sea determinista. Por cada usuario:
+   - Si ya hay una persona con ese `jira_account_id`, actualiza el nombre (con la regla de choques de abajo) y el email solo si Jira trae uno. **No toca `active`.**
+   - Si no existe, la crea **inactiva**, con `jira_account_id` y email.
+   - Las personas cuyo `accountId` ya no aparece en el proyecto **no se tocan** (ni se borran ni se desactivan).
+   - **Regla de choques de nombre** (el nombre es único sin distinguir mayúsculas, como en `catalog._ensure_name_is_free`):
+     1. El nombre base es `display_name` sin espacios alrededor, cortado a `NAME_MAX_LENGTH` (100). Si queda vacío, se usa el `accountId`.
+     2. Si otra persona ya usa ese nombre, se prueba `"<base> (<últimos 6 caracteres del accountId>)"`, cortando la base para no pasar de 100.
+     3. Si también está ocupado, se prueba `"<base> (<accountId completo>)"`.
+     4. Si aun así choca, el usuario se omite y suma a `skipped`.
+     - Es estable: una persona que ya tiene el nombre con sufijo no cambia en la siguiente sincronización mientras el nombre base siga ocupado.
+   - **Sin vinculación de personas manuales** (decidido por el usuario el 2026-11-21: "no se crearán personas manuales"): el upsert es solo por `accountId`; no hay conteo `linked`. Las personas manuales existentes quedan en la grilla y solo se activan o desactivan.
+6. **Botón Sincronizar.** `POST /settings/jira/sync`, detrás del middleware. Sin Jira configurado o sin `JIRA_PROJECT`, muestra un aviso y no llama a Jira. Con error de Jira, muestra el texto de `connection.error_text`. Si todo sale bien, muestra los conteos. Los avisos de error siguen el patrón actual de `_render_settings` (`422` con `role="alert"`). El resultado correcto se muestra con `200` y `role="status"`.
+7. **Sin alta ni edición manual.** Se retiran `POST /settings/people`, la edición de nombre, email y `accountId`, `POST /settings/jira/user-search` y `POST /settings/jira/assign`, con sus pruebas. `POST /settings/people/{id}` solo acepta `action` en `{activate, deactivate}`; cualquier otro valor responde `400`. Después se borra el código que queda sin uso: `catalog.update_person`, `set_jira_account_id`, `DuplicateJiraAccountError`, `_rename_entry`, `JiraClient.search_users` y sus mensajes. `catalog.create_person` **se conserva**: las pruebas lo usan como fixture y comparte con la sincronización la creación de personas (`R-10`).
+8. **Grilla de personas.** `GET /settings` acepta `status` (`all` | `active` | `inactive`; por defecto `all`), `sort` (`name` | `account` | `status`; por defecto `name`) y `order` (`asc` | `desc`; por defecto `asc`). Los valores se validan contra `StrEnum` cerrados; cualquier otro responde `400` con `INVALID_FILTER_MESSAGE`. El orden se aplica en Python con `casefold` (son menos de unas decenas de filas):
+   - `account` ordena por email y, si falta, por `accountId`; las personas sin cuenta van al final.
+   - `status` pone primero a los activos en `asc`.
+   - Los empates se resuelven por nombre y luego por `id`.
+
+   Las columnas son Nombre, Cuenta Jira (email o `accountId`; si no tiene, "Sin cuenta de Jira"), Estado y Acción. Los encabezados son enlaces con `hx-get` y `aria-sort`. El filtro es un `<select>` con `hx-get` al cambiar. Activar y desactivar usa `hx-post` y devuelve solo la tabla con el mismo filtro y orden (campos ocultos `status`, `sort` y `order`). Sin HTMX, redirige con `303` a `/settings?status=…&sort=…&order=…`. No se agregan dependencias: HTMX y Pico ya están en `web/static/`.
+
+## Tandas
+
+| Tanda | Etapas | Por qué juntas |
+|---|---|---|
+| 1 | 1 | Va sola por el tope de tamaño: con la etapa 2 suma 11 archivos. |
+| 2 | 2 | Va sola: cambia el contrato `PeriodSummary` y la arquitectura de la fase 2 (7 archivos), y junto a otra etapa pasa el tope. |
+| 3 | 3 | Va sola por el tope de tamaño: con la etapa 4 suma 11 archivos (las dos tocan `records.py` y `routes_records.py`). |
+| 4 | 4 | Va sola por el tope de tamaño (ver tanda 3). |
+| 5 | 5 | Va sola por el tope de tamaño: con la etapa 6 suma 10 archivos. |
+| 6 | 6, 7 | Dos cambios chicos e independientes (modelo y configuración), en archivos distintos: 8 archivos y unas 250 líneas. |
+| 7 | 8, 9 | El método del cliente y la sincronización comparten `JiraUser` según las decisiones 4 y 5, que fijan el contrato entre ellas. Son 7 archivos. La decisión de vinculación de la etapa 9 quedó resuelta (no vincular). |
+| 8 | 10, 11 | Agregar Sincronizar y retirar el flujo manual cambian la misma pantalla en bloques distintos, con el diseño fijado en las decisiones 6 y 7. Son 8 archivos y unas 500 líneas. |
+| 9 | 12, 13 | Limpieza del código sin uso y datos de la grilla en el dominio: archivos de dominio y cliente, 8 archivos. La etapa 12 va primero, así su "antes" es la base de la tanda. |
+| 10 | 14 | Va sola: pide una revisión visual manual de la grilla y una prueba manual de Sincronizar contra el Jira real del usuario. |
+
+Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pruebas, `README.md` y `AGENTS.md` incluidos) y unas 600 líneas cambiadas.
+
+## Etapas
+
+### Etapa 1 — Estadísticas sin áreas (pantalla y CSV)
+**Estado:** ⬜ Pendiente
+**Tanda:** 1
+
+**Qué vamos a hacer:** quitamos la tabla "Áreas con más horas-persona" de Estadísticas y la sección `areas` de la exportación CSV. El dominio sigue calculando `report.areas` (se retira en la etapa 2); la pantalla simplemente deja de leerlo.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/routes_stats.py` — fuera `StatsSection.AREAS`, `_areas_table` y su entrada en el mapa de exportadores; el docstring del módulo deja de nombrar áreas.
+- `src/radar_equipo/web/templates/stats.html` — fuera el bloque de áreas (`:94-110`).
+- `src/radar_equipo/web/ui_messages.py` — fuera `AREAS_HEADING_STATS` y `NO_AREA_LABEL`. `AREA_LABEL` se queda: lo usa Registros hasta la etapa 4.
+- `tests/web/test_stats_web.py` — se quitan las expectativas de `areas` y se agregan los casos nuevos.
+- `README.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `README.md` — "Estadísticas": se quita "las 5 áreas con más horas-persona (… «Sin área»)" y `areas` de la lista de secciones del CSV (`:82-87`).
+- `AGENTS.md` — sin cambios de documentación: no describe las secciones de Estadísticas.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: funcionales web (`TestClient`).
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `GET /stats` con un registro de un área (insertado antes de la etapa con `catalog.create_area` y `area_id`) → el HTML no contiene "Áreas con más horas-persona" ni "Sin área".
+  - `GET /stats` → no hay ningún enlace `section=areas`; siguen los de `team`, `by_member`, `requesters`, `issues` y `weekly`.
+  - `GET /stats/export.csv?section=areas&from=…&to=…` → `400` con `ui_messages.INVALID_SECTION_ERROR`.
+  - Las demás secciones del CSV siguen respondiendo `200` con sus encabezados (prueba parametrizada existente, sin `areas`).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `uv run radar-equipo` y abrir `/stats`: no aparece la tabla de áreas y las tarjetas y demás tablas siguen igual.
+
+**Lista para aprobar cuando:**
+- `grep -n -i "area" src/radar_equipo/web/routes_stats.py src/radar_equipo/web/templates/stats.html` no devuelve nada.
+- `section=areas` responde `400` y las otras cinco secciones siguen funcionando.
+- `domain/stats.py` y `domain/summary.py` no cambian en esta etapa.
+- Documentación al día: `README.md` ("Estadísticas") ya no menciona áreas ni la sección `areas` del CSV.
+
+### Etapa 2 — Contrato `PeriodSummary` sin áreas
+**Estado:** ⬜ Pendiente
+**Tanda:** 2
+
+**Qué vamos a hacer:** quitamos las áreas del dominio de estadísticas y del resumen del período: `AreaStats`, `StatsReport.areas`, `_areas` y `TOP_AREAS` en `stats.py`, y `SummaryRecord.area` en `summary.py`. El JSON de `/stats/summary.json` deja de traer `stats.areas` y `records[].area`. Como `PeriodSummary` es el contrato de la fase 2, actualizamos en la misma etapa su diseño en la arquitectura y la nota de `AGENTS.md`. `records.area_names` se queda: lo usa la lista de Registros hasta la etapa 3.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/domain/stats.py` — fuera `AreaStats`, `StatsReport.areas`, `_areas`, `TOP_AREAS` y el import de `Area`.
+- `src/radar_equipo/domain/summary.py` — fuera `SummaryRecord.area` y el uso de `area_names`.
+- `tests/integration/test_stats.py` — se borran las pruebas de áreas (`:142, 157-173, 237-266, 377`), los fixtures dejan de pasar `area_id` y se agregan los casos nuevos.
+- `tests/integration/test_summary.py` — el fixture deja de crear un área y se agregan los casos nuevos.
+- `docs/architecture/radar-equipo.md` — ver Documentación.
+- `AGENTS.md`, `README.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `docs/architecture/radar-equipo.md`:
+  - "Servicio resumen del período": la lista de registros ya no incluye área.
+  - Funcionalidades 1, 4 y 5 (`:79, 87, 88`): sin área ni "top de áreas".
+  - Modelo de datos (`:167, 171, 185`): nota "`area` y `record.area_id` quedan en la base como datos heredados, sin uso en la app y sin migración que los borre".
+  - Fase 2 (`:225`): "focos de interrupción por solicitante y por persona".
+  - Una línea fechada en la bitácora o en la cabecera que explique el cambio del contrato.
+- `AGENTS.md` — "Dominio": `PeriodSummary` ya no trae áreas, y se recuerda que la fase 2 se diseña sobre el contrato actualizado en la arquitectura.
+- `README.md` — "Exportar resumen (JSON)" (`:99-101`): fuera "áreas" de `stats` y "área" de `records`.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: integración con la base (SQLite temporal) y unitarias del modelo Pydantic.
+- Crítica: no (cambia la forma del contrato, no cálculos ni cifras).
+- Casos de prueba (se escriben primero):
+  - `"areas" not in stats.StatsReport.model_fields` y `not hasattr(stats, "AreaStats")`.
+  - `"area" not in summary.SummaryRecord.model_fields`.
+  - `build_period_summary` sobre un registro con `area_id` cargado → `model_dump()` no tiene la clave `area` en ningún registro ni `areas` en `stats`, y las demás cifras (equipo, miembros, solicitantes, issues, semanal) son las mismas que antes.
+  - `GET /stats/summary.json` (prueba existente de `tests/web/test_stats_summary_web.py`) sigue `200`. Si alguna prueba de ese archivo fija las claves, se ajusta aquí y cuenta como archivo de la etapa.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `uv run radar-equipo`, descargar `/stats/summary.json` y confirmar que no aparecen `areas` ni `area`.
+
+**Lista para aprobar cuando:**
+- `grep -n -i "area" src/radar_equipo/domain/stats.py src/radar_equipo/domain/summary.py` no devuelve nada.
+- El JSON del resumen no tiene `stats.areas` ni `records[].area`, y el resto de los campos no cambia.
+- La arquitectura describe el contrato nuevo y deja constancia del cambio; ya no promete áreas en la fase 2.
+- Documentación al día: `docs/architecture/radar-equipo.md`, `AGENTS.md` ("Dominio") y `README.md` ("Exportar resumen (JSON)") describen `PeriodSummary` sin áreas.
+
+### Etapa 3 — Lista, filtros y CSV de Registros sin área
+**Estado:** ⬜ Pendiente
+**Tanda:** 3
+
+**Qué vamos a hacer:** quitamos el filtro por área, la columna "Área" de la tabla y del CSV, el parámetro `area_id` de `records.list_records` y la función `records.area_names`. El formulario de alta y edición se trata en la etapa 4.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/domain/records.py` — fuera el parámetro `area_id` de `list_records` y `area_names`.
+- `src/radar_equipo/web/routes_records.py` — fuera `RecordFilters.area_id` (y en `query_string`), `RecordRow.area`, la celda del CSV, el uso de `area_names` en `_build_rows` y `"areas"` del contexto de la lista.
+- `src/radar_equipo/web/templates/records_list.html` — fuera el `<select name="area_id">`.
+- `src/radar_equipo/web/templates/records_table.html` — fuera la columna Área.
+- `src/radar_equipo/web/ui_messages.py` — `CSV_HEADERS` sin "Área".
+- `tests/integration/test_records.py` — se borra la parte de área de `test_list_records_filters_by_area_and_issue_key` (queda el filtro por issue) y se agregan los casos nuevos.
+- `tests/web/test_records_list_web.py` — pruebas de lista, filtros y CSV sin área (las de edición son de la etapa 4).
+- `tests/web/test_layout_web.py` — el fixture (`:253-263`) deja de crear un área.
+
+**Documentación (R-09):**
+- `README.md` — "Registros": fuera "área" de los filtros (`:66`) y de la descripción del CSV si la nombra.
+- `AGENTS.md` — sin cambios de documentación: no describe filtros ni columnas.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: integración con la base y funcionales web.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `records.list_records(session, area_id=1)` → `TypeError` por argumento inesperado `area_id`.
+  - `not hasattr(records, "area_names")`.
+  - `GET /records` → el HTML no tiene `name="area_id"` ni el encabezado "Área".
+  - `GET /records?area_id=3` → `200` y lista todos los registros (el parámetro se ignora). Reemplaza el caso `{"area_id": "-1"}` de `test_invalid_filters_return_bad_request`, que se quita.
+  - `GET /records/export.csv` → la primera fila es `CSV_HEADERS` sin "Área" y cada fila tiene una celda menos.
+  - Petición HTMX (`HX-Request`) a `/records` → la tabla parcial tampoco tiene la columna.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `uv run radar-equipo`, abrir `/records`, filtrar y exportar el CSV: no aparece el área en ningún lado.
+
+**Lista para aprobar cuando:**
+- La lista, la tabla parcial y el CSV no muestran área, y `?area_id=` se ignora sin error.
+- `list_records` no acepta `area_id` y `area_names` ya no existe.
+- La columna `record.area_id` de la base no cambia (la etapa no escribe en ella).
+- Documentación al día: `README.md` ("Registros") ya no menciona el filtro ni la columna de área.
+
+### Etapa 4 — Formulario de registro sin área (alta, edición y duplicar), conservando el dato
+**Estado:** ⬜ Pendiente
+**Tanda:** 4
+
+**Qué vamos a hacer:** quitamos el campo Área del formulario de alta, edición y duplicado. También quitamos `RecordInput.area_id`, `_ensure_area_is_valid`, `InvalidAreaError` y la escritura de `record.area_id` en `_apply` (decisión 1). Un registro que ya tenía área la **conserva** al editarse.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/domain/records.py` — fuera `InvalidAreaError`, `RecordInput.area_id`, `_ensure_area_is_valid`, la línea `record.area_id = …` de `_apply`, los `Raises` de los docstrings y el import de `Area`.
+- `src/radar_equipo/web/routes_records.py` — fuera `RecordForm.area`, `_resolve_area_id`, `keep_area_id`, el `except InvalidAreaError` y `"areas"` del contexto del formulario.
+- `src/radar_equipo/web/templates/record_form.html` — fuera el campo y la `datalist` (`:41-45`).
+- `src/radar_equipo/messages.py` — fuera `INVALID_AREA_MESSAGE`.
+- `src/radar_equipo/web/ui_messages.py` — fuera `AREA_LABEL` e `INVALID_AREA_ERROR`.
+- `tests/integration/test_records.py` — se borran las pruebas de área (`:67-86, 216-223, 253-284`) y se agregan las de conservación.
+- `tests/web/test_record_form_web.py` — se borran las pruebas de área y se agregan los casos nuevos.
+- `tests/web/test_records_list_web.py` — pruebas de edición (`:288-412, 487-492`) sin área.
+
+**Documentación (R-09):**
+- `README.md` — "Registrar": fuera "el área (escriba o elija …)" (`:58`) y "área" de lo que copia "Duplicar" (`:63`).
+- `AGENTS.md` — sin cambios de documentación: la regla de datos se documenta en la etapa 6, junto con el modelo.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: integración con la base y funcionales web.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `records.RecordInput(..., area_id=1)` → error de validación (campo desconocido) o `TypeError`, según la configuración de Pydantic de `RecordInput`; la prueba fija el comportamiento real.
+  - `not hasattr(records, "InvalidAreaError")`.
+  - **Conservación:** se inserta un área con SQL directo (`INSERT INTO area …`) y se fija `record.area_id` con `UPDATE` sobre un registro creado. Luego `records.update_record(...)` cambia la descripción → `SELECT area_id FROM record WHERE id = …` devuelve el mismo id.
+  - **Alta:** `create_record` deja `area_id` en `NULL` (comprobado con SQL directo).
+  - `GET /records/new` y `GET /records/{id}/edit` → sin `name="area"` ni `datalist id="areas-list"`.
+  - `POST /records` con un campo `area=Soporte` sobrante → se guarda igual (`303`) y `area_id` queda `NULL`.
+  - `POST /records/{id}` (editar) de un registro con área → `303` y `area_id` se conserva (web, con SQL directo).
+  - Duplicar un registro con área → el formulario prellenado no tiene área.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- Sobre una copia de una base con áreas: editar un registro desde la app y confirmar con `sqlite3 <copia> "select id, area_id from record"` que el valor no cambió.
+
+**Lista para aprobar cuando:**
+- `grep -rn -i "area" src/radar_equipo --include=*.py --include=*.html | grep -vi textarea` solo encuentra `models.py`, `catalog.py`, `routes_settings.py`, `settings.html` y textos de Configuración en `ui_messages.py` (se retiran en las etapas 5 y 6).
+- Editar un registro con área conserva `area_id` y crear uno lo deja en `NULL` (pruebas con SQL directo).
+- Documentación al día: `README.md` ("Registrar") ya no menciona el área.
+
+### Etapa 5 — Configuración y catálogo sin áreas
+**Estado:** ⬜ Pendiente
+**Tanda:** 5
+
+**Qué vamos a hacer:** retiramos la sección Áreas de Configuración, sus dos rutas `POST` y las funciones de áreas del catálogo. `CatalogEntry` deja de incluir `Area`: los helpers genéricos pueden quedar tipados solo con `Person`, sin cambiar su comportamiento.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/routes_settings.py` — fuera `create_area`, `edit_area`, `"areas"` del contexto y "areas" de los docstrings.
+- `src/radar_equipo/web/templates/settings.html` — fuera la sección de áreas (`:46-77`).
+- `src/radar_equipo/web/ui_messages.py` — fuera `AREAS_HEADING`, `ADD_AREA_BUTTON`, `NO_AREAS_TEXT` y `AREA_DUPLICATE_NAME_ERROR`.
+- `src/radar_equipo/domain/catalog.py` — fuera `create_area`, `update_area`, `activate_area`, `deactivate_area`, `list_areas` y `Area` de `CatalogEntry`; docstring del módulo.
+- `tests/integration/test_catalog.py` — se borran las pruebas de áreas (`:196-264`) y se agrega el caso nuevo.
+- `tests/web/test_settings_web.py` — se borran las pruebas de áreas (`:249-299`), se ajusta `test_get_settings_lists_people_areas…` y se agregan los casos nuevos.
+- `README.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `README.md` — "Uso" (`:52-54`): "abra Configuración y cargue las personas del equipo"; fuera las áreas. El texto de sincronización llega en la etapa 10.
+- `AGENTS.md` — "Estructura": `catalog.py` sigue igual de nombre; sin cambios de documentación (no menciona áreas).
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: integración con la base y funcionales web.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `not hasattr(catalog, name)` para `create_area`, `update_area`, `activate_area`, `deactivate_area` y `list_areas` (parametrizada).
+  - `GET /settings` → sin "Áreas", sin `action="/settings/areas"`.
+  - `POST /settings/areas` con `Origin` válido → `404` o `405` (la ruta ya no existe), y la tabla `area` no gana filas (`SELECT count(*) FROM area`).
+  - `POST /settings/areas/1` → `404` o `405`.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `uv run radar-equipo`, abrir `/settings`: solo quedan Personas y Jira.
+
+**Lista para aprobar cuando:**
+- Configuración no muestra áreas y sus rutas no existen.
+- `catalog.py` no importa `Area` y las funciones de personas pasan sus pruebas sin cambios.
+- Documentación al día: `README.md` ("Uso") ya no pide cargar áreas.
+
+### Etapa 6 — Modelo sin `Area` ni `Record.area_id` (los datos quedan en la base)
+**Estado:** ⬜ Pendiente
+**Tanda:** 6
+
+**Qué vamos a hacer:** dejamos de mapear la clase `Area` y la columna `Record.area_id` en `models.py` (decisión 1). **No** se crea ninguna migración. La tabla y la columna siguen en la base con sus datos. Si quedó alguna referencia, mypy y las pruebas la delatan.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/models.py` — fuera `class Area` y `Record.area_id`; el docstring de `Record` dice que la columna `area_id` existe en la base como dato heredado y no se mapea a propósito.
+- `tests/integration/test_models.py` — `test_area_rejects_duplicate_name` pasa a SQL directo (la restricción `UNIQUE` sigue en la base) y se agregan los casos nuevos.
+- `AGENTS.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Base de datos": "La tabla `area` y la columna `record.area_id` quedan en la base como datos heredados: el modelo no las mapea y ninguna migración las borra ni las modifica".
+- `README.md` — sin cambios de documentación: no hay efecto visible para el usuario.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: integración con la base.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `not hasattr(models, "Area")` y `"area_id" not in models.Record.__table__.columns`.
+  - Después de `upgrade_to_head`, `PRAGMA table_info(record)` sigue listando `area_id` y la tabla `area` existe (la lista de tablas de `test_models.py:15` no cambia).
+  - Un área y un `record.area_id` cargados con SQL directo sobreviven a crear, editar y borrar lógicamente registros por el ORM (`deleted_at`): el valor sigue igual.
+  - Insertar dos áreas con el mismo nombre por SQL directo → `IntegrityError` (la restricción sigue en la base).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes (`mypy src` sin errores confirma que no queda ninguna referencia).
+- `ls migrations/versions` sigue mostrando solo `0001_initial.py`.
+
+**Lista para aprobar cuando:**
+- `grep -rn -i "area" src/radar_equipo --include=*.py --include=*.html | grep -vi textarea` solo encuentra el docstring de `Record`.
+- No hay migraciones nuevas y las pruebas con SQL directo demuestran que los datos de área se conservan.
+- Documentación al día: `AGENTS.md` ("Base de datos") explica que `area` y `record.area_id` quedan en la base sin mapear.
+
+### Etapa 7 — Variable `JIRA_PROJECT`
+**Estado:** ⬜ Pendiente
+**Tanda:** 6
+
+**Qué vamos a hacer:** agregamos `jira_project: str | None` a `Settings` (alias `JIRA_PROJECT`), validado con `PROJECT_KEY_PATTERN` (decisión 3). También agregamos la propiedad `jira_sync_ready` (Jira configurado **y** `jira_project` definido). La variable no entra en el chequeo de "todas o ninguna".
+
+**Archivos que se tocan:**
+- `src/radar_equipo/config.py` — `JIRA_PROJECT_VAR`, `PROJECT_KEY_PATTERN`, `INVALID_PROJECT_KEY_MESSAGE` (en inglés), campo, `field_validator` y propiedad.
+- `tests/unit/test_config.py` — casos nuevos.
+- `tests/conftest.py` — `JIRA_PROJECT` en `CONFIG_ENV_VARS`, para que la máquina no contamine las pruebas.
+- `.env.example` — línea comentada `# JIRA_PROJECT=OPS` con su explicación.
+- `README.md`, `AGENTS.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `README.md` — tabla de "Configuración": fila `JIRA_PROJECT` ("Clave del proyecto de Jira cuyas personas asignables se sincronizan; mayúsculas, hasta 10 caracteres", "sin definir"), y una línea que aclara que es opcional y no forma parte del grupo de cuatro.
+- `AGENTS.md` — "Configuración": `JIRA_PROJECT` se valida con `PROJECT_KEY_PATTERN`, nunca entra en una JQL y solo habilita Sincronizar.
+- `.env.example` — la línea nueva.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `JIRA_PROJECT=OPS` → `settings.jira_project == "OPS"`.
+  - Válidos en el borde: `AB`, `A1`, `A_B`, `ABCDEFGHIJ` (10).
+  - Inválidos → `ValidationError` con `INVALID_PROJECT_KEY_MESSAGE`: `ops` (minúsculas), `1OPS`, `A` (1), `ABCDEFGHIJK` (11), `OPS-1`, `OPS) OR (1=1`, `""`, `" OPS"`.
+  - Sin `JIRA_PROJECT` → `None` y la configuración de Jira completa sigue válida.
+  - Con `JIRA_PROJECT` y sin las otras cuatro → válido (es independiente) y `jira_sync_ready is False`.
+  - `jira_sync_ready` es `True` solo con Jira completo y proyecto definido (tabla de 4 combinaciones).
+  - `.env.example` contiene `JIRA_PROJECT=` (prueba de texto, como las existentes si las hay; si no, se omite este caso).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `JIRA_PROJECT=ops uv run radar-equipo` → no arranca y el error dice qué variable falló, sin mostrar el token.
+
+**Lista para aprobar cuando:**
+- `Settings` acepta solo claves que cumplen `^[A-Z][A-Z0-9_]{1,9}$` y la variable es independiente del grupo de cuatro.
+- `tests/conftest.py` limpia `JIRA_PROJECT`.
+- Documentación al día: `README.md` (tabla de Configuración), `AGENTS.md` ("Configuración") y `.env.example` describen `JIRA_PROJECT`.
+
+### Etapa 8 — `JiraClient.list_assignable_users`
+**Estado:** ⬜ Pendiente
+**Tanda:** 7
+
+**Qué vamos a hacer:** agregamos el método de solo lectura de la decisión 4, con paginación `startAt`/`maxResults`, tope de páginas, filtro `atlassian`, quitado de duplicados y email opcional en `JiraUser`. La hipótesis del endpoint queda escrita en el docstring y en la arquitectura; la verificación real es la prueba manual de la etapa 14.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/client.py` — `ASSIGNABLE_USERS_PATH = "/rest/api/3/user/assignable/search"`, `ASSIGNABLE_PAGE_SIZE`, `MAX_USER_PAGES`, modelo `AssignableUsers`, `JiraUser.email`, `_parse_user` lee `emailAddress` (vacío o mayor a `EMAIL_MAX_LENGTH` → `None`) y el método nuevo.
+- `tests/unit/test_jira_client.py` — ruta nueva en la lista blanca, `PUBLIC_METHODS` con `list_assignable_users` y los casos nuevos.
+- `AGENTS.md`, `docs/architecture/radar-equipo.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Jira": el cliente expone también `list_assignable_users` (lectura, `GET`). Se mantiene la regla de no agregar métodos que escriban.
+- `docs/architecture/radar-equipo.md` — "Solo lectura por diseño" (`:161`) suma el método. "Mapeo persona ↔ Jira" (`:144`) describe la sincronización por proyecto. "Preguntas abiertas" (`:346`) suma la hipótesis del endpoint de asignables.
+- `README.md` — sin cambios de documentación: todavía no hay nada visible (llega en la etapa 10).
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias con `httpx.MockTransport` (lista blanca de rutas) y `sleep` inyectado.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - Una página con 2 `atlassian` y 1 `app` → 2 usuarios, `truncated=False`. La petición es `GET` a `ASSIGNABLE_USERS_PATH` con `project=OPS`, `startAt=0` y `maxResults=100`.
+  - Dos páginas (100 crudos + 3) → se piden `startAt=0` y `startAt=100`, se devuelven todos y no hay tercera petición.
+  - Página exacta de 100 seguida de una vacía → termina sin error.
+  - Un usuario repetido en dos páginas → aparece una sola vez.
+  - `MAX_USER_PAGES` páginas llenas → se detiene en el tope y devuelve `truncated=True`.
+  - `emailAddress` presente → `email` igual; ausente, vacío o de más de 254 caracteres → `None`.
+  - Respuesta que no es lista, o un usuario sin `accountId` → `JiraUnavailableError`.
+  - `401` → `JiraAuthError`; `503` dos veces → `JiraUnavailableError` con un solo `sleep`.
+  - `list_assignable_users("ops")` o `"OPS) OR 1=1"` → `ValueError` sin ninguna petición.
+  - `PUBLIC_METHODS` es exactamente `{search_issues, validate_jql, search_users, list_assignable_users}` y ninguna petición usa un método distinto de `GET`/`POST` de lectura (prueba existente de la lista blanca).
+  - El token no aparece en el `repr` de ningún error (prueba existente, extendida al método nuevo).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes. No se llama a Jira real.
+
+**Lista para aprobar cuando:**
+- El método solo hace `GET` a la ruta de asignables, pagina como dice la decisión 4 y respeta el tope.
+- La clave del proyecto va como parámetro de consulta, nunca en una JQL, y se valida antes de cualquier petición.
+- Documentación al día: `AGENTS.md` ("Jira") y la arquitectura nombran el método y la hipótesis.
+
+### Etapa 9 — Sincronización de personas en el dominio
+**Estado:** ⬜ Pendiente
+**Tanda:** 7
+
+**Qué vamos a hacer:** creamos `domain/people_sync.py` con `SyncResult` y `sync_people(session, users)` según la decisión 5: alta inactiva, actualización de nombre y email por `jira_account_id`, regla de choques y sin borrar a nadie. La creación de personas reutiliza un helper compartido con `catalog.create_person` (`R-10`).
+
+**Decisión tomada (2026-11-21) — no vincular personas manuales.** El usuario indicó que no se crean personas manuales: el upsert es solo por `accountId` y no existe `linked`. Si Jira trae un nombre que ya usa una persona manual, se aplica la regla de choques (sufijo); la persona manual se desactiva a mano si sobra.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/domain/people_sync.py` — se crea.
+- `src/radar_equipo/domain/catalog.py` — helper compartido de creación (`_new_person(name, email, jira_account_id, active)`) usado por `create_person` y por la sincronización. Se reutilizan `normalize_name` y el chequeo de nombre libre, sin copiarlos.
+- `tests/integration/test_people_sync.py` — se crea.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Estructura": `domain/` suma `people_sync.py`. "Dominio": las reglas de la decisión 5 en tres líneas (alta inactiva, no se borra ni se desactiva a nadie, regla de choques con sufijo del `accountId`) y que no se vincula a personas manuales.
+- `README.md` — sin cambios de documentación: el efecto visible llega con el botón (etapa 10).
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: integración con la base (SQLite temporal).
+- Crítica: no. No toca dinero ni autorización y es determinista; las pruebas cubren cada rama de la regla de choques.
+- Casos de prueba (se escriben primero):
+  - Usuario nuevo → persona creada **inactiva**, con `jira_account_id` y email; `created == 1`.
+  - Usuario existente con otro nombre en Jira → nombre actualizado y `active` sin cambiar (probado con un activo y con un inactivo); `updated == 1`.
+  - Usuario existente idéntico → `unchanged == 1` y ninguna escritura (`updated_at` no aplica a `Person`; se comprueba que los valores no cambian).
+  - Email: Jira trae email → se guarda o actualiza; Jira trae `None` → se conserva el email anterior.
+  - Persona con `accountId` que ya no viene en la lista → intacta (nombre, email y `active`).
+  - Persona con registros (`record_person`) → la sincronización nunca falla por FK y no borra nada.
+  - Choque con una persona de **otra** cuenta: `"Ana Gómez"` ocupado → `"Ana Gómez (abc123)"` (últimos 6 del `accountId`); también ocupado → `"Ana Gómez (<accountId>)"`; también ocupado → omitido, `skipped == 1`.
+  - Choque que solo difiere en mayúsculas (`"ANA GÓMEZ"` vs `"ana gómez"`, comparados con `casefold`) → se trata como choque.
+  - Dos usuarios de Jira con el mismo `displayName` → el de `accountId` menor se queda el nombre base y el otro lleva sufijo; repetir la sincronización no cambia nada (`unchanged == 2`).
+  - `displayName` de 150 caracteres → nombre de 100; con sufijo, base recortada para que el total sea 100.
+  - `displayName` en blanco → nombre = `accountId`.
+  - Lista vacía → todo en 0 y sin cambios.
+  - `accountId` repetido en la entrada → se procesa una vez.
+  - Fallo a mitad (se fuerza con un usuario cuyo email supera la columna, o con un `flush` que falla) → `rollback`: ninguna persona nueva queda guardada.
+  - Sin vinculación: una persona manual `"Luis Pérez"` sin cuenta y Jira trae `"luis pérez"` → la manual queda intacta (sin `accountId`) y se crea `"luis pérez (<últimos 6>)"` inactiva por la regla de choques.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+
+**Lista para aprobar cuando:**
+- Cada regla de la decisión 5 (sin vinculación) tiene su prueba y pasa.
+- Una persona creada por la sincronización nace inactiva y ninguna persona existente cambia de estado.
+- La sincronización es atómica (prueba de rollback) y repetirla no cambia nada.
+- Documentación al día: `AGENTS.md` ("Estructura" y "Dominio") describe `people_sync.py` y sus reglas.
+
+### Etapa 10 — Botón "Sincronizar" en Configuración
+**Estado:** ⬜ Pendiente
+**Tanda:** 8
+
+**Qué vamos a hacer:** agregamos `POST /settings/jira/sync` y el botón en la sección Jira de Configuración, visible siempre en esa sección (decisión 6). El botón llama a `client.list_assignable_users(settings.jira_project)` y después a `people_sync.sync_people`, y muestra los conteos. Si la lista se truncó, lo avisa.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/routes_settings.py` — ruta nueva (usa `SettingsDep` y `JiraClientDep`).
+- `src/radar_equipo/web/templates/settings.html` — formulario `POST` con el botón y el aviso de resultado (`role="status"`).
+- `src/radar_equipo/web/ui_messages.py` — `SYNC_BUTTON` ("Sincronizar personas desde Jira"), `SYNC_RESULT_TEXT` (conteos), `SYNC_TRUNCATED_TEXT`, `SYNC_NO_PROJECT_TEXT` ("Defina `JIRA_PROJECT` para sincronizar las personas.").
+- `tests/web/test_settings_jira_web.py` — casos nuevos.
+- `tests/jira_fakes.py` — `ASSIGNABLE_USERS_PATH` en `JIRA_ROUTES` y `assignable_pages` en `FakeJira`.
+- `tests/web/conftest.py` — `new_jira_client(..., project="OPS")` pasa `JIRA_PROJECT` a `jira_settings`.
+- `README.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `README.md` — "Uso", primer paso: "Defina `JIRA_PROJECT`, abra Configuración y pulse **Sincronizar personas desde Jira**. Las personas nuevas llegan inactivas: active las que forman parte del equipo. Quienes salen del proyecto no se borran". Sección Jira: qué hace el botón y qué endpoint usa (lectura).
+- `AGENTS.md` — sin cambios en esta etapa: la ruta queda detrás del middleware como todas, y la estructura no cambia.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: funcionales web (`TestClient` + `FakeJira` sobre `httpx.MockTransport`).
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - Jira configurado y `JIRA_PROJECT=OPS`, con dos usuarios `atlassian` y un `app` → `200`, el aviso dice "2 nuevas" y, al recargar `/settings`, las dos personas aparecen como **Inactiva**.
+  - Repetir la sincronización → el aviso dice 0 nuevas y 2 sin cambios.
+  - Sin Jira configurado → `422`, aviso "Jira no está configurado." y `fake_jira.requests == []`.
+  - Jira configurado sin `JIRA_PROJECT` → `422`, `SYNC_NO_PROJECT_TEXT` y ninguna petición.
+  - Jira responde `401` → texto de credenciales (`JIRA_AUTH_TEXT`), sin el token en el HTML y sin cambios en `person`.
+  - Jira responde `503` dos veces → `JIRA_UNAVAILABLE_TEXT` y sin cambios en `person`.
+  - Tope de páginas alcanzado → el aviso incluye `SYNC_TRUNCATED_TEXT`.
+  - `POST /settings/jira/sync` sin `Origin` → `403` y ninguna petición a Jira.
+  - `GET /settings/jira/sync` → `405` (nunca se sincroniza con `GET`).
+  - `GET /settings` con Jira configurado → el formulario `method="post" action="/settings/jira/sync"` está presente.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- La prueba contra el Jira real queda para la etapa 14.
+
+**Lista para aprobar cuando:**
+- Sincronizar solo funciona por `POST` con `Origin` válido y no llama a Jira si falta configuración.
+- Las personas nuevas aparecen inactivas y un error de Jira no deja cambios a medias.
+- `FakeJira` sigue fallando ante cualquier ruta fuera de la lista blanca.
+- Documentación al día: `README.md` ("Uso" y sección Jira) explica cómo sincronizar y que las personas llegan inactivas.
+
+### Etapa 11 — Fuera el alta y la edición manual de personas
+**Estado:** ⬜ Pendiente
+**Tanda:** 8
+
+**Qué vamos a hacer:** retiramos el formulario de alta, la edición de nombre, email y `accountId`, y la búsqueda y asignación de cuentas (decisión 7). Cada fila de personas queda con nombre, cuenta, estado y el botón Activar/Desactivar (la grilla completa llega en la etapa 14). `POST /settings/people/{id}` solo acepta `activate` o `deactivate`.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/routes_settings.py` — fuera `create_person`, `_create_person_with_account`, `_update_person_with_account`, `search_jira_users`, `assign_jira_account` y `_parse_person_id`; `edit_person` pasa a `set_person_status` con `action` en una lista cerrada (`400` si no).
+- `src/radar_equipo/web/templates/settings.html` — fuera los `<input>` editables, el formulario de alta y el de búsqueda; la fila muestra el texto y el botón.
+- `src/radar_equipo/web/ui_messages.py` — fuera los textos que quedan sin uso (`ADD_PERSON_BUTTON`, `SAVE_BUTTON` si nadie más lo usa, `USER_SEARCH_*`, `USE_ACCOUNT_BUTTON`, `NO_USERS_TEXT`, `BLANK_USER_QUERY_ERROR`, `USER_QUERY_TOO_LONG_ERROR`, `USER_QUERY_MAX_LENGTH`, `SELECT_PERSON_ERROR`, `BLANK_JIRA_ACCOUNT_ERROR`, `DUPLICATE_JIRA_ACCOUNT_ERROR` y los que correspondan). Cada uno se confirma sin uso con `grep`.
+- `tests/web/test_settings_web.py` — se borran las pruebas de alta y edición (`:73-215`) y se agregan los casos nuevos.
+- `tests/web/test_settings_jira_web.py` — se borran las pruebas de `user-search` y `assign` (`:141-277, 305-360`).
+
+**Documentación (R-09):**
+- `README.md` — fuera "Mapear el `accountId` de cada persona" (`:149-152`) y la mención a pegarlo a mano (`:53`); queda la frase de la etapa 10.
+- `AGENTS.md` — sin cambios de documentación: no describe esas rutas.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: funcionales web.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `POST /settings/people` con `name=Ana` y `Origin` válido → `404` o `405`, y `person` sigue vacía.
+  - `POST /settings/people/{id}` con `name=Otro` y sin `action` → `400` y el nombre no cambia.
+  - `POST /settings/people/{id}` con `action=rename` → `400`.
+  - `POST /settings/people/{id}` con `action=deactivate` → `303` y queda inactiva; con `action=activate` → activa (pruebas existentes, sin cambios).
+  - `POST /settings/people/999` con `action=activate` → `404`.
+  - `POST /settings/jira/user-search` y `POST /settings/jira/assign` → `404` o `405`.
+  - `GET /settings` → sin `<input name="name"`, sin `name="jira_account_id"` y sin `action="/settings/people"` de alta; una persona manual existente sigue en la tabla con su botón.
+  - Un nombre con `<script>` se sigue mostrando escapado (prueba existente, adaptada a una persona creada por fixture).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `uv run radar-equipo`, abrir `/settings`: no hay campos editables ni búsqueda de usuarios; activar y desactivar sigue funcionando.
+
+**Lista para aprobar cuando:**
+- No existe ninguna ruta que cree o edite personas. Solo quedan Sincronizar y activar/desactivar.
+- Las personas manuales existentes se ven y se pueden activar o desactivar.
+- `ui_messages.py` no deja constantes sin uso de los formularios retirados.
+- Documentación al día: `README.md` ya no explica la búsqueda ni el pegado manual del `accountId`.
+
+### Etapa 12 — Fuera el código de edición manual que quedó sin uso
+**Estado:** ⬜ Pendiente
+**Tanda:** 9
+
+**Qué vamos a hacer:** borramos las funciones del dominio y del cliente que ya nadie llama (decisión 7): `catalog.update_person`, `set_jira_account_id`, `_rename_entry`, `DuplicateJiraAccountError`, `JiraClient.search_users`, `USERS_PATH` y `USER_PAGE_SIZE`, además de los mensajes `DUPLICATE_JIRA_ACCOUNT_MESSAGE` e `INVALID_JIRA_ACCOUNT_MESSAGE` si quedan sin uso. `_parse_user` se queda (lo usa `list_assignable_users`).
+
+**Archivos que se tocan:**
+- `src/radar_equipo/domain/catalog.py` — las funciones y la excepción.
+- `src/radar_equipo/messages.py` — los mensajes sin uso.
+- `src/radar_equipo/jira/client.py` — `search_users` y sus constantes.
+- `tests/integration/test_catalog.py` — se borran las pruebas de `update_person` y `set_jira_account_id` (`:79-156`) y se agrega el caso nuevo.
+- `tests/unit/test_jira_client.py` — se borran las pruebas de `search_users`; ruta fuera de la lista blanca; `PUBLIC_METHODS` actualizado.
+- `tests/jira_fakes.py` — `USERS_PATH` fuera de `JIRA_ROUTES`.
+- `AGENTS.md`, `docs/architecture/radar-equipo.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Jira": `JiraClient` expone únicamente `search_issues`, `validate_jql` y `list_assignable_users`.
+- `docs/architecture/radar-equipo.md` — "Solo lectura por diseño" y "Mapeo persona ↔ Jira": sin `buscar_usuarios()` ni el pegado manual; "Preguntas abiertas": fuera la de `user/search`.
+- `README.md` — sin cambios de documentación: ya se actualizó en la etapa 11.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias e integración.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `PUBLIC_METHODS == {"search_issues", "validate_jql", "list_assignable_users"}` (falla en el rojo porque `search_users` existe).
+  - `not hasattr(catalog, name)` para `update_person`, `set_jira_account_id` y `DuplicateJiraAccountError` (parametrizada).
+  - `FakeJira` con una petición a `/rest/api/3/user/search` → la prueba falla por la lista blanca (caso explícito con `pytest.raises(AssertionError)`).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes; `grep -rn "search_users\|set_jira_account_id\|update_person" src tests` no devuelve nada.
+
+**Lista para aprobar cuando:**
+- No queda código ni prueba de la edición manual ni de `user/search`.
+- El cliente sigue siendo de solo lectura con tres métodos públicos.
+- Documentación al día: `AGENTS.md` ("Jira") y la arquitectura listan los tres métodos.
+
+### Etapa 13 — Datos de la grilla en el dominio (filtro y orden)
+**Estado:** ⬜ Pendiente
+**Tanda:** 9
+
+**Qué vamos a hacer:** agregamos en `catalog.py` los `StrEnum` `PeopleStatus` (`all`, `active`, `inactive`), `PeopleSort` (`name`, `account`, `status`) y `SortOrder` (`asc`, `desc`), y la función `people_grid(session, status, sort, order) -> list[Person]` con las reglas de orden de la decisión 8. `list_people` no cambia: la siguen usando los formularios de Registros.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/domain/catalog.py` — enums y función.
+- `tests/integration/test_catalog.py` — casos nuevos.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Dominio": una línea: "la grilla de personas filtra y ordena en `catalog.people_grid` con valores de `StrEnum` cerrados".
+- `README.md` — sin cambios de documentación: todavía no hay efecto visible.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: integración con la base.
+- Crítica: no.
+- Casos de prueba (se escriben primero), con Ana (activa, `ana@x.cl`), beto (inactivo, solo `accountId`) y Ca (activa, sin cuenta):
+  - `status=all, sort=name, asc` → Ana, beto, Ca (sin distinguir mayúsculas).
+  - `sort=name, desc` → Ca, beto, Ana.
+  - `status=active` → Ana, Ca; `status=inactive` → beto.
+  - `sort=account, asc` → Ana (email), beto (`accountId`), Ca (sin cuenta, al final); en `desc` las personas sin cuenta también van al final.
+  - `sort=status, asc` → activos primero (Ana, Ca) y después beto; empate resuelto por nombre.
+  - Base vacía → `[]`.
+  - Dos personas con el mismo email (posible tras la sincronización) → orden estable por nombre y luego por `id`.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+
+**Lista para aprobar cuando:**
+- `people_grid` cumple cada regla de la decisión 8 y no usa texto libre: solo valores de los enums.
+- `list_people` y sus llamadores no cambian.
+- Documentación al día: `AGENTS.md` ("Dominio") nombra `people_grid`.
+
+### Etapa 14 — Grilla de personas con HTMX y Pico (con revisión manual)
+**Estado:** ⬜ Pendiente
+**Tanda:** 10
+
+**Qué vamos a hacer:** convertimos la tabla de personas de Configuración en la grilla de la decisión 8. `GET /settings` lee y valida `status`, `sort` y `order`; con `HX-Request` devuelve solo la grilla. Los encabezados ordenan, el `<select>` filtra y Activar/Desactivar responde con la grilla actualizada sin recargar la página. Cerramos con dos pruebas manuales del usuario: la revisión visual y Sincronizar contra su Jira real.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/routes_settings.py` — parseo de los tres parámetros (`400` con `INVALID_FILTER_MESSAGE` si no están en la lista), respuesta parcial con `HX-Request` (reutiliza `HTMX_REQUEST_HEADER`) y `set_person_status`, que lee los campos ocultos y responde con la grilla parcial (HTMX) o con un `303` a `/settings?…` (sin HTMX).
+- `src/radar_equipo/web/templates/settings.html` — incluye la grilla y el filtro.
+- `src/radar_equipo/web/templates/settings_people.html` — se crea (parcial de la grilla, dentro de `<div class="overflow-auto" id="people-grid">`).
+- `src/radar_equipo/web/ui_messages.py` — encabezados (`NAME_COLUMN`, `JIRA_ACCOUNT_COLUMN`, `STATUS_COLUMN`, `ACTION_COLUMN`), `NO_JIRA_ACCOUNT_TEXT`, etiquetas del filtro (`STATUS_FILTER_LABEL`, `ALL_PEOPLE_OPTION`, `ACTIVE_PEOPLE_OPTION`, `INACTIVE_PEOPLE_OPTION`), `NO_PEOPLE_MATCH_TEXT` y textos `aria-label` de orden.
+- `tests/web/test_people_grid_web.py` — se crea.
+- `README.md`, `AGENTS.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `README.md` — "Uso": cómo filtrar, ordenar y activar desde la grilla.
+- `AGENTS.md` — "Estructura": `templates/` suma `settings_people.html`. "Interfaz": la grilla usa HTMX (`hx-get`/`hx-post` sobre `#people-grid`), sin JavaScript propio ni dependencias, y sus parámetros salen de los enums de `catalog`.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: funcionales web. Prueba manual del usuario (visual y contra Jira real). Sin end-to-end automático: no es un flujo crítico de login ni de pago, y el proyecto no tiene Playwright.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `GET /settings` sin parámetros → filas en orden de nombre ascendente, el `<th>` de Nombre con `aria-sort="ascending"` y el `<select name="status">` en "Todas".
+  - `GET /settings?sort=name&order=desc` → orden inverso y `aria-sort="descending"`; el enlace del encabezado Nombre apunta a `order=asc`.
+  - `GET /settings?status=inactive` → solo inactivos; sin coincidencias → `NO_PEOPLE_MATCH_TEXT`.
+  - `GET /settings?sort=account` → la columna Cuenta Jira muestra el email, el `accountId` o `NO_JIRA_ACCOUNT_TEXT`.
+  - Parámetros inválidos (`status=x`, `sort=email`, `order=up`, `sort=name;drop`) → `400` (parametrizada).
+  - `GET /settings?status=active` con `HX-Request` → solo el parcial (sin `<html>` ni `<nav>`) con `id="people-grid"`.
+  - `POST /settings/people/{id}` con `action=activate`, `status=inactive`, `sort=name`, `order=asc` y `HX-Request` → `200`, parcial con el filtro aplicado (la persona ya no aparece porque quedó activa) y la base actualizada.
+  - El mismo `POST` sin `HX-Request` → `303` con `Location: /settings?status=inactive&sort=name&order=asc`.
+  - `POST` con `status` inválido en los campos ocultos → `400` y la persona no cambia.
+  - `POST` sin `Origin` → `403` (también con `HX-Request`).
+  - Cada botón de la grilla usa `hx-post` y `method="post"` (nunca `GET`) e incluye los campos ocultos con el estado actual.
+  - Un nombre con `<script>` se muestra escapado en el parcial.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- **Prueba manual del usuario (1), visual:** `uv run radar-equipo` y abrir `/settings` en ancho de escritorio y a 375 px. Ordenar por cada columna, filtrar por estado y activar/desactivar sin recarga completa. La grilla se desplaza en horizontal en móvil y se lee en tema claro y oscuro.
+- **Prueba manual del usuario (2), Jira real:** con `JIRA_PROJECT` definido en su archivo de entorno, pulsar **Sincronizar personas desde Jira** y confirmar que:
+  - aparecen las personas asignables del proyecto como inactivas, sin bots ni cuentas de cliente;
+  - repetir no cambia nada;
+  - una clave de proyecto inexistente muestra un error en español sin el token.
+
+  Si el endpoint no responde como supone la decisión 4, se registra en la Bitácora y se abre una corrección (ver Riesgos).
+
+**Lista para aprobar cuando:**
+- La grilla ordena por las tres columnas, filtra por estado y activa/desactiva con HTMX, conservando filtro y orden.
+- Parámetros fuera de la lista responden `400` y ninguna acción que cambia datos usa `GET`.
+- El usuario aprueba la revisión visual y la prueba de Sincronizar contra su Jira.
+- Documentación al día: `README.md` ("Uso") explica la grilla y `AGENTS.md` ("Estructura" e "Interfaz") nombra `settings_people.html` y el patrón HTMX.
+
+## Riesgos y cosas a vigilar
+
+- **Cambio del contrato de la fase 2** (`PeriodSummary` sin `stats.areas` ni `records[].area`) → la etapa 2 actualiza la arquitectura, `AGENTS.md` y el README en la misma revisión. Hoy no hay consumidores en el código (la fase 2 no existe), pero un JSON descargado antes ya no coincide con el nuevo. Lo dejamos dicho en la arquitectura.
+- **Pérdida de datos de áreas** → ninguna migración nueva; desde la etapa 4 el ORM deja de escribir `area_id` y en la etapa 6 deja de mapearlo. Pruebas con SQL directo demuestran que el dato sobrevive a crear, editar y borrar lógicamente. Si algún día se quiere recuperar, los datos siguen ahí.
+- **Hipótesis del endpoint de asignables** (`/rest/api/3/user/assignable/search`, paginación sin total, permisos "Browse projects"/"Assignable user") → se verifica en la prueba manual de la etapa 14. Si falla, las alternativas son `GET /rest/api/3/user/assignable/multiProjectSearch?projectKeys=<KEY>` o `GET /rest/api/3/user/search/query?query=…`. El cambio queda acotado a `client.py` y sus pruebas. Si se prefiere detectarlo antes, el usuario puede probar el botón al aprobarse la tanda 8.
+- **Email oculto por privacidad** → `email` queda `None` y la grilla muestra el `accountId`. Ordenar por cuenta sigue siendo determinista.
+- **Personas nuevas inactivas** → no aparecen en los formularios de Registros hasta activarlas. El README lo dice y el aviso de sincronización muestra cuántas son nuevas.
+- **Personas que salen del proyecto** → no se tocan y pueden seguir activas; el usuario las desactiva en la grilla. Es lo pedido: no se borra por la FK con registros.
+- **Regla de choques de nombre** → produce nombres con sufijo como `"Ana Gómez (abc123)"`. Es estable entre sincronizaciones, pero si el nombre base se libera, la siguiente sincronización quita el sufijo. Lo aceptamos: el `accountId` es la identidad y el nombre es solo una etiqueta.
+- **Clave de proyecto de más de 10 caracteres** → Jira Cloud limita la clave a 10. Si el sitio del usuario tuviera una más larga, se amplía `PROJECT_KEY_PATTERN` en un solo lugar.
+- **Rama sobre un PR sin merge** (`feature/mejoras-visuales`, PR #2) → si el PR #2 cambia antes del merge, se trae con `git merge` (sin `rebase`, para no reescribir los commits 🔴/🟢). Recomendamos hacer el merge del PR #2 a `main` antes de abrir el PR de esta rama y apuntarlo a `main`.
+- **Tamaño del trabajo** (14 etapas, 10 tandas) → el orden permite cortar después de la tanda 5 (áreas fuera) o de la 8 (sincronización funcionando) con la app sana.
+
+## Fuera de alcance
+
+- Borrar la tabla `area` o la columna `record.area_id`, o migrar sus datos a otro lado.
+- Sincronización automática o periódica; solo el botón manual.
+- Desactivar o borrar automáticamente a quienes salen del proyecto.
+- Fusionar personas duplicadas o reasignar registros de una persona a otra.
+- Editar nombre, email o `accountId` desde la app.
+- Escribir en Jira de cualquier forma.
+- Paginación de la grilla (son decenas de filas) y búsqueda por texto.
+- Pruebas end-to-end con navegador y pruebas de carga (app local de un usuario).
+
+## Bitácora
+<!-- Se completa a medida que se aprueban etapas -->
