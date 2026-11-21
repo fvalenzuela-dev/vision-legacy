@@ -1,14 +1,9 @@
+{% import "components/forms.html" as forms %}
 <div id="people-grid">
-<form method="get" action="/settings" hx-get="/settings" hx-trigger="change"
+<form method="get" action="/settings" class="c-form c-form--toolbar" hx-get="/settings" hx-trigger="change"
       hx-target="#people-grid" hx-swap="outerHTML" hx-push-url="true">
-  <label for="status-filter">{{ ui.STATUS_FILTER_LABEL }}</label>
-  <select name="status" id="status-filter">
-    {% for value, text in status_options %}
-    <option value="{{ value }}"{% if value == view.status %} selected{% endif %}>{{ text }}</option>
-    {% endfor %}
-  </select>
-  <input type="hidden" name="sort" value="{{ view.sort }}">
-  <input type="hidden" name="order" value="{{ view.order }}">
+  {{ forms.field(ui.STATUS_FILTER_LABEL, "status", value=view.status, control="select", options=status_options, id="status-filter") }}
+  {{ forms.hidden_fields([("sort", view.sort), ("order", view.order)]) }}
   <noscript><button type="submit">{{ ui.FILTER_BUTTON }}</button></noscript>
 </form>
 {% if not people %}
@@ -34,12 +29,9 @@
       <td>{{ person.email or person.jira_account_id or ui.NO_JIRA_ACCOUNT_TEXT }}</td>
       <td>{{ ui.ACTIVE_STATUS if person.active else ui.INACTIVE_STATUS }}</td>
       <td>
-        <form method="post" action="/settings/people/{{ person.id }}"
+        <form method="post" action="/settings/people/{{ person.id }}" class="c-inline-form"
               hx-post="/settings/people/{{ person.id }}" hx-target="#people-grid" hx-swap="outerHTML">
-          <input type="hidden" name="action" value="{{ deactivate_action if person.active else activate_action }}">
-          <input type="hidden" name="status" value="{{ view.status }}">
-          <input type="hidden" name="sort" value="{{ view.sort }}">
-          <input type="hidden" name="order" value="{{ view.order }}">
+          {{ forms.hidden_fields([("action", deactivate_action if person.active else activate_action), ("status", view.status), ("sort", view.sort), ("order", view.order)]) }}
           <button type="submit" class="secondary outline">{{ ui.DEACTIVATE_BUTTON if person.active else ui.ACTIVATE_BUTTON }}</button>
         </form>
       </td>

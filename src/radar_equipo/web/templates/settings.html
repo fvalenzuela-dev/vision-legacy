@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "components/forms.html" as forms %}
 {% block title %}{{ ui.SETTINGS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% block content %}
 <h1>{{ ui.SETTINGS_TITLE }}</h1>
@@ -10,7 +11,9 @@
 
 <h2>{{ ui.JIRA_HEADING }}</h2>
 {% if not jira_configured %}<p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>{% endif %}
-<form method="post" action="/settings/jira/sync">
+<form method="post" action="/settings/jira/sync" class="c-form">
+  {% call forms.actions() %}
   <button type="submit">{{ ui.SYNC_BUTTON }}</button>
+  {% endcall %}
 </form>
 {% endblock %}

@@ -39,6 +39,7 @@ body > main { padding-block: 1rem; }
 .c-form > * { margin: 0; }
 
 .c-form--toolbar { margin-bottom: var(--pico-spacing); }
+.c-form--toolbar > .c-field { align-self: flex-start; min-width: 12rem; }
 
 .c-field {
   display: flex;
@@ -95,7 +96,8 @@ body > main { padding-block: 1rem; }
 
 .c-row-actions > * { margin: 0; }
 
-.c-row-actions button {
+.c-row-actions button,
+.c-inline-form button {
   width: auto;
   margin: 0;
   padding: .2rem .75rem;

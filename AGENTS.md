@@ -68,6 +68,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   dependencias. `status`, `sort` y `order` se validan contra los `StrEnum` de `catalog` (otro valor
   responde `400`); los botones llevan esos tres valores en campos ocultos y, sin HTMX, el `POST`
   redirige con `303` a `/settings?status=…&sort=…&order=…`.
+  El filtro (`field`, `id="status-filter"`) y los campos ocultos de cada fila salen de `field` y
+  `hidden_fields` de `components/forms.html`; los formularios de fila llevan `c-inline-form` y
+  Sincronizar va dentro de `actions()`.
 
 ## Configuración
 
