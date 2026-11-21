@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from jira_fakes import FakeJira
 from person_sql import set_account
 from radar_equipo.domain import catalog
+from radar_equipo.web import ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -33,6 +34,7 @@ RAW_SUMMARY = "<img src=x onerror=alert(1)>"
 ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
+EXPECTED_COLUMNS = 6
 
 
 def create_ana(session: Session) -> None:
@@ -60,9 +62,33 @@ def test_incidents_default_shows_the_three_sections_with_links(
         assert expected in text
     for key in ("OPS-1", "OPS-2", "OPS-3"):
         assert f'href="{JIRA_URL}/browse/{key}"' in text
-        assert f'href="/records/new?issue_key={key}"' in text
-    assert "Registrar tiempo" in text
     assert "statusCategory != Done" in fake_jira.jqls()[0]
+
+
+def test_incidents_rows_have_no_register_time_link(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    text = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert "/records/new" not in text
+    assert "Registrar tiempo" not in text
+
+
+def test_incidents_tables_have_no_empty_header(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    text = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert "<th></th>" not in text
+    assert text.count("<th>") == text.count("<table>") * EXPECTED_COLUMNS
+
+
+def test_register_time_link_text_was_removed():
+    assert not hasattr(ui_messages, "REGISTER_TIME_LINK")
 
 
 def test_incidents_shows_status_priority_and_dates_of_each_row(
