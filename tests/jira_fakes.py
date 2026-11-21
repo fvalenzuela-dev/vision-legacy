@@ -15,8 +15,7 @@ BASE_JQL = "project = OPS"
 NOW = dt.datetime(2026, 11, 20, 15, 0)
 SEARCH_PATH = "/rest/api/3/search/jql"
 PARSE_PATH = "/rest/api/3/jql/parse"
-ASSIGNABLE_USERS_PATH = "/rest/api/3/user/assignable/search"
-JIRA_ROUTES = {SEARCH_PATH, PARSE_PATH, ASSIGNABLE_USERS_PATH}
+JIRA_ROUTES = {SEARCH_PATH, PARSE_PATH}
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
 VALID_PARSE_BODY = {"queries": [{"errors": []}]}
@@ -71,13 +70,6 @@ class FakeJira:
         self.search_pages: list[Any] = []
         self.parse_status = 200
         self.parse_body: Any = VALID_PARSE_BODY
-        self.assignable_status = 200
-        self.assignable_pages: list[Any] = []
-        self.assignable_body: Any = [
-            {"accountId": "acc-bea", "displayName": "Bea Ruiz", "accountType": "atlassian"},
-            {"accountId": ANA_ACCOUNT, "displayName": "Ana Gómez", "accountType": "atlassian"},
-            {"accountId": "app-1", "displayName": "Some Bot", "accountType": "app"},
-        ]
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         assert request.url.path in JIRA_ROUTES, request.url.path
@@ -86,11 +78,7 @@ class FakeJira:
             if self.search_pages:
                 return httpx.Response(self.search_status, json=self.search_pages.pop(0))
             return httpx.Response(self.search_status, json=self.search_body)
-        if request.url.path == PARSE_PATH:
-            return httpx.Response(self.parse_status, json=self.parse_body)
-        if self.assignable_pages:
-            return httpx.Response(self.assignable_status, json=self.assignable_pages.pop(0))
-        return httpx.Response(self.assignable_status, json=self.assignable_body)
+        return httpx.Response(self.parse_status, json=self.parse_body)
 
     def count(self, path: str) -> int:
         """Number of requests received on ``path``."""

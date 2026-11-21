@@ -1,10 +1,14 @@
+import html
+import json
 from collections.abc import Callable
+from typing import Any
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from jira_fakes import ASSIGNABLE_USERS_PATH, FakeJira
+from jira_fakes import ANA_ACCOUNT, SEARCH_PATH, FakeJira, issue_json
 from radar_equipo.domain import catalog
 from radar_equipo.models import Person
 
@@ -25,6 +29,7 @@ UNAVAILABLE_TEXT = "Jira no respondió."
 JQL_ERROR_TEXT = "Field foo does not exist"
 TOKEN_VALUE = "secret-token-xyz"
 SERVICE_UNAVAILABLE = 503
+BAD_REQUEST_STATUS = 400
 ENGLISH_REJECTION = "Jira rejected"
 SYNC_PATH = "/settings/jira/sync"
 METHOD_NOT_ALLOWED_STATUS = 405
@@ -33,9 +38,14 @@ TRUNCATED_TEXT = "Se alcanzó el tope de páginas; es posible que falten persona
 SYNC_FORM = 'method="post" action="/settings/jira/sync"'
 STATUS_ROLE = 'role="status"'
 INACTIVE_TEXT = "Inactiva"
-USER_PAGES = 20
-PAGE_SIZE = 100
+SEARCH_PAGES = 20
 PROJECT = "OPS"
+PEOPLE_JQL = 'project = "OPS" AND assignee IS NOT EMPTY AND updated >= -90d'
+PEOPLE_FIELDS = ["assignee"]
+ASSIGNABLE_PATH = "/rest/api/3/user/assignable/search"
+INVALID_PROJECT_TEXT = (
+    "La JQL no es válida: The value 'OPS' does not exist for the field 'project'."
+)
 
 
 def post_form(
@@ -167,20 +177,28 @@ def test_lifespan_with_a_rejected_parse_request_without_details_shows_a_spanish_
     assert ENGLISH_REJECTION not in response.text
 
 
-def sync_page(index: int) -> list[dict[str, str]]:
-    """A full page of Jira users, as long as the page size."""
-    return [
-        {
-            "accountId": f"acc-{index}-{position}",
-            "displayName": f"User {index}-{position}",
-            "accountType": "atlassian",
-        }
-        for position in range(PAGE_SIZE)
-    ]
+def assigned(
+    key: str, account_id: str | None, name: str, account_type: str | None = "atlassian"
+) -> dict[str, Any]:
+    """A ticket as the people search returns it."""
+    return issue_json(key, account_id, name, account_type=account_type)
 
 
-def jira_user(account_id: str, name: str) -> dict[str, str]:
-    return {"accountId": account_id, "displayName": name, "accountType": "atlassian"}
+def set_tickets(fake_jira: FakeJira, *tickets: dict[str, Any]) -> None:
+    """Make the next search answer these tickets."""
+    fake_jira.search_body = {"issues": list(tickets)}
+
+
+def set_ana_and_bea(fake_jira: FakeJira) -> None:
+    """Two tickets of Ana, one of Bea, one of a bot and one without assignee."""
+    set_tickets(
+        fake_jira,
+        assigned("OPS-1", ANA_ACCOUNT, "Ana Gómez"),
+        assigned("OPS-2", "acc-bea", "Bea Ruiz"),
+        assigned("OPS-3", ANA_ACCOUNT, "Ana Gómez"),
+        assigned("OPS-4", "app-1", "Some Bot", account_type="app"),
+        assigned("OPS-5", None, "Nobody"),
+    )
 
 
 def add_person(session: Session, name: str, account_id: str | None = None) -> None:
@@ -197,6 +215,7 @@ def block_every_candidate_name(session: Session, name: str, account_id: str) -> 
 def test_sync_creates_inactive_people_and_reports_the_counts(
     new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
 ):
+    set_ana_and_bea(fake_jira)
     client = new_jira_client()
 
     response = post_form(client, app_url, SYNC_PATH, {})
@@ -209,16 +228,18 @@ def test_sync_creates_inactive_people_and_reports_the_counts(
     assert "Ana Gómez" in page
     assert "Some Bot" not in page
     assert page.count(INACTIVE_TEXT) == 2
-    assert fake_jira.count(ASSIGNABLE_USERS_PATH) == 1
+    assert fake_jira.count(SEARCH_PATH) == 1
 
 
-def test_sync_asks_jira_for_the_configured_project(
+def test_sync_searches_the_recent_assignees_of_the_configured_project(
     new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
 ):
     post_form(new_jira_client(), app_url, SYNC_PATH, {})
 
     (request,) = fake_jira.requests
-    assert request.url.params["project"] == PROJECT
+    assert request.method == "POST"
+    assert fake_jira.jqls()[-1] == PEOPLE_JQL
+    assert json.loads(request.content)["fields"] == PEOPLE_FIELDS
 
 
 def test_sync_reports_the_updated_and_skipped_counts(
@@ -228,11 +249,12 @@ def test_sync_reports_the_updated_and_skipped_counts(
         add_person(session, f"Old {number}", f"acc-old-{number}")
     block_every_candidate_name(session, "Bea Ruiz", "acc-bea")
     block_every_candidate_name(session, "Cy Lee", "acc-cyrus")
-    fake_jira.assignable_body = [
-        *(jira_user(f"acc-old-{number}", f"New {number}") for number in range(3)),
-        jira_user("acc-bea", "Bea Ruiz"),
-        jira_user("acc-cyrus", "Cy Lee"),
-    ]
+    set_tickets(
+        fake_jira,
+        *(assigned(f"OPS-{number}", f"acc-old-{number}", f"New {number}") for number in range(3)),
+        assigned("OPS-10", "acc-bea", "Bea Ruiz"),
+        assigned("OPS-11", "acc-cyrus", "Cy Lee"),
+    )
 
     response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
 
@@ -245,12 +267,13 @@ def test_sync_uses_the_singular_when_each_count_is_one(
     add_person(session, "Old", "acc-old")
     add_person(session, "Same", "acc-same")
     block_every_candidate_name(session, "Bea Ruiz", "acc-bea")
-    fake_jira.assignable_body = [
-        jira_user("acc-old", "New"),
-        jira_user("acc-same", "Same"),
-        jira_user("acc-bea", "Bea Ruiz"),
-        jira_user("acc-new", "Cy Lee"),
-    ]
+    set_tickets(
+        fake_jira,
+        assigned("OPS-1", "acc-old", "New"),
+        assigned("OPS-2", "acc-same", "Same"),
+        assigned("OPS-3", "acc-bea", "Bea Ruiz"),
+        assigned("OPS-4", "acc-new", "Cy Lee"),
+    )
 
     response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
 
@@ -258,8 +281,9 @@ def test_sync_uses_the_singular_when_each_count_is_one(
 
 
 def test_syncing_twice_leaves_everything_unchanged(
-    new_jira_client: JiraClientFactory, app_url: str
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
 ):
+    set_ana_and_bea(fake_jira)
     client = new_jira_client()
     post_form(client, app_url, SYNC_PATH, {})
 
@@ -294,8 +318,8 @@ def test_sync_without_a_project_asks_for_it_and_makes_no_request(
 def test_sync_with_auth_error_shows_the_hint_without_the_token_and_changes_nothing(
     new_jira_client: JiraClientFactory, app_url: str, session: Session, fake_jira: FakeJira
 ):
-    fake_jira.assignable_status = 401
-    fake_jira.assignable_body = {}
+    fake_jira.search_status = 401
+    fake_jira.search_body = {}
 
     response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
 
@@ -305,11 +329,27 @@ def test_sync_with_auth_error_shows_the_hint_without_the_token_and_changes_nothi
     assert catalog.list_people(session) == []
 
 
+def test_sync_with_an_unknown_project_shows_jiras_explanation_and_changes_nothing(
+    new_jira_client: JiraClientFactory, app_url: str, session: Session, fake_jira: FakeJira
+):
+    fake_jira.search_status = BAD_REQUEST_STATUS
+    fake_jira.search_body = {
+        "errorMessages": ["The value 'OPS' does not exist for the field 'project'."]
+    }
+
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert html.unescape(response.text).count(INVALID_PROJECT_TEXT) == 1
+    assert TOKEN_VALUE not in response.text
+    assert catalog.list_people(session) == []
+
+
 def test_sync_with_jira_down_shows_unavailable_and_changes_nothing(
     new_jira_client: JiraClientFactory, app_url: str, session: Session, fake_jira: FakeJira
 ):
-    fake_jira.assignable_status = SERVICE_UNAVAILABLE
-    fake_jira.assignable_body = {}
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
 
     response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
 
@@ -321,13 +361,19 @@ def test_sync_with_jira_down_shows_unavailable_and_changes_nothing(
 def test_sync_warns_when_the_page_cap_cut_the_list(
     new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
 ):
-    fake_jira.assignable_pages = [sync_page(index) for index in range(USER_PAGES)]
+    fake_jira.search_pages = [
+        {
+            "issues": [assigned(f"OPS-{index}", f"acc-{index}", f"User {index}")],
+            "nextPageToken": f"token-{index}",
+        }
+        for index in range(SEARCH_PAGES)
+    ]
 
     response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
 
     assert response.status_code == OK_STATUS
     assert TRUNCATED_TEXT in response.text
-    assert f"{USER_PAGES * PAGE_SIZE} nuevas" in response.text
+    assert f"{SEARCH_PAGES} nuevas" in response.text
 
 
 def test_sync_without_truncation_does_not_warn(new_jira_client: JiraClientFactory, app_url: str):
@@ -358,3 +404,10 @@ def test_settings_with_jira_has_the_sync_form(new_jira_client: JiraClientFactory
 
     assert SYNC_FORM in text
     assert "Sincronizar personas desde Jira" in text
+
+
+def test_fake_jira_rejects_the_assignable_users_route(fake_jira: FakeJira):
+    request = httpx.Request("GET", f"https://acme.atlassian.net{ASSIGNABLE_PATH}")
+
+    with pytest.raises(AssertionError):
+        fake_jira(request)

@@ -17,11 +17,9 @@ BASE_URL = "https://acme.atlassian.net"
 SEARCH_PATH = "/rest/api/3/search/jql"
 PARSE_PATH = "/rest/api/3/jql/parse"
 USERS_PATH = "/rest/api/3/user/search"
-ASSIGNABLE_PATH = "/rest/api/3/user/assignable/search"
 ALLOWED = {
     ("POST", SEARCH_PATH),
     ("POST", PARSE_PATH),
-    ("GET", ASSIGNABLE_PATH),
 }
 JQL = "(project = OPS) AND statusCategory != Done ORDER BY priority DESC, created DESC"
 EXPECTED_FIELDS = [
@@ -37,13 +35,10 @@ MAX_PAGES = 20
 PAGE_SIZE = 100
 DEFAULT_WAIT = 2
 RETRY_AFTER_CAP = 30
-ASSIGNABLE_PAGE_SIZE = 100
-MAX_USER_PAGES = 20
 EMAIL_MAX_LENGTH = 254
 PUBLIC_METHODS = {
     "search_issues",
     "validate_jql",
-    "list_assignable_users",
     "list_project_assignees",
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
@@ -435,194 +430,6 @@ def test_validate_jql_malformed_response_raises_unavailable(reply: httpx.Respons
         make_client(FakeJira([reply])).validate_jql(JQL)
 
 
-def user_json(index: int, **overrides: Any) -> dict[str, Any]:
-    raw: dict[str, Any] = {
-        "accountId": f"acc-{index}",
-        "displayName": f"User {index}",
-        "accountType": "atlassian",
-    }
-    raw.update(overrides)
-    return raw
-
-
-def users_page(start: int, count: int) -> httpx.Response:
-    return httpx.Response(200, json=[user_json(start + offset) for offset in range(count)])
-
-
-def test_list_assignable_users_filters_non_atlassian_and_sends_a_get_with_params():
-    reply = httpx.Response(
-        200,
-        json=[user_json(1), user_json(2), user_json(3, accountType="app")],
-    )
-    fake = FakeJira([reply])
-
-    result = make_client(fake).list_assignable_users("OPS")
-
-    assert [user.account_id for user in result.users] == ["acc-1", "acc-2"]
-    assert result.truncated is False
-    assert len(fake.requests) == 1
-    request = fake.requests[0]
-    assert request.method == "GET"
-    assert request.url.path == ASSIGNABLE_PATH
-    assert request.url.params["project"] == "OPS"
-    assert request.url.params["startAt"] == "0"
-    assert request.url.params["maxResults"] == "100"
-
-
-def test_list_assignable_users_follows_pages_until_a_short_one():
-    fake = FakeJira([users_page(0, ASSIGNABLE_PAGE_SIZE), users_page(ASSIGNABLE_PAGE_SIZE, 3)])
-
-    result = make_client(fake).list_assignable_users("OPS")
-
-    assert len(result.users) == ASSIGNABLE_PAGE_SIZE + 3
-    assert result.truncated is False
-    assert [request.url.params["startAt"] for request in fake.requests] == ["0", "100"]
-
-
-def test_list_assignable_users_stops_after_an_empty_page_following_a_full_one():
-    fake = FakeJira([users_page(0, ASSIGNABLE_PAGE_SIZE), httpx.Response(200, json=[])])
-
-    result = make_client(fake).list_assignable_users("OPS")
-
-    assert len(result.users) == ASSIGNABLE_PAGE_SIZE
-    assert result.truncated is False
-    assert len(fake.requests) == 2
-
-
-def test_list_assignable_users_counts_raw_items_to_decide_the_next_page():
-    full_of_apps = httpx.Response(
-        200,
-        json=[user_json(i, accountType="app") for i in range(ASSIGNABLE_PAGE_SIZE)],
-    )
-    fake = FakeJira([full_of_apps, users_page(500, 1)])
-
-    result = make_client(fake).list_assignable_users("OPS")
-
-    assert [user.account_id for user in result.users] == ["acc-500"]
-    assert len(fake.requests) == 2
-
-
-def test_list_assignable_users_removes_users_repeated_across_pages():
-    first = users_page(0, ASSIGNABLE_PAGE_SIZE)
-    second = httpx.Response(200, json=[user_json(0), user_json(1000)])
-    fake = FakeJira([first, second])
-
-    result = make_client(fake).list_assignable_users("OPS")
-
-    ids = [user.account_id for user in result.users]
-    assert ids.count("acc-0") == 1
-    assert len(ids) == ASSIGNABLE_PAGE_SIZE + 1
-
-
-def test_list_assignable_users_stops_at_the_page_cap_and_flags_truncation():
-    counter = {"n": 0}
-
-    def reply(request: httpx.Request) -> httpx.Response:
-        start = counter["n"] * ASSIGNABLE_PAGE_SIZE
-        counter["n"] += 1
-        return users_page(start, ASSIGNABLE_PAGE_SIZE)
-
-    fake = FakeJira(reply)
-
-    result = make_client(fake).list_assignable_users("OPS")
-
-    assert len(fake.requests) == MAX_USER_PAGES
-    assert result.truncated is True
-    assert len(result.users) == MAX_USER_PAGES * ASSIGNABLE_PAGE_SIZE
-
-
-def test_list_assignable_users_with_a_short_last_page_at_the_cap_is_not_truncated():
-    counter = {"n": 0}
-
-    def reply(request: httpx.Request) -> httpx.Response:
-        counter["n"] += 1
-        count = 1 if counter["n"] == MAX_USER_PAGES else ASSIGNABLE_PAGE_SIZE
-        return users_page(counter["n"] * 1000, count)
-
-    result = make_client(FakeJira(reply)).list_assignable_users("OPS")
-
-    assert result.truncated is False
-
-
-@pytest.mark.parametrize(
-    ("overrides", "expected"),
-    [
-        ({"emailAddress": "ana@acme.com"}, "ana@acme.com"),
-        ({}, None),
-        ({"emailAddress": ""}, None),
-        ({"emailAddress": None}, None),
-        ({"emailAddress": "a" * EMAIL_MAX_LENGTH}, "a" * EMAIL_MAX_LENGTH),
-        ({"emailAddress": "a" * (EMAIL_MAX_LENGTH + 1)}, None),
-    ],
-    ids=["present", "absent", "empty", "null", "at-limit", "too-long"],
-)
-def test_list_assignable_users_reads_the_optional_email(
-    overrides: dict[str, Any], expected: str | None
-):
-    reply = httpx.Response(200, json=[user_json(1, **overrides)])
-
-    result = make_client(FakeJira([reply])).list_assignable_users("OPS")
-
-    assert result.users[0].email == expected
-
-
-@pytest.mark.parametrize(
-    "reply",
-    [
-        httpx.Response(200, json={"a": 1}),
-        httpx.Response(200, json=["text"]),
-        httpx.Response(200, json=[{"displayName": "x", "accountType": "atlassian"}]),
-        httpx.Response(200, content=b"<html>"),
-    ],
-    ids=["not-a-list", "not-an-object", "no-account-id", "not-json"],
-)
-def test_list_assignable_users_malformed_response_raises_unavailable(reply: httpx.Response):
-    with pytest.raises(jira_client.JiraUnavailableError):
-        make_client(FakeJira([reply])).list_assignable_users("OPS")
-
-
-def test_list_assignable_users_auth_failure_raises_without_retry():
-    waits: list[float] = []
-    fake = FakeJira([httpx.Response(401)])
-
-    with pytest.raises(jira_client.JiraAuthError):
-        make_client(fake, waits).list_assignable_users("OPS")
-
-    assert waits == []
-
-
-def test_list_assignable_users_two_server_errors_raise_unavailable_with_one_wait():
-    waits: list[float] = []
-    fake = FakeJira([httpx.Response(503), httpx.Response(503)])
-
-    with pytest.raises(jira_client.JiraUnavailableError):
-        make_client(fake, waits).list_assignable_users("OPS")
-
-    assert waits == [DEFAULT_WAIT]
-
-
-@pytest.mark.parametrize("key", ["ops", "OPS) OR 1=1", "", "A", "OPs", "_OPS"])
-def test_list_assignable_users_rejects_an_invalid_key_without_requests(key: str):
-    fake = FakeJira([])
-
-    with pytest.raises(ValueError):
-        make_client(fake).list_assignable_users(key)
-
-    assert fake.requests == []
-
-
-def test_token_never_leaks_from_list_assignable_users_errors(caplog: pytest.LogCaptureFixture):
-    caplog.set_level(logging.DEBUG)
-    client = make_client(FakeJira([httpx.Response(503), httpx.Response(503)]))
-
-    with pytest.raises(jira_client.JiraUnavailableError) as caught:
-        client.list_assignable_users("OPS")
-
-    assert TOKEN_VALUE not in str(caught.value)
-    assert TOKEN_VALUE not in repr(caught.value)
-    assert TOKEN_VALUE not in caplog.text
-
-
 def assignee_json(account_id: str, name: str, **overrides: Any) -> dict[str, Any]:
     raw: dict[str, Any] = {
         "accountId": account_id,
@@ -642,6 +449,29 @@ def people_page(issues: list[dict[str, Any]], token: str | None = None) -> httpx
     if token is not None:
         body["nextPageToken"] = token
     return httpx.Response(200, json=body)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({"emailAddress": "ana@acme.com"}, "ana@acme.com"),
+        ({}, None),
+        ({"emailAddress": ""}, None),
+        ({"emailAddress": None}, None),
+        ({"emailAddress": "a" * EMAIL_MAX_LENGTH}, "a" * EMAIL_MAX_LENGTH),
+        ({"emailAddress": "a" * (EMAIL_MAX_LENGTH + 1)}, None),
+    ],
+    ids=["present", "absent", "empty", "null", "at-limit", "too-long"],
+)
+def test_list_project_assignees_reads_the_optional_email(
+    overrides: dict[str, Any], expected: str | None
+):
+    ana = assignee_json("acc-ana", "Ana", **overrides)
+    fake = FakeJira([people_page([assigned_issue(ana)])])
+
+    result = make_client(fake).list_project_assignees("LLT")
+
+    assert result.users[0].email == expected
 
 
 def test_list_project_assignees_returns_distinct_people_and_posts_the_people_search():
@@ -883,3 +713,22 @@ def test_shared_fake_jira_rejects_the_user_search_route():
 
     with pytest.raises(AssertionError):
         fake(httpx.Request("GET", f"{BASE_URL}{USERS_PATH}"))
+
+
+@pytest.mark.parametrize("name", ["list_assignable_users"])
+def test_the_assignable_users_method_is_gone(name: str):
+    assert not hasattr(JiraClient, name)
+
+
+@pytest.mark.parametrize(
+    "name", ["ASSIGNABLE_USERS_PATH", "ASSIGNABLE_PAGE_SIZE", "MAX_USER_PAGES"]
+)
+def test_the_assignable_users_constants_are_gone(name: str):
+    assert not hasattr(jira_client, name)
+
+
+def test_fake_jira_rejects_the_assignable_users_route():
+    fake = FakeJira([httpx.Response(200, json=[])])
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("GET", f"{BASE_URL}/rest/api/3/user/assignable/search"))
