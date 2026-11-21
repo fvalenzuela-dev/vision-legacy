@@ -21,13 +21,18 @@ def test_validate_period_accepts_the_longest_range():
 
 
 def test_validate_period_rejects_a_range_one_day_too_long():
-    with pytest.raises(periods.InvalidPeriodError, match="at most 731 days"):
+    with pytest.raises(periods.PeriodTooLongError, match="at most 731 days"):
         periods.validate_period(START, START + timedelta(days=MAX_DAYS))
 
 
 def test_validate_period_rejects_start_after_end():
-    with pytest.raises(periods.InvalidPeriodError, match="must not be after"):
+    with pytest.raises(periods.PeriodOrderError, match="must not be after"):
         periods.validate_period(START + timedelta(days=1), START)
+
+
+def test_period_errors_are_told_apart_by_type():
+    assert issubclass(periods.PeriodOrderError, periods.InvalidPeriodError)
+    assert issubclass(periods.PeriodTooLongError, periods.InvalidPeriodError)
 
 
 def test_invalid_period_error_is_a_value_error():
