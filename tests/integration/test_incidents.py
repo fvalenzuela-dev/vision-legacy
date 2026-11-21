@@ -1,0 +1,545 @@
+import datetime as dt
+import json
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from radar_equipo.config import Settings
+from radar_equipo.domain import catalog
+from radar_equipo.domain.periods import InvalidPeriodError
+from radar_equipo.jira.client import JiraClient
+from radar_equipo.jira.incidents import IncidentErrorKind, IncidentService, IncidentsStatus
+from radar_equipo.jira.jql import JiraFilter
+from radar_equipo.models import JiraSnapshot
+
+BASE_URL = "https://acme.atlassian.net"
+BASE_JQL = "project = OPS"
+OTHER_BASE_JQL = "project = SUP"
+NOW = dt.datetime(2026, 11, 20, 15, 0)
+SANTIAGO_TIME_TEXT = "20-11-2026 12:00"
+TTL_MIN = 5
+MAX_KEYS = 20
+SEARCH_PATH = "/rest/api/3/search/jql"
+OPEN = JiraFilter.OPEN
+WEEK = JiraFilter.WEEK
+RANGE = JiraFilter.RANGE
+FIRST_DAY = dt.date(2026, 1, 1)
+
+type Reply = httpx.Response | Exception
+
+
+def issue_json(
+    issue_key: str, account_id: str | None = "acc-1", name: str = "Ana"
+) -> dict[str, Any]:
+    assignee = None if account_id is None else {"accountId": account_id, "displayName": name}
+    return {
+        "key": issue_key,
+        "fields": {
+            "summary": f"Summary of {issue_key}",
+            "status": {"name": "Open"},
+            "assignee": assignee,
+            "priority": {"name": "High"},
+            "created": "2026-11-01T10:00:00.000-0300",
+            "updated": "2026-11-02T10:00:00.000-0300",
+            "resolutiondate": None,
+        },
+    }
+
+
+def ok(*issues: dict[str, Any], token: str | None = None) -> httpx.Response:
+    body: dict[str, Any] = {"issues": list(issues)}
+    if token is not None:
+        body["nextPageToken"] = token
+    return httpx.Response(200, json=body)
+
+
+class FakeClock:
+    def __init__(self, now: dt.datetime = NOW) -> None:
+        self.now = now
+
+    def __call__(self) -> dt.datetime:
+        return self.now
+
+    def advance(self, minutes: float) -> None:
+        self.now += dt.timedelta(minutes=minutes)
+
+
+class FakeJira:
+    """HTTP double of the search endpoint: scripted replies or a callable."""
+
+    def __init__(self, replies: list[Reply] | Callable[[httpx.Request], Reply] | None = None):
+        self.replies = replies if replies is not None else []
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        assert (request.method, request.url.path) == ("POST", SEARCH_PATH)
+        self.requests.append(request)
+        reply = self.replies(request) if callable(self.replies) else self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    def jql(self, index: int) -> str:
+        return json.loads(self.requests[index].content)["jql"]
+
+
+def make_settings(base_jql: str = BASE_JQL, **overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "JIRA_BASE_URL": BASE_URL,
+        "JIRA_EMAIL": "lead@acme.com",
+        "JIRA_API_TOKEN": "secret-token",
+        "JIRA_JQL": base_jql,
+        "JIRA_CACHE_TTL_MIN": TTL_MIN,
+        **overrides,
+    }
+    return Settings(_env_file=None, **values)
+
+
+def make_service(
+    session: Session,
+    fake: FakeJira,
+    clock: FakeClock | None = None,
+    settings: Settings | None = None,
+) -> IncidentService:
+    settings = settings or make_settings()
+    client = JiraClient(settings, transport=httpx.MockTransport(fake), sleep=lambda seconds: None)
+    return IncidentService(session, settings, client, clock or FakeClock())
+
+
+def snapshots(session: Session) -> list[JiraSnapshot]:
+    return list(session.scalars(select(JiraSnapshot).order_by(JiraSnapshot.cache_key)))
+
+
+def only_snapshot(session: Session) -> JiraSnapshot:
+    rows = snapshots(session)
+    assert len(rows) == 1
+    return rows[0]
+
+
+def test_first_query_calls_jira_once_and_stores_a_successful_snapshot(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1"), issue_json("OPS-2"))])
+    service = make_service(session, fake)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 1
+    assert fake.jql(0) == (
+        "(project = OPS) AND statusCategory != Done ORDER BY priority DESC, created DESC"
+    )
+    row = only_snapshot(session)
+    assert row.success is True
+    assert row.error is None
+    assert row.fetched_at == NOW
+    assert row.used_at == NOW
+    assert row.filter_label == "Incidencias abiertas"
+    assert row.final_jql == fake.jql(0)
+    assert view.status is IncidentsStatus.OK
+    assert view.label == "Incidencias abiertas"
+    assert view.fetched_at == NOW
+    assert view.stale is False
+    assert view.error_kind is None
+    assert view.error_message is None
+    assert view.warnings == []
+
+
+def test_cache_within_ttl_makes_no_call_and_updates_used_at(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1"))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+
+    clock.advance(TTL_MIN - 1)
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 1
+    row = only_snapshot(session)
+    assert row.used_at == clock.now
+    assert row.fetched_at == NOW
+    assert view.fetched_at == NOW
+    assert view.stale is False
+    assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-1"]
+
+
+@pytest.mark.parametrize("minutes", [TTL_MIN, TTL_MIN + 1])
+def test_cache_at_or_past_ttl_queries_jira_again(session: Session, minutes: int):
+    fake = FakeJira([ok(issue_json("OPS-1")), ok(issue_json("OPS-2"))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+
+    clock.advance(minutes)
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert only_snapshot(session).fetched_at == clock.now
+    assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-2"]
+
+
+def test_force_refresh_queries_jira_inside_the_ttl(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1")), ok(issue_json("OPS-2"))])
+    service = make_service(session, fake)
+    service.get_incidents(OPEN, None, None)
+
+    view = service.get_incidents(OPEN, None, None, force_refresh=True)
+
+    assert len(fake.requests) == 2
+    assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-2"]
+
+
+def test_failure_with_a_previous_success_serves_the_snapshot_as_stale(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1")), httpx.Response(503), httpx.Response(503)])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    clock.advance(TTL_MIN + 1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.status is IncidentsStatus.OK
+    assert view.stale is True
+    assert view.error_kind is IncidentErrorKind.UNAVAILABLE
+    assert any(SANTIAGO_TIME_TEXT in warning for warning in view.warnings)
+    assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-1"]
+    row = only_snapshot(session)
+    assert row.success is True
+    assert row.fetched_at == NOW
+    assert row.error is None
+    assert row.issues_json is not None
+
+
+@pytest.mark.parametrize(
+    ("reply", "kind"),
+    [
+        (httpx.Response(401), IncidentErrorKind.AUTH),
+        (httpx.Response(403), IncidentErrorKind.AUTH),
+        (httpx.Response(400, json={"errorMessages": ["bad"]}), IncidentErrorKind.QUERY),
+    ],
+)
+def test_errors_with_a_previous_success_never_overwrite_it(
+    session: Session, reply: httpx.Response, kind: IncidentErrorKind
+):
+    fake = FakeJira([ok(issue_json("OPS-1")), reply])
+    service = make_service(session, fake)
+    service.get_incidents(OPEN, None, None)
+
+    view = service.get_incidents(OPEN, None, None, force_refresh=True)
+
+    assert view.stale is True
+    assert view.error_kind is kind
+    assert only_snapshot(session).success is True
+
+
+def test_auth_failure_without_a_snapshot_returns_an_error_and_stores_it(session: Session):
+    fake = FakeJira([httpx.Response(401)])
+    service = make_service(session, fake)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.status is IncidentsStatus.ERROR
+    assert view.error_kind is IncidentErrorKind.AUTH
+    assert view.error_message
+    assert view.stale is False
+    assert view.unassigned == []
+    assert view.people == []
+    assert view.outside == []
+    row = only_snapshot(session)
+    assert row.success is False
+    assert row.error == view.error_message
+    assert row.issues_json is None
+
+
+def test_query_error_without_a_snapshot_is_reported_as_query_error(session: Session):
+    fake = FakeJira([httpx.Response(400, json={"errorMessages": ["Field 'x' is unknown"]})])
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert view.error_kind is IncidentErrorKind.QUERY
+    assert view.error_message is not None
+    assert "Field 'x' is unknown" in view.error_message
+
+
+def test_unavailable_without_a_snapshot_is_reported_as_unavailable(session: Session):
+    fake = FakeJira([httpx.ConnectError("boom"), httpx.ConnectError("boom")])
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert view.status is IncidentsStatus.ERROR
+    assert view.error_kind is IncidentErrorKind.UNAVAILABLE
+
+
+def test_a_success_after_an_error_row_replaces_it(session: Session):
+    fake = FakeJira([httpx.Response(401), ok(issue_json("OPS-1"))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.status is IncidentsStatus.OK
+    row = only_snapshot(session)
+    assert row.success is True
+    assert row.error is None
+    assert row.fetched_at == clock.now
+    assert row.issues_json is not None
+
+
+def test_an_error_row_is_never_served_from_cache(session: Session):
+    fake = FakeJira([httpx.Response(401), httpx.Response(401)])
+    service = make_service(session, fake)
+
+    service.get_incidents(OPEN, None, None)
+    service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+
+
+def test_a_corrupt_stored_snapshot_is_ignored_and_replaced(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1")), ok(issue_json("OPS-2"))])
+    service = make_service(session, fake)
+    service.get_incidents(OPEN, None, None)
+    only_snapshot(session).issues_json = "not json"
+    session.commit()
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-2"]
+
+
+def range_call(service: IncidentService, offset: int) -> None:
+    start = FIRST_DAY + dt.timedelta(days=offset)
+    service.get_incidents(RANGE, start, start)
+
+
+def test_retention_keeps_twenty_keys_and_drops_the_least_recently_used(session: Session):
+    fake = FakeJira(lambda request: ok())
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+
+    for offset in range(MAX_KEYS + 1):
+        range_call(service, offset)
+        clock.advance(1)
+
+    rows = snapshots(session)
+    assert len(rows) == MAX_KEYS
+    labels = {row.filter_label for row in rows}
+    assert "Del 2026-01-01 al 2026-01-01" not in labels
+    assert "Del 2026-01-02 al 2026-01-02" in labels
+    assert "Del 2026-01-21 al 2026-01-21" in labels
+
+
+def test_using_a_key_protects_it_from_retention(session: Session):
+    fake = FakeJira(lambda request: ok())
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    for offset in range(MAX_KEYS):
+        range_call(service, offset)
+        clock.advance(1)
+    range_call(service, 0)
+    clock.advance(1)
+
+    range_call(service, MAX_KEYS)
+
+    labels = {row.filter_label for row in snapshots(session)}
+    assert len(labels) == MAX_KEYS
+    assert "Del 2026-01-01 al 2026-01-01" in labels
+    assert "Del 2026-01-02 al 2026-01-02" not in labels
+
+
+def test_retention_never_drops_the_key_just_written_even_with_equal_timestamps(session: Session):
+    fake = FakeJira(lambda request: ok())
+    service = make_service(session, fake, FakeClock())
+
+    for offset in range(MAX_KEYS + 1):
+        range_call(service, offset)
+
+    labels = {row.filter_label for row in snapshots(session)}
+    assert len(labels) == MAX_KEYS
+    assert "Del 2026-01-21 al 2026-01-21" in labels
+
+
+def test_distribution_splits_tickets_into_the_three_sections(session: Session):
+    ana = catalog.create_person(session, "Ana Pérez")
+    catalog.set_jira_account_id(session, ana.id, "acc-ana")
+    luis = catalog.create_person(session, "Luis Soto")
+    catalog.set_jira_account_id(session, luis.id, "acc-luis")
+    inactive = catalog.create_person(session, "Beto Vega")
+    catalog.set_jira_account_id(session, inactive.id, "acc-beto")
+    catalog.deactivate_person(session, inactive.id)
+    unmapped = catalog.create_person(session, "Sin Cuenta")
+    fake = FakeJira(
+        [
+            ok(
+                issue_json("OPS-1", None),
+                issue_json("OPS-2", "acc-ana", "Ana P."),
+                issue_json("OPS-3", "acc-ana", "Ana P."),
+                issue_json("OPS-4", "acc-zoe", "Zoe Ríos"),
+                issue_json("OPS-5", "acc-zoe", "Zoe Ríos"),
+                issue_json("OPS-6", "acc-ugo", "Ugo Paz"),
+                issue_json("OPS-7", "acc-beto", "Beto V."),
+            )
+        ]
+    )
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert [t.issue_key for t in view.unassigned] == ["OPS-1"]
+    sections = {section.name: section for section in view.people}
+    assert list(sections) == ["Ana Pérez", "Beto Vega", "Luis Soto"]
+    assert [t.issue_key for t in sections["Ana Pérez"].tickets] == ["OPS-2", "OPS-3"]
+    assert sections["Ana Pérez"].person_id == ana.id
+    assert sections["Ana Pérez"].active is True
+    assert sections["Luis Soto"].tickets == []
+    assert sections["Luis Soto"].person_id == luis.id
+    assert sections["Beto Vega"].active is False
+    assert [t.issue_key for t in sections["Beto Vega"].tickets] == ["OPS-7"]
+    assert unmapped.name not in sections
+    assert [(group.name, [t.issue_key for t in group.tickets]) for group in view.outside] == [
+        ("Ugo Paz", ["OPS-6"]),
+        ("Zoe Ríos", ["OPS-4", "OPS-5"]),
+    ]
+
+
+def test_inactive_mapped_person_without_tickets_does_not_appear(session: Session):
+    person = catalog.create_person(session, "Beto Vega")
+    catalog.set_jira_account_id(session, person.id, "acc-beto")
+    catalog.deactivate_person(session, person.id)
+    fake = FakeJira([ok(issue_json("OPS-1", None))])
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert view.people == []
+
+
+def test_each_ticket_carries_its_browse_link(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None))])
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    ticket = view.unassigned[0]
+    assert ticket.url == "https://acme.atlassian.net/browse/OPS-1"
+    assert ticket.summary == "Summary of OPS-1"
+    assert ticket.status == "Open"
+
+
+def test_link_ignores_a_trailing_slash_of_the_base_url(session: Session):
+    settings = make_settings(JIRA_BASE_URL=f"{BASE_URL}/")
+    fake = FakeJira([ok(issue_json("OPS-1", None))])
+
+    view = make_service(session, fake, settings=settings).get_incidents(OPEN, None, None)
+
+    assert view.unassigned[0].url == "https://acme.atlassian.net/browse/OPS-1"
+
+
+def test_truncated_search_adds_the_cap_warning_and_survives_the_cache(session: Session):
+    fake = FakeJira(lambda request: ok(issue_json("OPS-1"), token="same"))
+    service = make_service(session, fake)
+
+    first = service.get_incidents(OPEN, None, None)
+    cached = service.get_incidents(OPEN, None, None)
+
+    assert first.truncated is True
+    assert len(first.warnings) == 1
+    assert cached.truncated is True
+    assert cached.warnings == first.warnings
+    assert len(fake.requests) == 2
+
+
+def test_complete_search_has_no_truncation_warning(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1"))])
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert view.truncated is False
+    assert view.warnings == []
+
+
+def test_unconfigured_jira_returns_not_configured_without_requests(session: Session):
+    settings = Settings(_env_file=None)
+    service = IncidentService(session, settings, None, FakeClock())
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.status is IncidentsStatus.NOT_CONFIGURED
+    assert view.unassigned == []
+    assert view.people == []
+    assert view.outside == []
+    assert snapshots(session) == []
+
+
+def test_unconfigured_jira_does_not_validate_the_filter_arguments(session: Session):
+    service = IncidentService(session, Settings(_env_file=None), None, FakeClock())
+
+    view = service.get_incidents(RANGE, None, None)
+
+    assert view.status is IncidentsStatus.NOT_CONFIGURED
+
+
+def test_configured_jira_requires_a_client(session: Session):
+    with pytest.raises(ValueError):
+        IncidentService(session, make_settings(), None, FakeClock())
+
+
+def test_a_different_base_jql_with_the_same_filter_uses_another_cache_key(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1")), ok(issue_json("SUP-1"))])
+    first = make_service(session, fake, settings=make_settings(BASE_JQL))
+    second = make_service(session, fake, settings=make_settings(OTHER_BASE_JQL))
+
+    first.get_incidents(OPEN, None, None)
+    view = second.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert len(snapshots(session)) == 2
+    assert [t.issue_key for group in view.outside for t in group.tickets] == ["SUP-1"]
+
+
+def test_relative_filter_reuses_the_same_key_on_different_days(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1"))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(WEEK, None, None)
+
+    clock.advance(1)
+    service.get_incidents(WEEK, None, None)
+
+    assert len(snapshots(session)) == 1
+    assert len(fake.requests) == 1
+
+
+def test_configured_date_field_is_used_in_the_jql(session: Session):
+    settings = make_settings(JIRA_CAMPO_FECHA="updated")
+    fake = FakeJira([ok()])
+
+    make_service(session, fake, settings=settings).get_incidents(WEEK, None, None)
+
+    assert fake.jql(0) == "(project = OPS) AND updated >= -7d ORDER BY priority DESC, updated DESC"
+
+
+def test_an_invalid_range_raises_before_calling_jira(session: Session):
+    fake = FakeJira()
+    service = make_service(session, fake)
+
+    with pytest.raises(InvalidPeriodError):
+        service.get_incidents(RANGE, dt.date(2026, 2, 1), dt.date(2026, 1, 1))
+
+    assert fake.requests == []
+    assert snapshots(session) == []
+
+
+def test_default_clock_is_the_utc_clock(session: Session):
+    settings = make_settings()
+    client = JiraClient(
+        settings, transport=httpx.MockTransport(FakeJira([ok()])), sleep=lambda seconds: None
+    )
+
+    service = IncidentService(session, settings, client)
+    service.get_incidents(OPEN, None, None)
+
+    assert abs(only_snapshot(session).fetched_at - dt.datetime.now(dt.UTC).replace(tzinfo=None)) < (
+        dt.timedelta(minutes=1)
+    )
