@@ -3,6 +3,8 @@
 People are never deleted; they are deactivated so the history keeps its references.
 """
 
+from enum import StrEnum
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,6 +14,29 @@ from radar_equipo.messages import (
     NOT_FOUND_MESSAGE,
 )
 from radar_equipo.models import NAME_MAX_LENGTH, Person
+
+
+class PeopleStatus(StrEnum):
+    """Closed set of status filters of the people grid."""
+
+    ALL = "all"
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+
+
+class PeopleSort(StrEnum):
+    """Closed set of sort columns of the people grid."""
+
+    NAME = "name"
+    ACCOUNT = "account"
+    STATUS = "status"
+
+
+class SortOrder(StrEnum):
+    """Sort direction of the people grid."""
+
+    ASC = "asc"
+    DESC = "desc"
 
 
 class CatalogError(Exception):
@@ -163,3 +188,55 @@ def list_people(session: Session, active_only: bool = False) -> list[Person]:
     if active_only:
         query = query.where(Person.active.is_(True))
     return list(session.scalars(query))
+
+
+def _name_key(person: Person) -> tuple[str, int]:
+    """Sort key by name ignoring case, then by id."""
+    return person.name.casefold(), person.id
+
+
+def _has_account(person: Person) -> bool:
+    """Whether the person has an email or a Jira account id to show and sort by."""
+    return bool(person.email or person.jira_account_id)
+
+
+def _account_key(person: Person) -> str:
+    """Sort key by email or, when missing, by Jira account id; only for ``_has_account``."""
+    return (person.email or person.jira_account_id or "").casefold()
+
+
+def people_grid(
+    session: Session, status: PeopleStatus, sort: PeopleSort, order: SortOrder
+) -> list[Person]:
+    """List people for the settings grid, filtered by status and sorted in Python.
+
+    Names, emails and account ids are compared ignoring case. Ties are broken by name and then by
+    id, in both directions. With ``PeopleSort.ACCOUNT`` the people without an email and without a
+    Jira account id always come last. With ``PeopleSort.STATUS`` and ascending order the active
+    people come first.
+
+    Args:
+        session: Database session.
+        status: Which people to keep.
+        sort: Column to sort by.
+        order: Sort direction.
+
+    Returns:
+        The matching people in the requested order.
+    """
+    people = list_people(session)
+    if status is not PeopleStatus.ALL:
+        wanted = status is PeopleStatus.ACTIVE
+        people = [person for person in people if person.active is wanted]
+    people.sort(key=_name_key)
+    descending = order is SortOrder.DESC
+    if sort is PeopleSort.NAME:
+        people.sort(key=_name_key, reverse=descending)
+    elif sort is PeopleSort.ACCOUNT:
+        with_account = [person for person in people if _has_account(person)]
+        without_account = [person for person in people if not _has_account(person)]
+        with_account.sort(key=_account_key, reverse=descending)
+        people = with_account + without_account
+    else:
+        people.sort(key=lambda person: not person.active, reverse=descending)
+    return people

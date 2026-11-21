@@ -86,6 +86,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   transacción: las cuentas nuevas nacen inactivas y no se borra ni se desactiva a nadie. Un nombre
   ocupado lleva el sufijo `(<últimos 6 del accountId>)` y luego `(<accountId>)`; si también choca,
   se omite. No se vincula a personas manuales.
+- La grilla de personas filtra y ordena en `catalog.people_grid` con valores de `StrEnum` cerrados
+  (`PeopleStatus`, `PeopleSort`, `SortOrder`).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
