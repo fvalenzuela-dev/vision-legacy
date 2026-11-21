@@ -33,8 +33,10 @@ def make_ticket(issue_key: str) -> IncidentTicket:
     )
 
 
-def make_person(person_id: int, name: str, tickets: list[IncidentTicket]) -> PersonIncidents:
-    return PersonIncidents(person_id=person_id, name=name, active=True, tickets=tickets)
+def make_person(
+    person_id: int, name: str, tickets: list[IncidentTicket], active: bool = True
+) -> PersonIncidents:
+    return PersonIncidents(person_id=person_id, name=name, active=active, tickets=tickets)
 
 
 def make_view(
@@ -59,8 +61,8 @@ def full_view() -> IncidentsView:
         ],
         unassigned=[make_ticket("OPS-3")],
         outside=[
-            OutsideAssignee(name="Zoe", tickets=[make_ticket("OPS-4")]),
-            OutsideAssignee(name="Yan", tickets=[make_ticket("OPS-5"), make_ticket("OPS-6")]),
+            OutsideAssignee(name="Yan", tickets=[make_ticket("OPS-4"), make_ticket("OPS-5")]),
+            OutsideAssignee(name="Zoe", tickets=[make_ticket("OPS-6")]),
         ],
     )
 
@@ -130,7 +132,7 @@ def test_outside_tab_carries_groups_in_order_and_no_tickets():
     outside_tab = incidents.incident_tabs(view)[-1]
 
     assert outside_tab.groups == view.outside
-    assert [group.name for group in outside_tab.groups] == ["Zoe", "Yan"]
+    assert [group.name for group in outside_tab.groups] == ["Yan", "Zoe"]
     assert outside_tab.tickets == []
 
 
@@ -163,3 +165,55 @@ def test_tabs_do_not_change_totals():
     assert incidents.ticket_total(view) == total_before
     assert incidents.all_tickets(view) == tickets_before
     assert sum(tab.count for tab in tabs) == total_before
+
+
+def test_inactive_person_with_tickets_has_no_tab_and_goes_to_outside_as_a_group():
+    old_tickets = [make_ticket("OPS-1"), make_ticket("OPS-2")]
+    view = make_view(
+        people=[
+            make_person(ANA_ID, "Ana", []),
+            make_person(BRUNO_ID, "Beto Vega", old_tickets, False),
+        ]
+    )
+
+    tabs = incidents.incident_tabs(view)
+
+    assert [tab.key for tab in tabs] == [f"person-{ANA_ID}", "unassigned", "outside"]
+    outside_tab = tabs[-1]
+    assert outside_tab.kind is incidents.IncidentTabKind.OUTSIDE
+    assert outside_tab.count == len(old_tickets)
+    assert outside_tab.tickets == []
+    assert outside_tab.groups == [OutsideAssignee(name="Beto Vega", tickets=old_tickets)]
+
+
+def test_inactive_group_is_sorted_with_outside_groups_and_counts_are_added():
+    view = make_view(
+        people=[make_person(BRUNO_ID, "Mario", [make_ticket("OPS-1")], False)],
+        outside=[
+            OutsideAssignee(name="Ana", tickets=[make_ticket("OPS-2")]),
+            OutsideAssignee(name="Zoe", tickets=[make_ticket("OPS-3"), make_ticket("OPS-4")]),
+        ],
+    )
+
+    outside_tab = incidents.incident_tabs(view)[-1]
+
+    assert [group.name for group in outside_tab.groups] == ["Ana", "Mario", "Zoe"]
+    assert outside_tab.count == 4
+
+
+def test_inactive_person_without_tickets_has_no_tab_and_no_outside_tab():
+    view = make_view(people=[make_person(BRUNO_ID, "Beto", [], False)])
+
+    assert tab_keys(view) == ["unassigned"]
+
+
+def test_inactive_tickets_stay_in_the_view_and_the_tab_total():
+    view = make_view(
+        people=[make_person(BRUNO_ID, "Beto", [make_ticket("OPS-1")], False)],
+        unassigned=[make_ticket("OPS-2")],
+    )
+
+    tabs = incidents.incident_tabs(view)
+
+    assert len(view.people) == 1
+    assert sum(tab.count for tab in tabs) == incidents.ticket_total(view)

@@ -618,20 +618,35 @@ def test_incidents_active_person_without_tickets_has_a_zero_tab(
     assert "Sin tickets." in "".join(panels_of(html)[:1])
 
 
-def test_incidents_inactive_person_has_a_tab_only_with_tickets(
+def test_incidents_inactive_person_has_no_tab_and_its_tickets_go_to_outside(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    person = catalog.create_person(session, "Viejo Pérez Soto Díaz")
+    set_account(session, person.id, INACTIVE_ACCOUNT)
+    catalog.deactivate_person(session, person.id)
+    fake_jira.search_body = {
+        "issues": [issue_json("OPS-9", INACTIVE_ACCOUNT, "Viejo Pérez Soto Díaz")]
+    }
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert labels_of(html) == ["Sin asignar (0)", "Otros (1)"]
+    outside = panels_of(html)[-1]
+    assert "<h2>Viejo Pérez Soto Díaz</h2>" in outside
+    assert "OPS-9" in outside
+
+
+def test_incidents_inactive_person_without_tickets_has_no_tab_and_no_outside_tab(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
     person = catalog.create_person(session, "Viejo")
     set_account(session, person.id, INACTIVE_ACCOUNT)
     catalog.deactivate_person(session, person.id)
-    fake_jira.search_body = {"issues": [issue_json("OPS-9", INACTIVE_ACCOUNT, "Viejo")]}
-    with_tickets = new_jira_client().get(INCIDENTS_PATH).text
     fake_jira.search_body = {"issues": []}
 
-    without_tickets = new_jira_client().get(INCIDENTS_PATH, params={"filter": "week"}).text
+    html = new_jira_client().get(INCIDENTS_PATH).text
 
-    assert "Viejo (1)" in labels_of(with_tickets)
-    assert not any("Viejo" in label for label in labels_of(without_tickets))
+    assert labels_of(html) == ["Sin asignar (0)"]
 
 
 def test_incidents_tabs_follow_the_name_order_ignoring_case(
