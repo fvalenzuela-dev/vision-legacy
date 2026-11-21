@@ -2,6 +2,7 @@
 
 **Estado:** ✅ Aprobada (2026-11-20)
 **Fecha:** 2026-11-20
+**Actualización 2026-11-21 (plan `configuracion-jira`, etapa 2):** el contrato `resumen_periodo` (`PeriodSummary`) ya no trae áreas: salen `stats.areas` y `records[].area`. La fase 2 se diseña sobre este contrato.
 
 ## Contexto y requisitos
 
@@ -76,7 +77,7 @@ flowchart LR
 
 ### Pantallas del MVP
 
-1. **Registrar actividad.** Formulario rápido: fecha de hoy por defecto, tipo con botones, atajos de duración (15 min, 30 min, 1 h, 2 h), personas, área con autocompletado, issue de Jira validado (`PROJ-123`) y "duplicar registro".
+1. **Registrar actividad.** Formulario rápido: fecha de hoy por defecto, tipo con botones, atajos de duración (15 min, 30 min, 1 h, 2 h), personas, issue de Jira validado (`PROJ-123`) y "duplicar registro".
 2. **Registros.** Listado con filtros, edición, borrado lógico y exportación CSV.
 3. **Incidencias Jira.**
    - Un selector de filtro (abiertas / última semana / último mes / último año / rango).
@@ -84,15 +85,15 @@ flowchart LR
    - Cada fila muestra clave con enlace, resumen, estado, prioridad, fecha de creación y última actualización.
    - Botón "Registrar tiempo" que abre el formulario con el issue ya puesto.
    - Indicador "Actualizado a las HH:MM" y botón "Refrescar".
-4. **Estadísticas** (rango de fechas; del equipo y por miembro): % de tiempo por tipo, horas-persona, top de áreas y solicitantes, issues más impactados, serie semanal y conteo de tickets de Jira por persona según el filtro elegido. Todo en tablas, con exportación CSV.
-5. **Configuración.** Personas (con `accountId` de Jira), áreas y estado de la conexión con Jira.
+4. **Estadísticas** (rango de fechas; del equipo y por miembro): % de tiempo por tipo, horas-persona, top de solicitantes, issues más impactados, serie semanal y conteo de tickets de Jira por persona según el filtro elegido. Todo en tablas, con exportación CSV.
+5. **Configuración.** Personas (con `accountId` de Jira) y estado de la conexión con Jira.
 
 ### Servicio "resumen del período" (MVP, preparado para la fase 2)
 
 El núcleo de dominio expone una sola función, `resumen_periodo(desde, hasta, filtro_jira)`, que devuelve un objeto tipado (Pydantic) con:
 
 - Las estadísticas agregadas del equipo y por miembro.
-- La lista de registros del período: tipo, fecha, duración, personas, área, impacto, descripción y claves de issues.
+- La lista de registros del período: tipo, fecha, duración, personas, impacto, descripción y claves de issues.
 - Los tickets del snapshot de Jira para ese filtro: clave, resumen, estado, prioridad, persona asignada y fechas.
 - Metadatos: período, filtro, fecha del snapshot y conteos.
 
@@ -164,11 +165,11 @@ La JQL final es siempre:
 
 ```text
 persona            id · nombre (único) · email? · jira_account_id? (único) · activo · creado_en
-area               id · nombre (único) · activo
+area               id · nombre (único) · activo   -- dato heredado, sin uso en la app
 
 registro
   id · tipo ('reunion'|'emergencia'|'extraoficial') · fecha (America/Santiago)
-  duracion_min (1..1440) · solicitante? · area_id? · impacto? · descripcion
+  duracion_min (1..1440) · solicitante? · area_id? (heredado) · impacto? · descripcion
   creado_en · actualizado_en · eliminado_en? (borrado lógico)
 
 registro_persona   registro_id · persona_id                         PK compuesta
@@ -182,7 +183,7 @@ jira_snapshot      -- caché por filtro
 Decisiones del modelo:
 
 - La **duración se guarda por registro**. Las horas-persona son `duracion_min × participantes`, y las horas de cada miembro, la suma de los registros donde participa.
-- `solicitante` (texto libre) va separado de `area_id` (catálogo), para no frenar el registro y a la vez poder medir "qué área interrumpe más".
+- `area` y `record.area_id` quedan en la base como datos heredados, sin uso en la app y sin migración que los borre.
 - Los tickets no se copian a tablas propias: se usan desde el snapshot.
 - La tabla `informe` de la fase 2 se agregará con una migración de Alembic, sin cambiar las tablas existentes.
 - Sin tipos exclusivos de SQLite (el JSON va como texto), para una futura migración a PostgreSQL.
@@ -222,7 +223,7 @@ Decisiones del modelo:
 **Caso de uso: "Generar informe del período".**
 
 - **Entrada:** el `resumen_periodo` del MVP, con descripciones recortadas y tickets limitados.
-- **Salida estructurada:** resumen ejecutivo, hallazgos (con las cifras que los sostienen), focos de interrupción por área y por persona, tickets que merecen atención y recomendaciones. Además, el informe completo en Markdown.
+- **Salida estructurada:** resumen ejecutivo, hallazgos (con las cifras que los sostienen), focos de interrupción por solicitante y por persona, tickets que merecen atención y recomendaciones. Además, el informe completo en Markdown.
 
 **Invocación (subproceso, sin shell; sesión de suscripción del líder, sin `--bare`):**
 
