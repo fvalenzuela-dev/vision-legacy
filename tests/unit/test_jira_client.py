@@ -19,7 +19,6 @@ REMOVED_ROUTE = "/rest/api/3/jql/parse"
 USERS_PATH = "/rest/api/3/user/search"
 ALLOWED = {
     ("POST", SEARCH_PATH),
-    ("POST", REMOVED_ROUTE),
 }
 JQL = "(project = OPS) AND statusCategory != Done ORDER BY priority DESC, created DESC"
 EXPECTED_FIELDS = [
@@ -38,7 +37,6 @@ RETRY_AFTER_CAP = 30
 EMAIL_MAX_LENGTH = 254
 PUBLIC_METHODS = {
     "search_issues",
-    "validate_jql",
     "list_project_assignees",
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
@@ -368,68 +366,6 @@ def test_malformed_search_responses_raise_unavailable(reply: httpx.Response):
         make_client(FakeJira([reply])).search_issues(JQL)
 
 
-def test_validate_jql_reports_errors_from_the_parser():
-    reply = httpx.Response(200, json={"queries": [{"query": JQL, "errors": ["Bad field"]}]})
-    fake = FakeJira([reply])
-
-    result = make_client(fake).validate_jql(JQL)
-
-    assert result.valid is False
-    assert result.errors == ["Bad field"]
-    assert fake.requests[0].url.params["validation"] == "strict"
-    assert fake.body(0) == {"queries": [JQL]}
-
-
-def test_validate_jql_without_errors_is_valid():
-    reply = httpx.Response(200, json={"queries": [{"query": JQL}]})
-
-    result = make_client(FakeJira([reply])).validate_jql(JQL)
-
-    assert result.valid is True
-    assert result.errors == []
-
-
-@pytest.mark.parametrize("status", [404, 405])
-def test_validate_jql_falls_back_to_a_one_result_search(status: int):
-    fake = FakeJira([httpx.Response(status), page(["OPS-1"])])
-
-    result = make_client(fake).validate_jql(JQL)
-
-    assert result.valid is True
-    assert fake.requests[1].url.path == SEARCH_PATH
-    assert fake.body(1)["maxResults"] == 1
-    assert fake.body(1)["jql"] == JQL
-
-
-def test_validate_jql_fallback_reports_jira_errors_as_invalid():
-    reply = httpx.Response(400, json={"errorMessages": ["Bad jql"]})
-    fake = FakeJira([httpx.Response(404), reply])
-
-    result = make_client(fake).validate_jql(JQL)
-
-    assert result.valid is False
-    assert result.errors == ["Bad jql"]
-
-
-def test_validate_jql_propagates_auth_errors():
-    with pytest.raises(jira_client.JiraAuthError):
-        make_client(FakeJira([httpx.Response(401)])).validate_jql(JQL)
-
-
-@pytest.mark.parametrize(
-    "reply",
-    [
-        httpx.Response(200, json={}),
-        httpx.Response(200, json={"queries": []}),
-        httpx.Response(200, json={"queries": ["x"]}),
-        httpx.Response(200, content=b"nope"),
-    ],
-)
-def test_validate_jql_malformed_response_raises_unavailable(reply: httpx.Response):
-    with pytest.raises(jira_client.JiraUnavailableError):
-        make_client(FakeJira([reply])).validate_jql(JQL)
-
-
 def assignee_json(account_id: str, name: str, **overrides: Any) -> dict[str, Any]:
     raw: dict[str, Any] = {
         "accountId": account_id,
@@ -739,3 +675,36 @@ def test_fake_jira_rejects_the_assignable_users_route():
 
     with pytest.raises(AssertionError):
         fake(httpx.Request("GET", f"{BASE_URL}/rest/api/3/user/assignable/search"))
+
+
+def test_fake_jira_rejects_the_jql_parse_route():
+    fake = FakeJira([httpx.Response(200, json={})])
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("POST", f"{BASE_URL}{REMOVED_ROUTE}"))
+
+
+@pytest.mark.parametrize("name", ["validate_jql", "_validate_by_search"])
+def test_the_jql_validation_methods_are_gone(name: str):
+    assert not hasattr(JiraClient, name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "JqlValidation",
+        "PARSE_PATH",
+        "FALLBACK_PARSE_STATUSES",
+        "VALIDATION_MODE",
+        "PROBE_FIELDS",
+        "PROBE_PAGE_SIZE",
+    ],
+)
+def test_the_jql_validation_symbols_are_gone(name: str):
+    assert not hasattr(jira_client, name)
+
+
+def test_request_no_longer_accepts_extra_statuses():
+    parameters = inspect.signature(JiraClient._request).parameters
+
+    assert "accepted" not in parameters
