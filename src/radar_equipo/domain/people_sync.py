@@ -33,12 +33,12 @@ def _with_suffix(base: str, tag: str) -> str | None:
     room = NAME_MAX_LENGTH - len(suffix)
     if room < 1:
         return None
-    return base[:room] + suffix
+    return base[:room].rstrip() + suffix
 
 
 def _candidate_names(user: JiraUser) -> list[str]:
     """Return the names to try for a user, from the plain one to the most specific."""
-    base = user.display_name.strip()[:NAME_MAX_LENGTH] or user.account_id[:NAME_MAX_LENGTH]
+    base = user.display_name.strip()[:NAME_MAX_LENGTH].rstrip() or user.account_id[:NAME_MAX_LENGTH]
     suffixed = (
         _with_suffix(base, user.account_id[-SHORT_ID_LENGTH:]),
         _with_suffix(base, user.account_id),
