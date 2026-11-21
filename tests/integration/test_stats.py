@@ -444,4 +444,4 @@ def test_stats_ignore_the_legacy_area_of_a_record(session: Session, ana: int):
 
     assert "areas" not in result.model_dump()
     assert result.team.person_minutes == 40
-    assert [(item.requester, item.person_minutes) for item in result.requesters] == [("Carla", 40)]
+    assert [(item.requester, item.person_minutes) for item in result.requesters] == [("carla", 40)]

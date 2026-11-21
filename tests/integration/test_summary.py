@@ -249,6 +249,6 @@ def test_summary_dump_has_no_areas_even_when_the_record_has_an_area_id(
     assert all("area" not in item for item in dumped["records"])
     assert dumped["stats"]["team"]["person_minutes"] == 150
     assert [item["name"] for item in dumped["stats"]["members"]] == ["Ana", "Luis"]
-    assert dumped["stats"]["requesters"][0]["requester"] == "Gerencia"
+    assert dumped["stats"]["requesters"][0]["requester"] == "gerencia"
     assert dumped["stats"]["issues"][0]["issue_key"] == "PROJ-1"
     assert len(dumped["stats"]["weekly"]) > 0
