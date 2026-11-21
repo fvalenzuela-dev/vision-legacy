@@ -54,7 +54,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 ## Etapas
 
 ### Etapa 1 — Incidencias Jira sin "Registrar tiempo"
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** quitamos de cada fila de tickets el enlace "Registrar tiempo", que abría `/records/new?issue_key=…`, y la columna con encabezado vacío que lo contenía. El resto de la pantalla (secciones, filtros, Refrescar, enlace a Jira) no cambia.
@@ -90,7 +90,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Jira") ya no menciona "Registrar tiempo".
 
 ### Etapa 2 — Estadísticas sin "Issues más frecuentes" (pantalla y CSV)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** quitamos la tabla "Issues más frecuentes" de Estadísticas y la sección `issues` de la exportación CSV. El dominio sigue calculando `report.issues` (se retira en la etapa 3); la pantalla deja de leerlo.
@@ -329,3 +329,5 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261121_quitar-issues-registros.md`.
+- Tanda 1 (base `b5114b1`): E1 APROBADA (reviewer 0.93, test-reviewer 0.95) · E2 APROBADA (reviewer 0.93, test-reviewer 0.95) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: `README.md:90` quedó con una línea corta tras el reflujo; `test_incidents_tables_have_no_empty_header` cuenta `<th>`/`<table>` literales; la fixture de stats ya no tiene registros con issues.
