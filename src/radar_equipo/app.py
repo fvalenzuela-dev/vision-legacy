@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from radar_equipo.config import DEFAULT_PORT
 from radar_equipo.security import HostOriginMiddleware
-from radar_equipo.web import routes_records, routes_settings
+from radar_equipo.web import routes_records, routes_settings, routes_stats
 
 HEALTH_OK_STATUS = "ok"
 STATIC_DIR = Path(__file__).parent / "web" / "static"
@@ -28,8 +28,8 @@ def create_app(
 
     Returns:
         The configured application with ``GET /health``, the static files and, when a
-        session factory is given, the settings and record screens, behind the Host/Origin
-        middleware.
+        session factory is given, the settings, record and statistics screens, behind the
+        Host/Origin middleware.
     """
     app = FastAPI(title="Radar Equipo")
     app.add_middleware(HostOriginMiddleware, port=port)
@@ -38,6 +38,7 @@ def create_app(
         app.state.session_factory = session_factory
         app.include_router(routes_settings.router)
         app.include_router(routes_records.router)
+        app.include_router(routes_stats.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

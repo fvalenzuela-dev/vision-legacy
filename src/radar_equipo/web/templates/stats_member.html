@@ -1,0 +1,26 @@
+{% if members %}
+<table>
+  <thead>
+    <tr>
+      <th>{{ ui.PERSON_FILTER_LABEL }}</th>
+      <th>{{ ui.STATE_HEADING }}</th>
+      <th>{{ ui.RECORDS_HEADING }}</th>
+      <th>{{ ui.MINUTES_HEADING }}</th>
+      {% for kind in kinds %}<th>{{ kind_label(kind) }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for member in members %}
+    <tr{% if not member.active %} class="inactive"{% endif %}>
+      <td>{{ member.name }}</td>
+      <td>{{ ui.ACTIVE_STATUS if member.active else ui.INACTIVE_STATUS }}</td>
+      <td>{{ member.record_count }}</td>
+      <td>{{ member.minutes }}</td>
+      {% for item in member.by_kind %}<td>{{ format_share(item) }}</td>{% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>{{ ui.NO_DATA_TEXT }}</p>
+{% endif %}

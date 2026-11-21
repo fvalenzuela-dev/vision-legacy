@@ -314,3 +314,10 @@ def test_export_rejects_invalid_periods(
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert message in response.text
+
+
+def test_stats_without_people_says_there_is_no_data(new_client: ClientFactory):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    detail = response.text.split('id="member-detail"')[1].split("</section>")[0]
+    assert "Sin datos en el período." in detail

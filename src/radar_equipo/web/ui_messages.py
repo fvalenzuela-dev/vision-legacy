@@ -1,5 +1,6 @@
 """Texts shown on screen, in formal Spanish (R-02, R-07)."""
 
+from radar_equipo.domain.periods import MAX_RANGE_DAYS
 from radar_equipo.domain.records import (
     DESCRIPTION_MAX_LENGTH,
     IMPACT_MAX_LENGTH,
@@ -112,3 +113,34 @@ CSV_HEADERS = (
 CSV_FILENAME = "registros_{date_from}_{date_to}.csv"
 CSV_OPEN_START = "inicio"
 CSV_OPEN_END = "fin"
+
+STATS_TITLE = "Estadísticas"
+MENU_STATS = "Estadísticas"
+INVALID_STATS_DATE_ERROR = "Las fechas no son válidas. Use el formato AAAA-MM-DD."
+PERIOD_ORDER_ERROR = "La fecha «Desde» no puede ser posterior a «Hasta»."
+PERIOD_TOO_LONG_ERROR = f"El período no puede superar {MAX_RANGE_DAYS} días."
+INVALID_STATS_PERSON_ERROR = "La persona elegida no es válida."
+INVALID_SECTION_ERROR = "La sección elegida no existe."
+TEAM_HEADING = "Equipo por tipo"
+MEMBERS_HEADING = "Por persona"
+AREAS_HEADING_STATS = "Áreas con más horas-persona"
+REQUESTERS_HEADING = "Solicitantes principales"
+ISSUES_HEADING = "Issues más frecuentes"
+WEEKLY_HEADING = "Serie semanal (minutos-persona)"
+TOTALS_TEXT = "Registros: {records} · Minutos: {minutes} · Minutos-persona: {person_minutes}"
+RECORDS_HEADING = "Registros"
+PERSON_MINUTES_HEADING = "Minutos-persona"
+PERSON_HOURS_HEADING = "Horas-persona"
+PERCENT_HEADING = "Porcentaje (%)"
+STATE_HEADING = "Estado"
+BLOCKED_HEADING = "Bloqueados"
+ISSUE_HEADING = "Issue"
+WEEK_HEADING = "Semana (lunes)"
+TOTAL_HEADING = "Total"
+NO_AREA_LABEL = "Sin área"
+NO_DATA_TEXT = "Sin datos en el período."
+DECIMAL_SEPARATOR = ","
+PERCENT_FORMAT = "{value} %"
+SHARE_FORMAT = "{minutes} min ({percent} %)"
+KIND_MINUTES_HEADING = "{label} (min)"
+STATS_CSV_FILENAME = "estadisticas_{section}_{date_from}_{date_to}.csv"

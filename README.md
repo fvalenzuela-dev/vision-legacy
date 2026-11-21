@@ -71,6 +71,19 @@ pasos extra con configuración regional de Chile. Las celdas que empiezan con `=
 se prefijan con `'` para que no se ejecuten como fórmulas. El formato se cambia en las constantes
 de `src/radar_equipo/web/csv_export.py`.
 
+Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). Por defecto muestra los últimos
+30 días hasta hoy (hora de Santiago); cambie el rango con **Desde** y **Hasta** (máximo 731 días).
+Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
+participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
+pantalla muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona (el
+selector filtra sin recargar la página), las 5 áreas con más horas-persona (los registros sin área
+van en «Sin área»), los 5 solicitantes principales (sin distinguir mayúsculas), los 10 issues más
+frecuentes (con cuántos están bloqueados) y la serie semanal por semana ISO (de lunes a domingo,
+con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
+**Exportar CSV** (`/stats/export.csv?section=<sección>&from=&to=`, con `section` igual a `by_kind`,
+`by_member`, `areas`, `requesters`, `issues` o `weekly`), con el mismo formato que Registros. Una
+fecha o sección inválida responde `400` con un mensaje claro.
+
 ## Datos
 
 La base SQLite queda en `data/radar.db` (o en `RADAR_DB_PATH`) y se crea sola al arrancar, en modo
