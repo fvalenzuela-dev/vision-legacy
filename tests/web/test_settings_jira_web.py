@@ -239,6 +239,24 @@ def test_sync_reports_the_updated_and_skipped_counts(
     assert "0 nuevas, 3 actualizadas, 0 sin cambios, 2 omitidas." in response.text
 
 
+def test_sync_uses_the_singular_when_each_count_is_one(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira, session: Session
+):
+    add_person(session, "Old", "acc-old")
+    add_person(session, "Same", "acc-same")
+    block_every_candidate_name(session, "Bea Ruiz", "acc-bea")
+    fake_jira.assignable_body = [
+        jira_user("acc-old", "New"),
+        jira_user("acc-same", "Same"),
+        jira_user("acc-bea", "Bea Ruiz"),
+        jira_user("acc-new", "Cy Lee"),
+    ]
+
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    assert "1 nueva, 1 actualizada, 1 sin cambios, 1 omitida." in response.text
+
+
 def test_syncing_twice_leaves_everything_unchanged(
     new_jira_client: JiraClientFactory, app_url: str
 ):
