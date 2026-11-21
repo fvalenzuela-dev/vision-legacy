@@ -140,8 +140,11 @@ def test_layout_menu_links_to_the_record_form(new_client: ClientFactory):
     assert "Registrar" in response.text
 
 
-def test_new_form_has_no_issue_fields_and_keeps_the_others(new_client: ClientFactory):
+def test_new_form_has_no_issue_fields_and_keeps_the_others(
+    new_client: ClientFactory, session: Session
+):
     client = new_client()
+    catalog.create_person(session, "Ana Pérez")
 
     response = client.get(FORM_PATH)
 
