@@ -2,7 +2,7 @@
 
 **Estado:** ✅ Aprobada (2026-11-20)
 **Fecha:** 2026-11-20
-**Actualización 2026-11-21 (plan `configuracion-jira`, etapa 2):** el contrato `resumen_periodo` (`PeriodSummary`) ya no trae áreas: salen `stats.areas` y `records[].area`. La fase 2 se diseña sobre este contrato.
+**Actualización 2026-11-21 (plan `configuracion-jira`, etapa 2):** el contrato `resumen_periodo` (`PeriodSummary`) ya no trae áreas: salen `stats.areas` y `records[].area`. Un JSON del resumen descargado antes de 2026-11-21 incluye `stats.areas` y `records[].area` y ya no coincide con el contrato actual. La fase 2 se diseña sobre este contrato.
 
 ## Contexto y requisitos
 
