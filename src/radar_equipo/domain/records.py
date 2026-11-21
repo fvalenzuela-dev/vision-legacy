@@ -19,6 +19,7 @@ from radar_equipo.messages import (
     DUPLICATE_ISSUE_KEY_MESSAGE,
     INVALID_AREA_MESSAGE,
     INVALID_ISSUE_KEY_MESSAGE,
+    INVALID_PAGE_MESSAGE,
     INVALID_PERSON_MESSAGE,
     NOT_FOUND_MESSAGE,
 )
@@ -313,7 +314,7 @@ def list_records(
     *,
     date_from: dt.date | None = None,
     date_to: dt.date | None = None,
-    kind: str | None = None,
+    kind: RecordKind | None = None,
     person_id: int | None = None,
     area_id: int | None = None,
     issue_key: str | None = None,
@@ -333,7 +334,12 @@ def list_records(
 
     Returns:
         The records of the requested page.
+
+    Raises:
+        ValueError: If ``page`` is lower than 1.
     """
+    if page < FIRST_PAGE:
+        raise ValueError(INVALID_PAGE_MESSAGE)
     query = select(Record).where(Record.deleted_at.is_(None))
     if date_from is not None:
         query = query.where(Record.date >= date_from)
