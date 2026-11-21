@@ -269,7 +269,7 @@ def test_ticket_summary_is_escaped(
     assert RAW_SUMMARY not in text
 
 
-def test_lifespan_with_an_invalid_jql_still_serves_the_app(
+def test_startup_does_not_call_jira_even_with_an_invalid_jql(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.parse_body = {"queries": [{"errors": [JQL_ERROR_TEXT]}]}
@@ -279,9 +279,8 @@ def test_lifespan_with_an_invalid_jql_still_serves_the_app(
         form_page = client.get("/records/new")
 
     assert settings_page.status_code == OK_STATUS
-    assert JQL_ERROR_TEXT not in settings_page.text
     assert form_page.status_code == OK_STATUS
-    assert fake_jira.count(PARSE_PATH) == 1
+    assert fake_jira.count(PARSE_PATH) == 0
 
 
 def test_screens_work_when_jira_is_down(new_jira_client: JiraClientFactory, fake_jira: FakeJira):

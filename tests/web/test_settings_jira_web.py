@@ -21,7 +21,6 @@ FORBIDDEN_STATUS = 403
 UNPROCESSABLE_STATUS = 422
 SETTINGS_PATH = "/settings"
 TEST_PATH = "/settings/jira/test"
-PARSE_PATH = "/rest/api/3/jql/parse"
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 VALID_TEXT = "JQL válida"
 UNCHECKED_TEXT = "Sin verificar"
@@ -93,7 +92,7 @@ def test_settings_with_jira_shows_only_the_title_and_the_sync_form(
     ],
     ids=["valid", "jql-errors", "unauthorized", "unavailable"],
 )
-def test_settings_inside_the_lifespan_never_shows_the_startup_check(
+def test_startup_makes_no_request_to_jira(
     new_jira_client: JiraClientFactory,
     fake_jira: FakeJira,
     parse_status: int,
@@ -106,8 +105,7 @@ def test_settings_inside_the_lifespan_never_shows_the_startup_check(
         response = client.get(SETTINGS_PATH)
 
     assert response.status_code == OK_STATUS
-    for absent in (*REMOVED_STATE_TEXTS, JQL_ERROR_TEXT, AUTH_TEXT, UNAVAILABLE_TEXT, TOKEN_VALUE):
-        assert absent not in response.text
+    assert fake_jira.requests == []
 
 
 def test_lifespan_without_jira_makes_no_request(
