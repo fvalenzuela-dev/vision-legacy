@@ -1031,6 +1031,7 @@ SCRIPT_PAYLOAD = "<script>alert(7)</script>"
 ESCAPED_SCRIPT_PAYLOAD = "&lt;script&gt;alert(7)&lt;/script&gt;"
 TABLE_PATTERN = re.compile(r"<table>.*?</table>", re.DOTALL)
 LINKED_CELL_PATTERN = re.compile(r"<td[^>]*>((?:(?!</td>).)*?)</td>\s*</tr>", re.DOTALL)
+DETAILS_PATTERN = re.compile(r"<details.*?</details>", re.DOTALL)
 LIST_ITEM_PATTERN = re.compile(r"<li[^>]*>(.*?)</li>", re.DOTALL)
 
 
@@ -1161,7 +1162,9 @@ def test_the_details_lists_one_item_per_link_with_open_ones_first(
 ):
     html = linked_ticket_html(new_jira_client, fake_jira, session)
 
-    items = LIST_ITEM_PATTERN.findall(html)
+    details = DETAILS_PATTERN.findall(html)
+    assert len(details) == 1
+    items = LIST_ITEM_PATTERN.findall(details[0])
     assert len(items) == 3
     expected = [
         ("blocks", "OPS-10", "First open", "To Do"),
