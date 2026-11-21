@@ -63,19 +63,16 @@
   </form>
 </div>
 
-{% for section in view.people %}
-<h2>{{ section.name }}</h2>
-{{ ticket_rows(section.tickets) }}
-{% endfor %}
-<h2>{{ ui.UNASSIGNED_HEADING }}</h2>
-{{ ticket_rows(view.unassigned) }}
-<h2>{{ ui.OUTSIDE_HEADING }}</h2>
-{% for group in view.outside %}
-<h3>{{ group.name }}</h3>
+{% call(tab) forms.tabs(ui.INCIDENT_TABS_LEGEND, tabs_name, tab_items) %}
+{% if tab.kind == outside_kind %}
+{% for group in tab.groups %}
+<h2>{{ group.name }}</h2>
 {{ ticket_rows(group.tickets) }}
-{% else %}
-<p>{{ ui.NO_TICKETS_TEXT }}</p>
 {% endfor %}
+{% else %}
+{{ ticket_rows(tab.tickets) }}
+{% endif %}
+{% endcall %}
 {% endif %}
 {% endif %}
 {% endblock %}

@@ -138,9 +138,11 @@ La aplicación no consulta Jira al arrancar. Si la JQL base tiene un error, **In
 **Estadísticas** muestran el detalle de Jira; el resto sigue funcionando. Si faltan las
 variables de Jira, la sección **Jira** de **Configuración** lo indica.
 
-**Incidencias Jira** (`/incidents`) muestra los tickets en secciones: una por persona del
-catálogo con `accountId` (aunque tenga 0 tickets), **Sin asignar** y **Asignadas a personas fuera
-del catálogo**. Cada fila trae la clave con su enlace a Jira, resumen, estado, prioridad, creación
+**Incidencias Jira** (`/incidents`) muestra los tickets en pestañas con la cantidad de tickets de
+cada una: una por persona del catálogo con `accountId` (activas, aunque tengan 0 tickets, e
+inactivas solo si tienen tickets; en el orden de **Configuración**), **Sin asignar** y **Otros**
+(solo si hay tickets de personas fuera del catálogo, agrupados por responsable). La pestaña elegida
+no se guarda en la URL: al refrescar o filtrar vuelve a la primera. Cada fila trae la clave con su enlace a Jira, resumen, estado, prioridad, creación
 y última actualización (hora de Santiago). Filtros (`/incidents?filter=<valor>`):
 
 | Filtro | Tickets |

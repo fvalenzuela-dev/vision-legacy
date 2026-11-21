@@ -98,6 +98,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Sincronizar va dentro de `actions()`.
 - En Incidencias, el texto "Incidencias abiertas · Actualizado …" y el botón Refrescar (`secondary
   outline`) comparten la fila `.c-status-bar` (texto a la izquierda, botón a la derecha).
+- Los tickets de Incidencias se muestran con `forms.tabs` alimentado por `incident_tabs`
+  (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label` y la
+  plantilla no cuenta ni suma tickets.
 
 ## Configuración
 

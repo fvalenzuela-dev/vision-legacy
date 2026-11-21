@@ -12,6 +12,9 @@ from radar_equipo.jira.incidents import (
     IncidentService,
     IncidentsStatus,
     IncidentsView,
+    IncidentTab,
+    IncidentTabKind,
+    incident_tabs,
     local_time_text,
 )
 from radar_equipo.jira.jql import LABELS, JiraFilter
@@ -25,6 +28,11 @@ REFRESH_PATH = f"{INCIDENTS_PATH}/refresh"
 INCIDENTS_TEMPLATE = "incidents.html"
 DEFAULT_FILTER = JiraFilter.OPEN.value
 MISSING_VALUE = ""
+TABS_NAME = "incidents-tab"
+FIXED_TAB_NAMES = {
+    IncidentTabKind.UNASSIGNED: ui_messages.UNASSIGNED_HEADING,
+    IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
+}
 FILTER_OPTION_LABELS = {**LABELS, JiraFilter.RANGE: ui_messages.FILTER_OPTION_RANGE}
 
 router = APIRouter()
@@ -104,6 +112,15 @@ def format_ticket_date(raw: str | None) -> str:
     return local_time_text(utc_moment, ui_messages.TICKET_DATE_FORMAT)
 
 
+def tab_label(tab: IncidentTab) -> str:
+    """Write the label of a tab: its name and its ticket count, in Spanish.
+
+    Persons use their own name; the unassigned and outside tabs use fixed texts.
+    """
+    name = FIXED_TAB_NAMES.get(tab.kind, tab.name)
+    return ui_messages.TAB_LABEL_TEXT.format(name=name, count=tab.count)
+
+
 def _render(
     request: Request,
     *,
@@ -122,6 +139,7 @@ def _render(
     problem = error
     if view is not None and view.status is IncidentsStatus.ERROR:
         problem = error_text(view.error_kind, view.error_message) if view.error_kind else None
+    tabs = incident_tabs(view) if view is not None else []
     context = {
         "view": view,
         "error": problem,
@@ -132,6 +150,9 @@ def _render(
         "filters": list(JiraFilter),
         "filter_labels": FILTER_OPTION_LABELS,
         "has_data": view is not None and view.status is IncidentsStatus.OK,
+        "tabs_name": TABS_NAME,
+        "tab_items": [(tab.key, tab_label(tab), tab) for tab in tabs],
+        "outside_kind": IncidentTabKind.OUTSIDE,
         "range_value": JiraFilter.RANGE.value,
         "incidents_path": INCIDENTS_PATH,
         "refresh_path": REFRESH_PATH,
