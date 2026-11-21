@@ -20,7 +20,7 @@ src/radar_equipo/
   messages.py       # backend message constants (R-06, R-07)
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
-  jira/    jql.py · client.py · incidents.py · connection.py (estado de la conexión)
+  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
   web/     routes_*.py · csv_export.py · templates/ (incl. `settings_people.html`, parcial de la grilla) · static/htmx.min.js · pico.min.css
            navigation.py (menú y enlace activo)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
@@ -112,7 +112,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   escriban en Jira.
 - `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
   configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
-  `tests/jira_fakes.py`). Al arrancar se valida la JQL base; un fallo no detiene la app.
+  `tests/jira_fakes.py`). El arranque no llama a Jira (sin `lifespan`); un error de la JQL base se
+  muestra al consultarla (`connection.error_text`).
 - Las pruebas del cliente usan `httpx.MockTransport` (con lista blanca de rutas) y un `sleep`
   inyectado; nunca llaman a Jira real ni esperan de verdad.
 

@@ -86,7 +86,7 @@ flowchart LR
    - Botón "Registrar tiempo" que abre el formulario con el issue ya puesto.
    - Indicador "Actualizado a las HH:MM" y botón "Refrescar".
 4. **Estadísticas** (rango de fechas; del equipo y por miembro): % de tiempo por tipo, horas-persona, top de solicitantes, issues más impactados, serie semanal y conteo de tickets de Jira por persona según el filtro elegido. Todo en tablas, con exportación CSV.
-5. **Configuración.** Personas (con `accountId` de Jira) y estado de la conexión con Jira.
+5. **Configuración.** Personas (con `accountId` de Jira) y sincronización desde Jira.
 
 ### Servicio "resumen del período" (MVP, preparado para la fase 2)
 
@@ -122,7 +122,7 @@ La JQL final es siempre:
 
 - **La JQL base** viene de la configuración (la controla el líder, no la UI) y va siempre entre paréntesis, para que un `OR` dentro de ella no "escape" del filtro.
   - Al arrancar, la app rechaza una JQL base que contenga `ORDER BY`, porque rompería los paréntesis. El orden lo pone la app.
-  - Además, la valida contra Jira con el endpoint de análisis de JQL o, en su defecto, con una búsqueda de un solo resultado. Si no es válida, la pantalla de incidencias muestra el error de Jira y el resto de la app sigue funcionando.
+  - No se valida contra Jira al arrancar: un error de la JQL base aparece al consultarla, con el detalle de Jira, en Incidencias y Estadísticas, y el resto de la app sigue funcionando.
 - **La cláusula de filtro** la genera la app a partir de **valores cerrados**; ningún texto libre del navegador llega a la JQL (`<campo_fecha>` = `created` por defecto):
 
 | Filtro (enum en la UI) | Cláusula generada |
@@ -308,7 +308,7 @@ El stack del MVP es Python puro, sin dependencias de IA. La fase 2 no lo cambia:
 ## Riesgos y mitigación
 
 - **El token personal de Jira tiene todos los permisos del líder** (incluida la escritura) → El código solo usa endpoints de lectura. El token nunca aparece en logs ni pantallas. Va en `.env` con permisos `600` y se revoca de inmediato ante sospecha. Si la organización ofrece tokens con alcance limitado, se usa uno de solo lectura.
-- **JQL base mal escrita o demasiado amplia** → Validación al arrancar, rechazo de `ORDER BY` y tope de páginas con aviso.
+- **JQL base mal escrita o demasiado amplia** → Rechazo de `ORDER BY` al arrancar, error de Jira visible al consultar y tope de páginas con aviso.
 - **Jira no responde, limita las peticiones o cambia su API** → Timeout, un reintento y último snapshot con aviso; el cliente está aislado en un módulo; el registro de actividades no depende de Jira.
 - **Sin respaldos (riesgo aceptado por el usuario)** → Exportación CSV y JSON; respaldos como ítem de "Después".
 - **Sin HTTPS local ni login (riesgo aceptado por el usuario)** → Solo `127.0.0.1`, verificación de `Host`/`Origin`, disco cifrado (FileVault) y bloqueo de pantalla.
