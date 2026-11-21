@@ -28,7 +28,7 @@ STALE_TEXT = "Datos del 20-11-2026 12:00; Jira no respondió."
 UNASSIGNED_HEADING = "Sin asignar"
 OUTSIDE_HEADING = "Asignadas a personas fuera del catálogo"
 TOKEN_VALUE = "secret-token-xyz"
-JQL_ERROR_TEXT = "Field 'foo' does not exist"
+JQL_ERROR_TEXT = "Field foo does not exist"
 RAW_SUMMARY = "<img src=x onerror=alert(1)>"
 ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503

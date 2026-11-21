@@ -25,7 +25,7 @@ VALID_TEXT = "JQL válida"
 UNCHECKED_TEXT = "Sin verificar"
 AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
 UNAVAILABLE_TEXT = "Jira no respondió."
-JQL_ERROR_TEXT = "Field 'foo' does not exist"
+JQL_ERROR_TEXT = "Field foo does not exist"
 TOKEN_VALUE = "secret-token-xyz"
 ANA_ACCOUNT = "acc-ana"
 DUPLICATE_JIRA_TEXT = "Esa cuenta de Jira ya está asignada a otra persona."
@@ -232,12 +232,21 @@ def test_user_search_without_jira_shows_not_configured(
 
 
 def test_user_search_with_auth_error_shows_the_hint_without_the_token(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+    new_jira_client: JiraClientFactory,
+    app_url: str,
+    session: Session,
+    fake_jira: FakeJira,
 ):
+    person = catalog.create_person(session, "Ana Pérez")
     fake_jira.users_status = 401
     fake_jira.users_body = {}
 
-    response = post_form(new_jira_client(), app_url, SEARCH_USER_PATH, {"query": "ana"})
+    response = post_form(
+        new_jira_client(),
+        app_url,
+        SEARCH_USER_PATH,
+        {"query": "ana", "person_id": str(person.id)},
+    )
 
     assert response.status_code == UNPROCESSABLE_STATUS
     assert AUTH_TEXT in response.text
