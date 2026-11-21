@@ -4,7 +4,7 @@ from html.parser import HTMLParser
 
 
 class ElementTree(HTMLParser):
-    """Record, for every start tag, its attributes, its parent and its ancestors (with document indexes)."""
+    """Record each start tag with its attributes, parent and ancestors (and their indexes)."""
 
     VOID_TAGS = frozenset({"input", "meta", "link", "br", "img", "hr"})
 
