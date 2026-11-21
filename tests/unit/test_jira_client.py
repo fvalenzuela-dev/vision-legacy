@@ -1125,6 +1125,27 @@ def test_the_comment_text_collapses_spaces_and_blank_lines():
     assert last_text(body) == "a b c\nd"
 
 
+def nested_text(levels: int, text: str = "deep") -> dict[str, Any]:
+    node: dict[str, Any] = text_node(text)
+    for _ in range(levels):
+        node = {"type": "panel", "content": [node]}
+    return node
+
+
+def test_the_comment_text_at_the_deepest_allowed_level_is_kept():
+    assert last_text(nested_text(jira_client.MAX_ADF_DEPTH)) == "deep"
+
+
+def test_the_comment_text_one_level_past_the_limit_is_omitted():
+    assert last_text(nested_text(jira_client.MAX_ADF_DEPTH + 1)) == ""
+
+
+def test_a_body_nested_two_thousand_levels_deep_does_not_raise():
+    body = nested_text(2000)
+
+    assert last_text(body) == ""
+
+
 @pytest.mark.parametrize(
     "body",
     [ABSENT, None, "plain string", 7, ["list"], {"type": "doc"}, {"type": "doc", "content": "x"}],
