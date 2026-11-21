@@ -22,7 +22,6 @@ RECORD_FORM_TEMPLATE = "record_form.html"
 SAVED_FLAG = "1"
 SAVED_REDIRECT = f"{NEW_RECORD_PATH}?saved={SAVED_FLAG}"
 ISSUES_FIELD = "issues"
-EMPTY_FIELD_ERROR_KEYS = ("",)
 
 FIELD_ERRORS = {
     "kind": ui_messages.INVALID_KIND_ERROR,
@@ -95,6 +94,14 @@ def _render_form(
 def _record_to_form(session: Session, record_id: int, today: str) -> RecordForm:
     """Build the form values of a copy of a record, dated today.
 
+    Args:
+        session: Database session.
+        record_id: Id of the record to copy.
+        today: Date of today, as ISO text, used instead of the record date.
+
+    Returns:
+        The form values of the copy.
+
     Raises:
         NotFoundError: If the record does not exist or was deleted.
     """
@@ -134,7 +141,7 @@ def _add_issue_key(form: RecordForm, raw_key: str) -> str | None:
         link = records.IssueLink(issue_key=raw_key, relation=records.IssueRelation.RELATED)
     except ValidationError:
         return ui_messages.INVALID_ISSUE_KEY_NOTICE.format(issue_key=raw_key)
-    if link.issue_key not in form.issue_key and len(form.issue_key) < records.MAX_ISSUES:
+    if link.issue_key not in form.issue_key:
         form.issue_key.append(link.issue_key)
         form.issue_relation.append(link.relation.value)
     return None
