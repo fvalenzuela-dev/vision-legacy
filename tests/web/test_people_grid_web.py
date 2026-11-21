@@ -21,7 +21,11 @@ PERSON_PATH = "/settings/people/{person_id}"
 HTMX_HEADER = {"HX-Request": "true"}
 GRID_ID = 'id="people-grid"'
 NO_MATCH_TEXT = "No hay personas con el estado elegido."
+NO_PEOPLE_TEXT = "Aún no hay personas registradas."
 NO_ACCOUNT_TEXT = "Sin cuenta de Jira"
+ASCENDING_LABEL = "Ordenar por {column} de menor a mayor"
+DESCENDING_LABEL = "Ordenar por {column} de mayor a menor"
+HIDDEN_INPUT = '<input type="hidden" name="{name}" value="{value}">'
 ALL_SELECTED = '<option value="all" selected>Todas</option>'
 INACTIVE_SELECTED = '<option value="inactive" selected>Solo inactivas</option>'
 SCRIPT_NAME = "<script>alert(1)</script>"
@@ -118,6 +122,19 @@ def test_status_column_sorts_and_reports_its_direction(new_client: ClientFactory
     assert "aria-sort" not in header(page, "Nombre")
 
 
+def test_header_aria_label_announces_the_order_its_link_applies(
+    new_client: ClientFactory, session: Session
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params={"sort": "name", "order": "asc"}).text
+
+    assert f'aria-label="{DESCENDING_LABEL.format(column="Nombre")}"' in header(page, "Nombre")
+    assert f'aria-label="{ASCENDING_LABEL.format(column="Estado")}"' in header(page, "Estado")
+    descending = new_client().get(SETTINGS_PATH, params={"sort": "name", "order": "desc"}).text
+    assert f'aria-label="{ASCENDING_LABEL.format(column="Nombre")}"' in header(descending, "Nombre")
+
+
 def test_inactive_filter_lists_only_inactive_people(new_client: ClientFactory, session: Session):
     make_people(session)
 
@@ -136,6 +153,15 @@ def test_filter_without_matches_shows_the_no_match_text(
 
     assert NO_MATCH_TEXT in page
     assert row_order(page) == []
+
+
+def test_empty_catalog_shows_the_no_people_text_and_not_the_no_match_text(
+    new_client: ClientFactory,
+):
+    page = new_client().get(SETTINGS_PATH, params={"status": "all"}).text
+
+    assert NO_PEOPLE_TEXT in page
+    assert NO_MATCH_TEXT not in page
 
 
 def test_account_column_shows_email_account_id_or_the_no_account_text(
@@ -196,6 +222,18 @@ def test_full_page_wraps_the_grid_and_the_filter_uses_htmx(
     assert '<select name="status"' in page
 
 
+def test_filter_form_carries_the_current_sort_and_order(
+    new_client: ClientFactory, session: Session
+):
+    make_people(session)
+    params = {"status": "active", "sort": "account", "order": "desc"}
+
+    page = new_client().get(SETTINGS_PATH, params=params).text
+
+    assert HIDDEN_INPUT.format(name="sort", value="account") in page.split("<table")[0]
+    assert HIDDEN_INPUT.format(name="order", value="desc") in page.split("<table")[0]
+
+
 def test_htmx_activate_returns_the_grid_with_the_same_filter(
     new_client: ClientFactory, app_url: str, session: Session
 ):
@@ -214,6 +252,48 @@ def test_htmx_activate_returns_the_grid_with_the_same_filter(
     assert row_order(response.text, ("Ana", "Beto")) == ["Beto"]
     assert INACTIVE_SELECTED in response.text
     assert [person.name for person in catalog.list_people(session, active_only=True)] == ["Ana"]
+
+
+@pytest.mark.parametrize(
+    ("sort", "order", "expected_rows"),
+    [("status", "desc", ["beto", "Ca", "Ana"]), ("account", "desc", ["beto", "Ana", "Ca"])],
+)
+def test_htmx_post_returns_the_grid_keeping_a_non_default_sort_and_order(
+    new_client: ClientFactory,
+    app_url: str,
+    session: Session,
+    sort: str,
+    order: str,
+    expected_rows: list[str],
+):
+    make_people(session)
+    ca = next(person for person in catalog.list_people(session) if person.name == "Ca")
+    data = {"action": "deactivate", "status": "all", "sort": sort, "order": order}
+
+    response = post_person(new_client(), app_url, ca.id, data, htmx=True)
+
+    assert response.status_code == OK_STATUS
+    assert row_order(response.text) == expected_rows
+    assert 'aria-sort="descending"' in header(
+        response.text, "Estado" if sort == "status" else "Cuenta Jira"
+    )
+    assert HIDDEN_INPUT.format(name="sort", value=sort) in response.text
+    assert HIDDEN_INPUT.format(name="order", value=order) in response.text
+
+
+@pytest.mark.parametrize(
+    ("sort", "order"), [("account", "desc"), ("status", "desc"), ("status", "asc")]
+)
+def test_post_without_htmx_redirect_keeps_a_non_default_sort_and_order(
+    new_client: ClientFactory, app_url: str, session: Session, sort: str, order: str
+):
+    ana = catalog.create_person(session, "Ana")
+    data = {"action": "deactivate", "status": "inactive", "sort": sort, "order": order}
+
+    response = post_person(new_client(), app_url, ana.id, data)
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert response.headers["location"] == f"/settings?status=inactive&sort={sort}&order={order}"
 
 
 def test_post_without_htmx_redirects_keeping_filter_and_order(
@@ -269,25 +349,26 @@ def test_post_without_origin_is_forbidden(
     assert catalog.list_people(session, active_only=True)[0].name == "Ana"
 
 
+@pytest.mark.parametrize(("status", "count"), [("all", 3), ("active", 2), ("inactive", 1)])
 def test_every_button_posts_with_htmx_and_carries_the_current_state(
-    new_client: ClientFactory, session: Session
+    new_client: ClientFactory, session: Session, status: str, count: int
 ):
     make_people(session)
-    params = {"status": "all", "sort": "account", "order": "desc"}
+    params = {"status": status, "sort": "account", "order": "desc"}
 
     page = new_client().get(SETTINGS_PATH, params=params).text
 
     forms = PERSON_FORM.findall(page)
-    assert len(forms) == len(catalog.list_people(session))
+    assert len(forms) == count
     for form in forms:
         assert 'method="post"' in form
         assert re.search(r'hx-post="/settings/people/\d+"', form)
         assert 'hx-target="#people-grid"' in form
         assert 'method="get"' not in form
         assert "hx-get" not in form
-        assert '<input type="hidden" name="status" value="all">' in form
-        assert '<input type="hidden" name="sort" value="account">' in form
-        assert '<input type="hidden" name="order" value="desc">' in form
+        assert HIDDEN_INPUT.format(name="status", value=status) in form
+        assert HIDDEN_INPUT.format(name="sort", value="account") in form
+        assert HIDDEN_INPUT.format(name="order", value="desc") in form
 
 
 def test_person_name_with_script_is_escaped_in_the_partial(
