@@ -563,8 +563,8 @@ def test_export_neutralizes_cells_that_could_run_as_formulas(
 
     rows = read_csv(new_client().get(EXPORT_PATH))
 
-    assert rows[1][5] == "'@cmd"
-    assert rows[1][7] == "'=HYPERLINK(1)"
+    assert rows[1][4] == "'@cmd"
+    assert rows[1][6] == "'=HYPERLINK(1)"
 
 
 def test_export_with_invalid_filters_is_a_bad_request(new_client: ClientFactory):
@@ -580,7 +580,7 @@ def test_export_matches_the_rows_of_the_list(new_client: ClientFactory, session:
     client = new_client()
 
     listing = client.get(LIST_PATH).text
-    exported = [row[7] for row in read_csv(client.get(EXPORT_PATH))[1:]]
+    exported = [row[6] for row in read_csv(client.get(EXPORT_PATH))[1:]]
 
     assert exported == ["Second", "First"]
     assert listing.index("Second") < listing.index("First")
