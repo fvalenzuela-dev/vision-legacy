@@ -1,6 +1,7 @@
 import datetime as dt
 import re
 from collections.abc import Callable
+from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
@@ -48,6 +49,8 @@ FILTER_LABELS = [
     "Año en curso",
 ]
 INACTIVE_ACCOUNT = "acc-old"
+SUMMARY_CLASS = "c-ticket-summary"
+CSS_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/static/components.css"
 PANEL_PATTERN = re.compile(
     r'<div class="c-tabs__panel"[^>]*>(.*?)(?=<input type="radio"|</fieldset>)', re.DOTALL
 )
@@ -565,6 +568,59 @@ def test_ticket_cells_do_not_wrap_except_the_summary(new_jira_client: JiraClient
     for index, cell in enumerate(cells):
         is_summary = index % EXPECTED_COLUMNS == 1
         assert has_class(cell["attrs"], "c-nowrap") is not is_summary
+
+
+def ticket_links(html: str) -> list[dict]:
+    return [
+        link
+        for link in parse_elements(html, "a")
+        if "/browse/" in (link["attrs"].get("href") or "")
+    ]
+
+
+def test_ticket_links_open_in_a_new_tab_without_changing_the_href(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    links = ticket_links(response.text)
+    assert len(links) == EXPECTED_TAB_COUNT
+    for link, key in zip(links, ("OPS-1", "OPS-2", "OPS-3"), strict=True):
+        assert link["attrs"]["href"] == f"{JIRA_URL}/browse/{key}"
+        assert link["attrs"].get("target") == "_blank"
+        assert link["attrs"].get("rel") == "noopener noreferrer"
+
+
+def test_ticket_tables_scroll_sideways_and_give_the_summary_a_minimum_width(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    tables = parse_elements(response.text, "table")
+    assert tables
+    for table in tables:
+        assert ("div", {"class": "overflow-auto"}) in [
+            (tag, {"class": attrs.get("class")}) for tag, attrs in table["ancestors"]
+        ]
+    headings = parse_elements(response.text, "th")
+    cells = parse_elements(response.text, "td")
+    assert len(headings) == EXPECTED_COLUMNS * len(tables)
+    for index, heading in enumerate(headings):
+        is_summary = index % EXPECTED_COLUMNS == 1
+        assert has_class(heading["attrs"], SUMMARY_CLASS) is is_summary
+    for index, cell in enumerate(cells):
+        is_summary = index % EXPECTED_COLUMNS == 1
+        assert has_class(cell["attrs"], SUMMARY_CLASS) is is_summary
+
+
+def test_components_css_sets_a_relative_minimum_width_for_the_summary_column():
+    css = (CSS_PATH).read_text()
+
+    match = re.search(r"\." + SUMMARY_CLASS + r"\s*\{([^}]*)\}", css)
+    assert match
+    assert re.search(r"min-width:\s*[\d.]+(rem|ch)\s*;", match.group(1))
 
 
 def refresh_buttons(html: str) -> list[dict]:
