@@ -135,7 +135,7 @@ Todas las etapas las respetan. Por eso las etapas que las aplican en archivos di
 - Documentación al día: `AGENTS.md` ("Estructura" e "Interfaz") explica dónde se define el menú. `README.md` sin cambios: los destinos del menú no cambian.
 
 ### Etapa 3 — Totales del período en el dominio
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** agregamos al dominio los totales que faltan para las tarjetas (decisión 6). En `domain/stats.py`: `PeriodTotals` y `period_totals(report)`. En `jira/incidents.py`: `all_tickets(view)` y `ticket_total(view)`. `summary._summary_tickets` pasa a usar `all_tickets` para no duplicar el aplanado. La salida JSON del resumen no cambia.
@@ -302,3 +302,4 @@ Aprobadas por el usuario, todas según la recomendación:
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261121_mejoras-visuales.md`.
 - Tanda 1 (E1, E2) · base `8959640` · E1 APROBADA (reviewer 0.87, test-reviewer 0.93) · E2 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. El commit `36c44c9` quedó sin estos estados por un fallo del script; se completan en el commit siguiente, que es la base de la tanda 2.
+- Tanda 2 (E3) · base `5c318de` · E3 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: docstrings de una línea en `all_tickets`/`ticket_total`; falta prueba de `ticket_total` con vista truncada.
