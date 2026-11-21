@@ -29,6 +29,8 @@ TOO_LONG_TEXT = "El período no puede superar 731 días."
 INVALID_PERSON_TEXT = "La persona elegida no es válida."
 INVALID_SECTION_TEXT = "La sección elegida no existe."
 MISSING_PERSON_ID = "999"
+AREAS_HEADING_TEXT = "Áreas con más horas-persona"
+NO_AREA_TEXT = "Sin área"
 SECTION_HEADERS = {
     "by_kind": ["Tipo", "Registros", "Minutos-persona", "Porcentaje (%)"],
     "by_member": [
@@ -40,7 +42,6 @@ SECTION_HEADERS = {
         "Emergencia (min)",
         "Tarea no oficial (min)",
     ],
-    "areas": ["Área", "Registros", "Minutos-persona"],
     "requesters": ["Solicitante", "Registros", "Minutos-persona"],
     "issues": ["Issue", "Registros", "Minutos-persona", "Bloqueados"],
     "weekly": ["Semana (lunes)", "Reunión", "Emergencia", "Tarea no oficial", "Total"],
@@ -48,7 +49,6 @@ SECTION_HEADERS = {
 SECTION_FIRST_ROW = {
     "by_kind": ["Reunión", "1", "180", "85,7"],
     "by_member": ["Ana", "Activa", "1", "60", "60", "0", "0"],
-    "areas": ["Support", "1", "180"],
     "requesters": ["gerencia", "1", "180"],
     "issues": ["PROJ-1", "1", "180", "1"],
     "weekly": ["2026-10-26", "0", "0", "0", "0"],
@@ -122,8 +122,6 @@ def test_stats_page_shows_every_table_with_decimal_comma_percentages(
         "14,3 %",
         "Estadísticas",
         "Reunión",
-        "Support",
-        "Sin área",
         "gerencia",
         "PROJ-1",
         "2026-11-09",
@@ -137,6 +135,34 @@ def test_stats_page_shows_every_table_with_decimal_comma_percentages(
     assert (
         "/stats/export.csv?section=by_kind&amp;from=2026-11-01&amp;to=2026-11-30" in response.text
     )
+
+
+def test_stats_page_does_not_show_areas(new_client: ClientFactory, people: dict[str, int]):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    assert AREAS_HEADING_TEXT not in response.text
+    assert NO_AREA_TEXT not in response.text
+    assert "Support" not in response.text
+
+
+def test_stats_page_links_every_section_except_areas(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    assert "section=areas" not in response.text
+    for section in SECTION_HEADERS:
+        assert f"section={section}&amp;" in response.text
+
+
+def test_export_rejects_the_removed_areas_section(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(EXPORT_PATH, params={**PERIOD, "section": "areas"})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert INVALID_SECTION_TEXT in response.text
 
 
 def test_stats_page_for_an_empty_period_shows_zeros_without_errors(
@@ -263,11 +289,11 @@ def test_export_by_member_has_one_row_per_person(new_client: ClientFactory, peop
 def test_export_names_the_file_after_section_and_period(
     new_client: ClientFactory, people: dict[str, int]
 ):
-    response = client_at_now(new_client).get(EXPORT_PATH, params={**PERIOD, "section": "areas"})
+    response = client_at_now(new_client).get(EXPORT_PATH, params={**PERIOD, "section": "by_kind"})
 
     assert response.status_code == OK_STATUS
     assert response.headers["content-disposition"] == (
-        'attachment; filename="estadisticas_areas_2026-11-01_2026-11-30.csv"'
+        'attachment; filename="estadisticas_by_kind_2026-11-01_2026-11-30.csv"'
     )
 
 
