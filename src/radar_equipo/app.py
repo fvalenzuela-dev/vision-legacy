@@ -15,6 +15,7 @@ from radar_equipo.web import (
     routes_records,
     routes_settings,
     routes_stats,
+    routes_theme,
 )
 
 HEALTH_OK_STATUS = "ok"
@@ -54,7 +55,9 @@ def create_app(
     app.add_middleware(HostOriginMiddleware, port=port)
     for templates in (routes_settings.templates, routes_records.templates):
         navigation.install(templates.env)
+        routes_theme.install(templates.env)
     app.mount(STATIC_URL, StaticFiles(directory=STATIC_DIR), name=STATIC_NAME)
+    app.include_router(routes_theme.router)
     if session_factory is not None:
         app.state.session_factory = session_factory
         app.include_router(routes_settings.router)

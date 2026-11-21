@@ -70,6 +70,11 @@ formulario queda vacío con el aviso de éxito; si hay errores, se conservan los
 Para **duplicar un registro**, `/records/new?from_record=<id>` (copia tipo, personas y descripción,
 con la fecha de hoy).
 
+El botón con ícono del extremo derecho del menú cambia el tema en ciclo sistema, claro y oscuro:
+el ícono (monitor, sol o luna) muestra el tema actual y, con «sistema», la aplicación sigue el
+tema del equipo. La preferencia se guarda en el navegador (cookie `theme`, un año) y el botón
+vuelve a la misma página.
+
 Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
 página por rango de fechas, tipo y persona, y se pagina de a 50. Cada fila tiene
 **Editar** (el mismo formulario, con los datos del registro) y **Eliminar** (pide confirmación; el

@@ -22,7 +22,7 @@ src/radar_equipo/
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
   web/     routes_*.py · csv_export.py · templates/ (incl. `settings_people.html`, parcial de la grilla; `components/forms.html`, macros de formulario) · static/htmx.min.js · pico.min.css · components.css
-           navigation.py (menú y enlace activo)
+           navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
 migrations/         # Alembic
 tests/  unit/ · integration/ · web/
@@ -64,6 +64,14 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
   prefijo de ruta por segmento completo.
+- El tema claro/oscuro sale de `theme_toggle(request)` (`web/routes_theme.py`), que `create_app`
+  registra con `routes_theme.install` en los dos entornos Jinja; `base.html` lo llama y ningún
+  `routes_*` pasa el tema a mano. `data-theme` de `<html>` solo toma valores de `ThemeChoice` y se
+  omite en `system` (el sistema decide). El botón del menú es un `<form method="post"
+  action="/theme">` sin `hx-*` ni JavaScript; el ícono (SVG inline sin colores fijos) y su
+  `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El campo oculto `next` repite la
+  URL de la página al renderizarla, así que las pruebas que miran el texto de toda la página usan
+  `without_theme_form` (`tests/html_tree.py`).
 - La grilla de personas (`web/templates/settings_people.html`, dentro de `#people-grid`) usa HTMX
   (`hx-get` en encabezados y filtro, `hx-post` en Activar/Desactivar), sin JavaScript propio ni
   dependencias. `status`, `sort` y `order` se validan contra los `StrEnum` de `catalog` (otro valor
@@ -166,6 +174,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `127.0.0.1:<puerto>` ni `localhost:<puerto>` recibe `400`; un `POST`/`PUT`/`PATCH`/`DELETE` cuyo
   `Origin` (o `Referer`, si falta `Origin`) no sea la propia app recibe `403`. Las lecturas (`GET`)
   no exigen `Origin`.
+- `POST /theme` queda detrás de `HostOriginMiddleware`. `next` solo acepta rutas locales
+  (`safe_return_path`: lista blanca; `//`, `\\`, esquemas, espacios, caracteres de control y
+  `%2F`/`%5C` en la ruta van a `/`) y nunca se usa `Referer`. La cookie `theme` lleva `HttpOnly`,
+  `SameSite=Lax`, `Path=/` y un año de vida, sin `Secure` porque la app sirve http en
+  `127.0.0.1`; un valor desconocido cuenta como `system`.
 - Toda ruta nueva queda detrás del middleware (se registra en `create_app`, no se evita).
 - Las acciones que cambian datos se hacen con `POST`/`PUT`/`PATCH`/`DELETE`, nunca con `GET`.
 - Los mensajes de error del backend viven en `messages.py` como constantes (R-06, R-07).

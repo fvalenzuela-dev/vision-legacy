@@ -244,6 +244,18 @@ label.c-chip { width: 100%; }
   .c-row--toolbar > .c-actions { justify-content: flex-end; }
 }
 
+.c-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  margin: 0;
+  padding: .3rem .45rem;
+  line-height: 1;
+}
+
+.c-theme-toggle svg { display: block; }
+
 /* Palette "Graphite and amber": the only place with fixed colors (hex, in --pico-* and --c-* variables). Same selectors and order as Pico. */
 :root:not([data-theme=dark]),
 [data-theme=light] {

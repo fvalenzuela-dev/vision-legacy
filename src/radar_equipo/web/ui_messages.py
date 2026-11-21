@@ -7,11 +7,17 @@ from radar_equipo.domain.records import (
     RecordKind,
 )
 from radar_equipo.models import MAX_DURATION_MIN, MIN_DURATION_MIN, REQUESTER_MAX_LENGTH
+from radar_equipo.web.routes_theme import ThemeChoice
 
 APP_TITLE = "Radar Equipo"
 MENU_SETTINGS = "Configuración"
 MENU_RECORD_FORM = "Registrar"
 MENU_RECORDS = "Registros"
+THEME_TOGGLE_LABELS = {
+    ThemeChoice.SYSTEM: "Tema: sistema. Cambiar a claro.",
+    ThemeChoice.LIGHT: "Tema: claro. Cambiar a oscuro.",
+    ThemeChoice.DARK: "Tema: oscuro. Cambiar a sistema.",
+}
 SETTINGS_TITLE = "Configuración"
 PEOPLE_HEADING = "Personas"
 DEACTIVATE_BUTTON = "Desactivar"
