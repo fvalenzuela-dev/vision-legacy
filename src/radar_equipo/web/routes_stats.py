@@ -11,7 +11,6 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
 from radar_equipo.domain import periods, records, stats
-from radar_equipo.messages import INVALID_PERIOD_ORDER_MESSAGE, PERIOD_TOO_LONG_MESSAGE
 from radar_equipo.web import csv_export, ui_messages
 from radar_equipo.web.deps import get_clock, get_session
 from radar_equipo.web.routes_records import HTMX_REQUEST_HEADER, optional_date, optional_int
@@ -30,11 +29,6 @@ SessionDep = Annotated[Session, Depends(get_session)]
 ClockDep = Annotated[records.Clock, Depends(get_clock)]
 RawQuery = Annotated[str, Query()]
 RawFrom = Annotated[str, Query(alias="from")]
-
-PERIOD_ERRORS = {
-    INVALID_PERIOD_ORDER_MESSAGE: ui_messages.PERIOD_ORDER_ERROR,
-    PERIOD_TOO_LONG_MESSAGE: ui_messages.PERIOD_TOO_LONG_ERROR,
-}
 
 
 class StatsSection(StrEnum):
@@ -103,14 +97,17 @@ def _load_report(
     """Compute the statistics of the requested period.
 
     Raises:
-        StatsRequestError: With a Spanish text if a date or the period is not valid.
+        StatsRequestError: With a Spanish text if a date or the period is not valid, including a
+            default start that would fall before the first calendar day.
     """
     try:
         date_from, date_to = _resolve_period(raw_from, raw_to, clock)
         return stats.compute_stats(session, date_from, date_to)
-    except periods.InvalidPeriodError as error:
-        raise StatsRequestError(PERIOD_ERRORS[str(error)]) from error
-    except ValueError as error:
+    except periods.PeriodTooLongError as error:
+        raise StatsRequestError(ui_messages.PERIOD_TOO_LONG_ERROR) from error
+    except periods.PeriodOrderError as error:
+        raise StatsRequestError(ui_messages.PERIOD_ORDER_ERROR) from error
+    except (ValueError, OverflowError) as error:
         raise StatsRequestError(ui_messages.INVALID_STATS_DATE_ERROR) from error
 
 
