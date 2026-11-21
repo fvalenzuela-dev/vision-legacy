@@ -285,7 +285,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Uso") ya no pide cargar áreas.
 
 ### Etapa 6 — Modelo sin `Area` ni `Record.area_id` (los datos quedan en la base)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 6
 
 **Qué vamos a hacer:** dejamos de mapear la clase `Area` y la columna `Record.area_id` en `models.py` (decisión 1). **No** se crea ninguna migración. La tabla y la columna siguen en la base con sus datos. Si quedó alguna referencia, mypy y las pruebas la delatan.
@@ -320,7 +320,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `AGENTS.md` ("Base de datos") explica que `area` y `record.area_id` quedan en la base sin mapear.
 
 ### Etapa 7 — Variable `JIRA_PROJECT`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 6
 
 **Qué vamos a hacer:** agregamos `jira_project: str | None` a `Settings` (alias `JIRA_PROJECT`), validado con `PROJECT_KEY_PATTERN` (decisión 3). También agregamos la propiedad `jira_sync_ready` (Jira configurado **y** `jira_project` definido). La variable no entra en el chequeo de "todas o ninguna".
@@ -697,3 +697,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 3 (E3) · base `4b50fd9` · E3 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E2 (`628b566`). Nota: el mensaje de `12f8257` dice "pasan antes y después", pero esas dos pruebas fallan hasta el 🟢. Menor: aserciones `"Área" not in` podrían ser más precisas (`<th>Área</th>`).
 - Tanda 4 (E4) · base `0574741` · E4 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: `tests/area_sql.py:30` devuelve `Any` (tipar `int | None`); línea de 111 caracteres en README (Registrar); sin prueba que combine registro inexistente con formulario inválido (404 antes de 422).
 - Tanda 5 (E5) · base `9a6ff3d` · E5 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E4 (`862417d`, `58c103f`). Menores: `CatalogEntry = Person` y helpers genéricos con una sola instancia (simplificar en E12); aserción `'Áreas' not in` sensible a mayúsculas; `GONE_ROUTE_STATUSES` podría reutilizar `NOT_FOUND_STATUS`.
+- Tanda 6 (E6, E7) · base `c0316ee` · E6 APROBADA (reviewer 0.92, test-reviewer 0.95) · E7 APROBADA (reviewer 0.93, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: E7 sin casos `OPs` ni `_OPS`; E8 debe reutilizar `PROJECT_KEY_PATTERN` de `config.py` (R-10).
