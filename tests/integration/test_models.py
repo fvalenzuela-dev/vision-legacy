@@ -35,6 +35,7 @@ ACCOUNT_ID = "5b10a2844c20165700ede21g"
 PERSON_NAME = "Ana Pérez"
 OTHER_PERSON_NAME = "Luis Soto"
 MISSING_PERSON_ID = 999
+RECORD_DESCRIPTION = "Production incident"
 
 
 def _table_names(engine: Engine) -> set[str]:
@@ -42,7 +43,9 @@ def _table_names(engine: Engine) -> set[str]:
 
 
 def _make_record(duration_min: int = MIN_DURATION, kind: str = VALID_KIND) -> models.Record:
-    return models.Record(kind=kind, date=RECORD_DATE, duration_min=duration_min)
+    return models.Record(
+        kind=kind, date=RECORD_DATE, duration_min=duration_min, description=RECORD_DESCRIPTION
+    )
 
 
 def _commit_record(session: Session, record: models.Record) -> int:
@@ -140,6 +143,13 @@ def test_record_accepts_duration_limits(session: Session, duration_min: int):
     assert session.get(models.Record, record_id) is not None
 
 
+def test_record_rejects_missing_description(session: Session):
+    session.add(models.Record(kind=VALID_KIND, date=RECORD_DATE, duration_min=MIN_DURATION))
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
 def test_record_rejects_unknown_kind(session: Session):
     session.add(_make_record(kind=INVALID_KIND))
 
@@ -212,3 +222,25 @@ def test_jira_snapshot_round_trips_issues_json_as_text(session: Session):
     assert stored is not None
     assert stored.issues_json == '[{"key": "PROJ-1"}]'
     assert stored.error is None
+
+
+def test_jira_account_id_column_uses_its_own_length_constant():
+    column = models.Person.__table__.c.jira_account_id
+
+    assert column.type.length == models.JIRA_ACCOUNT_ID_MAX_LENGTH
+
+
+def test_utc_now_returns_a_naive_datetime():
+    assert models.utc_now().tzinfo is None
+
+
+def test_stored_datetime_can_be_compared_with_utc_now_after_reading(session: Session):
+    person = models.Person(name=PERSON_NAME)
+    session.add(person)
+    session.commit()
+    session.expire_all()
+
+    stored = session.get(models.Person, person.id)
+
+    assert stored is not None
+    assert stored.created_at <= models.utc_now()
