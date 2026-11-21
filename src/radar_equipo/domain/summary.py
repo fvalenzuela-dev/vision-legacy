@@ -11,10 +11,8 @@ from sqlalchemy.orm import Session
 
 from radar_equipo.domain.records import (
     Clock,
-    IssueRelation,
     RecordKind,
     active_in_period,
-    issue_links_by_record,
     people_names_by_record,
 )
 from radar_equipo.domain.stats import StatsReport, compute_stats
@@ -31,15 +29,8 @@ from radar_equipo.models import (
 )
 
 
-class SummaryIssueLink(BaseModel):
-    """Jira issue linked to a record."""
-
-    issue_key: str
-    relation: IssueRelation
-
-
 class SummaryRecord(BaseModel):
-    """A record of the period with its people and issues spelled out."""
+    """A record of the period with its people spelled out."""
 
     kind: RecordKind
     date: dt.date
@@ -48,7 +39,6 @@ class SummaryRecord(BaseModel):
     impact: str | None
     description: str
     requester: str | None
-    issues: list[SummaryIssueLink]
 
 
 class SummaryTicket(BaseModel):
@@ -105,7 +95,6 @@ def _summary_records(session: Session, date_from: dt.date, date_to: dt.date) -> 
     )
     ids = [item.id for item in items]
     people = people_names_by_record(session, ids)
-    issues = issue_links_by_record(session, ids)
     return [
         SummaryRecord(
             kind=RecordKind(item.kind),
@@ -115,10 +104,6 @@ def _summary_records(session: Session, date_from: dt.date, date_to: dt.date) -> 
             impact=item.impact,
             description=item.description,
             requester=item.requester,
-            issues=[
-                SummaryIssueLink(issue_key=issue_key, relation=IssueRelation(relation))
-                for issue_key, relation in issues[item.id]
-            ],
         )
         for item in items
     ]

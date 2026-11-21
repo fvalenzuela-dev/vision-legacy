@@ -83,7 +83,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Las semanas son semanas ISO, identificadas por su lunes (`date.weekday()`); la serie semanal
   incluye las semanas en 0 del rango.
 - `build_period_summary` (`domain/summary.py`) devuelve `PeriodSummary` (`stats`, `records`, `jira`,
-  `meta`), sin áreas: es el contrato de la fase 2 (`resumen_periodo` en la arquitectura, ya
+  `meta`), sin áreas ni issues: es el contrato de la fase 2 (`resumen_periodo` en la arquitectura, ya
   actualizada). Cambiar sus campos exige actualizar esa arquitectura y el plan de la fase 2.
   Reutiliza `compute_stats` (no recalcula cifras) y lee Jira vía `IncidentService` sin forzar
   refresco.

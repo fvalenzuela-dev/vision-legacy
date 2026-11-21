@@ -102,10 +102,10 @@ muestra el motivo y el resto de la pantalla funciona igual.
 **Exportar resumen (JSON)** (`/stats/summary.json?from=&to=&jira_filter=`) descarga
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
-- `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes, issues y serie
+- `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes y serie
   semanal).
 - `records`: cada registro del período (tipo, fecha, duración, personas, impacto,
-  descripción, solicitante e issues con su relación); los eliminados no aparecen.
+  descripción y solicitante); los eliminados no aparecen.
 - `jira`: los tickets del snapshot (clave, resumen, estado, prioridad, asignado y fechas), o
   `null` si Jira no está configurado o falló sin datos previos.
 - `meta`: período, filtro, `jira_status` (`ok`, `not_configured` o `error`),
