@@ -177,7 +177,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `docs/architecture/radar-equipo.md`, `docs/plans/radar-equipo.md`, `AGENTS.md` ("Dominio") y `README.md` ("Exportar resumen (JSON)") describen `PeriodSummary` sin issues.
 
 ### Etapa 4 — Lista, filtro y CSV de Registros sin issues
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** quitamos el filtro por issue, la columna "Issues de Jira" de la tabla y la columna "Issues" del CSV. En el dominio sale el parámetro `issue_key` de `list_records` y la función `issue_links_by_record`. El formulario de alta y edición se trata en la etapa 5.
@@ -332,3 +332,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Reporte de telemetría: `<dir>/vision-legacy/20261121_quitar-issues-registros.md`.
 - Tanda 1 (base `b5114b1`): E1 APROBADA (reviewer 0.93, test-reviewer 0.95) · E2 APROBADA (reviewer 0.93, test-reviewer 0.95) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: `README.md:90` quedó con una línea corta tras el reflujo; `test_incidents_tables_have_no_empty_header` cuenta `<th>`/`<table>` literales; la fixture de stats ya no tiene registros con issues.
 - Tanda 2 (base `1d9d9a2`): E3 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: la arquitectura ya describe el estado final (se cumple al cerrar E4 y E5); `read_record_issues` de `tests/issue_sql.py` aún sin uso (lo usa E5); solapamiento leve entre pruebas de áreas e issues en `test_summary.py`.
+- Tanda 3 (base `918f751`): E4 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: ninguna prueba afirma `hx-trigger="change"` en Registros; `ISSUE_HEADER` de la prueba duplica `ui_messages.ISSUES_LEGEND` (desaparece en E5).
