@@ -111,6 +111,9 @@ body > main { padding-block: 1rem; }
 
 .c-nowrap { white-space: nowrap; }
 
+/* Keeps the summary readable: the table scrolls inside its wrapper instead of squeezing it. */
+.c-ticket-summary { min-width: 24rem; }
+
 .c-status-bar {
   display: flex;
   flex-wrap: wrap;

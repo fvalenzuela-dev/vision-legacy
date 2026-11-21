@@ -102,6 +102,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `filter` elegido en el selector y, como el formulario solo escucha `change`, htmx no lo intercepta
   (`POST` nativo). Se muestra siempre que Jira esté configurado (`not_configured` falso); no
   depende de la vista, así que un cambio por HTMX no lo desfasa.
+- En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. La
+  tabla va en `.overflow-auto` (Pico) y las celdas de resumen (`th` y `td`) llevan
+  `.c-ticket-summary` (`min-width` en `rem`), así que la tabla se desplaza dentro de su contenedor
+  y no comprime el resumen, sin depender del número de columnas; la página no se desplaza.
   El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
   `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
   página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no

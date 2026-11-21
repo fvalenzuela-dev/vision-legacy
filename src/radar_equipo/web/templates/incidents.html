@@ -8,7 +8,7 @@
   <thead>
     <tr>
       <th>{{ ui.KEY_HEADING }}</th>
-      <th>{{ ui.SUMMARY_HEADING }}</th>
+      <th class="c-ticket-summary">{{ ui.SUMMARY_HEADING }}</th>
       <th>{{ ui.STATE_HEADING }}</th>
       <th>{{ ui.PRIORITY_HEADING }}</th>
       <th>{{ ui.CREATED_HEADING }}</th>
@@ -18,8 +18,8 @@
   <tbody>
     {% for ticket in tickets %}
     <tr>
-      <td class="c-nowrap"><a href="{{ ticket.url }}">{{ ticket.issue_key }}</a></td>
-      <td>{{ ticket.summary }}</td>
+      <td class="c-nowrap"><a href="{{ ticket.url }}" target="_blank" rel="noopener noreferrer">{{ ticket.issue_key }}</a></td>
+      <td class="c-ticket-summary">{{ ticket.summary }}</td>
       <td class="c-nowrap">{{ ticket.status }}</td>
       <td class="c-nowrap">{{ ticket.priority or '' }}</td>
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
