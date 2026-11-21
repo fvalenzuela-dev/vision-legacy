@@ -43,6 +43,7 @@ SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
 EXPECTED_COLUMNS = 8
 SUMMARY_COLUMN = 1
+COMMENT_COLUMN = EXPECTED_COLUMNS - 2
 LINKED_COLUMN = 7
 EXPECTED_TAB_COUNT = 3
 NOT_FOUND = -1
@@ -564,14 +565,16 @@ def test_incidents_invalid_filter_value_is_not_echoed_raw(new_jira_client: JiraC
     assert has_class(page_forms(response.text, "get")[0]["attrs"], "c-form")
 
 
-def test_ticket_cells_do_not_wrap_except_the_summary(new_jira_client: JiraClientFactory):
+def test_ticket_cells_do_not_wrap_except_summary_comment_and_links(
+    new_jira_client: JiraClientFactory,
+):
     response = new_jira_client().get(INCIDENTS_PATH)
 
     cells = parse_elements(response.text, "td")
     assert cells
     assert len(cells) % EXPECTED_COLUMNS == 0
     for index, cell in enumerate(cells):
-        wraps = index % EXPECTED_COLUMNS in (SUMMARY_COLUMN, LINKED_COLUMN)
+        wraps = index % EXPECTED_COLUMNS in (SUMMARY_COLUMN, COMMENT_COLUMN, LINKED_COLUMN)
         assert has_class(cell["attrs"], "c-nowrap") is not wraps
 
 
