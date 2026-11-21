@@ -388,7 +388,7 @@ En `settings.html`, Sincronizar va dentro de `actions()` y el `<form>` recibe `c
 - Documentación al día: `AGENTS.md` ("Interfaz", grilla de personas) menciona `field` y `hidden_fields`.
 
 ### Etapa 7 — Paleta "C · Grafito y ámbar"
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4 (antes que las etapas 5 y 6; ver `## Tandas`)
 
 **Qué vamos a hacer:** sobrescribimos en `components.css` las variables de color de Pico con la paleta que eligió el usuario, en claro y en oscuro. Al final del archivo agregamos un bloque **"Palette"**, el único lugar donde se permiten colores fijos. Las reglas `c-*`, `.error` y `.notice` siguen usando solo variables. Esta etapa cambia la decisión 4 ("ningún `#hex`").
@@ -593,3 +593,4 @@ Son 8 archivos y unas 350 líneas, dentro del tope.
 - Tanda 2 (base `331ca1f`): E3 APROBADA tras 2 rechazos (revisión visual del usuario: demasiado grande; reviewer: letra fija en px, `h1` < `h2`, atajos desbordados) · revisión final reviewer 0.88, test-reviewer 0.93 · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Se agregó una densidad compacta global en `components.css` (`--pico-font-size: 93.75%`). El usuario aprobó la revisión visual final. Menores: en anchos medios "Tipo" queda más abajo que "Fecha" (`align-items: end`); `.c-chip` sigue en `HEIGHT_SELECTORS` solo por subcadena; `tests/html_tree.py` sin type hints; `_impact_control` sin Args/Returns y con literales `"input"`/`"textarea"`; `README.md:68` largo.
 - Tanda 3 (base `92f061c`): E4 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Antes de revisar, el orquestador pidió pulir la tabla (`c-nowrap`, `c-row-actions`) y poner Filtrar en la fila (`c-row--toolbar`). Incluye los menores de E3. Menores: "Exportar CSV" queda pegado a los filtros (sugerido `.c-form--toolbar` con margen inferior, encargar en E5); filas altas a 390 px; pruebas CSS por subcadena; `ancestors[-2]` frágil y `len(cells) == 7` literal.
 - 2026-11-21: el usuario eligió la paleta "C · Grafito y ámbar" y pidió un botón de tema claro/oscuro. Se agregan las etapas 7 y 8; la etapa 7 se adelanta a la 5 y la 6.
+- Tanda 4 (base `053fb99`): E7 APROBADA (reviewer 0.87, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Antes de revisar, el orquestador pidió títulos h1–h6 en grafito y capturas de estados (edición, aviso, error). Menores: faltan en `CONTRAST_PAIRS` los pares hover del primario, secundario y primario/fondo; `--pico-secondary-focus`, `--pico-text-selection-color` y las sombras siguen con el tono de Pico; el anillo de foco de fichas y segmentado contrasta < 3:1; `AGENTS.md` dice "hex de 6 u 8" y `HEX_PATTERN` acepta 3; el foco de teclado no se verificó a ojo.
