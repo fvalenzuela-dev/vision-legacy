@@ -321,3 +321,36 @@ def test_stats_without_people_says_there_is_no_data(new_client: ClientFactory):
 
     detail = response.text.split('id="member-detail"')[1].split("</section>")[0]
     assert "Sin datos en el período." in detail
+
+
+def get_without_server_error(
+    client: TestClient, path: str, params: dict[str, str]
+) -> httpx.Response:
+    """GET a path, failing the test if the app raises instead of answering."""
+    try:
+        return client.get(path, params=params)
+    except Exception as error:
+        pytest.fail(f"{path} raised {type(error).__name__}: {error}")
+
+
+@pytest.mark.parametrize("path", [STATS_PATH, EXPORT_PATH])
+def test_period_that_would_start_before_the_first_calendar_day_is_a_400(
+    new_client: ClientFactory, path: str
+):
+    params = {"to": "0001-01-10", "section": "weekly"}
+
+    response = get_without_server_error(client_at_now(new_client), path, params)
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert INVALID_DATE_TEXT in response.text
+
+
+@pytest.mark.parametrize("path", [STATS_PATH, EXPORT_PATH])
+def test_period_at_the_end_of_the_calendar_is_answered_normally(
+    new_client: ClientFactory, path: str
+):
+    params = {"from": "9999-12-28", "to": "9999-12-31", "section": "weekly"}
+
+    response = get_without_server_error(client_at_now(new_client), path, params)
+
+    assert response.status_code == OK_STATUS
