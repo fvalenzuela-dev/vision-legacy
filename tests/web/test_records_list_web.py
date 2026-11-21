@@ -721,6 +721,7 @@ def test_filter_form_keeps_its_htmx_attributes_and_uses_the_compact_form_class(
     for name, value in FILTER_FORM_ATTRIBUTES.items():
         assert attributes.get(name) == value
     assert has_class(attributes, "c-form")
+    assert has_class(attributes, "c-form--toolbar")
 
 
 def test_filter_labels_are_fields_inside_a_row_and_hold_the_four_controls(

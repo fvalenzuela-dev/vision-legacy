@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, set_record_area
+from html_tree import has_class, parse_elements
 from radar_equipo.domain import catalog, records
 from radar_equipo.web import deps, routes_stats, ui_messages
 
@@ -30,6 +31,8 @@ TOO_LONG_TEXT = "El período no puede superar 731 días."
 INVALID_PERSON_TEXT = "La persona elegida no es válida."
 INVALID_SECTION_TEXT = "La sección elegida no existe."
 MISSING_PERSON_ID = "999"
+SCRIPT = '"><script>x</script>'
+ESCAPED_SCRIPT = "&#34;&gt;&lt;script&gt;x&lt;/script&gt;"
 AREAS_HEADING_TEXT = "Áreas con más horas-persona"
 NO_AREA_TEXT = "Sin área"
 ISSUES_HEADING_TEXT = "Issues más frecuentes"
@@ -407,3 +410,147 @@ def test_period_at_the_end_of_the_calendar_is_answered_normally(
     response = get_without_server_error(client_at_now(new_client), path, params)
 
     assert response.status_code == OK_STATUS
+
+
+FILTER_NAMES = ["from", "to", "person_id", "jira_filter"]
+PERSON_HTMX_ATTRIBUTES = {
+    "hx-get": "/stats",
+    "hx-trigger": "change",
+    "hx-target": "#member-detail",
+    "hx-include": "closest form",
+}
+
+
+def stats_filter_form(html: str) -> dict:
+    """Return the single GET form that posts to the stats path."""
+    forms = [
+        form
+        for form in parse_elements(html, "form")
+        if form["attrs"].get("action") == STATS_PATH and form["attrs"].get("method") == "get"
+    ]
+    assert len(forms) == 1
+    return forms[0]
+
+
+def inside_stats_filter(element: dict) -> bool:
+    """Whether ``element`` is a descendant of the stats filter form."""
+    return any(
+        tag == "form" and attrs.get("action") == STATS_PATH and attrs.get("method") == "get"
+        for tag, attrs in element["ancestors"]
+    )
+
+
+def filter_controls(html: str) -> list[dict]:
+    """Return the inputs and selects of the stats filter."""
+    return [
+        control
+        for tag in ("input", "select")
+        for control in parse_elements(html, tag)
+        if inside_stats_filter(control)
+    ]
+
+
+def test_stats_filter_uses_the_compact_form_class_keeping_method_and_action(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    attributes = stats_filter_form(response.text)["attrs"]
+    assert has_class(attributes, "c-form")
+    assert has_class(attributes, "c-form--toolbar")
+    assert attributes["method"] == "get"
+    assert attributes["action"] == STATS_PATH
+
+
+def test_stats_filter_labels_are_fields_inside_one_toolbar_row(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    labels = [
+        label for label in parse_elements(response.text, "label") if inside_stats_filter(label)
+    ]
+    assert len(labels) == len(FILTER_NAMES)
+    for label in labels:
+        assert has_class(label["attrs"], "c-field")
+        assert label["parent"][0] == "div"
+        assert has_class(label["parent"][1], "c-row")
+        assert has_class(label["parent"][1], "c-row--toolbar")
+    names = [control["attrs"]["name"] for control in filter_controls(response.text)]
+    assert sorted(names) == sorted(FILTER_NAMES)
+
+
+def test_stats_person_select_keeps_its_four_htmx_attributes(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    select = next(c for c in filter_controls(response.text) if c["attrs"]["name"] == "person_id")
+    for name, value in PERSON_HTMX_ATTRIBUTES.items():
+        assert select["attrs"].get(name) == value
+    assert select["parent"][0] == "label"
+    assert has_class(select["parent"][1], "c-field")
+
+
+def test_stats_filter_button_sits_inside_the_actions_of_the_same_row(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    buttons = [b for b in parse_elements(response.text, "button") if inside_stats_filter(b)]
+    assert len(buttons) == 1
+    assert buttons[0]["attrs"].get("type") == "submit"
+    assert buttons[0]["parent"][0] == "div"
+    assert has_class(buttons[0]["parent"][1], "c-actions")
+    row_attrs = buttons[0]["ancestors"][-2][1]
+    assert has_class(row_attrs, "c-row--toolbar")
+
+
+def test_stats_filter_marks_the_selected_person_and_jira_filter(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    params = {**PERIOD, "person_id": str(people["Eva"]), "jira_filter": "week"}
+
+    response = client_at_now(new_client).get(STATS_PATH, params=params)
+
+    selected = {
+        option["parent"][1]["name"]: option["attrs"]["value"]
+        for option in parse_elements(response.text, "option")
+        if "selected" in option["attrs"] and inside_stats_filter(option)
+    }
+    assert selected == {"person_id": str(people["Eva"]), "jira_filter": "week"}
+    assert f'<option value="{people["Eva"]}" selected>' in response.text
+    assert has_class(stats_filter_form(response.text)["attrs"], "c-form")
+
+
+def test_stats_filter_without_a_report_has_no_person_select_but_keeps_the_rest(
+    new_client: ClientFactory,
+):
+    response = client_at_now(new_client).get(
+        STATS_PATH, params={"from": "2026-11-30", "to": "2026-11-01"}
+    )
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    names = [control["attrs"]["name"] for control in filter_controls(response.text)]
+    assert sorted(names) == ["from", "jira_filter", "to"]
+    assert has_class(stats_filter_form(response.text)["attrs"], "c-form")
+    assert "person_id" not in response.text
+
+
+def test_stats_filter_escapes_the_invalid_date_value(new_client: ClientFactory):
+    response = client_at_now(new_client).get(
+        STATS_PATH, params={"from": SCRIPT, "to": "2026-11-30"}
+    )
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert SCRIPT not in response.text
+    assert ESCAPED_SCRIPT in response.text
+    assert has_class(stats_filter_form(response.text)["attrs"], "c-form")
+
+
+def test_stats_short_columns_do_not_wrap(new_client: ClientFactory, people: dict[str, int]):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    for cell in ("Reunión", "180", "85,7 %", "2026-11-09", "Activa", "60", "30"):
+        assert f'<td class="c-nowrap">{cell}</td>' in response.text
+    assert '<td class="c-nowrap">gerencia</td>' not in response.text

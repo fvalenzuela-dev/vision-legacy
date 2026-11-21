@@ -42,6 +42,8 @@ KEY_VARIABLES = [
     "--pico-form-element-border-color",
     "--pico-form-element-color",
     "--pico-secondary",
+    "--pico-secondary-focus",
+    "--pico-text-selection-color",
     "--pico-card-background-color",
     "--pico-table-border-color",
     "--c-selected-background",
@@ -65,7 +67,12 @@ CONTRAST_PAIRS = [
     ("--c-notice-color", "--c-notice-background"),
     ("--c-error-color", "--c-error-background"),
     ("--pico-muted-color", "--pico-background-color"),
+    ("--pico-primary-inverse", "--pico-primary-hover-background"),
+    ("--pico-secondary-inverse", "--pico-secondary-background"),
+    ("--pico-primary", "--pico-background-color"),
 ]
+TRANSLUCENT_VARIABLES = ["--pico-secondary-focus", "--pico-text-selection-color"]
+EIGHT_DIGIT_HEX_PATTERN = re.compile(r"^#[0-9a-fA-F]{8}$")
 
 
 def read_css() -> str:
@@ -169,3 +176,19 @@ def test_selected_chip_notice_and_error_use_the_palette_tokens():
     assert "color: var(--c-notice-color)" in notice[1]
     assert "background: var(--c-error-background)" in error[1]
     assert "color: var(--c-error-color)" in error[1]
+
+
+@pytest.mark.parametrize("variable", TRANSLUCENT_VARIABLES)
+def test_translucent_variables_are_eight_digit_hex_in_the_four_contexts(variable):
+    blocks = parse_blocks()
+
+    for name in BLOCK_PATTERNS:
+        assert EIGHT_DIGIT_HEX_PATTERN.match(blocks[name].get(variable, "")), (name, variable)
+
+
+def test_every_palette_value_is_a_six_or_eight_digit_hex():
+    blocks = parse_blocks()
+
+    for name, declared in blocks.items():
+        for variable, value in declared.items():
+            assert HEX_PATTERN.match(value), (name, variable, value)

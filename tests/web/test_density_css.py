@@ -278,3 +278,19 @@ def test_toolbar_fields_do_not_grow_in_height_when_the_row_stacks_on_mobile():
     mobile = declarations(media_rules("(max-width: 576px)"), ".c-row--toolbar > .c-field")
 
     assert "flex: 0 0 auto" in mobile
+
+
+def test_toolbar_form_keeps_a_gap_below_so_the_export_link_does_not_stick_to_the_filters():
+    body = declarations(top_level_rules(), ".c-form--toolbar")
+
+    assert "margin-bottom: var(--pico-spacing)" in body
+
+
+@pytest.mark.parametrize(
+    "selector", [".c-segmented__option:has(:focus-visible)", ".c-chip:has(:focus-visible)"]
+)
+def test_option_focus_ring_uses_the_solid_primary_color(selector):
+    body = declarations(top_level_rules(), selector)
+
+    assert "outline: 2px solid var(--pico-primary)" in body
+    assert "--pico-primary-focus" not in body
