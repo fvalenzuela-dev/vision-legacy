@@ -762,8 +762,38 @@ def test_outward_link_becomes_a_linked_issue_with_the_outward_text():
             summary="Summary of OPS-9",
             status="In Progress",
             done=False,
+            link_type="Blocks",
+            side="outward",
         ),
     )
+
+
+def test_a_link_keeps_the_type_name_and_the_side_of_the_other_issue():
+    links = links_of(
+        link_json("outwardIssue", "OPS-1", name="Duplicate"),
+        link_json("inwardIssue", "OPS-2"),
+    )
+
+    assert [(link.link_type, link.side) for link in links] == [
+        ("Duplicate", "outward"),
+        ("Blocks", "inward"),
+    ]
+
+
+def test_a_type_without_name_gets_an_empty_link_type():
+    links = links_of(link_json("outwardIssue", name=None))
+
+    assert len(links) == 1
+    assert links[0].link_type == ""
+    assert links[0].side == "outward"
+
+
+def test_a_linked_issue_of_the_previous_format_has_empty_type_and_side():
+    old = {"relation": "blocks", "issue_key": "OPS-1", "summary": "s", "status": "x", "done": False}
+
+    link = jira_client.LinkedIssue.model_validate(old)
+
+    assert (link.link_type, link.side) == ("", "")
 
 
 def test_inward_link_uses_the_inward_text():

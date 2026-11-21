@@ -38,10 +38,15 @@ OLD_PAYLOAD_AGE_MIN = 1
 type Reply = httpx.Response | Exception
 
 
-def link_json(issue_key: str, category: str = "indeterminate") -> dict[str, Any]:
+def link_json(
+    issue_key: str,
+    category: str = "indeterminate",
+    type_name: str = "Relates",
+    side: str = "outwardIssue",
+) -> dict[str, Any]:
     return {
-        "type": {"name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
-        "outwardIssue": {
+        "type": {"name": type_name, "inward": "is blocked by", "outward": "blocks"},
+        side: {
             "key": issue_key,
             "fields": {
                 "summary": f"Summary of {issue_key}",
@@ -742,7 +747,159 @@ def test_the_payload_version_is_stored_in_the_snapshot(session: Session):
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
-    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 4
+    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 5
+
+
+BLOCKS = "Blocks"
+INWARD = "inwardIssue"
+
+
+def blocks_origin(issue_key: str, category: str = "indeterminate") -> dict[str, Any]:
+    return link_json(issue_key, category, BLOCKS)
+
+
+def test_a_blocks_outward_link_is_an_origin_with_url_and_leaves_the_links(session: Session):
+    links = [link_json("OPS-10"), blocks_origin("COP-1", "done")]
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=links))])
+
+    ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
+
+    assert [origin.issue_key for origin in ticket.origins] == ["COP-1"]
+    assert [origin.url for origin in ticket.origins] == ["https://acme.atlassian.net/browse/COP-1"]
+    assert [link.issue_key for link in ticket.links] == ["OPS-10"]
+
+
+def test_a_blocks_inward_link_is_not_an_origin(session: Session):
+    links = [link_json("OPS-10", "indeterminate", BLOCKS, INWARD)]
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=links))])
+
+    ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
+
+    assert ticket.origins == ()
+    assert [link.issue_key for link in ticket.links] == ["OPS-10"]
+
+
+def test_another_type_is_not_an_origin_even_with_the_blocks_outward_text(session: Session):
+    links = [link_json("OPS-10", "indeterminate", "Duplicate")]
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=links))])
+
+    ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
+
+    assert ticket.links[0].relation == "blocks"
+    assert ticket.origins == ()
+    assert [link.issue_key for link in ticket.links] == ["OPS-10"]
+
+
+def test_several_origins_keep_jiras_order(session: Session):
+    links = [blocks_origin("COP-2"), link_json("OPS-10"), blocks_origin("COP-1", "done")]
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=links))])
+
+    ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
+
+    assert [origin.issue_key for origin in ticket.origins] == ["COP-2", "COP-1"]
+
+
+def test_a_ticket_without_origins_has_an_empty_tuple(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=[link_json("OPS-10")]))])
+
+    ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
+
+    assert ticket.origins == ()
+
+
+def test_linked_counts_leave_out_the_origins(session: Session):
+    links = [
+        blocks_origin("COP-1"),
+        blocks_origin("COP-2", "done"),
+        link_json("OPS-10"),
+        link_json("OPS-11", "done"),
+        link_json("OPS-12", "new"),
+    ]
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=links))])
+
+    ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
+
+    assert ticket.linked_total == 3
+    assert ticket.linked_open == 2
+    assert [link.issue_key for link in ticket.links] == ["OPS-10", "OPS-12", "OPS-11"]
+
+
+def test_a_ticket_with_only_an_origin_has_no_linked_issues(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=[blocks_origin("COP-1")]))])
+
+    ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
+
+    assert ticket.links == ()
+    assert ticket.linked_total == 0
+    assert ticket.linked_open == 0
+    assert len(ticket.origins) == 1
+
+
+def test_origins_survive_the_cache(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=[blocks_origin("COP-1")]))])
+    service = make_service(session, fake)
+
+    service.get_incidents(OPEN, None, None)
+    cached = first_ticket(service.get_incidents(OPEN, None, None))
+
+    assert len(fake.requests) == 1
+    assert [origin.issue_key for origin in cached.origins] == ["COP-1"]
+
+
+def downgrade_to_version_four(session: Session) -> None:
+    row = only_snapshot(session)
+    payload = json.loads(row.issues_json or "")
+    payload["version"] = 4
+    for issue in payload["issues"]:
+        for link in issue.get("links", []):
+            link.pop("link_type", None)
+            link.pop("side", None)
+    row.issues_json = json.dumps(payload)
+    session.commit()
+
+
+def test_a_version_four_snapshot_inside_the_ttl_is_fetched_again(session: Session):
+    links = [blocks_origin("COP-1")]
+    fake = FakeJira(
+        [
+            ok(issue_json("OPS-1", None, links=links)),
+            ok(issue_json("OPS-2", None, links=links)),
+        ]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_four(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert [t.issue_key for t in view.unassigned] == ["OPS-2"]
+    assert [origin.issue_key for origin in first_ticket(view).origins] == ["COP-1"]
+    assert stored_payload(session).get("version") == incidents.PAYLOAD_VERSION
+
+
+def test_a_version_four_snapshot_served_as_stale_has_no_origins(session: Session):
+    fake = FakeJira(
+        [
+            ok(issue_json("OPS-1", None, links=[blocks_origin("COP-1")])),
+            httpx.Response(503),
+            httpx.Response(503),
+        ]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_four(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.stale is True
+    ticket = first_ticket(view)
+    assert ticket.origins == ()
+    assert [link.issue_key for link in ticket.links] == ["COP-1"]
 
 
 def test_links_do_not_change_the_ticket_counts(session: Session):
@@ -795,14 +952,14 @@ def stored_payload(session: Session) -> dict[str, Any]:
     return json.loads(only_snapshot(session).issues_json or "")
 
 
-def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_four(session: Session):
+def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_five(session: Session):
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
     assert fake.calls == ["myself", "search"]
     payload = stored_payload(session)
-    assert payload.get("version") == 4
+    assert payload.get("version") == 5
     assert payload.get("viewer_account_id") == LEAD_ACCOUNT
 
 

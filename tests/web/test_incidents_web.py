@@ -41,10 +41,10 @@ RAW_SUMMARY = "<img src=x onerror=alert(1)>"
 ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
-EXPECTED_COLUMNS = 8
+EXPECTED_COLUMNS = 9
 SUMMARY_COLUMN = 1
-COMMENT_COLUMN = EXPECTED_COLUMNS - 2
-LINKED_COLUMN = 7
+COMMENT_COLUMN = 6
+LINKED_COLUMN = 8
 EXPECTED_TAB_COUNT = 3
 NOT_FOUND = -1
 TABS_LEGEND = "Responsable"
@@ -1030,6 +1030,7 @@ def test_incidents_without_filter_still_uses_open(
 
 UPDATED_HEADING = "Actualización"
 COMMENT_HEADING = "Comentario"
+ORIGIN_HEADING = "Origen"
 LINKED_HEADING = "Enlazados"
 EMPTY_CELL = "—"
 SCRIPT_PAYLOAD = "<script>alert(7)</script>"
@@ -1039,6 +1040,14 @@ LINKED_CELL_PATTERN = re.compile(r"<td[^>]*>((?:(?!</td>).)*?)</td>\s*</tr>", re
 DETAILS_PATTERN = re.compile(r"<details.*?</details>", re.DOTALL)
 LIST_ITEM_PATTERN = re.compile(r"<li[^>]*>(.*?)</li>", re.DOTALL)
 COUNT_FILTER_PATTERN = re.compile(r"\|\s*(?:length|count)\b|\blen\(")
+
+
+ORIGIN_CELL_PATTERN = re.compile(
+    r'<td[^>]*class="[^"]*\bc-origin-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
+)
+COMMENT_CELL_PATTERN = re.compile(
+    r'<td[^>]*class="[^"]*\bc-comment-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
+)
 
 
 def make_ticket(total: int, open_count: int) -> IncidentTicket:
@@ -1075,10 +1084,12 @@ def link_json(
     relation: str = "blocks",
     summary: str | None = None,
     status: str = "Some state",
+    type_name: str = "Relates",
+    side: str = "outwardIssue",
 ) -> dict:
     return {
-        "type": {"name": "Blocks", "inward": "is blocked by", "outward": relation},
-        "outwardIssue": {
+        "type": {"name": type_name, "inward": "is blocked by", "outward": relation},
+        side: {
             "key": issue_key,
             "fields": {
                 "summary": summary or f"Summary of {issue_key}",
@@ -1134,7 +1145,7 @@ def test_incidents_linked_heading_is_the_last_header_of_every_table(
             re.sub(r"<[^>]+>", "", match).strip()
             for match in re.findall(r"<th[^>]*>(.*?)</th>", table, re.DOTALL)
         ]
-        assert headings[-3:] == [UPDATED_HEADING, COMMENT_HEADING, LINKED_HEADING]
+        assert headings[-4:] == [UPDATED_HEADING, COMMENT_HEADING, ORIGIN_HEADING, LINKED_HEADING]
         assert len(headings) == EXPECTED_COLUMNS
 
 
@@ -1282,7 +1293,6 @@ OFFSET_COMMENT_DATE = "2026-11-19T10:21:54.473-0500"
 CELL_PATTERN = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
 BADGE_RULE_PATTERN = re.compile(r"\.c-badge\s*\{([^}]*)\}")
 TEMPLATE_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/templates/incidents.html"
-COMMENT_CELL_FROM_END = -2
 
 
 def comment_json(
@@ -1317,14 +1327,8 @@ def serve_comment(fake_jira: FakeJira, comment: dict | None) -> None:
 
 
 def comment_cells(html: str) -> list[str]:
-    """Return the inner HTML of the Comentario cell (the one before the last) of every row."""
-    cells: list[str] = []
-    for table in TABLE_PATTERN.findall(html):
-        for row in re.findall(r"<tr>(.*?)</tr>", table, re.DOTALL):
-            tds = CELL_PATTERN.findall(row)
-            if tds:
-                cells.append(tds[COMMENT_CELL_FROM_END])
-    return cells
+    """Return the inner HTML of the Comentario cell (found by its class) of every row."""
+    return COMMENT_CELL_PATTERN.findall(html)
 
 
 def comment_cell_of_ticket(new_jira_client: JiraClientFactory, session: Session) -> str:
@@ -1619,3 +1623,139 @@ def test_the_template_decides_nothing_about_the_excerpt():
     assert "comment_excerpt(" in template
     assert "|truncate" not in template
     assert "|safe" not in template
+
+
+ORIGIN_KEY = "COP-48087"
+ORIGIN_STATUS = "Rechazado"
+SECOND_ORIGIN_KEY = "COP-48088"
+
+
+def origin_link(
+    issue_key: str = ORIGIN_KEY, status: str = ORIGIN_STATUS, side: str = "outwardIssue"
+) -> dict:
+    return link_json(issue_key, status=status, type_name="Blocks", side=side)
+
+
+def serve_origin_page(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    session: Session,
+    links: list[dict] | None,
+) -> str:
+    create_ana(session)
+    serve_links(fake_jira, links)
+    return new_jira_client().get(INCIDENTS_PATH).text
+
+
+def origin_cell(html: str) -> str:
+    cells = ORIGIN_CELL_PATTERN.findall(html)
+    assert len(cells) == 1
+    return cells[0]
+
+
+def test_the_origin_column_goes_right_before_linked_issues(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = serve_origin_page(new_jira_client, fake_jira, session, [origin_link()])
+
+    headings = [h["attrs"] for h in parse_elements(html, "th")]
+    assert len(headings) == EXPECTED_COLUMNS
+    text = re.findall(r"<th[^>]*>(.*?)</th>", html, re.DOTALL)
+    assert text.index(ORIGIN_HEADING) == text.index(LINKED_HEADING) - 1
+    assert len(ORIGIN_CELL_PATTERN.findall(html)) == 1
+    row = re.search(r"<tr>\s*<td.*?</tr>", html, re.DOTALL)
+    assert row
+    cells = CELL_PATTERN.findall(row.group(0))
+    assert "c-origin-cell" in row.group(0)
+    assert ORIGIN_KEY in cells[LINKED_COLUMN - 1]
+    assert cells[LINKED_COLUMN].strip() == EMPTY_CELL
+
+
+def test_an_origin_shows_its_key_as_a_safe_link_and_its_status(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = serve_origin_page(new_jira_client, fake_jira, session, [origin_link()])
+
+    cell = origin_cell(html)
+    anchors = parse_elements(cell, "a")
+    assert len(anchors) == 1
+    assert anchors[0]["attrs"]["href"] == f"{JIRA_URL}/browse/{ORIGIN_KEY}"
+    assert anchors[0]["attrs"]["target"] == "_blank"
+    assert anchors[0]["attrs"]["rel"] == "noopener noreferrer"
+    assert re.sub(r"<[^>]+>|\s+", " ", cell).strip() == f"{ORIGIN_KEY} · {ORIGIN_STATUS}"
+    assert "<details" not in cell
+
+
+def test_several_origins_go_one_per_line(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [origin_link(), origin_link(SECOND_ORIGIN_KEY, "Abierto")]
+    html = serve_origin_page(new_jira_client, fake_jira, session, links)
+
+    cell = origin_cell(html)
+    items = LIST_ITEM_PATTERN.findall(cell)
+    assert len(items) == 2
+    assert ORIGIN_KEY in items[0]
+    assert SECOND_ORIGIN_KEY in items[1]
+    assert "Abierto" in items[1]
+
+
+def test_a_ticket_without_origin_shows_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = serve_origin_page(new_jira_client, fake_jira, session, [link_json("OPS-10")])
+
+    assert origin_cell(html).strip() == EMPTY_CELL
+
+
+def test_a_blocks_inward_link_stays_in_linked_issues_not_in_origin(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = serve_origin_page(
+        new_jira_client, fake_jira, session, [origin_link("OPS-10", side="inwardIssue")]
+    )
+
+    assert origin_cell(html).strip() == EMPTY_CELL
+    assert "OPS-10" in linked_cells(html)[0]
+
+
+def test_linked_issues_leave_out_the_origin_in_list_and_summary(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [origin_link(), link_json("OPS-10", "new")]
+    html = serve_origin_page(new_jira_client, fake_jira, session, links)
+
+    linked = linked_cells(html)[0]
+    assert "1 · 1 abierto" in linked
+    assert ORIGIN_KEY not in linked
+    assert "OPS-10" in linked
+    assert ORIGIN_KEY in origin_cell(html)
+
+
+def test_a_ticket_with_only_an_origin_shows_a_dash_in_linked_issues(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = serve_origin_page(new_jira_client, fake_jira, session, [origin_link()])
+
+    assert linked_cells(html)[0].strip() == EMPTY_CELL
+    assert not parse_elements(html, "details")
+
+
+def test_origin_key_and_status_are_escaped(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [origin_link(SCRIPT_PAYLOAD, SCRIPT_PAYLOAD)]
+    html = serve_origin_page(new_jira_client, fake_jira, session, links)
+
+    assert SCRIPT_PAYLOAD not in html
+    assert ESCAPED_SCRIPT_PAYLOAD in origin_cell(html)
+
+
+def test_the_origin_cell_has_no_handlers_and_the_template_filters_nothing():
+    template = TEMPLATE_PATH.read_text()
+
+    assert "|safe" not in template
+    assert "onclick" not in template
+    assert "origins" in template
+    assert "selectattr" not in template
+    assert "rejectattr" not in template
