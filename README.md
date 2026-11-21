@@ -139,9 +139,10 @@ La aplicación no consulta Jira al arrancar. Si la JQL base tiene un error, **In
 variables de Jira, la sección **Jira** de **Configuración** lo indica.
 
 **Incidencias Jira** (`/incidents`) muestra los tickets en pestañas con la cantidad de tickets de
-cada una: una por persona del catálogo con `accountId` (activas, aunque tengan 0 tickets, e
-inactivas solo si tienen tickets; en el orden de **Configuración**), **Sin asignar** y **Otros**
-(solo si hay tickets de personas fuera del catálogo, agrupados por responsable). Las pestañas de
+cada una: una por persona **activa** del catálogo con `accountId` (aunque tenga 0 tickets; en el orden
+de **Configuración**), **Sin asignar** y **Otros** (solo si hay tickets de personas fuera del
+catálogo o de personas inactivas, agrupados por responsable y ordenados por nombre; las personas
+inactivas nunca tienen pestaña propia). Las pestañas de
 personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida no se guarda en la URL: al
 refrescar o filtrar vuelve a la primera. Cada fila trae la clave con su enlace a Jira, resumen,

@@ -114,11 +114,12 @@ class IncidentTab(BaseModel):
 
 
 def incident_tabs(view: IncidentsView) -> list[IncidentTab]:
-    """Build the tabs of a view: one per person, then unassigned, then outside the catalog.
+    """Build the tabs of a view: one per active person, then unassigned, then outside.
 
-    The outside tab only exists when the view has tickets outside the catalog. Keys are made of
-    constants and integer person ids only, so they are safe to use as HTML ids. A view that is not
-    ``OK`` has no tabs.
+    Inactive people never get a tab: their tickets join the outside groups (one group named after
+    the person), sorted by name with the assignees outside the catalog. The outside tab only exists
+    when there is at least one such group. Keys are made of constants and integer person ids only,
+    so they are safe to use as HTML ids. A view that is not ``OK`` has no tabs.
     """
     if view.status is not IncidentsStatus.OK:
         return []
@@ -132,6 +133,7 @@ def incident_tabs(view: IncidentsView) -> list[IncidentTab]:
             groups=[],
         )
         for person in view.people
+        if person.active
     ]
     tabs.append(
         IncidentTab(
@@ -143,15 +145,26 @@ def incident_tabs(view: IncidentsView) -> list[IncidentTab]:
             groups=[],
         )
     )
-    if view.outside:
+    groups = sorted(
+        [
+            *view.outside,
+            *(
+                OutsideAssignee(name=person.name, tickets=person.tickets)
+                for person in view.people
+                if not person.active and person.tickets
+            ),
+        ],
+        key=lambda group: group.name,
+    )
+    if groups:
         tabs.append(
             IncidentTab(
                 key=OUTSIDE_TAB_KEY,
                 kind=IncidentTabKind.OUTSIDE,
                 name="",
-                count=sum(len(group.tickets) for group in view.outside),
+                count=sum(len(group.tickets) for group in groups),
                 tickets=[],
-                groups=view.outside,
+                groups=groups,
             )
         )
     return tabs
