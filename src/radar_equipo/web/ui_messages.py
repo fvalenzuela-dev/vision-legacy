@@ -150,3 +150,6 @@ FILTER_LABEL_WEEK = "Últimos 7 días"
 FILTER_LABEL_MONTH = "Últimos 30 días"
 FILTER_LABEL_YEAR = "Últimos 365 días"
 FILTER_LABEL_RANGE = "Del {date_from} al {date_to}"
+
+STALE_WARNING = "No se pudo actualizar desde Jira; se muestran los datos obtenidos el {fetched_at}."
+TRUNCATED_WARNING = "Se alcanzó el tope de {max_tickets} tickets; es posible que falten resultados."

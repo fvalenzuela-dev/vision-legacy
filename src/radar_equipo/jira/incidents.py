@@ -1,0 +1,324 @@
+"""Jira incidents: cached search per filter, graceful degradation and distribution by person."""
+
+import datetime as dt
+from collections import defaultdict
+from enum import StrEnum
+
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from radar_equipo.config import Settings
+from radar_equipo.domain import catalog
+from radar_equipo.domain.records import LOCAL_TIME_ZONE, Clock
+from radar_equipo.jira.client import (
+    MAX_PAGES,
+    PAGE_SIZE,
+    JiraAuthError,
+    JiraClient,
+    JiraError,
+    JiraIssue,
+    JiraQueryError,
+)
+from radar_equipo.jira.jql import (
+    JiraFilter,
+    build_filter_clause,
+    build_final_jql,
+    cache_key,
+    filter_label,
+)
+from radar_equipo.messages import JIRA_NOT_CONFIGURED_MESSAGE
+from radar_equipo.models import JiraSnapshot, utc_now
+from radar_equipo.web import ui_messages
+
+MAX_CACHED_KEYS = 20
+BROWSE_URL = "{base_url}/browse/{issue_key}"
+WARNING_TIME_FORMAT = "%d-%m-%Y %H:%M"
+MAX_TICKETS = MAX_PAGES * PAGE_SIZE
+
+
+class IncidentsStatus(StrEnum):
+    """Overall state of an incidents view."""
+
+    OK = "ok"
+    NOT_CONFIGURED = "not_configured"
+    ERROR = "error"
+
+
+class IncidentErrorKind(StrEnum):
+    """Kind of Jira failure behind an error or a stale view."""
+
+    AUTH = "auth"
+    QUERY = "query"
+    UNAVAILABLE = "unavailable"
+
+
+class IncidentTicket(JiraIssue):
+    """Issue with its link to the Jira site."""
+
+    url: str
+
+
+class PersonIncidents(BaseModel):
+    """Tickets assigned to a person of the catalog."""
+
+    person_id: int
+    name: str
+    active: bool
+    tickets: list[IncidentTicket]
+
+
+class OutsideAssignee(BaseModel):
+    """Tickets of one assignee that is not in the catalog, grouped by Jira display name."""
+
+    name: str
+    tickets: list[IncidentTicket]
+
+
+class IncidentsView(BaseModel):
+    """Result of an incidents query, ready for the screen."""
+
+    status: IncidentsStatus
+    label: str = ""
+    fetched_at: dt.datetime | None = None
+    stale: bool = False
+    truncated: bool = False
+    error_kind: IncidentErrorKind | None = None
+    error_message: str | None = None
+    warnings: list[str] = []
+    unassigned: list[IncidentTicket] = []
+    people: list[PersonIncidents] = []
+    outside: list[OutsideAssignee] = []
+
+
+class _Payload(BaseModel):
+    """Content stored in ``JiraSnapshot.issues_json``."""
+
+    truncated: bool
+    issues: list[JiraIssue]
+
+
+def _error_kind(error: JiraError) -> IncidentErrorKind:
+    """Classify a Jira error."""
+    if isinstance(error, JiraAuthError):
+        return IncidentErrorKind.AUTH
+    if isinstance(error, JiraQueryError):
+        return IncidentErrorKind.QUERY
+    return IncidentErrorKind.UNAVAILABLE
+
+
+def _load_payload(snapshot: JiraSnapshot | None) -> _Payload | None:
+    """Return the issues of a successful snapshot, or ``None`` if there is no usable one."""
+    if snapshot is None or not snapshot.success or snapshot.issues_json is None:
+        return None
+    try:
+        return _Payload.model_validate_json(snapshot.issues_json)
+    except ValidationError:
+        return None
+
+
+def _local_time_text(moment: dt.datetime) -> str:
+    """Format a naive UTC datetime in Santiago time."""
+    local = moment.replace(tzinfo=dt.UTC).astimezone(LOCAL_TIME_ZONE)
+    return local.strftime(WARNING_TIME_FORMAT)
+
+
+class IncidentService:
+    """Serves Jira incidents from a per-filter cache stored in ``jira_snapshot``."""
+
+    def __init__(
+        self,
+        session: Session,
+        settings: Settings,
+        client: JiraClient | None,
+        clock: Clock = utc_now,
+    ) -> None:
+        """Create the service.
+
+        Args:
+            session: Database session holding the snapshots and the catalog.
+            settings: Application settings.
+            client: Jira client; may be ``None`` only when Jira is not configured.
+            clock: Naive UTC clock; tests inject a fixed one.
+
+        Raises:
+            ValueError: If Jira is configured but there is no client.
+        """
+        if settings.jira_configured and client is None:
+            raise ValueError(JIRA_NOT_CONFIGURED_MESSAGE)
+        self._session = session
+        self._settings = settings
+        self._client = client
+        self._clock = clock
+
+    def get_incidents(
+        self,
+        jira_filter: JiraFilter,
+        date_from: dt.date | None,
+        date_to: dt.date | None,
+        force_refresh: bool = False,
+    ) -> IncidentsView:
+        """Return the incidents of a filter, from the cache or from Jira.
+
+        A successful snapshot younger than ``JIRA_CACHE_TTL_MIN`` minutes is reused unless
+        ``force_refresh`` is set. If Jira fails, the last successful snapshot is served as stale;
+        a success is never overwritten by an error.
+
+        Args:
+            jira_filter: Selected filter.
+            date_from: First day of the range (only for ``JiraFilter.RANGE``).
+            date_to: Last day of the range (only for ``JiraFilter.RANGE``).
+            force_refresh: Skip the cache and ask Jira.
+
+        Returns:
+            The view; ``status`` tells whether Jira is configured and whether it answered.
+
+        Raises:
+            InvalidDateFieldError: If the configured date field is not allowed.
+            InvalidPeriodError: If a range is missing a date, is reversed or too long.
+        """
+        base_jql = self._settings.jira_jql
+        if self._client is None or base_jql is None:
+            return IncidentsView(status=IncidentsStatus.NOT_CONFIGURED)
+        date_field = self._settings.jira_date_field
+        clause = build_filter_clause(jira_filter, date_field, date_from, date_to)
+        final_jql = build_final_jql(base_jql, clause, date_field)
+        key = cache_key(final_jql)
+        label = filter_label(jira_filter, date_from, date_to)
+        now = self._clock()
+        snapshot = self._session.get(JiraSnapshot, key)
+        payload = _load_payload(snapshot)
+        if snapshot is not None and payload is not None:
+            age = now - snapshot.fetched_at
+            if not force_refresh and age < dt.timedelta(minutes=self._settings.jira_cache_ttl_min):
+                snapshot.used_at = now
+                self._session.commit()
+                return self._build_view(label, snapshot.fetched_at, payload)
+        try:
+            result = self._client.search_issues(final_jql)
+        except JiraError as error:
+            return self._handle_failure(error, key, label, final_jql, now, snapshot, payload)
+        stored = _Payload(truncated=result.truncated, issues=result.issues)
+        self._save(key, label, final_jql, now, stored.model_dump_json(), None)
+        return self._build_view(label, now, stored)
+
+    def _handle_failure(
+        self,
+        error: JiraError,
+        key: str,
+        label: str,
+        final_jql: str,
+        now: dt.datetime,
+        snapshot: JiraSnapshot | None,
+        payload: _Payload | None,
+    ) -> IncidentsView:
+        """Serve the last good snapshot as stale, or store and report the error."""
+        kind = _error_kind(error)
+        if snapshot is not None and payload is not None:
+            snapshot.used_at = now
+            self._session.commit()
+            view = self._build_view(label, snapshot.fetched_at, payload)
+            stale_warning = ui_messages.STALE_WARNING.format(
+                fetched_at=_local_time_text(snapshot.fetched_at)
+            )
+            view.stale = True
+            view.error_kind = kind
+            view.warnings.insert(0, stale_warning)
+            return view
+        message = str(error)
+        self._save(key, label, final_jql, now, None, message)
+        return IncidentsView(
+            status=IncidentsStatus.ERROR,
+            label=label,
+            error_kind=kind,
+            error_message=message,
+        )
+
+    def _save(
+        self,
+        key: str,
+        label: str,
+        final_jql: str,
+        now: dt.datetime,
+        issues_json: str | None,
+        error: str | None,
+    ) -> None:
+        """Insert or update the snapshot of ``key`` and apply the retention limit."""
+        snapshot = self._session.get(JiraSnapshot, key) or JiraSnapshot(cache_key=key)
+        snapshot.filter_label = label
+        snapshot.final_jql = final_jql
+        snapshot.fetched_at = now
+        snapshot.used_at = now
+        snapshot.success = error is None
+        snapshot.error = error
+        snapshot.issues_json = issues_json
+        self._session.add(snapshot)
+        self._session.flush()
+        self._prune(key)
+        self._session.commit()
+
+    def _prune(self, keep_key: str) -> None:
+        """Delete the least recently used snapshots beyond ``MAX_CACHED_KEYS``.
+
+        The snapshot of ``keep_key`` (the one just written) is never deleted.
+        """
+        others = self._session.scalars(
+            select(JiraSnapshot.cache_key)
+            .where(JiraSnapshot.cache_key != keep_key)
+            .order_by(JiraSnapshot.used_at.desc(), JiraSnapshot.cache_key)
+        ).all()
+        stale_keys = others[MAX_CACHED_KEYS - 1 :]
+        if stale_keys:
+            self._session.execute(
+                delete(JiraSnapshot).where(JiraSnapshot.cache_key.in_(stale_keys))
+            )
+
+    def _build_view(self, label: str, fetched_at: dt.datetime, payload: _Payload) -> IncidentsView:
+        """Build the view of a payload, distributing its tickets."""
+        tickets = [self._ticket(issue) for issue in payload.issues]
+        unassigned, people, outside = self._distribute(tickets)
+        warnings = [ui_messages.TRUNCATED_WARNING.format(max_tickets=MAX_TICKETS)]
+        return IncidentsView(
+            status=IncidentsStatus.OK,
+            label=label,
+            fetched_at=fetched_at,
+            truncated=payload.truncated,
+            warnings=warnings if payload.truncated else [],
+            unassigned=unassigned,
+            people=people,
+            outside=outside,
+        )
+
+    def _ticket(self, issue: JiraIssue) -> IncidentTicket:
+        """Attach the browse link to an issue."""
+        base_url = (self._settings.jira_base_url or "").rstrip("/")
+        url = BROWSE_URL.format(base_url=base_url, issue_key=issue.issue_key)
+        return IncidentTicket(**issue.model_dump(), url=url)
+
+    def _distribute(
+        self, tickets: list[IncidentTicket]
+    ) -> tuple[list[IncidentTicket], list[PersonIncidents], list[OutsideAssignee]]:
+        """Split tickets into unassigned, catalog people and assignees outside the catalog."""
+        people = {
+            person.jira_account_id: PersonIncidents(
+                person_id=person.id, name=person.name, active=person.active, tickets=[]
+            )
+            for person in catalog.list_people(self._session)
+            if person.jira_account_id is not None
+        }
+        unassigned: list[IncidentTicket] = []
+        outside: dict[str, list[IncidentTicket]] = defaultdict(list)
+        for ticket in tickets:
+            account_id = ticket.assignee_account_id
+            if account_id is None:
+                unassigned.append(ticket)
+            elif account_id in people:
+                people[account_id].tickets.append(ticket)
+            else:
+                outside[ticket.assignee_name or account_id].append(ticket)
+        sections = sorted(
+            (section for section in people.values() if section.active or section.tickets),
+            key=lambda section: section.name.casefold(),
+        )
+        groups = [OutsideAssignee(name=name, tickets=outside[name]) for name in sorted(outside)]
+        return unassigned, sections, groups
