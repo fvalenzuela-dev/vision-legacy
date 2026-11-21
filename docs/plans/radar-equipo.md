@@ -593,7 +593,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 - Documentación al día: `README.md` explica las estadísticas y su exportación.
 
 ### Etapa 13 — Composición segura de la JQL
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 11
 
 **Qué vamos a hacer:** agregamos `jira/jql.py`, sin red, con:
@@ -639,7 +639,7 @@ El rango reutiliza `validate_period()` de la etapa 11.
 - Documentación al día: `AGENTS.md` tiene la regla de composición de la JQL.
 
 ### Etapa 14 — Cliente Jira Cloud de solo lectura
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 11
 
 **Qué vamos a hacer:** agregamos `jira/client.py` con `JiraClient`, que expone **solo** `search_issues(jql)`, `validate_jql(jql)` y `search_users(query)`. Usa httpx con basic auth, timeout `JIRA_TIMEOUT_S` y un `transport` inyectable para las pruebas.
@@ -693,7 +693,7 @@ El rango reutiliza `validate_period()` de la etapa 11.
 - Documentación al día: `AGENTS.md` documenta la regla de solo lectura y cómo se prueban las llamadas a Jira.
 
 ### Etapa 15 — Servicio de incidencias con caché y reparto
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 11
 
 **Qué vamos a hacer:** agregamos `jira/incidents.py` con `IncidentService.get_incidents(filter, date_from, date_to, force_refresh) -> IncidentsView`.
@@ -877,3 +877,4 @@ Agregamos `GET /stats/summary.json?from=&to=&jira_filter=` (descarga `resumen_<d
 - Tanda 8 (E9): base `c92dbb8` · E9 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E8 (AGENTS.md, commit `3dfc04e`) y la corrección de un bug de E7 (textos opcionales en blanco en `RecordInput`, regresión `ff73c62`). Menores: el tope de 10 issues en la precarga depende solo del recorte de `_render_form`; los issues copiados se ordenan por clave; mensaje poco preciso ante un id de persona no numérico.
 - Tanda 9 (E10): base `78bf855` · E10 APROBADA (reviewer 0.85, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E7 (`kind: RecordKind`, `page >= 1`; commits `129f145`, `e6241b2`). Pendiente: prueba manual del CSV en Excel por el usuario. Menores: separador `', '` repetido en la plantilla; README no menciona tab/CR en la neutralización; restauración de historial HTMX sin caché devuelve solo el fragmento; tras editar/borrar se pierden los filtros; página vacía si el total es múltiplo de 50.
 - Tanda 10 (E11, E12): base `7e55a16` · E11 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.94; mutación stats.py 94,6 %, periods.py 100 %) · E12 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.94) · cobertura global 100 % · tiempos en el reporte. Corregido: OverflowError con fechas extremas (nunca 500), errores de período por tipo. Pendiente: prueba manual de Estadísticas en el navegador por el usuario. Menores: mutante sobreviviente en el cálculo de semanas cuando `date_to` es domingo (falta prueba de claves exactas); `try` de `_load_report` abarca también `compute_stats`; `person_minutes` en `MemberStats.by_kind` guarda minutos simples; solicitante mostrado en minúsculas.
+- Tanda 11 (E13, E14, E15): base `545a9af` · E13 APROBADA (reviewer 0.85, test-reviewer 0.95; mutación jql.py 100 % efectiva) · E14 APROBADA (0.88 / 0.95) · E15 APROBADA (0.88 / 0.93) · cobertura global 100 % · tiempos en el reporte. Menores: E14 capturar `httpx.RequestError` (no solo `TransportError`) y validar que `nextPageToken` sea `str`; E13 `DATE_FIELDS` duplica `JiraDateField`; paréntesis desbalanceados en `JIRA_JQL` no se validan; E15 `JIRA_CACHE_TTL_MIN` sin tope superior; prueba del reloj por defecto usa el reloj real.
