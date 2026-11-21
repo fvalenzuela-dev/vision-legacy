@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from radar_equipo.domain import catalog, periods, records, stats
+from radar_equipo.models import Record
 
 NOW = datetime(2026, 11, 20, 15, 0)
 DATE_FROM = date(2026, 11, 1)
@@ -357,3 +358,21 @@ def test_inactive_person_appears_only_when_they_have_records_in_the_period(
 def test_compute_stats_rejects_an_invalid_period(session: Session):
     with pytest.raises(periods.InvalidPeriodError):
         stats.compute_stats(session, DATE_TO, DATE_FROM)
+
+
+def test_record_without_participants_counts_minutes_but_adds_no_person_minutes(
+    session: Session, ana: int
+):
+    add(session, [ana], minutes=10)
+    session.add(
+        Record(kind=MEETING.value, date=DEFAULT_DAY, duration_min=25, description="Orphan record")
+    )
+    session.commit()
+
+    result = report(session)
+
+    assert result.team.record_count == 2
+    assert result.team.minutes == 35
+    assert result.team.person_minutes == 10
+    assert result.areas[0].person_minutes == 10
+    assert result.weekly[2].by_kind[MEETING] == 10
