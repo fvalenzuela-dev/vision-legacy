@@ -43,6 +43,106 @@
 
 .c-inline-form { display: inline; }
 
+.c-segmented,
+.c-chips {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.c-segmented legend,
+.c-chips legend {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: .25rem;
+}
+
+.c-segmented__options {
+  display: flex;
+  border: var(--pico-border-width) solid var(--pico-form-element-border-color);
+  border-radius: var(--pico-border-radius);
+  overflow: hidden;
+}
+
+.c-segmented__option {
+  position: relative;
+  flex: 1;
+  margin: 0;
+  padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal);
+  text-align: center;
+  cursor: pointer;
+}
+
+.c-segmented__option + .c-segmented__option {
+  border-left: var(--pico-border-width) solid var(--pico-form-element-border-color);
+}
+
+.c-segmented__option input,
+.c-chip input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.c-segmented__option:has(:checked) {
+  background: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+}
+
+.c-segmented__option:has(:focus-visible),
+.c-chip:has(:focus-visible) {
+  outline: 2px solid var(--pico-primary-focus);
+  outline-offset: 2px;
+}
+
+.c-chips {
+  display: grid;
+  gap: .5rem;
+}
+
+.c-chips legend { grid-column: 1 / -1; }
+.c-chips p { grid-column: 1 / -1; margin: 0; color: var(--pico-muted-color); }
+.c-chips--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.c-chips--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.c-chips--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.c-chip {
+  position: relative;
+  margin: 0;
+  padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal);
+  border: var(--pico-border-width) solid var(--pico-form-element-border-color);
+  border-radius: var(--pico-border-radius);
+  cursor: pointer;
+}
+
+.c-chip:has(:checked) {
+  border-color: var(--pico-primary-border);
+  background: var(--pico-primary-focus);
+}
+
+.c-button-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  width: auto;
+  margin: 0;
+}
+
+.c-button-group > button {
+  width: auto;
+  margin: 0;
+  padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal);
+}
+
+@media (max-width: 576px) {
+  .c-chips--3,
+  .c-chips--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .c-segmented__options { flex-wrap: wrap; }
+}
+
 @media (max-width: 576px) {
   .c-row--auto,
   .c-row--split { grid-template-columns: 1fr; }

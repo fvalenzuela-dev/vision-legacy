@@ -44,6 +44,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `{% import "components/forms.html" as forms %}`. No leen el contexto (los textos entran por
   parámetro, desde `ui_messages.py`), los atributos extra pasan por `attrs` con `|xmlattr` y está
   prohibido usar `|safe` con datos.
+- `segmented` y `chips` son radios y checkboxes reales estilizados con `:has()`, sin JS.
+  `button_group` usa el único `onclick` permitido: una constante que copia `data-value` al campo
+  `data-target` del mismo formulario y no interpola datos.
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
