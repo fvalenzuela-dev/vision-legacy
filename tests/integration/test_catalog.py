@@ -237,3 +237,23 @@ def test_people_grid_enum_values_are_closed():
     assert [member.value for member in catalog.PeopleStatus] == ["all", "active", "inactive"]
     assert [member.value for member in catalog.PeopleSort] == ["name", "account", "status"]
     assert [member.value for member in catalog.SortOrder] == ["asc", "desc"]
+
+
+def test_people_grid_compares_accounts_ignoring_case(session: Session):
+    catalog.create_person(session, "Zed", email="B@x.cl")
+    catalog.create_person(session, "Amy", email="a@x.cl")
+
+    names = grid_names(session, sort="account")
+
+    assert names == ["Amy", "Zed"]
+
+
+@pytest.mark.parametrize("order", ["asc", "desc"])
+def test_people_grid_breaks_account_ties_by_name_ignoring_case(session: Session, order: str):
+    for name in ("Ca", "beto"):
+        person = catalog.create_person(session, name, email="shared@x.cl")
+        set_account(session, person.id, f"acc-{name}")
+
+    names = grid_names(session, sort="account", order=order)
+
+    assert names == ["beto", "Ca"]
