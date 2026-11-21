@@ -464,7 +464,11 @@ def test_incidents_filter_button_sits_inside_noscript_in_the_actions_of_the_same
     response = new_jira_client().get(INCIDENTS_PATH)
 
     form = page_forms(response.text, "get")[0]
-    buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
+    buttons = [
+        b
+        for b in parse_elements(response.text, "button")
+        if inside_form(b, form) and "formmethod" not in b["attrs"]
+    ]
     assert len(buttons) == 1
     assert buttons[0]["parent"][0] == "noscript"
     assert any(
@@ -484,7 +488,8 @@ def test_incidents_filter_has_no_visible_filter_button(new_jira_client: JiraClie
         for button in parse_elements(without_theme_form(html), "button")
         if not inside_tag(button, "noscript")
     ]
-    assert [b for b in visible if inside_form(b, page_forms(html, "get")[0])] == []
+    form = page_forms(html, "get")[0]
+    assert [b for b in visible if inside_form(b, form) and "formmethod" not in b["attrs"]] == []
     assert html.count("Filtrar") == 1
 
 
@@ -543,34 +548,6 @@ def test_incidents_htmx_request_gets_the_same_full_page(new_jira_client: JiraCli
     assert htmx.text == plain.text
 
 
-def test_refresh_form_carries_only_the_filter_as_hidden_field(
-    new_jira_client: JiraClientFactory,
-):
-    response = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS)
-
-    form = page_forms(response.text, "post")[0]
-    assert form["attrs"]["action"] == REFRESH_PATH
-    hidden = [
-        (i["attrs"]["name"], i["attrs"]["value"])
-        for i in parse_elements(response.text, "input")
-        if inside_form(i, form)
-    ]
-    assert hidden == [("filter", "current_month")]
-    for name, value in hidden:
-        assert f'<input type="hidden" name="{name}" value="{value}">' in response.text
-
-
-def test_refresh_button_sits_inside_the_actions_container(new_jira_client: JiraClientFactory):
-    response = new_jira_client().get(INCIDENTS_PATH)
-
-    form = page_forms(response.text, "post")[0]
-    buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
-    assert len(buttons) == 1
-    assert buttons[0]["attrs"].get("type") == "submit"
-    assert buttons[0]["parent"][0] == "div"
-    assert has_class(buttons[0]["parent"][1], "c-actions")
-
-
 def test_incidents_invalid_filter_value_is_not_echoed_raw(new_jira_client: JiraClientFactory):
     response = new_jira_client().get(INCIDENTS_PATH, params={"filter": SCRIPT})
 
@@ -590,33 +567,105 @@ def test_ticket_cells_do_not_wrap_except_the_summary(new_jira_client: JiraClient
         assert has_class(cell["attrs"], "c-nowrap") is not is_summary
 
 
-def test_refresh_form_shares_a_status_bar_with_the_updated_text(
+def refresh_buttons(html: str) -> list[dict]:
+    """Return the buttons of the page that post to the refresh route."""
+    return [
+        b
+        for b in parse_elements(without_theme_form(html), "button")
+        if b["attrs"].get("formaction") == REFRESH_PATH
+    ]
+
+
+def test_refresh_button_lives_in_the_filter_form_next_to_the_selector(
     new_jira_client: JiraClientFactory,
 ):
-    page = new_jira_client().get(INCIDENTS_PATH).text
+    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
 
-    bar = page_forms(page, "post")[0]["parent"]
-    assert bar[0] == "div"
-    assert has_class(bar[1], "c-status-bar")
-    bar_html = page.split('<div class="c-status-bar">', 1)[1]
-    text_part, form_part = bar_html.split(f'<form method="post" action="{REFRESH_PATH}"', 1)
-    assert "Incidencias abiertas" in text_part
-    assert UPDATED_TEXT in text_part
-    assert "<form" not in text_part
-    assert "Incidencias abiertas" not in form_part.split("</form>", 1)[0]
-
-
-def test_refresh_button_is_secondary_outline_and_keeps_its_form_attributes(
-    new_jira_client: JiraClientFactory,
-):
-    response = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS)
-
-    form = page_forms(response.text, "post")[0]
-    buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
+    buttons = refresh_buttons(html)
     assert len(buttons) == 1
-    assert buttons[0]["attrs"].get("class") == "secondary outline"
-    assert form["attrs"]["method"] == "post"
-    assert form["attrs"]["action"] == REFRESH_PATH
+    button = buttons[0]
+    assert inside_form(button, page_forms(html, "get")[0])
+    assert button["attrs"]["formmethod"] == "post"
+    assert button["attrs"]["formaction"] == REFRESH_PATH
+    assert button["attrs"]["type"] == "submit"
+    assert button["attrs"]["class"] == "secondary outline"
+    assert button["parent"][0] == "div"
+    assert has_class(button["parent"][1], "c-actions")
+    assert any(
+        tag == "div" and has_class(attrs, "c-row--toolbar") for tag, attrs in button["ancestors"]
+    )
+    assert html.index("</select>") < html.index(f'formaction="{REFRESH_PATH}"')
+
+
+def test_refresh_button_is_outside_the_results_and_no_form_posts_on_its_own(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
+
+    buttons = refresh_buttons(html)
+    assert len(buttons) == 1
+    assert not any(attrs.get("id") == RESULTS_ID for _, attrs in buttons[0]["ancestors"])
+    assert page_forms(html, "post") == []
+    assert [i for i in parse_elements(html, "input") if i["attrs"].get("type") == "hidden"] == []
+
+
+def test_status_bar_holds_only_the_text_without_buttons_or_forms(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    bars = [d for d in parse_elements(html, "div") if has_class(d["attrs"], "c-status-bar")]
+    assert len(bars) == 1
+    bar_html = html.split('<div class="c-status-bar">', 1)[1].split("</div>", 1)[0]
+    assert "Incidencias abiertas" in bar_html
+    assert UPDATED_TEXT in bar_html
+    assert "<form" not in bar_html
+    assert "<button" not in bar_html
+    inside_bar = [
+        e
+        for tag in ("form", "button")
+        for e in parse_elements(html, tag)
+        if any(t == "div" and has_class(a, "c-status-bar") for t, a in e["ancestors"])
+    ]
+    assert inside_bar == []
+
+
+def test_refresh_button_is_shown_whenever_jira_is_configured(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    ok = new_jira_client().get(INCIDENTS_PATH).text
+    invalid = new_jira_client().get(INCIDENTS_PATH, params={"filter": "range"}).text
+    fake_jira.search_body = {}
+    empty = new_jira_client().get(INCIDENTS_PATH).text
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    failed = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
+
+    for html in (ok, invalid, empty, failed):
+        assert len(refresh_buttons(html)) == 1
+
+
+def test_refresh_button_is_hidden_when_jira_is_not_configured(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False).get(INCIDENTS_PATH).text
+
+    assert NOT_CONFIGURED_TEXT in html
+    assert refresh_buttons(html) == []
+    assert ui_messages.REFRESH_BUTTON not in html
+
+
+def test_refresh_posted_from_the_filter_form_uses_the_selected_filter(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    client = new_jira_client()
+    client.get(INCIDENTS_PATH, params=MONTH_PARAMS)
+
+    response = post_form(client, app_url, REFRESH_PATH, {"filter": "current_month"})
+
+    assert response.status_code == OK_STATUS
+    assert len(fake_jira.jqls()) == 2
+    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfMonth()"))
+    assert "Mes en curso" in response.text
 
 
 def test_incidents_shows_a_tab_fieldset_with_legend_and_counted_labels(
