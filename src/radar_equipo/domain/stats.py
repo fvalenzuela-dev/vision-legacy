@@ -131,9 +131,8 @@ _PARTICIPANTS = (
     .group_by(RecordPerson.record_id)
     .subquery()
 )
-_PERSON_MINUTES = func.coalesce(
-    func.sum(Record.duration_min * func.coalesce(_PARTICIPANTS.c.participants, NO_PARTICIPANTS)),
-    0,
+_PERSON_MINUTES = func.sum(
+    Record.duration_min * func.coalesce(_PARTICIPANTS.c.participants, NO_PARTICIPANTS)
 )
 
 
@@ -173,7 +172,7 @@ def _members(session: Session, date_from: dt.date, date_to: dt.date) -> list[Mem
             Person.active,
             Record.kind,
             func.count(Record.id),
-            func.coalesce(func.sum(Record.duration_min), 0),
+            func.sum(Record.duration_min),
         )
         .select_from(Person)
         .outerjoin(RecordPerson, RecordPerson.person_id == Person.id)
