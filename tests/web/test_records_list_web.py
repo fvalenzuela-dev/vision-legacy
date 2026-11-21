@@ -1,0 +1,579 @@
+import csv
+import datetime as dt
+import io
+from collections.abc import Callable
+
+import httpx
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from radar_equipo.domain import catalog, records
+from radar_equipo.models import Record
+from radar_equipo.web import deps
+
+type ClientFactory = Callable[[], TestClient]
+
+OK_STATUS = 200
+SEE_OTHER_STATUS = 303
+BAD_REQUEST_STATUS = 400
+FORBIDDEN_STATUS = 403
+NOT_FOUND_STATUS = 404
+UNPROCESSABLE_STATUS = 422
+LIST_PATH = "/records"
+EXPORT_PATH = "/records/export.csv"
+NOW = dt.datetime(2026, 3, 1, 12, 0)
+LATER = dt.datetime(2026, 3, 5, 9, 30)
+MISSING_ID = 999
+PAGE_SIZE = 50
+BOM_BYTES = b"\xef\xbb\xbf"
+CSV_HEADERS = [
+    "Fecha",
+    "Tipo",
+    "Duración (min)",
+    "Personas",
+    "Área",
+    "Solicitante",
+    "Impacto",
+    "Descripción",
+    "Issues",
+]
+UPDATED_REDIRECT = "/records?done=updated"
+DELETED_REDIRECT = "/records?done=deleted"
+UPDATED_NOTICE = "El registro se actualizó correctamente."
+DELETED_NOTICE = "El registro se eliminó correctamente."
+CONFIRM_TEXT = "¿Eliminar este registro?"
+INVALID_DURATION_TEXT = "La duración debe estar entre 1 y 1440 minutos."
+INVALID_AREA_TEXT = "El área no existe o está inactiva. Elija una de la lista."
+INACTIVE_PERSON_TEXT = "Seleccione solo personas activas."
+EMPTY_TEXT = "No hay registros para los filtros elegidos."
+NEXT_PAGE_LINK = "page=2"
+PREVIOUS_PAGE_LINK = "page=1"
+SCRIPT = "<script>alert(1)</script>"
+ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
+
+
+def fixed_clock(moment: dt.datetime) -> Callable[[], Callable[[], dt.datetime]]:
+    """Build a dependency override that makes the app clock return ``moment``."""
+    return lambda: lambda: moment
+
+
+def add_record(session: Session, person_ids: list[int], **overrides: object) -> Record:
+    """Create a record for the given people with optional field overrides."""
+    values: dict[str, object] = {
+        "kind": "meeting",
+        "date": dt.date(2026, 3, 10),
+        "duration_min": 30,
+        "person_ids": person_ids,
+        "description": "Weekly sync",
+    }
+    values.update(overrides)
+    data = records.RecordInput.model_validate(values)
+    return records.create_record(session, data, clock=lambda: NOW)
+
+
+def post_form(
+    client: TestClient, app_url: str, path: str, data: dict[str, str | list[str]] | None = None
+) -> httpx.Response:
+    """POST a form with the app ``Origin`` without following redirects."""
+    return client.post(path, data=data or {}, headers={"Origin": app_url}, follow_redirects=False)
+
+
+def edit_form(person_id: int, **overrides: str | list[str]) -> dict[str, str | list[str]]:
+    """Build the data of a valid edit form for one person."""
+    data: dict[str, str | list[str]] = {
+        "kind": "emergency",
+        "date": "2026-03-12",
+        "duration_min": "45",
+        "person_ids": [str(person_id)],
+        "area": "",
+        "requester": "",
+        "impact": "",
+        "description": "Edited description",
+        "issue_key": [""],
+        "issue_relation": ["related"],
+    }
+    data.update(overrides)
+    return data
+
+
+def read_csv(response: httpx.Response) -> list[list[str]]:
+    """Parse the CSV body of a response (BOM and semicolon separator)."""
+    return list(csv.reader(io.StringIO(response.text.removeprefix("﻿")), delimiter=";"))
+
+
+def stored(session: Session, record_id: int) -> Record:
+    """Read a record straight from the database."""
+    session.expire_all()
+    record = session.scalars(select(Record).where(Record.id == record_id)).one()
+    return record
+
+
+def test_list_shows_every_active_record_in_a_full_page(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="Visible record")
+
+    response = new_client().get(LIST_PATH)
+
+    assert response.status_code == OK_STATUS
+    assert "<html" in response.text
+    assert "Visible record" in response.text
+    assert "Ana Activa" in response.text
+    assert 'id="records-table"' in response.text
+
+
+def test_list_filters_by_kind_and_person(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    luis = catalog.create_person(session, "Luis Lopez")
+    add_record(session, [ana.id], kind="emergency", description="Match record")
+    add_record(session, [luis.id], kind="emergency", description="Other person")
+    add_record(session, [ana.id], kind="meeting", description="Other kind")
+
+    response = new_client().get(LIST_PATH, params={"kind": "emergency", "person_id": ana.id})
+
+    assert "Match record" in response.text
+    assert "Other person" not in response.text
+    assert "Other kind" not in response.text
+
+
+def test_list_filters_by_dates_area_and_issue(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    area = catalog.create_area(session, "Soporte")
+    add_record(
+        session,
+        [ana.id],
+        date=dt.date(2026, 3, 10),
+        area_id=area.id,
+        issues=[{"issue_key": "PROJ-9", "relation": "related"}],
+        description="Match record",
+    )
+    add_record(session, [ana.id], date=dt.date(2026, 3, 10), description="No area")
+    add_record(session, [ana.id], date=dt.date(2026, 2, 1), area_id=area.id, description="Too old")
+
+    response = new_client().get(
+        LIST_PATH,
+        params={
+            "date_from": "2026-03-01",
+            "date_to": "2026-03-31",
+            "area_id": area.id,
+            "issue_key": "proj-9",
+        },
+    )
+
+    assert "Match record" in response.text
+    assert "No area" not in response.text
+    assert "Too old" not in response.text
+
+
+def test_blank_filters_from_the_form_are_ignored(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="Visible record")
+
+    response = new_client().get(
+        LIST_PATH,
+        params={
+            "date_from": "",
+            "date_to": "",
+            "kind": "",
+            "person_id": "",
+            "area_id": "",
+            "issue_key": "",
+        },
+    )
+
+    assert response.status_code == OK_STATUS
+    assert "Visible record" in response.text
+
+
+def test_htmx_request_returns_only_the_table_fragment(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="Visible record")
+
+    response = new_client().get(LIST_PATH, headers={"HX-Request": "true"})
+
+    assert response.status_code == OK_STATUS
+    assert "Visible record" in response.text
+    assert "<html" not in response.text
+    assert "<nav" not in response.text
+
+
+def test_list_shows_an_empty_message_without_records(new_client: ClientFactory):
+    response = new_client().get(LIST_PATH)
+
+    assert EMPTY_TEXT in response.text
+
+
+def test_invalid_filters_return_bad_request(new_client: ClientFactory):
+    client = new_client()
+    invalid_queries = [
+        {"kind": "party"},
+        {"date_from": "not-a-date"},
+        {"date_to": "2026-13-45"},
+        {"person_id": "abc"},
+        {"area_id": "-1"},
+        {"page": "0"},
+        {"page": "abc"},
+    ]
+
+    codes = [client.get(LIST_PATH, params=query).status_code for query in invalid_queries]
+
+    assert codes == [BAD_REQUEST_STATUS] * len(invalid_queries)
+
+
+def test_list_paginates_by_fifty_keeping_the_filters(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    for index in range(PAGE_SIZE + 1):
+        add_record(session, [ana.id], description=f"Item {index:03d}")
+    client = new_client()
+
+    first = client.get(LIST_PATH, params={"kind": "meeting"})
+    second = client.get(LIST_PATH, params={"kind": "meeting", "page": "2"})
+
+    assert f"{NEXT_PAGE_LINK}" in first.text
+    assert "kind=meeting" in first.text
+    assert "Item 000" not in first.text
+    assert "Item 000" in second.text
+    assert NEXT_PAGE_LINK not in second.text
+    assert PREVIOUS_PAGE_LINK in second.text
+
+
+def test_list_escapes_user_text(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description=SCRIPT)
+
+    response = new_client().get(LIST_PATH)
+
+    assert SCRIPT not in response.text
+    assert ESCAPED_SCRIPT in response.text
+
+
+def test_list_links_to_edit_delete_with_confirmation_and_export(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+
+    response = new_client().get(LIST_PATH, params={"kind": "meeting"})
+
+    assert f'href="/records/{record.id}/edit"' in response.text
+    assert f'action="/records/{record.id}/delete"' in response.text
+    assert CONFIRM_TEXT in response.text
+    assert f'href="{EXPORT_PATH}?kind=meeting"' in response.text
+
+
+def test_layout_menu_links_to_the_records_screen(new_client: ClientFactory):
+    response = new_client().get(LIST_PATH)
+
+    assert f'href="{LIST_PATH}"' in response.text
+    assert "Registros" in response.text
+
+
+def test_list_shows_the_done_notices_and_ignores_unknown_ones(new_client: ClientFactory):
+    client = new_client()
+
+    updated = client.get(LIST_PATH, params={"done": "updated"})
+    deleted = client.get(LIST_PATH, params={"done": "deleted"})
+    unknown = client.get(LIST_PATH, params={"done": "other"})
+
+    assert UPDATED_NOTICE in updated.text
+    assert DELETED_NOTICE in deleted.text
+    assert UPDATED_NOTICE not in unknown.text
+    assert DELETED_NOTICE not in unknown.text
+
+
+def test_edit_form_is_preloaded_with_the_record_and_posts_to_its_id(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    area = catalog.create_area(session, "Soporte")
+    record = add_record(
+        session,
+        [ana.id],
+        area_id=area.id,
+        requester="Marta",
+        description="Original text",
+        date=dt.date(2026, 3, 10),
+    )
+
+    response = new_client().get(f"/records/{record.id}/edit")
+
+    assert response.status_code == OK_STATUS
+    assert f'action="/records/{record.id}"' in response.text
+    assert 'value="2026-03-10"' in response.text
+    assert "Original text" in response.text
+    assert 'value="Soporte"' in response.text
+    assert 'value="Marta"' in response.text
+
+
+def test_edit_form_keeps_people_and_area_that_were_deactivated_since(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    old = catalog.create_person(session, "Iván Inactivo")
+    area = catalog.create_area(session, "Antigua")
+    record = add_record(session, [ana.id, old.id], area_id=area.id)
+    catalog.deactivate_person(session, old.id)
+    catalog.deactivate_area(session, area.id)
+
+    response = new_client().get(f"/records/{record.id}/edit")
+
+    assert "Iván Inactivo" in response.text
+    assert f'value="{old.id}" checked' in response.text
+
+
+def test_edit_form_of_a_missing_or_deleted_record_is_not_found(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+    alive = add_record(session, [ana.id])
+    records.soft_delete_record(session, record.id, clock=lambda: LATER)
+    client = new_client()
+
+    found = client.get(f"/records/{alive.id}/edit")
+    missing = client.get(f"/records/{MISSING_ID}/edit")
+    deleted = client.get(f"/records/{record.id}/edit")
+
+    assert found.status_code == OK_STATUS
+    assert (missing.status_code, deleted.status_code) == (NOT_FOUND_STATUS, NOT_FOUND_STATUS)
+
+
+def test_update_saves_the_changes_and_touches_updated_at(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+    client = new_client()
+    client.app.dependency_overrides[deps.get_clock] = fixed_clock(LATER)
+
+    response = post_form(client, app_url, f"/records/{record.id}", edit_form(ana.id))
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert response.headers["location"] == UPDATED_REDIRECT
+    saved = stored(session, record.id)
+    assert saved.kind == "emergency"
+    assert saved.date == dt.date(2026, 3, 12)
+    assert saved.duration_min == 45
+    assert saved.description == "Edited description"
+    assert saved.updated_at == LATER
+
+
+def test_update_keeps_a_deactivated_area_and_person_when_unchanged(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    old = catalog.create_person(session, "Iván Inactivo")
+    area = catalog.create_area(session, "Antigua")
+    record = add_record(session, [old.id], area_id=area.id)
+    catalog.deactivate_person(session, old.id)
+    catalog.deactivate_area(session, area.id)
+
+    response = post_form(
+        new_client(), app_url, f"/records/{record.id}", edit_form(old.id, area="Antigua")
+    )
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert stored(session, record.id).area_id == area.id
+
+
+def test_update_with_invalid_data_shows_errors_keeping_the_values(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+
+    response = post_form(
+        new_client(),
+        app_url,
+        f"/records/{record.id}",
+        edit_form(ana.id, duration_min="0", description="Typed text"),
+    )
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert INVALID_DURATION_TEXT in response.text
+    assert "Typed text" in response.text
+    assert f'action="/records/{record.id}"' in response.text
+    assert stored(session, record.id).description == "Weekly sync"
+
+
+def test_update_with_an_unknown_area_or_inactive_new_person_shows_errors(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    inactive = catalog.create_person(session, "Iván Inactivo")
+    catalog.deactivate_person(session, inactive.id)
+    record = add_record(session, [ana.id])
+    client = new_client()
+    path = f"/records/{record.id}"
+
+    area_error = post_form(client, app_url, path, edit_form(ana.id, area="Nowhere"))
+    person_error = post_form(client, app_url, path, edit_form(inactive.id))
+
+    assert area_error.status_code == UNPROCESSABLE_STATUS
+    assert INVALID_AREA_TEXT in area_error.text
+    assert person_error.status_code == UNPROCESSABLE_STATUS
+    assert INACTIVE_PERSON_TEXT in person_error.text
+
+
+def test_update_of_a_deleted_or_missing_record_is_not_found(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+    alive = add_record(session, [ana.id])
+    records.soft_delete_record(session, record.id, clock=lambda: LATER)
+    client = new_client()
+
+    updated = post_form(client, app_url, f"/records/{alive.id}", edit_form(ana.id))
+    deleted = post_form(client, app_url, f"/records/{record.id}", edit_form(ana.id))
+    missing = post_form(client, app_url, f"/records/{MISSING_ID}", edit_form(ana.id))
+
+    assert updated.status_code == SEE_OTHER_STATUS
+    assert (deleted.status_code, missing.status_code) == (NOT_FOUND_STATUS, NOT_FOUND_STATUS)
+
+
+def test_delete_hides_the_record_from_list_and_csv_but_keeps_it_stored(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id], description="Doomed record")
+    client = new_client()
+    client.app.dependency_overrides[deps.get_clock] = fixed_clock(LATER)
+
+    response = post_form(client, app_url, f"/records/{record.id}/delete")
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert response.headers["location"] == DELETED_REDIRECT
+    assert "Doomed record" not in client.get(LIST_PATH).text
+    assert "Doomed record" not in client.get(EXPORT_PATH).text
+    assert stored(session, record.id).deleted_at == LATER
+
+
+def test_delete_of_a_missing_or_already_deleted_record_is_not_found(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+    alive = add_record(session, [ana.id])
+    records.soft_delete_record(session, record.id, clock=lambda: LATER)
+    client = new_client()
+
+    removed = post_form(client, app_url, f"/records/{alive.id}/delete")
+    again = post_form(client, app_url, f"/records/{record.id}/delete")
+    missing = post_form(client, app_url, f"/records/{MISSING_ID}/delete")
+
+    assert removed.status_code == SEE_OTHER_STATUS
+    assert (again.status_code, missing.status_code) == (NOT_FOUND_STATUS, NOT_FOUND_STATUS)
+
+
+def test_delete_without_the_app_origin_is_rejected(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+
+    response = new_client().post(
+        f"/records/{record.id}/delete",
+        headers={"Origin": "http://evil.example"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == FORBIDDEN_STATUS
+    assert stored(session, record.id).deleted_at is None
+
+
+def test_export_returns_the_filtered_rows_as_csv_with_a_dated_filename(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    luis = catalog.create_person(session, "Luis Lopez")
+    area = catalog.create_area(session, "Soporte")
+    add_record(
+        session,
+        [ana.id, luis.id],
+        kind="emergency",
+        area_id=area.id,
+        requester="Marta",
+        impact="High",
+        description="Filtered record",
+        issues=[
+            {"issue_key": "PROJ-1", "relation": "related"},
+            {"issue_key": "PROJ-2", "relation": "blocked"},
+        ],
+    )
+    add_record(session, [ana.id], kind="meeting", description="Excluded record")
+
+    response = new_client().get(
+        EXPORT_PATH,
+        params={"kind": "emergency", "date_from": "2026-03-01", "date_to": "2026-03-31"},
+    )
+
+    assert response.status_code == OK_STATUS
+    assert response.headers["content-type"].startswith("text/csv")
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="registros_2026-03-01_2026-03-31.csv"'
+    )
+    assert response.content.startswith(BOM_BYTES)
+    assert read_csv(response) == [
+        CSV_HEADERS,
+        [
+            "2026-03-10",
+            "Emergencia",
+            "30",
+            "Ana Activa, Luis Lopez",
+            "Soporte",
+            "Marta",
+            "High",
+            "Filtered record",
+            "PROJ-1, PROJ-2",
+        ],
+    ]
+
+
+def test_export_without_dates_uses_placeholders_in_the_filename(new_client: ClientFactory):
+    response = new_client().get(EXPORT_PATH)
+
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="registros_inicio_fin.csv"'
+    )
+    assert read_csv(response) == [CSV_HEADERS]
+
+
+def test_export_includes_every_page_of_the_filtered_records(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    for index in range(PAGE_SIZE + 1):
+        add_record(session, [ana.id], description=f"Item {index:03d}")
+
+    response = new_client().get(EXPORT_PATH)
+
+    assert len(read_csv(response)) == PAGE_SIZE + 2
+
+
+def test_export_neutralizes_cells_that_could_run_as_formulas(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="=HYPERLINK(1)", requester="@cmd")
+
+    rows = read_csv(new_client().get(EXPORT_PATH))
+
+    assert rows[1][5] == "'@cmd"
+    assert rows[1][7] == "'=HYPERLINK(1)"
+
+
+def test_export_with_invalid_filters_is_a_bad_request(new_client: ClientFactory):
+    response = new_client().get(EXPORT_PATH, params={"kind": "party"})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+
+
+def test_export_matches_the_rows_of_the_list(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="First", date=dt.date(2026, 3, 9))
+    add_record(session, [ana.id], description="Second", date=dt.date(2026, 3, 11))
+    client = new_client()
+
+    listing = client.get(LIST_PATH).text
+    exported = [row[7] for row in read_csv(client.get(EXPORT_PATH))[1:]]
+
+    assert exported == ["Second", "First"]
+    assert listing.index("Second") < listing.index("First")
