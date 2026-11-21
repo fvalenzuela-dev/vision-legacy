@@ -73,13 +73,9 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 | 7 | 8 | Va sola: layout base, HTMX y la pantalla de Configuración ya suman 8 archivos. |
 | 8 | 9 | Va sola: el formulario de registro supera el tope si se suma al listado. |
 | 9 | 10 | Va sola: tiene una ❓ decisión pendiente (formato del CSV). |
-| 10 | 11 | Va sola: es crítica (`T-11`, cálculo de estadísticas). |
-| 11 | 12 | Va sola: con la 13 (crítica) no puede ir. |
-| 12 | 13 | Va sola: es crítica (`T-11`, composición segura de la JQL). |
-| 13 | 14 | Va sola: el cliente Jira con sus pruebas ronda las 400 líneas. |
-| 14 | 15 | Va sola: el servicio de caché con sus pruebas ronda las 400 líneas. |
-| 15 | 16 | Va sola: requiere una prueba manual del líder contra su Jira real. |
-| 16 | 17 | Va sola: es la última y ya usa el tope de 8 archivos (dominio, web, pruebas y documentación). |
+| 10 | 11, 12 | Por autorización del usuario (tope de ~1500 líneas y ~20 archivos, sin contar `uv.lock` ni `*.min.js`, y críticas agrupables): el dominio de estadísticas y su pantalla forman un bloque (~11 archivos); la 11 sigue siendo crítica, con su mutación (`T-11`) y su veredicto propio, y la 12 solo consume `compute_stats`, cuya forma fija la etapa 11. |
+| 11 | 13, 14, 15 | Por autorización del usuario (mismo tope ampliado; críticas agrupables): las tres piezas internas de Jira sin pantalla (~9 archivos, todo con `httpx.MockTransport` y SQLite temporal); la 13 conserva su mutación sobre `jql.py` y su veredicto propio, y la 15 usa las interfaces de la 13 y la 14 que este plan ya fija. |
+| 12 | 16, 17 | Por autorización del usuario (mismo tope ampliado; la etapa con prueba manual puede compartir tanda): cierre de las pantallas de Jira (~16 archivos). La 17 no depende de la 16 (usa la 12 y la 15), así que la prueba manual del líder de la 16 se hace al final de la ronda de revisión de la tanda, después de las verificaciones automáticas de ambas; cada etapa tiene su veredicto propio. Si el diff supera ~1500 líneas, la 17 pasa a una tanda 13. |
 
 ## Etapas
 
@@ -558,7 +554,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 
 ### Etapa 12 — Pantalla "Estadísticas" y exportación CSV
 **Estado:** ⬜ Pendiente
-**Tanda:** 11
+**Tanda:** 10
 
 **Qué vamos a hacer:** creamos `GET /stats?from=&to=` (por defecto, los últimos 30 días hasta hoy en Santiago), con tablas del equipo, por miembro (selector de persona que filtra con HTMX), top de áreas, solicitantes e issues, y la serie semanal. `GET /stats/export.csv?from=&to=&section=` exporta una sección (`by_kind`, `by_member`, `areas`, `requesters`, `issues`, `weekly`; enum cerrado), reutilizando `csv_export.py`. El conteo de tickets de Jira llega en la etapa 17.
 
@@ -598,7 +594,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 
 ### Etapa 13 — Composición segura de la JQL
 **Estado:** ⬜ Pendiente
-**Tanda:** 12
+**Tanda:** 11
 
 **Qué vamos a hacer:** agregamos `jira/jql.py`, sin red, con:
 - El enum `JiraFilter` (`open`, `week`, `month`, `year`, `range`).
@@ -644,7 +640,7 @@ El rango reutiliza `validate_period()` de la etapa 11.
 
 ### Etapa 14 — Cliente Jira Cloud de solo lectura
 **Estado:** ⬜ Pendiente
-**Tanda:** 13
+**Tanda:** 11
 
 **Qué vamos a hacer:** agregamos `jira/client.py` con `JiraClient`, que expone **solo** `search_issues(jql)`, `validate_jql(jql)` y `search_users(query)`. Usa httpx con basic auth, timeout `JIRA_TIMEOUT_S` y un `transport` inyectable para las pruebas.
 - **`search_issues`:** `POST /rest/api/3/search/jql`, con `fields` = `summary`, `status`, `assignee`, `priority`, `created`, `updated` y `resolutiondate`, y `maxResults` 100. Pagina con `nextPageToken` hasta que no haya más páginas. Corta con `truncated=True` si llega a 20 páginas o si un token se repite.
@@ -698,7 +694,7 @@ El rango reutiliza `validate_period()` de la etapa 11.
 
 ### Etapa 15 — Servicio de incidencias con caché y reparto
 **Estado:** ⬜ Pendiente
-**Tanda:** 14
+**Tanda:** 11
 
 **Qué vamos a hacer:** agregamos `jira/incidents.py` con `IncidentService.get_incidents(filter, date_from, date_to, force_refresh) -> IncidentsView`.
 - **JQL:** compone la JQL final (etapa 13) y busca en `jira_snapshot` por `cache_key`.
@@ -748,7 +744,7 @@ El rango reutiliza `validate_period()` de la etapa 11.
 
 ### Etapa 16 — Pantalla "Incidencias Jira" y estado de la conexión
 **Estado:** ⬜ Pendiente
-**Tanda:** 15
+**Tanda:** 12
 
 **Qué vamos a hacer:** creamos `GET /incidents?filter=open|week|month|year|range&from=&to=` (un valor fuera del enum o un rango inválido → `400`), con secciones por miembro, "Sin asignar" y "Asignadas a personas fuera del catálogo". Cada fila muestra la clave con su enlace, resumen, estado, prioridad, creación y última actualización. Agregamos el botón "Registrar tiempo" (enlace a `/records/new?issue_key=KEY`), el texto "Actualizado a las HH:MM" (hora de Santiago), los avisos de datos antiguos, tope alcanzado y error (`401`/`403` → "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."; `400` → el error de JQL), y "Refrescar" con `POST /incidents/refresh`.
 - **Al arrancar** (lifespan), si Jira está configurado, se valida la JQL base con `validate_jql`. El resultado queda en `app.state`, y un fallo no detiene la app.
@@ -799,7 +795,7 @@ El rango reutiliza `validate_period()` de la etapa 11.
 
 ### Etapa 17 — Resumen del período (JSON) y tickets por persona en Estadísticas
 **Estado:** ⬜ Pendiente
-**Tanda:** 16
+**Tanda:** 12
 
 **Qué vamos a hacer:** agregamos `domain/summary.py` con `build_period_summary(session, date_from, date_to, jira_filter, incident_service) -> PeriodSummary` (Pydantic), que reúne:
 - **`stats`:** el `StatsReport` de la etapa 11.
