@@ -414,3 +414,60 @@ def test_requesters_that_are_empty_or_only_spaces_are_ignored_even_when_stored_t
     result = report(session).requesters
 
     assert [item.requester for item in result] == ["ventas"]
+
+
+def test_period_totals_sum_records_minutes_and_people_with_records(
+    session: Session, ana: int, luis: int, eva: int
+):
+    add(session, [ana, luis], minutes=60)
+    add(session, [ana], minutes=30)
+    add(session, [eva], minutes=15)
+    catalog.deactivate_person(session, eva)
+
+    totals = stats.period_totals(report(session))
+
+    assert totals.record_count == 3
+    assert totals.minutes == 105
+    assert totals.person_minutes == 165
+    assert totals.people_with_records == 3
+
+
+def test_period_totals_ignore_active_people_without_records(session: Session, ana: int, luis: int):
+    add(session, [ana], minutes=60)
+
+    totals = stats.period_totals(report(session))
+
+    assert totals.people_with_records == 1
+
+
+def test_period_totals_ignore_deleted_records_and_their_only_participant(
+    session: Session, ana: int, luis: int
+):
+    add(session, [ana], minutes=60)
+    deleted_id = add(session, [luis], minutes=45)
+    records.soft_delete_record(session, deleted_id, clock=lambda: NOW)
+    session.commit()
+
+    totals = stats.period_totals(report(session))
+
+    assert (totals.record_count, totals.minutes, totals.person_minutes) == (1, 60, 60)
+    assert totals.people_with_records == 1
+
+
+def test_period_totals_of_an_empty_period_are_zero(session: Session, ana: int):
+    totals = stats.period_totals(report(session))
+
+    assert totals == stats.PeriodTotals(
+        record_count=0, minutes=0, person_minutes=0, people_with_records=0
+    )
+
+
+def test_period_totals_match_the_team_figures_of_the_report(session: Session, ana: int, luis: int):
+    add(session, [ana, luis], minutes=60)
+    result = report(session)
+
+    totals = stats.period_totals(result)
+
+    assert totals.record_count == result.team.record_count
+    assert totals.minutes == result.team.minutes
+    assert totals.person_minutes == result.team.person_minutes
