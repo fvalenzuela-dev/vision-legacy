@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, set_record_area
+from issue_sql import insert_record_issue
 from jira_fakes import ANA_ACCOUNT, NOW, FakeJira, jira_settings
 from person_sql import set_account
 from radar_equipo.config import Settings
@@ -60,8 +61,8 @@ def team(session: Session) -> dict[str, int]:
         [ana.id, luis.id],
         requester="Gerencia",
         impact="High",
-        issues=[{"issue_key": "PROJ-1", "relation": "blocked"}],
     )
+    insert_record_issue(session, with_area.id, "PROJ-1", "blocked")
     set_record_area(session, with_area.id, insert_area(session, "Support"))
     add_record(session, [luis.id], kind="emergency", duration_min=30, description="Outage")
     return {"ana": ana.id, "luis": luis.id}
@@ -110,9 +111,7 @@ def test_summary_record_carries_every_field(
     assert meeting.requester == "Gerencia"
     assert meeting.impact == "High"
     assert meeting.description == "Weekly sync"
-    assert [(link.issue_key, link.relation) for link in meeting.issues] == [("PROJ-1", "blocked")]
-    emergency = next(item for item in result.records if item.kind == "emergency")
-    assert emergency.issues == []
+    assert "issues" not in meeting.model_dump()
 
 
 def test_summary_ticket_carries_the_issue_fields(
@@ -251,5 +250,28 @@ def test_summary_dump_has_no_areas_even_when_the_record_has_an_area_id(
     assert dumped["stats"]["team"]["person_minutes"] == 150
     assert [item["name"] for item in dumped["stats"]["members"]] == ["Ana", "Luis"]
     assert dumped["stats"]["requesters"][0]["requester"] == "gerencia"
-    assert dumped["stats"]["issues"][0]["issue_key"] == "PROJ-1"
     assert len(dumped["stats"]["weekly"]) > 0
+
+
+def test_summary_record_has_no_issues_field_nor_link_model():
+    assert "issues" not in summary.SummaryRecord.model_fields
+    assert not hasattr(summary, "SummaryIssueLink")
+
+
+def test_summary_dump_has_no_issues_even_when_a_record_has_a_legacy_link(
+    session: Session, team: dict[str, int], fake_jira: FakeJira
+):
+    result = build(session, make_service(session, fake_jira))
+
+    dumped = result.model_dump()
+    assert "issues" not in dumped["stats"]
+    assert all("issues" not in item for item in dumped["records"])
+    assert dumped["stats"]["team"]["person_minutes"] == 150
+    assert [item["name"] for item in dumped["stats"]["members"]] == ["Ana", "Luis"]
+    assert dumped["stats"]["requesters"][0]["requester"] == "gerencia"
+    assert len(dumped["stats"]["weekly"]) > 0
+    assert [ticket["issue_key"] for ticket in dumped["jira"]["tickets"]] == [
+        "OPS-1",
+        "OPS-2",
+        "OPS-3",
+    ]
