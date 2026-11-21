@@ -465,7 +465,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 - Documentación al día: `README.md` explica cómo registrar actividades.
 
 ### Etapa 10 — Pantalla "Registros": listado, edición, borrado y CSV
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 9
 
 **Qué vamos a hacer:** creamos el listado con filtros (rango de fechas, tipo, persona, área e issue; HTMX actualiza la tabla sin recargar), la paginación, la edición (reutiliza `record_form.html`), el borrado lógico con confirmación y `GET /records/export.csv`, que exporta lo filtrado. Creamos el helper compartido `web/csv_export.py` (decisión 9).
@@ -879,3 +879,4 @@ Agregamos `GET /stats/summary.json?from=&to=&jira_filter=` (descarga `resumen_<d
 - Tanda 6 (E7): base `ce39ab1` · E7 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. El campo de issue se llama `issue_key`. Menores: `NOT_FOUND_MESSAGE` dice "Catalog entry" también para registros; declarar `pydantic` explícito en `pyproject.toml`; `list_records` con `kind: str` (tipar `RecordKind`) y sin validar `page >= 1` (validar en la web, etapa 10).
 - Tanda 7 (E8): base `1aefb8e` · E8 APROBADA (reviewer 0.86, test-reviewer 0.92) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E7 (`pydantic` explícito, commit `39978f0`). Menores: atomicidad persona + accountId compensada en la web (mover al dominio: `create_person`/`update_person` con `jira_account_id`); búsqueda 404 duplicada en la ruta; plantillas con literales de acciones y rutas; AGENTS.md sin `web/ui_messages.py` ni `web/deps.py` en "Estructura" y una línea > 100 caracteres.
 - Tanda 8 (E9): base `c92dbb8` · E9 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E8 (AGENTS.md, commit `3dfc04e`) y la corrección de un bug de E7 (textos opcionales en blanco en `RecordInput`, regresión `ff73c62`). Menores: el tope de 10 issues en la precarga depende solo del recorte de `_render_form`; los issues copiados se ordenan por clave; mensaje poco preciso ante un id de persona no numérico.
+- Tanda 9 (E10): base `78bf855` · E10 APROBADA (reviewer 0.85, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E7 (`kind: RecordKind`, `page >= 1`; commits `129f145`, `e6241b2`). Pendiente: prueba manual del CSV en Excel por el usuario. Menores: separador `', '` repetido en la plantilla; README no menciona tab/CR en la neutralización; restauración de historial HTMX sin caché devuelve solo el fragmento; tras editar/borrar se pierden los filtros; página vacía si el total es múltiplo de 50.
