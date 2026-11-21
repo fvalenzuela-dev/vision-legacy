@@ -19,3 +19,15 @@ def test_run_binds_to_loopback_and_configured_port(monkeypatch: pytest.MonkeyPat
 
 def test_run_has_no_parameter_to_change_the_host():
     assert not inspect.signature(main.run).parameters
+
+
+def test_run_builds_the_app_with_the_configured_port(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("RADAR_PORT", "8123")
+
+    with (
+        patch("radar_equipo.main.uvicorn.run"),
+        patch("radar_equipo.main.create_app") as create_app,
+    ):
+        main.run()
+
+    create_app.assert_called_once_with(port=8123)
