@@ -34,8 +34,9 @@ Todas las variables son opcionales:
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
 | `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
 
-Jira es opcional: sin ninguna variable `JIRA_*` la aplicación arranca sin esa función, pero si
-define alguna deben estar definidas `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` y `JIRA_JQL`.
+Jira es opcional: sin ninguna de esas variables la aplicación arranca sin esa función, pero si
+define alguna de `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` o `JIRA_JQL`, deben estar las
+cuatro.
 
 ## Uso
 
