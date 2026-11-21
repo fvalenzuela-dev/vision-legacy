@@ -1,6 +1,7 @@
 """Read-only Jira Cloud client.
 
-The client exposes only searches. Nothing here writes to Jira, and the API token
+The client exposes only reads: searches and the lookup of the account behind the API token.
+Nothing here writes to Jira, and the API token
 is never logged, shown in an error message or included in a ``repr``.
 """
 
@@ -29,6 +30,7 @@ from radar_equipo.models import EMAIL_MAX_LENGTH
 logger = logging.getLogger(__name__)
 
 SEARCH_PATH = "/rest/api/3/search/jql"
+MYSELF_PATH = "/rest/api/3/myself"
 SEARCH_FIELDS = [
     "summary",
     "status",
@@ -38,11 +40,13 @@ SEARCH_FIELDS = [
     "updated",
     "resolutiondate",
     "issuelinks",
+    "comment",
 ]
 ASSIGNEE_FIELDS = ["assignee"]
 PAGE_SIZE = 100
 MAX_PAGES = 20
 ATLASSIAN_ACCOUNT_TYPE = "atlassian"
+APP_ACCOUNT_TYPE = "app"
 DONE_CATEGORY_KEY = "done"
 OUTWARD_SIDE = "outward"
 INWARD_SIDE = "inward"
@@ -105,6 +109,16 @@ class LinkedIssue(BaseModel):
     done: bool
 
 
+class LastComment(BaseModel):
+    """Author and date of the last comment of an issue; the text is never kept."""
+
+    model_config = ConfigDict(frozen=True)
+
+    author_account_id: str | None
+    author_name: str | None
+    created: str | None
+
+
 class JiraIssue(BaseModel):
     """Issue fields used by the application."""
 
@@ -120,6 +134,8 @@ class JiraIssue(BaseModel):
     updated: str | None
     resolved: str | None
     links: tuple[LinkedIssue, ...] = ()
+    last_comment: LastComment | None = None
+    comments_incomplete: bool = False
 
 
 class JiraUser(BaseModel):
@@ -233,12 +249,57 @@ def _parse_links(raw: Any) -> tuple[LinkedIssue, ...]:
     return tuple(link for link in map(_parse_link, raw) if link is not None)
 
 
+def _parse_comment(raw: Any) -> LastComment | None:
+    """Convert a raw comment keeping only author and date; one from an ``app`` account is skipped.
+
+    The body is never read.
+    """
+    comment = _mapping(raw)
+    author = _mapping(comment.get("author"))
+    if author.get("accountType") == APP_ACCOUNT_TYPE:
+        return None
+    account_id = author.get("accountId")
+    name = author.get("displayName")
+    created = comment.get("created")
+    return LastComment(
+        author_account_id=account_id if isinstance(account_id, str) else None,
+        author_name=name if isinstance(name, str) else None,
+        created=created if isinstance(created, str) else None,
+    )
+
+
+def _parse_last_comment(raw: Any) -> tuple[LastComment | None, bool]:
+    """Pick the newest comment that is not from an ``app`` account.
+
+    Jira lists comments from the oldest to the newest. If the list arrived cut short (``total``
+    is larger than what was received) the newest one is unknown, so the result is ``None`` flagged
+    as incomplete instead of a wrong "last" comment.
+
+    Returns:
+        The last comment (or ``None``) and whether the comment list was incomplete.
+    """
+    field = _mapping(raw)
+    comments = field.get("comments")
+    if not isinstance(comments, list):
+        return None, False
+    total = field.get("total")
+    start = field.get("startAt", 0)
+    if isinstance(total, int) and isinstance(start, int) and total > start + len(comments):
+        return None, True
+    for comment in reversed(comments):
+        parsed = _parse_comment(comment)
+        if parsed is not None:
+            return parsed, False
+    return None, False
+
+
 def _parse_issue(raw: Any) -> JiraIssue:
     """Convert a raw Jira issue, raising ``JiraUnavailableError`` if it is malformed."""
     try:
         fields = raw["fields"]
         assignee = fields.get("assignee") or {}
         priority = fields.get("priority") or {}
+        last_comment, comments_incomplete = _parse_last_comment(fields.get("comment"))
         return JiraIssue(
             issue_key=raw["key"],
             summary=fields["summary"],
@@ -250,6 +311,8 @@ def _parse_issue(raw: Any) -> JiraIssue:
             updated=fields.get("updated"),
             resolved=fields.get("resolutiondate"),
             links=_parse_links(fields.get("issuelinks")),
+            last_comment=last_comment,
+            comments_incomplete=comments_incomplete,
         )
     except (KeyError, TypeError, AttributeError, ValidationError) as error:
         raise _unavailable(JIRA_MALFORMED_REASON) from error
@@ -315,6 +378,7 @@ class JiraClient:
         self._timeout = float(settings.jira_timeout_s)
         self._transport = transport
         self._sleep = sleep
+        self._account_id: str | None = None
 
     def _send(
         self,
@@ -438,6 +502,27 @@ class JiraClient:
             seen_tokens.add(token)
             body = {**body, "nextPageToken": token}
         return parsed, True
+
+    def current_account_id(self) -> str:
+        """Return the ``accountId`` behind the API token (``GET /rest/api/3/myself``).
+
+        It is a read. The answer is remembered by the instance; a failure is not remembered, so
+        the next call asks again.
+
+        Returns:
+            The account id of the user the client logs in as.
+
+        Raises:
+            JiraAuthError: If Jira rejects the login.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
+        """
+        if self._account_id is None:
+            data = _json_body(self._request("GET", MYSELF_PATH))
+            account_id = _mapping(data).get("accountId")
+            if not isinstance(account_id, str) or not account_id:
+                raise _unavailable(JIRA_MALFORMED_REASON)
+            self._account_id = account_id
+        return self._account_id
 
     def list_project_assignees(self, project_key: str) -> ProjectUsers:
         """List the people assigned to recent issues of a project (``atlassian`` accounts only).

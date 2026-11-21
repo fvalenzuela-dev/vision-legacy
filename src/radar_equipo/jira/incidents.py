@@ -33,7 +33,7 @@ from radar_equipo.models import JiraSnapshot, utc_now
 from radar_equipo.web import ui_messages
 
 MAX_CACHED_KEYS = 20
-PAYLOAD_VERSION = 2
+PAYLOAD_VERSION = 3
 BROWSE_URL = "{base_url}/browse/{issue_key}"
 WARNING_TIME_FORMAT = "%d-%m-%Y %H:%M"
 MAX_TICKETS = MAX_PAGES * PAGE_SIZE
@@ -73,12 +73,14 @@ class IncidentTicket(JiraIssue):
     """Issue with its link to the Jira site, its linked issues and their counts.
 
     ``links`` lists the open linked issues first, keeping Jira's order inside each group.
+    ``comment_unseen`` is true when the last comment is from an account other than the viewer's.
     """
 
     url: str
     links: tuple[IncidentLink, ...] = ()
     linked_total: int = 0
     linked_open: int = 0
+    comment_unseen: bool = False
 
 
 class PersonIncidents(BaseModel):
@@ -209,6 +211,7 @@ class _Payload(BaseModel):
     """Content stored in ``JiraSnapshot.issues_json``."""
 
     version: int = 1
+    viewer_account_id: str | None = None
     truncated: bool
     issues: list[JiraIssue]
 
@@ -328,10 +331,16 @@ class IncidentService:
                 self._session.commit()
                 return self._build_view(label, snapshot.fetched_at, payload)
         try:
+            viewer_account_id = self._client.current_account_id()
             result = self._client.search_issues(final_jql)
         except JiraError as error:
             return self._handle_failure(error, key, label, final_jql, now, snapshot, payload)
-        stored = _Payload(version=PAYLOAD_VERSION, truncated=result.truncated, issues=result.issues)
+        stored = _Payload(
+            version=PAYLOAD_VERSION,
+            viewer_account_id=viewer_account_id,
+            truncated=result.truncated,
+            issues=result.issues,
+        )
         self._save(key, label, final_jql, now, stored.model_dump_json(), None)
         return self._build_view(label, now, stored)
 
@@ -408,7 +417,7 @@ class IncidentService:
 
     def _build_view(self, label: str, fetched_at: dt.datetime, payload: _Payload) -> IncidentsView:
         """Build the view of a payload, distributing its tickets."""
-        tickets = [self._ticket(issue) for issue in payload.issues]
+        tickets = [self._ticket(issue, payload.viewer_account_id) for issue in payload.issues]
         unassigned, people, outside = self._distribute(tickets)
         warnings = [ui_messages.TRUNCATED_WARNING.format(max_tickets=MAX_TICKETS)]
         return IncidentsView(
@@ -422,8 +431,14 @@ class IncidentService:
             outside=outside,
         )
 
-    def _ticket(self, issue: JiraIssue) -> IncidentTicket:
-        """Attach the browse links and the linked-issue counts to an issue."""
+    def _ticket(self, issue: JiraIssue, viewer_account_id: str | None) -> IncidentTicket:
+        """Attach the browse links, the linked-issue counts and the unseen-comment flag."""
+        last_comment = issue.last_comment
+        comment_unseen = (
+            last_comment is not None
+            and viewer_account_id is not None
+            and last_comment.author_account_id != viewer_account_id
+        )
         base_url = self._settings.jira_base_url or ""
         ordered = sorted(issue.links, key=lambda link: link.done)
         links = tuple(
@@ -436,6 +451,7 @@ class IncidentService:
             links=links,
             linked_total=len(links),
             linked_open=sum(1 for link in links if not link.done),
+            comment_unseen=comment_unseen,
         )
 
     def _distribute(

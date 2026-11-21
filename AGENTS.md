@@ -179,6 +179,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `browse_url` y la web no cuenta. `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
   el payload gana datos: un snapshot de otra versión no se reutiliza dentro del TTL, pero sí se
   sirve como dato viejo si Jira falla (con los datos nuevos vacíos).
+- `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
+  `_Payload.viewer_account_id` (un autor sin cuenta cuenta como otra persona; sin comentario, con
+  la lista incompleta o sin `viewer_account_id` es falso). El dominio lo calcula y nunca se guarda
+  estado de lectura. `PAYLOAD_VERSION` vale 3.
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
@@ -193,15 +197,24 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   nada. Al cambiar esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el
   `ORDER BY` lo agrega la app. La ventana de Sincronizar es `PROJECT_PEOPLE_WINDOW_DAYS`
   (su valor vive en `jira/jql.py`).
-- `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`
-  y `list_project_assignees` (lectura, `POST` a la búsqueda con
-  `fields=["assignee"]`; comparte con `search_issues` la paginación). No se agregan métodos que
-  escriban en Jira.
+- `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
+  `current_account_id` (lectura: `GET /rest/api/3/myself`) y `list_project_assignees` (lectura,
+  `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación). No
+  se agregan métodos que escriban en Jira.
 - La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
   cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
   (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado
   (`DONE_CATEGORY_KEY`), nunca de su nombre. Un enlace inutilizable se omite; si `issuelinks` no es
   una lista, la respuesta es inesperada (`JiraUnavailableError`).
+- `current_account_id()` devuelve el `accountId` del usuario del token con un solo `GET`
+  (misma autenticación, reintentos y errores que la búsqueda); se memoriza por instancia y un
+  fallo no se memoriza. `IncidentService` lo llama justo antes de `search_issues`, solo al pedir
+  datos frescos y dentro del mismo `try`, así que un fallo se trata como un fallo de la búsqueda.
+- La búsqueda también pide `comment`, pero solo se conservan autor y fecha del último comentario
+  que no sea de una cuenta `app` (`LastComment`); el cuerpo nunca se lee ni se guarda. Si la lista
+  llegó cortada (`total` mayor que lo recibido) no hay "último" y `comments_incomplete` queda en
+  verdadero. Los dobles de prueba responden `/myself` aparte de las búsquedas (`myself_calls`,
+  `myself_requests`), así que `requests` sigue contando solo búsquedas.
 - `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
   configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
   `tests/jira_fakes.py`). El arranque no llama a Jira (sin `lifespan`); un error de la JQL base se
