@@ -17,6 +17,6 @@ def test_get_health_returns_ok_status():
 def test_post_health_returns_method_not_allowed():
     client = TestClient(app_module.create_app(), base_url=APP_URL)
 
-    response = client.post("/health")
+    response = client.post("/health", headers={"Origin": APP_URL})
 
     assert response.status_code == 405

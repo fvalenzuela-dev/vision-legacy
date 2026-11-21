@@ -48,3 +48,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   formal.
 - Docstrings estilo Google (regla `D` de ruff), type hints obligatorios (`mypy --strict`).
 - TDD: commit 🔴 con solo pruebas, luego 🟢; cobertura mínima 80 % de líneas y ramas.
+
+## Seguridad
+
+- `security.py` aplica `HostOriginMiddleware` en `create_app(port)`: un `Host` que no sea
+  `127.0.0.1:<puerto>` ni `localhost:<puerto>` recibe `400`; un `POST`/`PUT`/`PATCH`/`DELETE` cuyo
+  `Origin` (o `Referer`, si falta `Origin`) no sea la propia app recibe `403`. Las lecturas (`GET`)
+  no exigen `Origin`.
+- Toda ruta nueva queda detrás del middleware (se registra en `create_app`, no se evita).
+- Las acciones que cambian datos se hacen con `POST`/`PUT`/`PATCH`/`DELETE`, nunca con `GET`.
+- Los mensajes de error del backend viven en `messages.py` como constantes (R-06, R-07).

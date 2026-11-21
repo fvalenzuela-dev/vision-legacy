@@ -11,4 +11,4 @@ LOOPBACK_HOST = "127.0.0.1"
 def run() -> None:
     """Load the settings and serve the application on ``127.0.0.1``."""
     settings = load_settings()
-    uvicorn.run(create_app(), host=LOOPBACK_HOST, port=settings.port)
+    uvicorn.run(create_app(port=settings.port), host=LOOPBACK_HOST, port=settings.port)
