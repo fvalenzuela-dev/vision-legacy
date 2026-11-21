@@ -15,7 +15,8 @@ from radar_equipo.models import Person
 type JiraClientFactory = Callable[..., TestClient]
 
 OK_STATUS = 200
-SEE_OTHER_STATUS = 303
+NOT_FOUND_STATUS = 404
+UNAUTHORIZED_STATUS = 401
 FORBIDDEN_STATUS = 403
 UNPROCESSABLE_STATUS = 422
 SETTINGS_PATH = "/settings"
@@ -24,13 +25,21 @@ PARSE_PATH = "/rest/api/3/jql/parse"
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 VALID_TEXT = "JQL válida"
 UNCHECKED_TEXT = "Sin verificar"
+INVALID_JQL_TEXT = "La JQL no es válida"
+CONNECTION_BUTTON_TEXT = "Probar conexión"
+REMOVED_STATE_TEXTS = (
+    VALID_TEXT,
+    UNCHECKED_TEXT,
+    INVALID_JQL_TEXT,
+    CONNECTION_BUTTON_TEXT,
+    'action="/settings/jira/test"',
+)
 AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
 UNAVAILABLE_TEXT = "Jira no respondió."
 JQL_ERROR_TEXT = "Field foo does not exist"
 TOKEN_VALUE = "secret-token-xyz"
 SERVICE_UNAVAILABLE = 503
 BAD_REQUEST_STATUS = 400
-ENGLISH_REJECTION = "Jira rejected"
 SYNC_PATH = "/settings/jira/sync"
 METHOD_NOT_ALLOWED_STATUS = 405
 NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
@@ -62,19 +71,43 @@ def test_settings_without_jira_shows_not_configured(new_jira_client: JiraClientF
     assert NOT_CONFIGURED_TEXT in response.text
 
 
-def test_settings_before_the_check_shows_unchecked(new_jira_client: JiraClientFactory):
-    assert UNCHECKED_TEXT in new_jira_client().get(SETTINGS_PATH).text
-
-
-def test_lifespan_with_a_valid_jql_shows_it_and_never_the_token(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+def test_settings_with_jira_shows_only_the_title_and_the_sync_form(
+    new_jira_client: JiraClientFactory,
 ):
+    response = new_jira_client().get(SETTINGS_PATH)
+
+    assert response.status_code == OK_STATUS
+    assert "<h2>Jira</h2>" in response.text
+    assert SYNC_FORM in response.text
+    for absent in (*REMOVED_STATE_TEXTS, NOT_CONFIGURED_TEXT):
+        assert absent not in response.text
+
+
+@pytest.mark.parametrize(
+    ("parse_status", "parse_body"),
+    [
+        (OK_STATUS, {"queries": [{"errors": []}]}),
+        (OK_STATUS, {"queries": [{"errors": [JQL_ERROR_TEXT]}]}),
+        (UNAUTHORIZED_STATUS, {}),
+        (SERVICE_UNAVAILABLE, {}),
+    ],
+    ids=["valid", "jql-errors", "unauthorized", "unavailable"],
+)
+def test_settings_inside_the_lifespan_never_shows_the_startup_check(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    parse_status: int,
+    parse_body: dict[str, Any],
+):
+    fake_jira.parse_status = parse_status
+    fake_jira.parse_body = parse_body
+
     with new_jira_client() as client:
         response = client.get(SETTINGS_PATH)
 
-    assert VALID_TEXT in response.text
-    assert TOKEN_VALUE not in response.text
-    assert fake_jira.count(PARSE_PATH) == 1
+    assert response.status_code == OK_STATUS
+    for absent in (*REMOVED_STATE_TEXTS, JQL_ERROR_TEXT, AUTH_TEXT, UNAVAILABLE_TEXT, TOKEN_VALUE):
+        assert absent not in response.text
 
 
 def test_lifespan_without_jira_makes_no_request(
@@ -86,63 +119,31 @@ def test_lifespan_without_jira_makes_no_request(
     assert fake_jira.requests == []
 
 
-def test_lifespan_with_auth_error_shows_the_credentials_hint(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+def test_settings_without_jira_says_so_once_and_keeps_the_sync_form(
+    new_jira_client: JiraClientFactory,
 ):
-    fake_jira.parse_status = 401
-    fake_jira.parse_body = {}
-
-    with new_jira_client() as client:
-        response = client.get(SETTINGS_PATH)
+    response = new_jira_client(configured=False).get(SETTINGS_PATH)
 
     assert response.status_code == OK_STATUS
-    assert AUTH_TEXT in response.text
-    assert TOKEN_VALUE not in response.text
+    assert response.text.count(NOT_CONFIGURED_TEXT) == 1
+    assert SYNC_FORM in response.text
+    assert CONNECTION_BUTTON_TEXT not in response.text
 
 
-def test_lifespan_with_jira_down_shows_unavailable_and_starts(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+def test_the_connection_test_route_is_gone_and_changes_nothing(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira, session: Session
 ):
-    fake_jira.parse_status = SERVICE_UNAVAILABLE
-    fake_jira.parse_body = {}
+    add_person(session, "Ana Gómez", ANA_ACCOUNT)
+    before = catalog.list_people(session)
 
-    with new_jira_client() as client:
-        response = client.get(SETTINGS_PATH)
+    response = post_form(new_jira_client(), app_url, TEST_PATH, {})
 
-    assert response.status_code == OK_STATUS
-    assert UNAVAILABLE_TEXT in response.text
-
-
-def test_test_connection_revalidates_and_shows_the_new_state(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    fake_jira.parse_body = {"queries": [{"errors": [JQL_ERROR_TEXT]}]}
-    with new_jira_client() as client:
-        assert JQL_ERROR_TEXT in client.get(SETTINGS_PATH).text
-        fake_jira.parse_body = {"queries": [{"errors": []}]}
-
-        response = post_form(client, app_url, TEST_PATH, {})
-        page = client.get(SETTINGS_PATH).text
-
-    assert response.status_code == SEE_OTHER_STATUS
-    assert response.headers["location"] == SETTINGS_PATH
-    assert VALID_TEXT in page
-    assert JQL_ERROR_TEXT not in page
-
-
-def test_test_connection_without_jira_makes_no_request(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    client = new_jira_client(configured=False)
-
-    response = post_form(client, app_url, TEST_PATH, {})
-
-    assert response.status_code == SEE_OTHER_STATUS
+    assert response.status_code == NOT_FOUND_STATUS
     assert fake_jira.requests == []
-    assert NOT_CONFIGURED_TEXT in client.get(SETTINGS_PATH).text
+    assert catalog.list_people(session) == before
 
 
-def test_test_connection_without_origin_is_forbidden(
+def test_the_connection_test_route_without_origin_is_forbidden(
     new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
 ):
     response = post_form(new_jira_client(), app_url, TEST_PATH, {}, origin=False)
@@ -151,30 +152,13 @@ def test_test_connection_without_origin_is_forbidden(
     assert fake_jira.requests == []
 
 
-def test_lifespan_with_a_rejected_parse_request_shows_the_jira_message(
+def test_getting_the_connection_test_route_is_not_found(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
-    fake_jira.parse_status = 400
-    fake_jira.parse_body = {"errorMessages": [JQL_ERROR_TEXT]}
+    response = new_jira_client().get(TEST_PATH)
 
-    with new_jira_client() as client:
-        response = client.get(SETTINGS_PATH)
-
-    assert response.status_code == OK_STATUS
-    assert JQL_ERROR_TEXT in response.text
-
-
-def test_lifespan_with_a_rejected_parse_request_without_details_shows_a_spanish_text(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    fake_jira.parse_status = 400
-    fake_jira.parse_body = {}
-
-    with new_jira_client() as client:
-        response = client.get(SETTINGS_PATH)
-
-    assert "Jira rechazó la consulta sin dar detalles." in response.text
-    assert ENGLISH_REJECTION not in response.text
+    assert response.status_code == NOT_FOUND_STATUS
+    assert fake_jira.requests == []
 
 
 def assigned(
@@ -229,6 +213,19 @@ def test_sync_creates_inactive_people_and_reports_the_counts(
     assert "Some Bot" not in page
     assert page.count(INACTIVE_TEXT) == 2
     assert fake_jira.count(SEARCH_PATH) == 1
+
+
+def test_sync_answers_with_the_status_notice_and_no_connection_state(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    set_ana_and_bea(fake_jira)
+
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    assert response.status_code == OK_STATUS
+    assert STATUS_ROLE in response.text
+    assert VALID_TEXT not in response.text
+    assert UNCHECKED_TEXT not in response.text
 
 
 def test_sync_searches_the_recent_assignees_of_the_configured_project(

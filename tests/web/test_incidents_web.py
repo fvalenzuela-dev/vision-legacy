@@ -279,7 +279,7 @@ def test_lifespan_with_an_invalid_jql_still_serves_the_app(
         form_page = client.get("/records/new")
 
     assert settings_page.status_code == OK_STATUS
-    assert JQL_ERROR_TEXT in settings_page.text
+    assert JQL_ERROR_TEXT not in settings_page.text
     assert form_page.status_code == OK_STATUS
     assert fake_jira.count(PARSE_PATH) == 1
 
