@@ -309,7 +309,7 @@ def test_cut_display_name_does_not_keep_a_trailing_space(session: Session) -> No
 
     people_sync.sync_people(session, [jira_user("acc-1", cut + " y")])
 
-    assert find(session, "acc-1").name == cut + " (acc-1)"
+    assert find(session, "acc-1").name == "x" * (NAME_MAX_LENGTH - len(" (acc-1)")) + " (acc-1)"
 
 
 def test_base_cut_to_fit_the_suffix_does_not_keep_a_trailing_space(session: Session) -> None:
