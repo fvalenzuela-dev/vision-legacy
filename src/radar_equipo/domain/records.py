@@ -317,7 +317,6 @@ def list_records(
     date_to: dt.date | None = None,
     kind: RecordKind | None = None,
     person_id: int | None = None,
-    area_id: int | None = None,
     issue_key: str | None = None,
     page: int = FIRST_PAGE,
 ) -> list[Record]:
@@ -329,7 +328,6 @@ def list_records(
         date_to: Last day to include.
         kind: Only records of this kind.
         person_id: Only records in which this person took part.
-        area_id: Only records of this area.
         issue_key: Only records linked to this issue (case-insensitive).
         page: Page number, starting at 1.
 
@@ -348,8 +346,6 @@ def list_records(
         query = query.where(Record.date <= date_to)
     if kind is not None:
         query = query.where(Record.kind == kind)
-    if area_id is not None:
-        query = query.where(Record.area_id == area_id)
     if person_id is not None:
         query = query.where(
             exists().where(RecordPerson.record_id == Record.id, RecordPerson.person_id == person_id)
@@ -398,8 +394,3 @@ def issue_links_by_record(
     for record_id, issue_key, relation in session.execute(query):
         links[record_id].append((issue_key, relation))
     return links
-
-
-def area_names(session: Session) -> dict[int, str]:
-    """Map every area id to its name."""
-    return {area_id: name for area_id, name in session.execute(select(Area.id, Area.name))}

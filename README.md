@@ -63,7 +63,7 @@ hay errores, se conservan los valores ingresados. Para precargar un issue use
 (copia tipo, personas, área, issues y descripción, con la fecha de hoy).
 
 Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
-página por rango de fechas, tipo, persona, área e issue, y se pagina de a 50. Cada fila tiene
+página por rango de fechas, tipo, persona e issue, y se pagina de a 50. Cada fila tiene
 **Editar** (el mismo formulario, con los datos del registro) y **Eliminar** (pide confirmación; el
 registro deja de mostrarse pero se conserva en la base). **Exportar CSV**
 (`/records/export.csv`, con los mismos filtros y todas las páginas) descarga

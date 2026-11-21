@@ -378,7 +378,6 @@ class RecordFilters:
     date_to: dt.date | None = None
     kind: records.RecordKind | None = None
     person_id: int | None = None
-    area_id: int | None = None
     issue_key: str | None = None
     page: int = records.FIRST_PAGE
 
@@ -389,7 +388,6 @@ class RecordFilters:
             "date_to": self.date_to,
             "kind": self.kind,
             "person_id": self.person_id,
-            "area_id": self.area_id,
             "issue_key": self.issue_key,
             "page": page,
         }
@@ -435,7 +433,6 @@ def get_filters(
     date_to: FilterQuery = "",
     kind: FilterQuery = "",
     person_id: FilterQuery = "",
-    area_id: FilterQuery = "",
     issue_key: FilterQuery = "",
     page: FilterQuery = "",
 ) -> RecordFilters:
@@ -450,7 +447,6 @@ def get_filters(
             date_to=optional_date(date_to),
             kind=records.RecordKind(kind) if kind.strip() else None,
             person_id=optional_int(person_id),
-            area_id=optional_int(area_id),
             issue_key=issue_key.strip() or None,
             page=_page_number(page),
         )
@@ -470,7 +466,6 @@ class RecordRow:
     kind: str
     duration_min: int
     people: list[str]
-    area: str
     requester: str
     impact: str
     description: str
@@ -483,7 +478,6 @@ class RecordRow:
             ui_messages.KIND_LABELS[self.kind],
             self.duration_min,
             LIST_ITEM_SEPARATOR.join(self.people),
-            self.area,
             self.requester,
             self.impact,
             self.description,
@@ -492,11 +486,10 @@ class RecordRow:
 
 
 def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
-    """Add people, area and issue texts to the records, using one query per relation."""
+    """Add people and issue texts to the records, using one query per relation."""
     ids = [item.id for item in items]
     people = records.people_names_by_record(session, ids)
     issues = records.issue_links_by_record(session, ids)
-    area_names = records.area_names(session)
     return [
         RecordRow(
             record_id=item.id,
@@ -504,7 +497,6 @@ def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
             kind=item.kind,
             duration_min=item.duration_min,
             people=people[item.id],
-            area=area_names.get(item.area_id, "") if item.area_id is not None else "",
             requester=item.requester or "",
             impact=item.impact or "",
             description=item.description,
@@ -522,7 +514,6 @@ def _list_page(session: Session, filters: RecordFilters, page: int) -> list[Reco
         date_to=filters.date_to,
         kind=filters.kind,
         person_id=filters.person_id,
-        area_id=filters.area_id,
         issue_key=filters.issue_key,
         page=page,
     )
@@ -549,7 +540,6 @@ def show_records(
         "rows": _build_rows(session, items),
         "filters": filters,
         "people": catalog.list_people(session),
-        "areas": catalog.list_areas(session),
         "kinds": ui_messages.KIND_LABELS,
         "notice": DONE_NOTICES.get(done or ""),
         "previous_query": filters.query_string(previous_page) if previous_page else None,

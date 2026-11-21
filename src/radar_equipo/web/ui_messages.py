@@ -105,7 +105,6 @@ CSV_HEADERS = (
     "Tipo",
     "Duración (min)",
     "Personas",
-    "Área",
     "Solicitante",
     "Impacto",
     "Descripción",
