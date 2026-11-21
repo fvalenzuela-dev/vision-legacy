@@ -223,5 +223,6 @@ label.c-chip { width: 100%; }
   .c-row--auto,
   .c-row--split { grid-template-columns: 1fr; }
   .c-row--toolbar { flex-direction: column; align-items: stretch; }
+  .c-row--toolbar > .c-field { flex: 0 0 auto; }
   .c-row--toolbar > .c-actions { justify-content: flex-end; }
 }
