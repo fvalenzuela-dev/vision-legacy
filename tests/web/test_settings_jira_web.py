@@ -16,7 +16,6 @@ type JiraClientFactory = Callable[..., TestClient]
 
 OK_STATUS = 200
 NOT_FOUND_STATUS = 404
-UNAUTHORIZED_STATUS = 401
 FORBIDDEN_STATUS = 403
 UNPROCESSABLE_STATUS = 422
 SETTINGS_PATH = "/settings"
@@ -35,7 +34,6 @@ REMOVED_STATE_TEXTS = (
 )
 AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
 UNAVAILABLE_TEXT = "Jira no respondió."
-JQL_ERROR_TEXT = "Field foo does not exist"
 TOKEN_VALUE = "secret-token-xyz"
 SERVICE_UNAVAILABLE = 503
 BAD_REQUEST_STATUS = 400
@@ -82,25 +80,7 @@ def test_settings_with_jira_shows_only_the_title_and_the_sync_form(
         assert absent not in response.text
 
 
-@pytest.mark.parametrize(
-    ("parse_status", "parse_body"),
-    [
-        (OK_STATUS, {"queries": [{"errors": []}]}),
-        (OK_STATUS, {"queries": [{"errors": [JQL_ERROR_TEXT]}]}),
-        (UNAUTHORIZED_STATUS, {}),
-        (SERVICE_UNAVAILABLE, {}),
-    ],
-    ids=["valid", "jql-errors", "unauthorized", "unavailable"],
-)
-def test_startup_makes_no_request_to_jira(
-    new_jira_client: JiraClientFactory,
-    fake_jira: FakeJira,
-    parse_status: int,
-    parse_body: dict[str, Any],
-):
-    fake_jira.parse_status = parse_status
-    fake_jira.parse_body = parse_body
-
+def test_startup_makes_no_request_to_jira(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
     with new_jira_client() as client:
         response = client.get(SETTINGS_PATH)
 

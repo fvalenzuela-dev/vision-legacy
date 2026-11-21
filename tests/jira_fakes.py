@@ -14,11 +14,9 @@ JIRA_EMAIL = "lead@acme.com"
 BASE_JQL = "project = OPS"
 NOW = dt.datetime(2026, 11, 20, 15, 0)
 SEARCH_PATH = "/rest/api/3/search/jql"
-PARSE_PATH = "/rest/api/3/jql/parse"
-JIRA_ROUTES = {SEARCH_PATH, PARSE_PATH}
+JIRA_ROUTES = {SEARCH_PATH}
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
-VALID_PARSE_BODY = {"queries": [{"errors": []}]}
 
 
 def issue_json(
@@ -68,17 +66,13 @@ class FakeJira:
             ]
         }
         self.search_pages: list[Any] = []
-        self.parse_status = 200
-        self.parse_body: Any = VALID_PARSE_BODY
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         assert request.url.path in JIRA_ROUTES, request.url.path
         self.requests.append(request)
-        if request.url.path == SEARCH_PATH:
-            if self.search_pages:
-                return httpx.Response(self.search_status, json=self.search_pages.pop(0))
-            return httpx.Response(self.search_status, json=self.search_body)
-        return httpx.Response(self.parse_status, json=self.parse_body)
+        if self.search_pages:
+            return httpx.Response(self.search_status, json=self.search_pages.pop(0))
+        return httpx.Response(self.search_status, json=self.search_body)
 
     def count(self, path: str) -> int:
         """Number of requests received on ``path``."""

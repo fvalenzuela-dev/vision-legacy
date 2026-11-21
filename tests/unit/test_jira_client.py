@@ -15,11 +15,11 @@ from radar_equipo.jira.client import JiraClient
 TOKEN_VALUE = "super-secret-token-123"
 BASE_URL = "https://acme.atlassian.net"
 SEARCH_PATH = "/rest/api/3/search/jql"
-PARSE_PATH = "/rest/api/3/jql/parse"
+REMOVED_ROUTE = "/rest/api/3/jql/parse"
 USERS_PATH = "/rest/api/3/user/search"
 ALLOWED = {
     ("POST", SEARCH_PATH),
-    ("POST", PARSE_PATH),
+    ("POST", REMOVED_ROUTE),
 }
 JQL = "(project = OPS) AND statusCategory != Done ORDER BY priority DESC, created DESC"
 EXPECTED_FIELDS = [
@@ -713,6 +713,13 @@ def test_shared_fake_jira_rejects_the_user_search_route():
 
     with pytest.raises(AssertionError):
         fake(httpx.Request("GET", f"{BASE_URL}{USERS_PATH}"))
+
+
+def test_shared_fake_jira_rejects_the_jql_parse_route():
+    fake = shared_fakes.FakeJira()
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("POST", f"{BASE_URL}{REMOVED_ROUTE}"))
 
 
 @pytest.mark.parametrize("name", ["list_assignable_users"])
