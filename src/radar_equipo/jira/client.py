@@ -23,6 +23,7 @@ from radar_equipo.messages import (
     JIRA_STATUS_REASON,
     JIRA_UNAVAILABLE_MESSAGE,
 )
+from radar_equipo.models import EMAIL_MAX_LENGTH
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,6 @@ MAX_PAGES = 20
 USER_PAGE_SIZE = 20
 ASSIGNABLE_PAGE_SIZE = 100
 MAX_USER_PAGES = 20
-EMAIL_MAX_LENGTH = 254
 PROBE_PAGE_SIZE = 1
 VALIDATION_MODE = "strict"
 ATLASSIAN_ACCOUNT_TYPE = "atlassian"
