@@ -27,9 +27,20 @@ def issue_json(
     account_id: str | None = ANA_ACCOUNT,
     name: str = "Ana",
     summary: str | None = None,
+    account_type: str | None = "atlassian",
+    email: str | None = None,
 ) -> dict[str, Any]:
-    """Build a Jira issue as returned by the search endpoint."""
-    assignee = None if account_id is None else {"accountId": account_id, "displayName": name}
+    """Build a Jira issue as returned by the search endpoint.
+
+    ``account_type`` and ``email`` are left out of the assignee when they are ``None``.
+    """
+    assignee: dict[str, Any] | None = None
+    if account_id is not None:
+        assignee = {"accountId": account_id, "displayName": name}
+        if account_type is not None:
+            assignee["accountType"] = account_type
+        if email is not None:
+            assignee["emailAddress"] = email
     return {
         "key": issue_key,
         "fields": {
