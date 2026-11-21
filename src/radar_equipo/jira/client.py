@@ -250,11 +250,14 @@ def _parse_links(raw: Any) -> tuple[LinkedIssue, ...]:
 
 
 def _parse_comment(raw: Any) -> LastComment | None:
-    """Convert a raw comment keeping only author and date; one from an ``app`` account is skipped.
+    """Convert a raw comment keeping only author and date.
 
-    The body is never read.
+    A comment that is not a JSON object or that comes from an ``app`` account is skipped. The body
+    is never read.
     """
-    comment = _mapping(raw)
+    if not isinstance(raw, dict):
+        return None
+    comment = raw
     author = _mapping(comment.get("author"))
     if author.get("accountType") == APP_ACCOUNT_TYPE:
         return None
