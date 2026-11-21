@@ -924,7 +924,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` (Jira), `AGENTS.md` ("Estructura" y "Jira") y la arquitectura (`:125`, `:311`) dicen que el arranque no llama a Jira y que el error de la JQL base se ve al consultarla.
 
 ### Etapa 19 — Fuera `JiraClient.validate_jql` y lo que solo usaba ella
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 15
 **Depende de:** etapa 18 aprobada (es la que deja `validate_jql` sin llamadas en `src`).
 
@@ -1032,3 +1032,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 12 (E16) · base `158d8bd` · E16 APROBADA por revisores (reviewer 0.90, test-reviewer 0.95); prueba manual contra LLT pendiente, junto con la revisión visual tras E17 · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E15 (`92f385c`, `2e174b1`). Menores: línea de 131 columnas en `.env.example`; el criterio "grep assignable vacío en tests" contradice las pruebas de ausencia que pide el mismo plan. Plan extendido con E17, E18 y E19 a pedido del usuario.
 - Tanda 13 (E17) · base `bc5a389` · E17 APROBADA por revisores (reviewer 0.92, test-reviewer 0.95); revisión visual del usuario pendiente (junto con la prueba de E16) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E16 (`7aa99a8`). Menor para E18: `docs/architecture/radar-equipo.md:89` aún dice que Configuración muestra el estado de la conexión.
 - Tanda 14 (E18) · base `92f9ed7` · E18 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menor: I001 preexistente en `tests/web/conftest.py`.
+- Tanda 15 (E19) · base `68097e9` · E19 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores pendientes: parámetro `params` sin uso en `_request`/`_send`; sin prueba de reintento con `500` exacto (mutante `>=`→`>` sobrevive); riesgo preexistente de `hx-push-url` con `HX-History-Restore-Request`. Pruebas manuales del usuario (Sincronizar contra LLT y revisión visual de la grilla) pendientes.
