@@ -40,6 +40,7 @@ CSV_HEADERS = [
 ]
 LEGACY_ISSUE_KEY = "PROJ-9"
 ISSUE_HEADER = "Issues de Jira"
+FILTER_TRIGGER = 'hx-trigger="change"'
 ISSUE_FILTER_MARKERS = ('name="issue_key"', 'id="issue_key"', "from:#issue_key")
 UPDATED_REDIRECT = "/records?done=updated"
 DELETED_REDIRECT = "/records?done=deleted"
@@ -164,6 +165,7 @@ def test_list_has_no_issue_filter_nor_column(new_client: ClientFactory, session:
         assert ISSUE_HEADER not in text
     for marker in ISSUE_FILTER_MARKERS:
         assert marker not in full.text
+    assert FILTER_TRIGGER in full.text
 
 
 def test_list_ignores_legacy_issue_links_and_the_issue_key_parameter(
