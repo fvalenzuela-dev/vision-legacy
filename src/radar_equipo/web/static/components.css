@@ -120,6 +120,8 @@ body > main { padding-block: 1rem; }
 .c-comment-full { margin: 0; }
 .c-comment-full-text { margin: var(--pico-spacing) 0 0; white-space: pre-line; }
 
+.c-origin-list { list-style: none; margin: 0; padding: 0; }
+.c-origin-list li { margin: 0; padding: 0; }
 .c-links { margin: 0; }
 .c-links summary, .c-comment-full summary { cursor: pointer; white-space: nowrap; }
 .c-links summary:focus-visible, .c-comment-full summary:focus-visible { outline: 2px solid var(--pico-primary); outline-offset: 2px; }

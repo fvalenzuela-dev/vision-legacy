@@ -117,6 +117,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   mínimo y máximo en `rem`, ya no `c-nowrap`); un autor sin nombre muestra
   `COMMENT_UNKNOWN_AUTHOR_TEXT`. `.c-badge` usa `--pico-primary-inverse` sobre
   `--pico-primary-background` (par ya probado AA) y dice "Nuevo" con texto, no solo con color.
+  La columna Origen (`c-origin-cell`, antes de Enlazados) lista `IncidentTicket.origins` en una
+  `<ul class="c-origin-list">` (clave con enlace seguro, `ORIGIN_TEXT_SEPARATOR` y estado, uno por
+  línea) o `EMPTY_CELL_TEXT`; la plantilla no filtra ni cuenta.
   La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
   extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
   primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.
@@ -188,16 +191,19 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   se omite. No se vincula a personas manuales.
 - La grilla de personas filtra y ordena en `catalog.people_grid` con valores de `StrEnum` cerrados
   (`PeopleStatus`, `PeopleSort`, `SortOrder`).
-- `IncidentTicket` (`jira/incidents.py`) trae `links` (`IncidentLink` con URL, los abiertos primero y
-  el orden de Jira dentro de cada grupo), `linked_total` y `linked_open`; las URL salen de
+- `IncidentTicket` (`jira/incidents.py`) trae `origins` (los `IncidentLink` que cumplen `is_origin`:
+  tipo `Blocks` y el otro issue en el lado `outward`; el orden de Jira) y `links` (el resto, con URL,
+  los abiertos primero y el orden de Jira dentro de cada grupo), `linked_total` y `linked_open`, que
+  cuentan solo `links`; las URL salen de
   `browse_url` y la web no cuenta. `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
   el payload gana datos: un snapshot de otra versión no se reutiliza dentro del TTL, pero sí se
   sirve como dato viejo si Jira falla (con los datos nuevos vacíos).
 - `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
   `_Payload.viewer_account_id` (un autor sin cuenta cuenta como otra persona; sin comentario, con
   la lista incompleta o sin `viewer_account_id` es falso). El dominio lo calcula y nunca se guarda
-  estado de lectura. `PAYLOAD_VERSION` vale 4 (la 4 agregó `LastComment.text`; un snapshot
-  anterior se pide de nuevo dentro del TTL y, servido como dato viejo, no trae texto).
+  estado de lectura. `PAYLOAD_VERSION` vale 5 (la 5 agregó `LinkedIssue.link_type` y `side`, la 4
+  `LastComment.text`; un snapshot anterior se pide de nuevo dentro del TTL y, servido como dato
+  viejo, no trae texto ni orígenes).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
@@ -219,7 +225,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
   cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
   (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado
-  (`DONE_CATEGORY_KEY`), nunca de su nombre. Un enlace inutilizable se omite; si `issuelinks` no es
+  (`DONE_CATEGORY_KEY`), nunca de su nombre. `LinkedIssue` guarda además `link_type` (`type.name`)
+  y `side` (`outward`/`inward`); el origen se reconoce con `BLOCKS_LINK_TYPE` y `OUTWARD_SIDE`, no
+  por el texto de la relación. Un enlace inutilizable se omite; si `issuelinks` no es
   una lista, la respuesta es inesperada (`JiraUnavailableError`).
 - `current_account_id()` devuelve el `accountId` del usuario del token con un solo `GET`
   (misma autenticación, reintentos y errores que la búsqueda); se memoriza por instancia y un

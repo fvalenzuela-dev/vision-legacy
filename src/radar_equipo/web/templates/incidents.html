@@ -14,6 +14,7 @@
       <th>{{ ui.CREATED_HEADING }}</th>
       <th>{{ ui.UPDATED_HEADING }}</th>
       <th>{{ ui.COMMENT_HEADING }}</th>
+      <th>{{ ui.ORIGIN_HEADING }}</th>
       <th>{{ ui.LINKED_HEADING }}</th>
     </tr>
   </thead>
@@ -32,6 +33,11 @@
           <summary>{{ ui.COMMENT_FULL_SUMMARY }}</summary>
           <p class="c-comment-full-text">{{ ticket.last_comment.text }}</p>
         </details>{% endif %}{% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
+      <td class="c-nowrap c-origin-cell">{% if ticket.origins %}<ul class="c-origin-list">
+        {% for origin in ticket.origins %}
+        <li><a href="{{ origin.url }}" target="_blank" rel="noopener noreferrer">{{ origin.issue_key }}</a>{% if origin.status %}{{ ui.ORIGIN_TEXT_SEPARATOR }}{{ origin.status }}{% endif %}</li>
+        {% endfor %}
+      </ul>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td>{% if ticket.links %}<details class="c-links">
         <summary>{{ links_summary(ticket) }}</summary>
         <ul>

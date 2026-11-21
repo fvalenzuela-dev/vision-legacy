@@ -12,7 +12,9 @@ from radar_equipo.config import Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.records import LOCAL_TIME_ZONE, Clock
 from radar_equipo.jira.client import (
+    BLOCKS_LINK_TYPE,
     MAX_PAGES,
+    OUTWARD_SIDE,
     PAGE_SIZE,
     JiraAuthError,
     JiraClient,
@@ -33,7 +35,7 @@ from radar_equipo.models import JiraSnapshot, utc_now
 from radar_equipo.web import ui_messages
 
 MAX_CACHED_KEYS = 20
-PAYLOAD_VERSION = 4
+PAYLOAD_VERSION = 5
 BROWSE_URL = "{base_url}/browse/{issue_key}"
 WARNING_TIME_FORMAT = "%d-%m-%Y %H:%M"
 MAX_TICKETS = MAX_PAGES * PAGE_SIZE
@@ -63,6 +65,15 @@ def browse_url(base_url: str, issue_key: str) -> str:
     return BROWSE_URL.format(base_url=base_url.rstrip("/"), issue_key=issue_key)
 
 
+def is_origin(link: LinkedIssue) -> bool:
+    """Tell whether a link is the original request: type ``Blocks`` with the other issue outward.
+
+    It uses the link type name and the side, never the displayed text, which an administrator
+    can translate.
+    """
+    return link.link_type == BLOCKS_LINK_TYPE and link.side == OUTWARD_SIDE
+
+
 class IncidentLink(LinkedIssue):
     """Linked issue with its link to the Jira site."""
 
@@ -70,13 +81,15 @@ class IncidentLink(LinkedIssue):
 
 
 class IncidentTicket(JiraIssue):
-    """Issue with its link to the Jira site, its linked issues and their counts.
+    """Issue with its link to the Jira site, its origins, its linked issues and their counts.
 
-    ``links`` lists the open linked issues first, keeping Jira's order inside each group.
+    ``origins`` are the issues this one blocks (the original requests), in Jira's order. ``links``
+    lists the other linked issues, the open ones first, and the counts cover only those.
     ``comment_unseen`` is true when the last comment is from an account other than the viewer's.
     """
 
     url: str
+    origins: tuple[IncidentLink, ...] = ()
     links: tuple[IncidentLink, ...] = ()
     linked_total: int = 0
     linked_open: int = 0
@@ -440,14 +453,18 @@ class IncidentService:
             and last_comment.author_account_id != viewer_account_id
         )
         base_url = self._settings.jira_base_url or ""
-        ordered = sorted(issue.links, key=lambda link: link.done)
-        links = tuple(
+        with_urls = [
             IncidentLink(**link.model_dump(), url=browse_url(base_url, link.issue_key))
-            for link in ordered
+            for link in issue.links
+        ]
+        origins = tuple(link for link in with_urls if is_origin(link))
+        links = tuple(
+            sorted((link for link in with_urls if not is_origin(link)), key=lambda link: link.done)
         )
         return IncidentTicket(
             **issue.model_dump(exclude={"links"}),
             url=browse_url(base_url, issue.issue_key),
+            origins=origins,
             links=links,
             linked_total=len(links),
             linked_open=sum(1 for link in links if not link.done),

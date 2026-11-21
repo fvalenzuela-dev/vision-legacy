@@ -51,6 +51,7 @@ DONE_CATEGORY_KEY = "done"
 OUTWARD_SIDE = "outward"
 INWARD_SIDE = "inward"
 LINKED_ISSUE_SIDES = (OUTWARD_SIDE, INWARD_SIDE)
+BLOCKS_LINK_TYPE = "Blocks"
 MAX_COMMENT_TEXT = 2000
 MAX_ADF_DEPTH = 32
 TEXT_NODE = "text"
@@ -106,7 +107,11 @@ class JiraUnavailableError(JiraError):
 
 
 class LinkedIssue(BaseModel):
-    """Issue linked to another one, with the relation read from the side of the owner."""
+    """Issue linked to another one, with the relation read from the side of the owner.
+
+    ``link_type`` is the name of the Jira link type and ``side`` is ``outward`` or ``inward``
+    (where the other issue sits). Both are empty in snapshots of older versions.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -115,6 +120,8 @@ class LinkedIssue(BaseModel):
     summary: str
     status: str
     done: bool
+    link_type: str = ""
+    side: str = ""
 
 
 class LastComment(BaseModel):
@@ -246,6 +253,8 @@ def _parse_link(raw: Any) -> LinkedIssue | None:
         summary=_text(fields.get("summary")),
         status=_text(status.get("name")),
         done=category.get("key") == DONE_CATEGORY_KEY,
+        link_type=_text(link_type.get("name")),
+        side=side,
     )
 
 
