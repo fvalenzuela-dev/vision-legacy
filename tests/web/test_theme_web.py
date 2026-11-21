@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,9 +7,20 @@ from test_layout_web import PAGES
 
 from html_tree import parse_elements
 from radar_equipo import app as app_module
+from radar_equipo.web import routes_records, routes_settings, routes_theme
 from radar_equipo.web import ui_messages as ui
 
 THEME_PATH = "/theme"
+SYNC_PATH = "/settings/jira/sync"
+COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
+COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
+MENU_LINKS_SELECTOR = r"body > header > nav > ul:nth-of-type\(2\)"
+DESKTOP_MENU_RULE = re.compile(MENU_LINKS_SELECTOR + r"\s*\{[^{}]*margin-inline-start:\s*auto")
+MOBILE_MENU_RULE = re.compile(
+    r"@media \(max-width: 576px\)\s*\{[^@]*"
+    + MENU_LINKS_SELECTOR
+    + r"\s*\{[^{}]*margin-inline-start:\s*0"
+)
 ORIGIN = {"Origin": "http://127.0.0.1:8000"}
 YEAR_SECONDS = "31536000"
 SCRIPT_PAYLOAD = '"><script>alert(1)</script>'
@@ -258,3 +270,56 @@ def test_other_routes_do_not_know_about_the_theme():
     ]
 
     assert offenders == []
+
+
+def next_values(html):
+    return [
+        i["attrs"]["value"]
+        for i in parse_elements(html, "input")
+        if i["attrs"].get("name") == "next"
+    ]
+
+
+def test_page_answering_a_post_does_not_send_its_url_as_next(new_jira_client):
+    client = new_jira_client(configured=False)
+
+    response = client.post(SYNC_PATH, data={}, headers=ORIGIN, follow_redirects=False)
+
+    assert next_values(response.text) == ["/"]
+
+
+def test_theme_icon_is_chosen_with_theme_choice_globals():
+    for templates in (routes_settings.templates, routes_records.templates):
+        assert templates.env.globals["ThemeChoice"] is routes_theme.ThemeChoice
+
+
+def test_menu_links_are_pushed_to_the_right_on_desktop_and_reset_on_mobile():
+    css = COMMENT_PATTERN.sub("", COMPONENTS_CSS.read_text())
+
+    assert DESKTOP_MENU_RULE.search(css)
+    assert MOBILE_MENU_RULE.search(css)
+
+
+def test_post_with_referer_and_without_next_redirects_to_root(new_client):
+    client = new_client()
+    headers = {**ORIGIN, "Referer": "http://127.0.0.1:8000/records"}
+
+    response = post_theme(client, headers=headers)
+
+    assert response.headers["location"] == "/"
+
+
+def test_post_accepts_an_encoded_slash_in_the_query(new_client):
+    client = new_client()
+
+    response = post_theme(client, data={"next": "/records?q=%2F"})
+
+    assert response.headers["location"] == "/records?q=%2F"
+
+
+def test_post_rejects_an_encoded_slash_in_the_path(new_client):
+    client = new_client()
+
+    response = post_theme(client, data={"next": "/%2Fevil.com?q=1"})
+
+    assert response.headers["location"] == "/"

@@ -295,7 +295,7 @@ def test_list_paginates_by_fifty_keeping_the_filters(new_client: ClientFactory, 
     second = client.get(LIST_PATH, params={"kind": "meeting", "page": "2"})
 
     assert f"{NEXT_PAGE_LINK}" in first.text
-    assert "kind=meeting" in first.text
+    assert "kind=meeting" in without_theme_form(first.text)
     assert "Item 000" not in first.text
     assert "Item 000" in second.text
     assert NEXT_PAGE_LINK not in without_theme_form(second.text)

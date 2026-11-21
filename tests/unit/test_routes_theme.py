@@ -1,4 +1,5 @@
 import pytest
+from starlette.requests import Request
 
 from radar_equipo.web import routes_theme
 
@@ -80,3 +81,28 @@ def test_safe_return_path_rejects_non_local_values(raw):
     result = routes_theme.safe_return_path(raw)
 
     assert result == "/"
+
+
+def build_request(method, path="/settings/jira/sync", query=b"a=1"):
+    return Request(
+        {
+            "type": "http",
+            "method": method,
+            "path": path,
+            "query_string": query,
+            "headers": [],
+        }
+    )
+
+
+def test_theme_toggle_returns_to_the_current_url_on_get():
+    toggle = routes_theme.theme_toggle(build_request("GET", "/records", b"kind=meeting"))
+
+    assert toggle.return_path == "/records?kind=meeting"
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
+def test_theme_toggle_returns_to_root_when_the_page_answers_a_non_get(method):
+    toggle = routes_theme.theme_toggle(build_request(method))
+
+    assert toggle.return_path == "/"
