@@ -367,3 +367,20 @@ def test_list_records_pages_of_fifty(session: Session, ana: int):
 
     assert (len(first), len(second)) == (PAGE_SIZE, 1)
     assert {record.id for record in first}.isdisjoint(record.id for record in second)
+
+
+@pytest.mark.parametrize("page", [0, -1])
+def test_list_records_rejects_a_page_below_the_first(session: Session, page: int):
+    with pytest.raises(ValueError, match="Page"):
+        records.list_records(session, page=page)
+
+
+def test_list_records_filters_by_kind_enum(session: Session, ana: int):
+    emergency = records.create_record(
+        session, build_input([ana], kind="emergency"), clock=fixed_clock(NOW)
+    ).id
+    records.create_record(session, build_input([ana], kind="meeting"), clock=fixed_clock(NOW))
+
+    found = records.list_records(session, kind=records.RecordKind.EMERGENCY)
+
+    assert [record.id for record in found] == [emergency]
