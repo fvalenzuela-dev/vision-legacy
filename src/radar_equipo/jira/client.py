@@ -272,7 +272,7 @@ class JiraClient:
             response: httpx.Response | None = None
             try:
                 response = self._send(method, path, json=json, params=params)
-            except httpx.TransportError as error:
+            except httpx.RequestError as error:
                 reason = JIRA_NETWORK_REASON
                 cause: Exception = error
             else:
@@ -320,8 +320,10 @@ class JiraClient:
                 token = data.get("nextPageToken")
             except (KeyError, TypeError, AttributeError) as error:
                 raise _unavailable(JIRA_MALFORMED_REASON) from error
-            if not token:
+            if token is None or token == "":
                 return SearchResult(issues=issues, truncated=False)
+            if not isinstance(token, str):
+                raise _unavailable(JIRA_MALFORMED_REASON)
             if token in seen_tokens:
                 return SearchResult(issues=issues, truncated=True)
             seen_tokens.add(token)
