@@ -132,3 +132,10 @@ def test_load_settings_without_file_uses_defaults(tmp_path, caplog):
 
     assert caplog.text == ""
     assert settings.port == 8000
+
+
+def test_validation_error_does_not_leak_token_value():
+    with pytest.raises(ValidationError) as error_info:
+        config.Settings(_env_file=None, JIRA_API_TOKEN=TOKEN_VALUE)  # type: ignore[call-arg]
+
+    assert TOKEN_VALUE not in str(error_info.value)
