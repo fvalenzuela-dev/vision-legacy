@@ -252,7 +252,6 @@ class JiraClient:
         path: str,
         *,
         json: dict[str, Any] | None = None,
-        params: dict[str, Any] | None = None,
     ) -> httpx.Response:
         """Send one request on a fresh connection."""
         with httpx.Client(
@@ -261,7 +260,7 @@ class JiraClient:
             timeout=self._timeout,
             transport=self._transport,
         ) as http:
-            return http.request(method, path, json=json, params=params)
+            return http.request(method, path, json=json)
 
     def _request(
         self,
@@ -269,7 +268,6 @@ class JiraClient:
         path: str,
         *,
         json: dict[str, Any] | None = None,
-        params: dict[str, Any] | None = None,
     ) -> httpx.Response:
         """Send a request with at most one retry on network errors, ``5xx`` and ``429``.
 
@@ -277,7 +275,6 @@ class JiraClient:
             method: HTTP method.
             path: Path below the Jira site.
             json: JSON body.
-            params: Query string parameters.
 
         Returns:
             The successful response.
@@ -292,7 +289,7 @@ class JiraClient:
             attempt += 1
             response: httpx.Response | None = None
             try:
-                response = self._send(method, path, json=json, params=params)
+                response = self._send(method, path, json=json)
             except httpx.RequestError as error:
                 reason = JIRA_NETWORK_REASON
                 cause: Exception = error

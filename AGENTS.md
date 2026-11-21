@@ -39,6 +39,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `tests/web/test_layout_web.py`.
 - Los estilos propios viven en el `<style>` de `web/templates/base.html` y usan variables
   `--pico-*` (el tema claro/oscuro sigue al sistema).
+- `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
+  al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
