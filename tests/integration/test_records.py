@@ -343,15 +343,13 @@ def test_list_records_combines_filters_and_includes_both_range_ends(
     assert [record.id for record in found] == [end, start]
 
 
-def test_list_records_filters_by_issue_key(session: Session, ana: int):
-    records.create_record(session, build_input([ana]), clock=fixed_clock(NOW))
-    with_issue = records.create_record(
-        session, build_input([ana], issues=[issue("PROJ-9")]), clock=fixed_clock(NOW)
-    ).id
+def test_list_records_rejects_the_removed_issue_filter(session: Session):
+    with pytest.raises(TypeError, match="issue_key"):
+        records.list_records(session, issue_key="PROJ-9")  # type: ignore[call-arg]
 
-    by_issue = records.list_records(session, issue_key="proj-9")
 
-    assert [record.id for record in by_issue] == [with_issue]
+def test_issue_links_by_record_no_longer_exists():
+    assert not hasattr(records, "issue_links_by_record")
 
 
 def test_list_records_rejects_the_removed_area_filter(session: Session):
