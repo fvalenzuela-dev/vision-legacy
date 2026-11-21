@@ -30,7 +30,31 @@
 
 {% if report %}
 <p><a href="{{ summary_url }}">{{ ui.EXPORT_SUMMARY_LINK }}</a></p>
-<p>{{ ui.TOTALS_TEXT.format(records=report.team.record_count, minutes=report.team.minutes, person_minutes=report.team.person_minutes) }}</p>
+<div class="grid">
+  <article>
+    <header>{{ ui.PERSON_HOURS_HEADING }}</header>
+    <strong>{{ format_hours(totals.person_minutes) }}</strong>
+    <footer>{{ ui.PERSON_MINUTES_CARD_FOOTER.format(person_minutes=totals.person_minutes) }}</footer>
+  </article>
+  <article>
+    <header>{{ ui.RECORDS_HEADING }}</header>
+    <strong>{{ totals.record_count }}</strong>
+    <footer>{{ ui.CLOCK_MINUTES_CARD_FOOTER.format(minutes=totals.minutes) }}</footer>
+  </article>
+  <article>
+    <header>{{ ui.PEOPLE_WITH_RECORDS_HEADING }}</header>
+    <strong>{{ totals.people_with_records }}</strong>
+  </article>
+  <article>
+    <header>{{ ui.JIRA_TICKETS_CARD_TITLE }}</header>
+    {% if ticket_total is none %}
+    <p>{{ jira_counts.problem }}</p>
+    {% else %}
+    <strong>{{ ticket_total }}</strong>
+    <footer>{{ ticket_label }}{% if ticket_truncated %} · {{ ui.TICKETS_TRUNCATED_NOTICE }}{% endif %}</footer>
+    {% endif %}
+  </article>
+</div>
 
 <h2>{{ ui.TEAM_HEADING }}</h2>
 <p><a href="{{ export_urls.by_kind }}">{{ ui.EXPORT_CSV_LINK }}</a></p>

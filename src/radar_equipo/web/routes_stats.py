@@ -13,7 +13,12 @@ from sqlalchemy.orm import Session
 
 from radar_equipo.domain import periods, records, stats, summary
 from radar_equipo.jira.connection import error_text
-from radar_equipo.jira.incidents import IncidentService, IncidentsStatus, IncidentsView
+from radar_equipo.jira.incidents import (
+    IncidentService,
+    IncidentsStatus,
+    IncidentsView,
+    ticket_total,
+)
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.web import csv_export, ui_messages
 from radar_equipo.web.deps import get_clock, get_incident_service, get_session
@@ -336,6 +341,7 @@ def _context(
     error: str | None = None,
     jira_filter: str = DEFAULT_FILTER,
     jira_counts: JiraCounts | None = None,
+    jira_view: IncidentsView | None = None,
 ) -> dict[str, object]:
     """Build the template context shared by the full page and the member partial."""
     return {
@@ -343,6 +349,10 @@ def _context(
         "jira_filters": list(JiraFilter),
         "filter_labels": FILTER_OPTION_LABELS,
         "jira_counts": jira_counts,
+        "totals": stats.period_totals(report) if report else None,
+        "ticket_total": ticket_total(jira_view) if jira_view else None,
+        "ticket_truncated": jira_view.truncated if jira_view else False,
+        "ticket_label": jira_view.label if jira_view else "",
         "summary_url": _summary_url(report, jira_filter) if report else "",
         "report": report,
         "members": members,
@@ -389,6 +399,7 @@ def show_stats(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
     is_partial = HTMX_REQUEST_HEADER in request.headers and person_id is not None
+    view = None
     counts = None
     if not is_partial:
         view = service.get_incidents(chosen_filter, report.date_from, report.date_to)
@@ -401,6 +412,7 @@ def show_stats(
         selected_person_id=selected,
         jira_filter=chosen_filter.value,
         jira_counts=counts,
+        jira_view=view,
     )
     return templates.TemplateResponse(
         request, MEMBER_TEMPLATE if is_partial else STATS_TEMPLATE, context

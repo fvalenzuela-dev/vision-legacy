@@ -76,7 +76,9 @@ Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). Por defecto m
 30 días hasta hoy (hora de Santiago); cambie el rango con **Desde** y **Hasta** (máximo 731 días).
 Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
 participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
-pantalla muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona (el
+pantalla abre con cuatro tarjetas (las horas-persona, los registros con sus minutos de reloj, las
+personas con registros y los tickets de Jira del filtro elegido; sin Jira, la tarjeta dice el
+motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona (el
 selector filtra sin recargar la página), las 5 áreas con más horas-persona (los registros sin área
 van en «Sin área»), los 5 solicitantes principales (sin distinguir mayúsculas), los 10 issues más
 frecuentes (con cuántos están bloqueados) y la serie semanal por semana ISO (de lunes a domingo,

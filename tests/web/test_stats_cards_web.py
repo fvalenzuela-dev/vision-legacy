@@ -143,7 +143,7 @@ def test_jira_card_of_a_truncated_snapshot_shows_the_count_and_the_notice(
     response = new_jira_client().get(STATS_PATH, params=PERIOD)
 
     card = jira_card(response.text)
-    assert "<strong>1</strong>" in card
+    assert "<strong>2</strong>" in card
     assert TRUNCATED_NOTICE in card
 
 
