@@ -212,9 +212,9 @@ def people_grid(
 
     Names, emails and account ids are compared ignoring case. Ties are broken by name and then by
     id, always ascending: the ascending name order is applied first and the stable sort keeps it
-    for equal keys, also when ``order`` is descending. With ``PeopleSort.ACCOUNT`` the people without an email and without a
-    Jira account id always come last. With ``PeopleSort.STATUS`` and ascending order the active
-    people come first.
+    for equal keys, also when ``order`` is descending. With ``PeopleSort.ACCOUNT`` the people
+    without an email and without a Jira account id always come last. With ``PeopleSort.STATUS``
+    and ascending order the active people come first.
 
     Args:
         session: Database session.
