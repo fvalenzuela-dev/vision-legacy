@@ -1287,14 +1287,22 @@ def comment_json(
     name: str | None = None,
     total: int | None = None,
     account_type: str = "atlassian",
+    text: str | None = None,
 ) -> dict:
     author: dict = {"accountType": account_type}
     if account_id is not None:
         author["accountId"] = account_id
     if name is not None:
         author["displayName"] = name
+    comment: dict = {"author": author, "created": OFFSET_COMMENT_DATE}
+    if text is not None:
+        comment["body"] = {
+            "type": "doc",
+            "version": 1,
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
+        }
     return {
-        "comments": [{"author": author, "created": OFFSET_COMMENT_DATE}],
+        "comments": [comment],
         "total": 1 if total is None else total,
         "startAt": 0,
         "maxResults": 20,
@@ -1440,3 +1448,159 @@ def test_the_badge_uses_the_tested_color_pair_and_no_fixed_colors():
     assert "var(--pico-border-radius)" in rule
     assert "font-weight" in rule
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", rule)
+
+
+SHORT_COMMENT = "Please restart the service"
+FULL_SUMMARY = "Ver completo"
+
+
+def test_a_short_comment_shows_its_text_without_the_details(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=SHORT_COMMENT))
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert NEW_BADGE in cell
+    assert ZOE_COMMENT_TEXT in cell
+    assert SHORT_COMMENT in cell
+    assert "<details" not in cell
+    assert FULL_SUMMARY not in cell
+
+
+def test_a_long_comment_shows_an_excerpt_and_the_full_text_in_details(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    full = " ".join(f"word{index}" for index in range(80))
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=full))
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert ZOE_COMMENT_TEXT in cell
+    assert "<details" in cell
+    assert f"<summary>{FULL_SUMMARY}</summary>" in cell
+    assert cell.count(full) == 1
+    assert cell.count("…") == 1
+
+
+def test_a_comment_without_text_shows_only_author_and_date(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe"))
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert ZOE_COMMENT_TEXT in cell
+    assert "<details" not in cell
+    assert "<p" not in cell
+
+
+def test_the_comment_text_is_escaped_in_the_excerpt_and_in_the_details(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    text = SCRIPT_PAYLOAD + " " + "filler " * 40
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=text))
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert SCRIPT_PAYLOAD not in cell
+    assert cell.count(ESCAPED_SCRIPT_PAYLOAD) == 2
+
+
+def test_the_comment_cell_has_a_width_class_and_no_longer_forbids_wrapping(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=SHORT_COMMENT))
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    cell_tag = re.search(r"<td([^>]*)>(?:(?!</td>).)*Zoe ·", html, re.DOTALL)
+    assert cell_tag is not None
+    assert 'class="c-comment-cell"' in cell_tag.group(1)
+    assert "c-nowrap" not in cell_tag.group(1)
+
+
+def test_the_comment_cell_css_limits_the_width_with_variables_and_no_fixed_colors():
+    css = (TEMPLATE_PATH.parents[1] / "static/components.css").read_text()
+
+    cell = re.search(r"\.c-comment-cell\s*\{([^}]*)\}", css)
+    full = re.search(r"\.c-comment-full-text\s*\{([^}]*)\}", css)
+    assert cell is not None
+    assert re.search(r"min-width:\s*[\d.]+(rem|ch)", cell.group(1))
+    assert re.search(r"max-width:\s*[\d.]+(rem|ch)", cell.group(1))
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", cell.group(1))
+    assert full is not None
+    assert "white-space: pre-line" in full.group(1)
+
+
+def test_the_excerpt_of_a_text_within_the_limit_is_the_whole_text():
+    text = "a " * 10
+
+    result = routes_incidents.comment_excerpt(text.strip())
+
+    assert result.text == text.strip()
+    assert result.has_more is False
+
+
+def test_the_excerpt_of_a_text_exactly_at_the_limit_has_no_more():
+    text = "x" * routes_incidents.COMMENT_EXCERPT_LENGTH
+
+    result = routes_incidents.comment_excerpt(text)
+
+    assert result.text == text
+    assert result.has_more is False
+
+
+def test_the_excerpt_of_a_long_text_is_cut_at_a_word_with_an_ellipsis():
+    words = ["alpha"] * 40
+    text = " ".join(words)
+
+    result = routes_incidents.comment_excerpt(text)
+
+    assert result.has_more is True
+    assert result.text.endswith("…")
+    body = result.text.removesuffix("…")
+    assert len(body) <= routes_incidents.COMMENT_EXCERPT_LENGTH
+    assert body.split(" ") == ["alpha"] * len(body.split(" "))
+    assert text.startswith(body)
+
+
+def test_the_excerpt_cut_does_not_leave_a_trailing_space_before_the_ellipsis():
+    filler = "a" * (routes_incidents.COMMENT_EXCERPT_LENGTH - 1)
+    text = f"{filler} tail words after"
+
+    result = routes_incidents.comment_excerpt(text)
+
+    assert result.text == f"{filler}…"
+
+
+def test_the_excerpt_of_a_long_text_without_spaces_is_cut_at_the_limit():
+    text = "z" * (routes_incidents.COMMENT_EXCERPT_LENGTH + 30)
+
+    result = routes_incidents.comment_excerpt(text)
+
+    assert result.text == "z" * routes_incidents.COMMENT_EXCERPT_LENGTH + "…"
+    assert result.has_more is True
+
+
+def test_the_excerpt_flattens_line_breaks_into_spaces():
+    result = routes_incidents.comment_excerpt("one\ntwo")
+
+    assert result.text == "one two"
+    assert result.has_more is False
+
+
+def test_the_excerpt_of_an_empty_text_is_empty():
+    result = routes_incidents.comment_excerpt("")
+
+    assert result.text == ""
+    assert result.has_more is False
+
+
+def test_the_template_decides_nothing_about_the_excerpt():
+    template = TEMPLATE_PATH.read_text()
+
+    assert "comment_excerpt(" in template
+    assert "|truncate" not in template
+    assert "|safe" not in template

@@ -946,7 +946,10 @@ def test_the_last_comment_is_the_newest_of_the_list():
     issue = issue_with_comment(comment_field(comments))
 
     assert issue.last_comment == jira_client.LastComment(
-        author_account_id="acc-zoe", author_name="Zoe", created="2026-11-19T12:21:54.473-0300"
+        author_account_id="acc-zoe",
+        author_name="Zoe",
+        created="2026-11-19T12:21:54.473-0300",
+        text=COMMENT_BODY_TEXT,
     )
     assert issue.comments_incomplete is False
 
@@ -1023,7 +1026,10 @@ def test_a_comment_without_author_keeps_the_date_with_no_author():
     issue = issue_with_comment(comment_field([comment_json(None)]))
 
     assert issue.last_comment == jira_client.LastComment(
-        author_account_id=None, author_name=None, created="2026-11-19T12:21:54.473-0300"
+        author_account_id=None,
+        author_name=None,
+        created="2026-11-19T12:21:54.473-0300",
+        text=COMMENT_BODY_TEXT,
     )
 
 
@@ -1045,14 +1051,133 @@ def test_a_list_with_the_total_received_is_complete():
     assert issue.comments_incomplete is False
 
 
-def test_the_comment_body_is_never_kept():
-    issue = issue_with_comment(comment_field([comment_json()]))
+def adf(*blocks: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "doc", "version": 1, "content": list(blocks)}
+
+
+def paragraph(*inline: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "paragraph", "content": list(inline)}
+
+
+def text_node(text: str) -> dict[str, Any]:
+    return {"type": "text", "text": text}
+
+
+def comment_with_body(body: Any) -> dict[str, Any]:
+    comment = comment_json()
+    if body is ABSENT:
+        del comment["body"]
+    else:
+        comment["body"] = body
+    return comment
+
+
+ABSENT = object()
+
+
+def last_text(body: Any) -> str:
+    issue = issue_with_comment(comment_field([comment_with_body(body)]))
+    assert issue.last_comment is not None
+    return issue.last_comment.text
+
+
+def test_the_comment_text_joins_paragraphs_mentions_and_list_items_with_line_breaks():
+    body = adf(
+        paragraph(text_node("Hello"), {"type": "mention", "attrs": {"text": "@Ana", "id": "x"}}),
+        paragraph(text_node("one"), {"type": "hardBreak"}, text_node("two")),
+        {"type": "heading", "attrs": {"level": 2}, "content": [text_node("Title")]},
+        {
+            "type": "bulletList",
+            "content": [
+                {"type": "listItem", "content": [paragraph(text_node("first"))]},
+                {"type": "listItem", "content": [paragraph(text_node("second"))]},
+            ],
+        },
+    )
+
+    assert last_text(body) == "Hello@Ana\none\ntwo\nTitle\nfirst\nsecond"
+
+
+def test_the_comment_text_skips_images_tables_and_unknown_nodes_without_text():
+    body = adf(
+        paragraph(text_node("before")),
+        {"type": "mediaSingle", "content": [{"type": "media", "attrs": {"id": "img"}}]},
+        {
+            "type": "table",
+            "content": [{"type": "tableRow", "content": [paragraph(text_node("cell"))]}],
+        },
+        {"type": "somethingNew", "attrs": {"a": 1}},
+        paragraph(text_node("after")),
+    )
+
+    assert last_text(body) == "before\nafter"
+
+
+def test_the_comment_text_keeps_the_text_inside_an_unknown_container():
+    body = adf({"type": "panel", "content": [paragraph(text_node("inside"))]})
+
+    assert last_text(body) == "inside"
+
+
+def test_the_comment_text_collapses_spaces_and_blank_lines():
+    body = adf(paragraph(text_node("  a   b\t c  ")), paragraph(), paragraph(text_node("d")))
+
+    assert last_text(body) == "a b c\nd"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [ABSENT, None, "plain string", 7, ["list"], {"type": "doc"}, {"type": "doc", "content": "x"}],
+    ids=["absent", "null", "string", "number", "list", "no-content", "content-not-list"],
+)
+def test_a_body_that_is_not_an_adf_document_gives_an_empty_text(body: Any):
+    assert last_text(body) == ""
+
+
+def test_the_comment_text_is_cut_at_the_maximum_length():
+    body = adf(paragraph(text_node("x" * (jira_client.MAX_COMMENT_TEXT + 50))))
+
+    assert last_text(body) == "x" * jira_client.MAX_COMMENT_TEXT
+
+
+def test_the_comment_text_at_the_maximum_length_is_kept_whole():
+    body = adf(paragraph(text_node("x" * jira_client.MAX_COMMENT_TEXT)))
+
+    assert len(last_text(body)) == jira_client.MAX_COMMENT_TEXT
+
+
+def test_only_the_text_of_the_last_comment_is_kept_never_the_raw_body_or_the_others():
+    older = comment_with_body(adf(paragraph(text_node("older secret"))))
+    newest = comment_with_body(adf(paragraph(text_node("newest"))))
+
+    issue = issue_with_comment(comment_field([older, newest]))
 
     assert issue.last_comment is not None
     dumped = json.dumps(issue.model_dump())
+    assert issue.last_comment.text == "newest"
+    assert "older secret" not in dumped
+    assert '"body"' not in dumped
+    assert '"doc"' not in dumped
 
-    assert "body" not in dumped
-    assert COMMENT_BODY_TEXT not in dumped
+
+def test_the_search_does_not_ask_for_rendered_fields():
+    fake = FakeJira([httpx.Response(200, json={"issues": []})])
+
+    make_client(fake).search_issues(JQL)
+
+    assert "expand" not in fake.body(0)
+    assert "renderedFields" not in json.dumps(fake.body(0))
+
+
+def test_a_comment_of_an_app_account_is_skipped_even_with_text():
+    bot = comment_with_body(adf(paragraph(text_node("bot text"))))
+    bot["author"]["accountType"] = "app"
+    person = comment_with_body(adf(paragraph(text_node("person text"))))
+
+    issue = issue_with_comment(comment_field([person, bot]))
+
+    assert issue.last_comment is not None
+    assert issue.last_comment.text == "person text"
 
 
 def myself_reply(account_id: Any = LEAD_ACCOUNT) -> httpx.Response:

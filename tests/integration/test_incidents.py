@@ -12,6 +12,7 @@ from person_sql import set_account
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.periods import InvalidPeriodError
+from radar_equipo.jira import client as jira_client
 from radar_equipo.jira import incidents
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.incidents import IncidentErrorKind, IncidentService, IncidentsStatus
@@ -741,7 +742,7 @@ def test_the_payload_version_is_stored_in_the_snapshot(session: Session):
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
-    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 3
+    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 4
 
 
 def test_links_do_not_change_the_ticket_counts(session: Session):
@@ -759,8 +760,23 @@ def test_links_do_not_change_the_ticket_counts(session: Session):
     assert len(incidents.all_tickets(linked_view)) == len(incidents.all_tickets(plain_view))
 
 
-def comment_field(account_id: str | None, total: int | None = None) -> dict[str, Any]:
+def adf_body(*paragraph_texts: str) -> dict[str, Any]:
+    return {
+        "type": "doc",
+        "version": 1,
+        "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+            for text in paragraph_texts
+        ],
+    }
+
+
+def comment_field(
+    account_id: str | None, total: int | None = None, body: Any = None
+) -> dict[str, Any]:
     comment: dict[str, Any] = {"created": "2026-11-19T12:21:54.473-0300"}
+    if body is not None:
+        comment["body"] = body
     if account_id is not None:
         comment["author"] = {
             "accountId": account_id,
@@ -779,14 +795,14 @@ def stored_payload(session: Session) -> dict[str, Any]:
     return json.loads(only_snapshot(session).issues_json or "")
 
 
-def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_three(session: Session):
+def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_four(session: Session):
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
     assert fake.calls == ["myself", "search"]
     payload = stored_payload(session)
-    assert payload.get("version") == 3
+    assert payload.get("version") == 4
     assert payload.get("viewer_account_id") == LEAD_ACCOUNT
 
 
@@ -811,16 +827,86 @@ def test_comment_unseen_follows_the_last_comment_author(
     assert first_ticket(view).comment_unseen is unseen
 
 
-def test_the_stored_snapshot_does_not_contain_the_comment_body(session: Session):
-    body = "private text of the comment"
-    comment = comment_field("acc-zoe")
-    comment["comments"][0]["body"] = {"type": "doc", "text": body}
+def test_the_snapshot_keeps_only_the_plain_text_of_the_last_comment(session: Session):
+    comment = comment_field("acc-zoe", body=adf_body("visible text"))
+    comment["comments"].insert(
+        0, comment_field("acc-ana", body=adf_body("older secret"))["comments"][0]
+    )
+    comment["total"] = 2
+    fake = FakeJira([ok(issue_json("OPS-1", None, comment=comment))])
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    stored = only_snapshot(session).issues_json or ""
+    assert first_ticket(view).last_comment is not None
+    assert first_ticket(view).last_comment.text == "visible text"
+    assert stored_payload(session)["issues"][0]["last_comment"]["text"] == "visible text"
+    assert "older secret" not in stored
+    assert '"doc"' not in stored
+    assert '"body"' not in stored
+
+
+def test_the_stored_comment_text_is_cut_at_the_maximum(session: Session):
+    long_text = "y" * (jira_client.MAX_COMMENT_TEXT + 100)
+    comment = comment_field("acc-zoe", body=adf_body(long_text))
     fake = FakeJira([ok(issue_json("OPS-1", None, comment=comment))])
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
-    assert only_snapshot(session).issues_json is not None
-    assert body not in (only_snapshot(session).issues_json or "")
+    stored = stored_payload(session)["issues"][0]["last_comment"]["text"]
+    assert stored == "y" * jira_client.MAX_COMMENT_TEXT
+
+
+def downgrade_to_version_three(session: Session) -> None:
+    row = only_snapshot(session)
+    payload = json.loads(row.issues_json or "")
+    payload["version"] = 3
+    for issue in payload["issues"]:
+        if issue.get("last_comment"):
+            issue["last_comment"].pop("text", None)
+    row.issues_json = json.dumps(payload)
+    session.commit()
+
+
+def test_a_version_three_snapshot_inside_the_ttl_is_fetched_again(session: Session):
+    comment = comment_field("acc-zoe", body=adf_body("fresh text"))
+    fake = FakeJira(
+        [
+            ok(issue_json("OPS-1", None, comment=comment)),
+            ok(issue_json("OPS-2", None, comment=comment)),
+        ]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_three(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert [t.issue_key for t in view.unassigned] == ["OPS-2"]
+    assert stored_payload(session).get("version") == incidents.PAYLOAD_VERSION
+
+
+def test_a_version_three_snapshot_served_as_stale_has_a_comment_without_text(session: Session):
+    comment = comment_field("acc-zoe", body=adf_body("fresh text"))
+    fake = FakeJira(
+        [ok(issue_json("OPS-1", None, comment=comment)), httpx.Response(503), httpx.Response(503)]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_three(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.stale is True
+    last_comment = first_ticket(view).last_comment
+    assert last_comment is not None
+    assert last_comment.author_name == "acc-zoe"
+    assert last_comment.text == ""
 
 
 def test_two_services_sharing_a_client_read_myself_once_across_refreshes(session: Session):
