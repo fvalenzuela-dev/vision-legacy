@@ -13,6 +13,7 @@ QUOTE_PAYLOAD = '"><script>alert(1)</script>'
 FIXED_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
 CLASS_SELECTOR_PATTERN = re.compile(r"\.([A-Za-z_][\w-]*)")
 LEGACY_CLASSES = {"error", "notice", "inactive"}
+BUTTON_GROUP_ONCLICK = "this.form.elements[this.dataset.target].value = this.dataset.value"
 
 
 class Collector(HTMLParser):
@@ -138,6 +139,27 @@ def test_field_escapes_label_value_option_text_and_attrs(payload):
 
     assert "<script>" not in html
     assert "&lt;script&gt;" in html
+
+
+def test_field_escapes_textarea_value_placeholder_and_id():
+    html = render(
+        "{{ forms.field(label='t', name='a', control='textarea', value=payload) }}"
+        "{{ forms.field(label='p', name='b', placeholder=payload) }}"
+        "{{ forms.field(label='i', name='c', id=payload) }}",
+        payload=QUOTE_PAYLOAD,
+    )
+
+    assert "<script>" not in html
+    assert html.count("&lt;script&gt;") >= 4
+
+
+def test_field_attrs_value_with_quotes_round_trips_as_one_attribute():
+    html = render(
+        "{{ forms.field(label='x', name='a', attrs={'data-x': payload}) }}", payload=QUOTE_PAYLOAD
+    )
+
+    assert tags_of(html, "input")[0]["data-x"] == QUOTE_PAYLOAD
+    assert not tags_of(html, "script")
 
 
 def test_field_rejects_invalid_attribute_names():
@@ -314,8 +336,7 @@ def test_button_group_renders_shortcut_buttons_with_a_constant_onclick():
         assert button["type"] == "button"
         assert button["class"] == "secondary outline"
         assert button["data-target"] == "duration_min"
-    assert len({button["onclick"] for button in buttons}) == 1
-    assert "dataset.value" in buttons[0]["onclick"]
+    assert {button["onclick"] for button in buttons} == {BUTTON_GROUP_ONCLICK}
 
 
 def test_selection_macros_escape_every_received_text():
