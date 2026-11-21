@@ -65,12 +65,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
   prefijo de ruta por segmento completo.
 - El tema claro/oscuro sale de `theme_toggle(request)` (`web/routes_theme.py`), que `create_app`
-  registra con `routes_theme.install` en los dos entornos Jinja; `base.html` lo llama y ningún
+  registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `base.html`
+  elige el ícono) en los dos entornos Jinja; `base.html` lo llama y ningún
   `routes_*` pasa el tema a mano. `data-theme` de `<html>` solo toma valores de `ThemeChoice` y se
   omite en `system` (el sistema decide). El botón del menú es un `<form method="post"
   action="/theme">` sin `hx-*` ni JavaScript; el ícono (SVG inline sin colores fijos) y su
   `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El campo oculto `next` repite la
-  URL de la página al renderizarla, así que las pruebas que miran el texto de toda la página usan
+  URL de la página al renderizarla solo si responde a un `GET` (en otro método vale `/`), así que las pruebas que miran el texto de toda la página usan
   `without_theme_form` (`tests/html_tree.py`).
 - La grilla de personas (`web/templates/settings_people.html`, dentro de `#people-grid`) usa HTMX
   (`hx-get` en encabezados y filtro, `hx-post` en Activar/Desactivar), sin JavaScript propio ni

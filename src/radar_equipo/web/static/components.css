@@ -3,9 +3,11 @@
 .error { background: var(--c-error-background); color: var(--c-error-color); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
 .notice { background: var(--c-notice-background); color: var(--c-notice-color); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
 .inactive { color: var(--pico-muted-color); }
+body > header > nav > ul:nth-of-type(2) { margin-inline-start: auto; }
 @media (max-width: 576px) {
   body > header > nav { flex-direction: column; align-items: flex-start; }
   body > header > nav ul { flex-wrap: wrap; }
+  body > header > nav > ul:nth-of-type(2) { margin-inline-start: 0; }
 }
 
 /* Compact density: 93.75% is 15px with the default browser font, and it keeps following the user's

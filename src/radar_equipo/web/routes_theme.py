@@ -29,6 +29,7 @@ QUERY_SEPARATOR = "?"
 ENCODED_SEPARATORS = ("%2f", "%5c")
 PATH_END_PATTERN = re.compile(r"[?#]")
 SEE_OTHER_STATUS = 303
+SAFE_RETURN_METHOD = "GET"
 
 
 class ThemeChoice(StrEnum):
@@ -101,13 +102,12 @@ class ThemeToggle:
 
     Attributes:
         current: Theme in use.
-        next: Theme the button switches to.
         data_theme: Value for ``<html data-theme>``, or ``None`` to follow the system.
-        return_path: Current path and query, sent back as ``next``.
+        return_path: Current path and query, sent back as ``next``; ``/`` when the page answers
+            something other than a ``GET``, because that URL would not accept a ``GET`` later.
     """
 
     current: ThemeChoice
-    next: ThemeChoice
     data_theme: str | None
     return_path: str
 
@@ -124,21 +124,23 @@ def theme_toggle(request: Request) -> ThemeToggle:
     current = parse_theme(request.cookies.get(THEME_COOKIE_NAME))
     query = request.url.query
     return_path = f"{request.url.path}{QUERY_SEPARATOR}{query}" if query else request.url.path
+    if request.method != SAFE_RETURN_METHOD:
+        return_path = ROOT_PATH
     return ThemeToggle(
         current=current,
-        next=next_theme(current),
         data_theme=None if current is ThemeChoice.SYSTEM else current.value,
         return_path=return_path,
     )
 
 
 def install(jinja_env: Environment) -> None:
-    """Expose ``theme_toggle`` to the templates of an environment.
+    """Expose ``theme_toggle`` and ``ThemeChoice`` to the templates of an environment.
 
     Args:
         jinja_env: Jinja environment to register the helper in.
     """
     jinja_env.globals["theme_toggle"] = theme_toggle
+    jinja_env.globals["ThemeChoice"] = ThemeChoice
 
 
 router = APIRouter()
