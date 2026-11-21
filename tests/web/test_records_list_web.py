@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
-from html_tree import has_class, parse_elements
+from html_tree import has_class, parse_elements, without_theme_form
 from issue_sql import insert_record_issue, read_record_issues
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record
@@ -193,7 +193,7 @@ def test_list_ignores_legacy_issue_links_and_the_issue_key_parameter(
         assert response.status_code == OK_STATUS
         assert "Linked record" in response.text
         assert "Plain record" in response.text
-        assert LEGACY_ISSUE_KEY not in response.text
+        assert LEGACY_ISSUE_KEY not in without_theme_form(response.text)
 
 
 def test_list_pagination_links_do_not_carry_the_issue_key(
@@ -206,7 +206,7 @@ def test_list_pagination_links_do_not_carry_the_issue_key(
     response = new_client().get(LIST_PATH, params={"issue_key": "X", "kind": "meeting"})
 
     assert NEXT_PAGE_LINK in response.text
-    assert "issue_key=" not in response.text
+    assert "issue_key=" not in without_theme_form(response.text)
 
 
 def test_list_has_no_area_filter_nor_column(new_client: ClientFactory, session: Session):
@@ -298,7 +298,7 @@ def test_list_paginates_by_fifty_keeping_the_filters(new_client: ClientFactory, 
     assert "kind=meeting" in first.text
     assert "Item 000" not in first.text
     assert "Item 000" in second.text
-    assert NEXT_PAGE_LINK not in second.text
+    assert NEXT_PAGE_LINK not in without_theme_form(second.text)
     assert PREVIOUS_PAGE_LINK in second.text
 
 

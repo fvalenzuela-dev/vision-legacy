@@ -1,5 +1,6 @@
 """Small HTML tree helpers shared by the web tests."""
 
+import re
 from html.parser import HTMLParser
 
 type Attributes = dict[str, str | None]
@@ -51,3 +52,11 @@ def parse_elements(html: str, tag: str) -> list[Element]:
 def has_class(attributes: Attributes, name: str) -> bool:
     """Whether the ``class`` attribute of an element contains ``name``."""
     return name in (attributes.get("class") or "").split()
+
+
+THEME_FORM_PATTERN = re.compile(r'<form method="post" action="/theme".*?</form>', re.DOTALL)
+
+
+def without_theme_form(html: str) -> str:
+    """Return ``html`` without the menu form of the theme button (it echoes the page URL)."""
+    return THEME_FORM_PATTERN.sub("", html)

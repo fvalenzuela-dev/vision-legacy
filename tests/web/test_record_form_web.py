@@ -8,7 +8,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
-from html_tree import has_class, parse_elements
+from html_tree import has_class, parse_elements, without_theme_form
 from issue_sql import insert_record_issue
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record, RecordPerson
@@ -458,7 +458,7 @@ def test_new_form_uses_the_component_structure(new_client: ClientFactory, sessio
     ana = catalog.create_person(session, "Ana Pérez")
     bea = catalog.create_person(session, "Bea Soto")
 
-    html = client.get(FORM_PATH).text
+    html = without_theme_form(client.get(FORM_PATH).text)
 
     form = find_one(html, "form", method="post")
     assert has_class(form["attrs"], "c-form")
@@ -550,7 +550,7 @@ def test_description_is_a_required_textarea_of_three_rows(new_client: ClientFact
 def test_submit_button_is_inside_the_actions_container(new_client: ClientFactory):
     client = new_client()
 
-    html = client.get(FORM_PATH).text
+    html = without_theme_form(client.get(FORM_PATH).text)
 
     submit = find_one(html, "button", type="submit")
     assert ancestor_with_class(submit, "c-actions") is not None

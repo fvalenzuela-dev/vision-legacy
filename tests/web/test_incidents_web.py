@@ -5,7 +5,7 @@ import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from html_tree import has_class, parse_elements
+from html_tree import has_class, parse_elements, without_theme_form
 from jira_fakes import FakeJira
 from person_sql import set_account
 from radar_equipo.domain import catalog
@@ -352,7 +352,8 @@ FILTER_NAMES = ["filter", "from", "to"]
 
 def page_forms(html: str, method: str) -> list[dict]:
     """Return the forms of the page that use ``method``."""
-    return [form for form in parse_elements(html, "form") if form["attrs"].get("method") == method]
+    forms = parse_elements(without_theme_form(html), "form")
+    return [form for form in forms if form["attrs"].get("method") == method]
 
 
 def inside_form(element: dict, form: dict) -> bool:
