@@ -266,6 +266,27 @@ def test_two_connection_errors_raise_unavailable():
     assert len(fake.requests) == 2
 
 
+@pytest.mark.parametrize(
+    "error",
+    [httpx.TooManyRedirects("loop"), httpx.DecodingError("bad encoding")],
+)
+def test_non_transport_request_errors_raise_unavailable(error: httpx.RequestError):
+    fake = FakeJira([error, error])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(fake).search_issues(JQL)
+
+    assert len(fake.requests) == 2
+
+
+@pytest.mark.parametrize("token", [5, ["a"], {"a": 1}, True])
+def test_non_string_page_token_raises_unavailable(token: Any):
+    reply = httpx.Response(200, json={"issues": [], "nextPageToken": token})
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(FakeJira([reply])).search_issues(JQL)
+
+
 def test_connection_error_then_success_is_retried():
     waits: list[float] = []
     fake = FakeJira([httpx.ReadTimeout("slow"), page(["OPS-1"])])
