@@ -2,19 +2,22 @@
 
 from html.parser import HTMLParser
 
+type Attributes = dict[str, str | None]
+type Element = dict[str, object]
+
 
 class ElementTree(HTMLParser):
     """Record each start tag with its attributes, parent and ancestors (and their indexes)."""
 
     VOID_TAGS = frozenset({"input", "meta", "link", "br", "img", "hr"})
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
-        self.stack: list[tuple[str, dict]] = []
+        self.stack: list[tuple[str, Attributes]] = []
         self.stack_indexes: list[int] = []
-        self.elements: list[dict] = []
+        self.elements: list[Element] = []
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
         parent = self.stack[-1] if self.stack else (None, {})
         self.elements.append(
@@ -30,7 +33,7 @@ class ElementTree(HTMLParser):
             self.stack.append((tag, attributes))
             self.stack_indexes.append(len(self.elements) - 1)
 
-    def handle_endtag(self, tag):
+    def handle_endtag(self, tag: str) -> None:
         for index in range(len(self.stack) - 1, -1, -1):
             if self.stack[index][0] == tag:
                 del self.stack[index:]
@@ -38,13 +41,13 @@ class ElementTree(HTMLParser):
                 return
 
 
-def parse_elements(html: str, tag: str) -> list[dict]:
+def parse_elements(html: str, tag: str) -> list[Element]:
     """Return every element named ``tag`` with its parent and ancestors."""
     parser = ElementTree()
     parser.feed(html)
     return [element for element in parser.elements if element["tag"] == tag]
 
 
-def has_class(attributes: dict, name: str) -> bool:
+def has_class(attributes: Attributes, name: str) -> bool:
     """Whether the ``class`` attribute of an element contains ``name``."""
     return name in (attributes.get("class") or "").split()
