@@ -770,7 +770,7 @@ def test_status_bar_names_the_current_year_filter(new_jira_client: JiraClientFac
     page = new_jira_client().get(INCIDENTS_PATH, params={"filter": "current_year"}).text
 
     bar = page.split('<div class="c-status-bar">', 1)[1]
-    assert bar.lstrip().startswith("Año en curso · Actualizado a las")
+    assert bar.lstrip().startswith("<p>Año en curso · Actualizado a las")
 
 
 def test_refresh_of_the_current_year_queries_jira_again_with_start_of_year(
