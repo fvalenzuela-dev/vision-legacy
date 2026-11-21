@@ -16,18 +16,20 @@
   <tbody>
     {% for row in rows %}
     <tr>
-      <td>{{ row.date.isoformat() }}</td>
-      <td>{{ ui.KIND_LABELS[row.kind] }}</td>
-      <td>{{ row.duration_min }}</td>
+      <td class="c-nowrap">{{ row.date.isoformat() }}</td>
+      <td class="c-nowrap">{{ ui.KIND_LABELS[row.kind] }}</td>
+      <td class="c-nowrap">{{ row.duration_min }}</td>
       <td>{{ row.people | join(', ') }}</td>
       <td>{{ row.requester }}</td>
       <td>{{ row.description }}</td>
       <td>
-        <a href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
-        <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" class="c-inline-form"
-              onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
-          <button type="submit" class="secondary outline">{{ ui.DELETE_BUTTON }}</button>
-        </form>
+        <div class="c-row-actions">
+          <a href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
+          <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" class="c-inline-form"
+                onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
+            <button type="submit" class="secondary outline">{{ ui.DELETE_BUTTON }}</button>
+          </form>
+        </div>
       </td>
     </tr>
     {% endfor %}
