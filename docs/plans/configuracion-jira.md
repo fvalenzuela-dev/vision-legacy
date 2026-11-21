@@ -539,7 +539,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ya no explica la búsqueda ni el pegado manual del `accountId`.
 
 ### Etapa 12 — Fuera el código de edición manual que quedó sin uso
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 9
 
 **Qué vamos a hacer:** borramos las funciones del dominio y del cliente que ya nadie llama (decisión 7): `catalog.update_person`, `set_jira_account_id`, `_rename_entry`, `DuplicateJiraAccountError`, `JiraClient.search_users`, `USERS_PATH` y `USER_PAGE_SIZE`, además de los mensajes `DUPLICATE_JIRA_ACCOUNT_MESSAGE` e `INVALID_JIRA_ACCOUNT_MESSAGE` si quedan sin uso. `_parse_user` se queda (lo usa `list_assignable_users`).
@@ -577,7 +577,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `AGENTS.md` ("Jira") y la arquitectura listan los tres métodos.
 
 ### Etapa 13 — Datos de la grilla en el dominio (filtro y orden)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 9
 
 **Qué vamos a hacer:** agregamos en `catalog.py` los `StrEnum` `PeopleStatus` (`all`, `active`, `inactive`), `PeopleSort` (`name`, `account`, `status`) y `SortOrder` (`asc`, `desc`), y la función `people_grid(session, status, sort, order) -> list[Person]` con las reglas de orden de la decisión 8. `list_people` no cambia: la siguen usando los formularios de Registros.
@@ -700,3 +700,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 6 (E6, E7) · base `c0316ee` · E6 APROBADA (reviewer 0.92, test-reviewer 0.95) · E7 APROBADA (reviewer 0.93, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: E7 sin casos `OPs` ni `_OPS`; E8 debe reutilizar `PROJECT_KEY_PATTERN` de `config.py` (R-10).
 - Tanda 7 (E8, E9) · base `5efc5e4` · 2 iteraciones · E8 APROBADA tras 1 rechazo (R-07; final reviewer 0.93, test-reviewer 0.93) · E9 APROBADA tras 1 rechazo (T-01, T-02; final reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E7 (`28d4788`). Menores: líneas de AGENTS.md "Jira" de más de 100 columnas; un nombre liberado en la misma sincronización se usa recién en la siguiente.
 - Tanda 8 (E10, E11) · base `1dfb2d0` · E10 APROBADA (reviewer 0.88, test-reviewer 0.93) · E11 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E8 (`a1b3028`). Menores: `SYNC_RESULT_TEXT` sin concordancia con 1 ("1 nuevas"); frases repetidas en README "Uso"; las pruebas web no verifican el proyecto enviado ni los conteos `updated`/`skipped` en el texto; `jira_sync_ready` sin uso en `src`.
+- Tanda 9 (E12, E13) · base `7ba8458` · E12 APROBADA (reviewer 0.88, test-reviewer 0.93) · E13 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E10 (`f4fe5fc`, `40f211a`, `9676258`, `17916c1`). Desvíos aceptados respecto del plan: E12 borró `Settings.jira_sync_ready` (descrita en la etapa 7; quedó sin uso porque la ruta da dos avisos distintos) y quitó los helpers genéricos de `catalog.py` (`_get_entry` → `_get_person`, sin `_list_entries` ni `_ensure_name_is_free`). Menores: mutantes sobrevivientes en `people_grid` (sin `casefold` en `_account_key`; sin el orden previo por nombre); docstring de desempate por id en `desc`.
