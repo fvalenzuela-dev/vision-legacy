@@ -237,15 +237,16 @@ def test_update_area_raises_not_found_for_missing_area(session: Session):
 def test_deactivate_and_activate_area(session: Session):
     area = catalog.create_area(session, AREA_NAME)
 
-    deactivated = catalog.deactivate_area(session, area.id)
+    catalog.deactivate_area(session, area.id)
+    active_after_deactivation = area.active
     hidden = catalog.list_areas(session, active_only=True)
     all_areas = catalog.list_areas(session)
-    activated = catalog.activate_area(session, area.id)
+    catalog.activate_area(session, area.id)
 
-    assert deactivated.active is False
+    assert active_after_deactivation is False
     assert hidden == []
     assert [item.id for item in all_areas] == [area.id]
-    assert activated.active is True
+    assert area.active is True
 
 
 def test_deactivate_area_raises_not_found_for_missing_area(session: Session):
