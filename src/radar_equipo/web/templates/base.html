@@ -10,16 +10,26 @@
     .error { background: var(--pico-del-color); color: var(--pico-contrast-inverse); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
     .notice { background: var(--pico-ins-color); color: var(--pico-contrast-inverse); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
     .inactive { color: var(--pico-muted-color); }
+    @media (max-width: 576px) {
+      body > header > nav { flex-direction: column; align-items: flex-start; }
+      body > header > nav ul { flex-wrap: wrap; }
+    }
   </style>
 </head>
 <body>
-  <nav>
-    <a href="/records">{{ ui.MENU_RECORDS }}</a>
-    <a href="/records/new">{{ ui.MENU_RECORD_FORM }}</a>
-    <a href="/incidents">{{ ui.MENU_INCIDENTS }}</a>
-    <a href="/stats">{{ ui.MENU_STATS }}</a>
-    <a href="/settings">{{ ui.MENU_SETTINGS }}</a>
-  </nav>
+  {% set current_path = current_menu_path(request.url.path) %}
+  <header class="container">
+    <nav>
+      <ul>
+        <li><strong>{{ ui.APP_TITLE }}</strong></li>
+      </ul>
+      <ul>
+        {% for item in menu_items %}
+        <li><a href="{{ item.path }}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </header>
   <main class="container">
     {% block content %}{% endblock %}
   </main>

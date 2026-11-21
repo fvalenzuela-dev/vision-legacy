@@ -13,7 +13,13 @@ from radar_equipo.config import DEFAULT_PORT, Settings
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.connection import check_connection, initial_connection
 from radar_equipo.security import HostOriginMiddleware
-from radar_equipo.web import routes_incidents, routes_records, routes_settings, routes_stats
+from radar_equipo.web import (
+    navigation,
+    routes_incidents,
+    routes_records,
+    routes_settings,
+    routes_stats,
+)
 
 HEALTH_OK_STATUS = "ok"
 STATIC_DIR = Path(__file__).parent / "web" / "static"
@@ -61,6 +67,8 @@ def create_app(
     app.state.jira_client = jira_client
     app.state.jira_connection = initial_connection(active_settings)
     app.add_middleware(HostOriginMiddleware, port=port)
+    for templates in (routes_settings.templates, routes_records.templates):
+        navigation.install(templates.env)
     app.mount(STATIC_URL, StaticFiles(directory=STATIC_DIR), name=STATIC_NAME)
     if session_factory is not None:
         app.state.session_factory = session_factory
