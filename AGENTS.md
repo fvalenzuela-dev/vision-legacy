@@ -174,6 +174,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   se omite. No se vincula a personas manuales.
 - La grilla de personas filtra y ordena en `catalog.people_grid` con valores de `StrEnum` cerrados
   (`PeopleStatus`, `PeopleSort`, `SortOrder`).
+- `IncidentTicket` (`jira/incidents.py`) trae `links` (`IncidentLink` con URL, los abiertos primero y
+  el orden de Jira dentro de cada grupo), `linked_total` y `linked_open`; las URL salen de
+  `browse_url` y la web no cuenta. `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
+  el payload gana datos: un snapshot de otra versión no se reutiliza dentro del TTL, pero sí se
+  sirve como dato viejo si Jira falla (con los datos nuevos vacíos).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
@@ -192,6 +197,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   y `list_project_assignees` (lectura, `POST` a la búsqueda con
   `fields=["assignee"]`; comparte con `search_issues` la paginación). No se agregan métodos que
   escriban en Jira.
+- La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
+  cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
+  (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado
+  (`DONE_CATEGORY_KEY`), nunca de su nombre. Un enlace inutilizable se omite; si `issuelinks` no es
+  una lista, la respuesta es inesperada (`JiraUnavailableError`).
 - `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
   configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
   `tests/jira_fakes.py`). El arranque no llama a Jira (sin `lifespan`); un error de la JQL base se

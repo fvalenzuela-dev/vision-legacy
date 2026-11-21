@@ -37,11 +37,16 @@ SEARCH_FIELDS = [
     "created",
     "updated",
     "resolutiondate",
+    "issuelinks",
 ]
 ASSIGNEE_FIELDS = ["assignee"]
 PAGE_SIZE = 100
 MAX_PAGES = 20
 ATLASSIAN_ACCOUNT_TYPE = "atlassian"
+DONE_CATEGORY_KEY = "done"
+OUTWARD_SIDE = "outward"
+INWARD_SIDE = "inward"
+LINKED_ISSUE_SIDES = (OUTWARD_SIDE, INWARD_SIDE)
 MAX_ATTEMPTS = 2
 DEFAULT_RETRY_WAIT_S = 2
 MAX_RETRY_WAIT_S = 30
@@ -88,6 +93,18 @@ class JiraUnavailableError(JiraError):
     """Raised when Jira cannot be reached, keeps failing or answers something unexpected."""
 
 
+class LinkedIssue(BaseModel):
+    """Issue linked to another one, with the relation read from the side of the owner."""
+
+    model_config = ConfigDict(frozen=True)
+
+    relation: str
+    issue_key: str
+    summary: str
+    status: str
+    done: bool
+
+
 class JiraIssue(BaseModel):
     """Issue fields used by the application."""
 
@@ -102,6 +119,7 @@ class JiraIssue(BaseModel):
     created: str | None
     updated: str | None
     resolved: str | None
+    links: tuple[LinkedIssue, ...] = ()
 
 
 class JiraUser(BaseModel):
@@ -164,6 +182,57 @@ def _retry_wait(response: httpx.Response | None) -> float:
     return min(seconds, MAX_RETRY_WAIT_S)
 
 
+def _text(value: Any) -> str:
+    """Return ``value`` if it is text, otherwise an empty string."""
+    return value if isinstance(value, str) else ""
+
+
+def _mapping(value: Any) -> dict[str, Any]:
+    """Return ``value`` if it is a JSON object, otherwise an empty one."""
+    return value if isinstance(value, dict) else {}
+
+
+def _parse_link(raw: Any) -> LinkedIssue | None:
+    """Convert a raw ``issuelinks`` entry; an unusable one gives ``None``.
+
+    The relation is the ``outward`` or ``inward`` text of the link type, depending on which side
+    holds the other issue, falling back to the type name. ``done`` comes only from the status
+    category of the linked issue, never from the name of its status.
+    """
+    link = _mapping(raw)
+    side = next((name for name in LINKED_ISSUE_SIDES if f"{name}Issue" in link), None)
+    if side is None:
+        return None
+    linked = _mapping(link[f"{side}Issue"])
+    issue_key = linked.get("key")
+    if not isinstance(issue_key, str) or not issue_key:
+        return None
+    link_type = _mapping(link.get("type"))
+    fields = _mapping(linked.get("fields"))
+    status = _mapping(fields.get("status"))
+    category = _mapping(status.get("statusCategory"))
+    return LinkedIssue(
+        relation=_text(link_type.get(side)) or _text(link_type.get("name")),
+        issue_key=issue_key,
+        summary=_text(fields.get("summary")),
+        status=_text(status.get("name")),
+        done=category.get("key") == DONE_CATEGORY_KEY,
+    )
+
+
+def _parse_links(raw: Any) -> tuple[LinkedIssue, ...]:
+    """Convert the raw ``issuelinks`` field, skipping unusable entries.
+
+    Raises:
+        JiraUnavailableError: If the field is present but is not a list.
+    """
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise _unavailable(JIRA_MALFORMED_REASON)
+    return tuple(link for link in map(_parse_link, raw) if link is not None)
+
+
 def _parse_issue(raw: Any) -> JiraIssue:
     """Convert a raw Jira issue, raising ``JiraUnavailableError`` if it is malformed."""
     try:
@@ -180,6 +249,7 @@ def _parse_issue(raw: Any) -> JiraIssue:
             created=fields.get("created"),
             updated=fields.get("updated"),
             resolved=fields.get("resolutiondate"),
+            links=_parse_links(fields.get("issuelinks")),
         )
     except (KeyError, TypeError, AttributeError, ValidationError) as error:
         raise _unavailable(JIRA_MALFORMED_REASON) from error

@@ -19,6 +19,7 @@ from radar_equipo.jira.client import (
     JiraError,
     JiraIssue,
     JiraQueryError,
+    LinkedIssue,
 )
 from radar_equipo.jira.jql import (
     JiraFilter,
@@ -32,6 +33,7 @@ from radar_equipo.models import JiraSnapshot, utc_now
 from radar_equipo.web import ui_messages
 
 MAX_CACHED_KEYS = 20
+PAYLOAD_VERSION = 2
 BROWSE_URL = "{base_url}/browse/{issue_key}"
 WARNING_TIME_FORMAT = "%d-%m-%Y %H:%M"
 MAX_TICKETS = MAX_PAGES * PAGE_SIZE
@@ -56,10 +58,27 @@ class IncidentErrorKind(StrEnum):
     UNAVAILABLE = "unavailable"
 
 
-class IncidentTicket(JiraIssue):
-    """Issue with its link to the Jira site."""
+def browse_url(base_url: str, issue_key: str) -> str:
+    """Return the link to an issue on the Jira site, ignoring a trailing slash of the base URL."""
+    return BROWSE_URL.format(base_url=base_url.rstrip("/"), issue_key=issue_key)
+
+
+class IncidentLink(LinkedIssue):
+    """Linked issue with its link to the Jira site."""
 
     url: str
+
+
+class IncidentTicket(JiraIssue):
+    """Issue with its link to the Jira site, its linked issues and their counts.
+
+    ``links`` lists the open linked issues first, keeping Jira's order inside each group.
+    """
+
+    url: str
+    links: tuple[IncidentLink, ...] = ()
+    linked_total: int = 0
+    linked_open: int = 0
 
 
 class PersonIncidents(BaseModel):
@@ -189,6 +208,7 @@ def ticket_total(view: IncidentsView) -> int | None:
 class _Payload(BaseModel):
     """Content stored in ``JiraSnapshot.issues_json``."""
 
+    version: int = 1
     truncated: bool
     issues: list[JiraIssue]
 
@@ -302,7 +322,8 @@ class IncidentService:
         payload = _load_payload(snapshot)
         if snapshot is not None and payload is not None:
             age = now - snapshot.fetched_at
-            if not force_refresh and age < dt.timedelta(minutes=self._settings.jira_cache_ttl_min):
+            fresh = age < dt.timedelta(minutes=self._settings.jira_cache_ttl_min)
+            if not force_refresh and fresh and payload.version == PAYLOAD_VERSION:
                 snapshot.used_at = now
                 self._session.commit()
                 return self._build_view(label, snapshot.fetched_at, payload)
@@ -310,7 +331,7 @@ class IncidentService:
             result = self._client.search_issues(final_jql)
         except JiraError as error:
             return self._handle_failure(error, key, label, final_jql, now, snapshot, payload)
-        stored = _Payload(truncated=result.truncated, issues=result.issues)
+        stored = _Payload(version=PAYLOAD_VERSION, truncated=result.truncated, issues=result.issues)
         self._save(key, label, final_jql, now, stored.model_dump_json(), None)
         return self._build_view(label, now, stored)
 
@@ -402,10 +423,20 @@ class IncidentService:
         )
 
     def _ticket(self, issue: JiraIssue) -> IncidentTicket:
-        """Attach the browse link to an issue."""
-        base_url = (self._settings.jira_base_url or "").rstrip("/")
-        url = BROWSE_URL.format(base_url=base_url, issue_key=issue.issue_key)
-        return IncidentTicket(**issue.model_dump(), url=url)
+        """Attach the browse links and the linked-issue counts to an issue."""
+        base_url = self._settings.jira_base_url or ""
+        ordered = sorted(issue.links, key=lambda link: link.done)
+        links = tuple(
+            IncidentLink(**link.model_dump(), url=browse_url(base_url, link.issue_key))
+            for link in ordered
+        )
+        return IncidentTicket(
+            **issue.model_dump(exclude={"links"}),
+            url=browse_url(base_url, issue.issue_key),
+            links=links,
+            linked_total=len(links),
+            linked_open=sum(1 for link in links if not link.done),
+        )
 
     def _distribute(
         self, tickets: list[IncidentTicket]
