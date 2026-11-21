@@ -5,8 +5,8 @@ Guía para agentes de IA. Descripción general e instalación: ver `README.md`.
 ## Stack
 
 Python 3.15 (`requires-python = ">=3.15"`), gestionado con `uv`. FastAPI + Jinja2 + HTMX,
-SQLAlchemy + Alembic sobre SQLite, `httpx` para Jira, `pydantic`, `pydantic-settings`, `python-multipart` (formularios),
-`tzdata`.
+SQLAlchemy + Alembic sobre SQLite, `httpx` para Jira, `pydantic`, `pydantic-settings`,
+`python-multipart` (formularios), `tzdata`.
 Desarrollo: `pytest`, `pytest-cov`, `diff-cover`, `ruff`, `mypy`.
 
 ## Estructura
@@ -22,6 +22,7 @@ src/radar_equipo/
   domain/  catalog.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py
   web/     routes_*.py · csv_export.py · templates/ · static/htmx.min.js
+           ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
 migrations/         # Alembic
 tests/  unit/ · integration/ · web/
 ```
