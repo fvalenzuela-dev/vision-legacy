@@ -17,8 +17,10 @@ BASE_URL = "https://acme.atlassian.net"
 SEARCH_PATH = "/rest/api/3/search/jql"
 REMOVED_ROUTE = "/rest/api/3/jql/parse"
 USERS_PATH = "/rest/api/3/user/search"
+MYSELF_PATH = "/rest/api/3/myself"
 ALLOWED = {
     ("POST", SEARCH_PATH),
+    ("GET", MYSELF_PATH),
 }
 JQL = "(project = OPS) AND statusCategory != Done ORDER BY priority DESC, created DESC"
 EXPECTED_FIELDS = [
@@ -30,6 +32,7 @@ EXPECTED_FIELDS = [
     "updated",
     "resolutiondate",
     "issuelinks",
+    "comment",
 ]
 MAX_PAGES = 20
 PAGE_SIZE = 100
@@ -39,6 +42,7 @@ EMAIL_MAX_LENGTH = 254
 PUBLIC_METHODS = {
     "search_issues",
     "list_project_assignees",
+    "current_account_id",
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
 PEOPLE_FIELDS = ["assignee"]
@@ -885,3 +889,221 @@ def test_an_issue_json_of_the_previous_format_still_validates():
     issue = jira_client.JiraIssue.model_validate(old)
 
     assert issue.links == ()
+
+
+COMMENT_BODY_TEXT = "private text of the comment"
+LEAD_ACCOUNT = "acc-lead"
+
+
+def comment_json(
+    account_id: str | None = "acc-zoe",
+    name: str = "Zoe",
+    created: str = "2026-11-19T12:21:54.473-0300",
+    account_type: str = "atlassian",
+) -> dict[str, Any]:
+    comment: dict[str, Any] = {
+        "created": created,
+        "body": {
+            "type": "doc",
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": COMMENT_BODY_TEXT}]}
+            ],
+        },
+    }
+    if account_id is not None:
+        comment["author"] = {
+            "accountId": account_id,
+            "displayName": name,
+            "accountType": account_type,
+        }
+    return comment
+
+
+def comment_field(comments: list[dict[str, Any]], **overrides: Any) -> dict[str, Any]:
+    field: dict[str, Any] = {
+        "comments": comments,
+        "total": len(comments),
+        "startAt": 0,
+        "maxResults": 20,
+    }
+    field.update(overrides)
+    return field
+
+
+def issue_with_comment(*comment: Any) -> jira_client.JiraIssue:
+    fields = {"comment": comment[0]} if comment else {}
+    reply = httpx.Response(200, json={"issues": [issue_json("OPS-1", **fields)]})
+    return make_client(FakeJira([reply])).search_issues(JQL).issues[0]
+
+
+def test_the_last_comment_is_the_newest_of_the_list():
+    comments = [
+        comment_json("acc-ana", "Ana", "2026-11-17T10:00:00.000-0300"),
+        comment_json("acc-bea", "Bea", "2026-11-18T10:00:00.000-0300"),
+        comment_json("acc-zoe", "Zoe", "2026-11-19T12:21:54.473-0300"),
+    ]
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment == jira_client.LastComment(
+        author_account_id="acc-zoe", author_name="Zoe", created="2026-11-19T12:21:54.473-0300"
+    )
+    assert issue.comments_incomplete is False
+
+
+def test_comments_of_app_accounts_are_skipped():
+    comments = [
+        comment_json("acc-ana", "Ana"),
+        comment_json("acc-bot", "Bot", account_type="app"),
+    ]
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment is not None
+    assert issue.last_comment.author_account_id == "acc-ana"
+
+
+def test_a_list_made_only_of_app_comments_has_no_last_comment():
+    comments = [comment_json("acc-bot", "Bot", account_type="app")] * 2
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is False
+
+
+def test_a_customer_comment_counts_as_a_person():
+    comments = [
+        comment_json("acc-ana", "Ana"),
+        comment_json("acc-cus", "Cliente", account_type="customer"),
+    ]
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment is not None
+    assert issue.last_comment.author_account_id == "acc-cus"
+
+
+@pytest.mark.parametrize(
+    "field",
+    [None, comment_field([]), {"total": 0}, "x"],
+    ids=["null", "empty", "no-list", "not-an-object"],
+)
+def test_a_missing_or_empty_comment_field_has_no_last_comment(field: Any):
+    issue = issue_with_comment(field)
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is False
+
+
+def test_an_absent_comment_field_has_no_last_comment():
+    issue = issue_with_comment()
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is False
+
+
+def test_a_comment_without_author_keeps_the_date_with_no_author():
+    issue = issue_with_comment(comment_field([comment_json(None)]))
+
+    assert issue.last_comment == jira_client.LastComment(
+        author_account_id=None, author_name=None, created="2026-11-19T12:21:54.473-0300"
+    )
+
+
+def test_a_cut_list_is_incomplete_and_never_gives_a_wrong_last_comment():
+    comments = [comment_json() for _ in range(20)]
+
+    issue = issue_with_comment(comment_field(comments, total=25))
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is True
+
+
+def test_a_list_with_the_total_received_is_complete():
+    comments = [comment_json() for _ in range(20)]
+
+    issue = issue_with_comment(comment_field(comments, total=20))
+
+    assert issue.last_comment is not None
+    assert issue.comments_incomplete is False
+
+
+def test_the_comment_body_is_never_kept():
+    issue = issue_with_comment(comment_field([comment_json()]))
+
+    assert issue.last_comment is not None
+    dumped = json.dumps(issue.model_dump())
+
+    assert "body" not in dumped
+    assert COMMENT_BODY_TEXT not in dumped
+
+
+def myself_reply(account_id: Any = LEAD_ACCOUNT) -> httpx.Response:
+    return httpx.Response(200, json={"accountId": account_id, "accountType": "atlassian"})
+
+
+def test_current_account_id_reads_myself_once_and_remembers_it():
+    fake = FakeJira([myself_reply()])
+    client = make_client(fake)
+
+    first = client.current_account_id()
+    second = client.current_account_id()
+
+    assert first == second == LEAD_ACCOUNT
+    assert len(fake.requests) == 1
+    assert fake.requests[0].method == "GET"
+    assert fake.requests[0].url.path == MYSELF_PATH
+
+
+def test_current_account_id_with_a_rejected_login_raises_auth_error():
+    fake = FakeJira([httpx.Response(401)])
+
+    with pytest.raises(jira_client.JiraAuthError):
+        make_client(fake).current_account_id()
+
+
+def test_current_account_id_with_two_server_errors_raises_unavailable_after_one_wait():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(500), httpx.Response(500)])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(fake, waits).current_account_id()
+
+    assert waits == [DEFAULT_WAIT]
+
+
+@pytest.mark.parametrize("account_id", [None, "", 5], ids=["absent", "empty", "number"])
+def test_current_account_id_without_a_usable_account_id_raises_unavailable(account_id: Any):
+    body: dict[str, Any] = {} if account_id is None else {"accountId": account_id}
+    fake = FakeJira([httpx.Response(200, json=body)])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(fake).current_account_id()
+
+
+@pytest.mark.parametrize(
+    "reply", [httpx.Response(200, content=b"<html>"), httpx.Response(200, json=[1])]
+)
+def test_current_account_id_with_a_malformed_body_raises_unavailable(reply: httpx.Response):
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(FakeJira([reply])).current_account_id()
+
+
+def test_a_failure_of_myself_is_not_remembered():
+    fake = FakeJira([httpx.Response(401), myself_reply()])
+    client = make_client(fake)
+
+    with pytest.raises(jira_client.JiraAuthError):
+        client.current_account_id()
+    account_id = client.current_account_id()
+
+    assert account_id == LEAD_ACCOUNT
+    assert len(fake.requests) == 2
+
+
+def test_the_fake_still_rejects_writes_to_myself():
+    fake = FakeJira([myself_reply()])
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("PUT", f"{BASE_URL}{MYSELF_PATH}"))

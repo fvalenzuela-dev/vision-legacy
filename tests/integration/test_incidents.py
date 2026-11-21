@@ -26,6 +26,8 @@ SANTIAGO_TIME_TEXT = "20-11-2026 12:00"
 TTL_MIN = 5
 MAX_KEYS = 20
 SEARCH_PATH = "/rest/api/3/search/jql"
+MYSELF_PATH = "/rest/api/3/myself"
+LEAD_ACCOUNT = "acc-lead"
 OPEN = JiraFilter.OPEN
 WEEK = JiraFilter.WEEK
 RANGE = JiraFilter.RANGE
@@ -53,6 +55,7 @@ def issue_json(
     account_id: str | None = "acc-1",
     name: str = "Ana",
     links: list[dict[str, Any]] | None = None,
+    comment: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     assignee = None if account_id is None else {"accountId": account_id, "displayName": name}
     fields: dict[str, Any] = {
@@ -66,6 +69,8 @@ def issue_json(
     }
     if links is not None:
         fields["issuelinks"] = links
+    if comment is not None:
+        fields["comment"] = comment
     return {
         "key": issue_key,
         "fields": fields,
@@ -91,14 +96,31 @@ class FakeClock:
 
 
 class FakeJira:
-    """HTTP double of the search endpoint: scripted replies or a callable."""
+    """HTTP double of the search endpoint and ``GET /myself``: scripted replies or a callable.
+
+    ``requests`` only holds the searches. ``myself_calls`` counts the ``/myself`` reads and
+    ``calls`` keeps the order of both; ``myself_replies`` scripts the first ``/myself`` answers.
+    """
 
     def __init__(self, replies: list[Reply] | Callable[[httpx.Request], Reply] | None = None):
         self.replies = replies if replies is not None else []
         self.requests: list[httpx.Request] = []
+        self.myself_calls = 0
+        self.myself_replies: list[Reply] = []
+        self.calls: list[str] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if (request.method, request.url.path) == ("GET", MYSELF_PATH):
+            self.myself_calls += 1
+            self.calls.append("myself")
+            if self.myself_replies:
+                myself_reply = self.myself_replies.pop(0)
+                if isinstance(myself_reply, Exception):
+                    raise myself_reply
+                return myself_reply
+            return httpx.Response(200, json={"accountId": LEAD_ACCOUNT})
         assert (request.method, request.url.path) == ("POST", SEARCH_PATH)
+        self.calls.append("search")
         self.requests.append(request)
         reply = self.replies(request) if callable(self.replies) else self.replies.pop(0)
         if isinstance(reply, Exception):
@@ -719,7 +741,7 @@ def test_the_payload_version_is_stored_in_the_snapshot(session: Session):
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
-    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 2
+    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 3
 
 
 def test_links_do_not_change_the_ticket_counts(session: Session):
@@ -735,3 +757,157 @@ def test_links_do_not_change_the_ticket_counts(session: Session):
 
     assert incidents.ticket_total(linked_view) == incidents.ticket_total(plain_view) == 2
     assert len(incidents.all_tickets(linked_view)) == len(incidents.all_tickets(plain_view))
+
+
+def comment_field(account_id: str | None, total: int | None = None) -> dict[str, Any]:
+    comment: dict[str, Any] = {"created": "2026-11-19T12:21:54.473-0300"}
+    if account_id is not None:
+        comment["author"] = {
+            "accountId": account_id,
+            "displayName": account_id,
+            "accountType": "atlassian",
+        }
+    return {
+        "comments": [comment],
+        "total": 1 if total is None else total,
+        "startAt": 0,
+        "maxResults": 20,
+    }
+
+
+def stored_payload(session: Session) -> dict[str, Any]:
+    return json.loads(only_snapshot(session).issues_json or "")
+
+
+def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_three(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None))])
+
+    make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert fake.calls == ["myself", "search"]
+    payload = stored_payload(session)
+    assert payload.get("version") == 3
+    assert payload.get("viewer_account_id") == LEAD_ACCOUNT
+
+
+@pytest.mark.parametrize(
+    ("comment", "unseen"),
+    [
+        (comment_field("acc-zoe"), True),
+        (comment_field(LEAD_ACCOUNT), False),
+        (None, False),
+        (comment_field(None), True),
+        (comment_field("acc-zoe", total=25), False),
+    ],
+    ids=["other-person", "own-comment", "no-comments", "no-author", "incomplete"],
+)
+def test_comment_unseen_follows_the_last_comment_author(
+    session: Session, comment: dict[str, Any] | None, unseen: bool
+):
+    fake = FakeJira([ok(issue_json("OPS-1", None, comment=comment))])
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert first_ticket(view).comment_unseen is unseen
+
+
+def test_two_services_sharing_a_client_read_myself_once_across_refreshes(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None)), ok(issue_json("OPS-1", None))])
+    settings = make_settings()
+    client = JiraClient(settings, transport=httpx.MockTransport(fake), sleep=lambda seconds: None)
+    first = IncidentService(session, settings, client, FakeClock())
+    second = IncidentService(session, settings, client, FakeClock())
+
+    first.get_incidents(OPEN, None, None, force_refresh=True)
+    second.get_incidents(OPEN, None, None, force_refresh=True)
+
+    assert len(fake.requests) == 2
+    assert fake.myself_calls == 1
+
+
+def test_the_cache_inside_the_ttl_makes_no_myself_nor_search_request(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None, comment=comment_field("acc-zoe")))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert fake.calls == ["myself", "search"]
+    assert first_ticket(view).comment_unseen is True
+
+
+def test_a_rejected_myself_without_a_snapshot_is_an_auth_error_and_skips_the_search(
+    session: Session,
+):
+    fake = FakeJira([ok(issue_json("OPS-1", None))])
+    fake.myself_replies = [httpx.Response(401)]
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert view.status is IncidentsStatus.ERROR
+    assert view.error_kind is IncidentErrorKind.AUTH
+    assert fake.requests == []
+
+
+def test_a_rejected_myself_with_a_snapshot_serves_it_as_stale(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None)), ok(issue_json("OPS-2", None))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    clock.advance(TTL_MIN + 1)
+    fake.myself_replies = [httpx.Response(401)]
+    other = make_service(session, fake, clock)
+
+    view = other.get_incidents(OPEN, None, None)
+
+    assert view.status is IncidentsStatus.OK
+    assert view.stale is True
+    assert view.error_kind is IncidentErrorKind.AUTH
+    assert len(fake.requests) == 1
+
+
+def downgrade_to_version_two(session: Session) -> None:
+    row = only_snapshot(session)
+    payload = json.loads(row.issues_json or "")
+    payload["version"] = 2
+    payload.pop("viewer_account_id", None)
+    row.issues_json = json.dumps(payload)
+    session.commit()
+
+
+def test_a_version_two_snapshot_inside_the_ttl_is_fetched_again(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None)), ok(issue_json("OPS-2", None))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_two(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert [t.issue_key for t in view.unassigned] == ["OPS-2"]
+    assert stored_payload(session).get("viewer_account_id") == LEAD_ACCOUNT
+
+
+def test_a_version_two_snapshot_served_as_stale_has_no_unseen_comments(session: Session):
+    comment = comment_field("acc-zoe")
+    fake = FakeJira(
+        [
+            ok(issue_json("OPS-1", None, comment=comment)),
+            httpx.Response(503),
+            httpx.Response(503),
+        ]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_two(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.stale is True
+    assert first_ticket(view).comment_unseen is False
