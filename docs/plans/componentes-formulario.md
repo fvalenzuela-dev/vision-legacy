@@ -8,6 +8,8 @@
 
 Que **Registrar** sea más rápido de llenar y ocupe menos pantalla. Tipo pasa a un control segmentado, Fecha y Duración van en una línea junto a los atajos, las personas se muestran como fichas en 4 columnas, Solicitante e Impacto van lado a lado y Guardar queda a la derecha. Ese estilo no se copia pantalla por pantalla: lo convertimos en una pequeña librería de macros Jinja y una hoja `components.css`, y migramos a ella los formularios de Registros, Estadísticas, Jira y Configuración. El comportamiento no cambia: HTMX, nombres de campos y rutas quedan iguales.
 
+Al final, el sitio estrena la paleta "C · Grafito y ámbar" en claro y oscuro, y el menú suma un botón que cambia el tema en ciclo (sistema → claro → oscuro), sin JavaScript.
+
 ## Lo que sabemos hoy
 
 - **Diseño aprobado:** mockup `Main.dc.html` (scratchpad de la sesión, carpeta `registrar-design/project/`). Es una referencia visual con estilos en línea y runtime propio; no se copia. Medidas que tomamos de él: etiquetas de 14 px semibold, controles de 40 px de alto, separación vertical de unos 18 px entre bloques, segmentado con borde común y el seleccionado en color primario, fichas de 40 px con borde que se resalta al marcarlas.
@@ -61,7 +63,7 @@ Todas las etapas las respetan. Por eso las etapas que las aplican en archivos di
    - radios ocultos con `name` propio: enviarían un campo extra y no escriben en `duration_min`.
 4. **Estilos en `src/radar_equipo/web/static/components.css`**, enlazado en `base.html` justo después de `pico.min.css`.
    - Clases con prefijo `c-`: `c-form`, `c-field`, `c-field--narrow`, `c-field--date`, `c-row` (`--auto`, `--split`, `--inline`), `c-segmented`, `c-segmented__options`, `c-segmented__option`, `c-chips` (`--2`, `--3`, `--4`), `c-chip`, `c-button-group`, `c-actions` y `c-inline-form`.
-   - Solo variables `--pico-*`: ningún `#hex`, `rgb(` ni `hsl(`.
+   - Solo variables `--pico-*` (o `--c-*` propias): ningún `#hex`, `rgb(` ni `hsl(`, salvo los `#hex` del bloque "Palette" de la etapa 7. *(Ajustado el 2026-11-21 por la etapa 7.)*
    - El seleccionado del segmentado y la ficha marcada se resuelven con `:has(:checked)`. El foco de teclado se ve con `:has(:focus-visible)`, porque el radio queda oculto visualmente pero sigue siendo focusable.
    - Bajo 576 px: `c-row` apila sus hijos, `c-chips` pasa a 2 columnas y `c-row--inline` se envuelve.
    - `c-form` compacta los formularios: gap vertical de unos 14 px y `--pico-form-element-spacing-vertical` reducido (controles de unos 36 px). Además, el `margin-bottom` de Pico en los controles de `c-field` vale 0 y las etiquetas `c-field` usan unos 13 px (en `rem`) y peso 600. *(Ajustado el 2026-11-21 tras la revisión visual del usuario: densidad compacta global en `components.css`.)*
@@ -75,8 +77,12 @@ Todas las etapas las respetan. Por eso las etapas que las aplican en archivos di
 | 1 | 1, 2 | Las dos construyen la librería (sin pantallas) con la API fijada en la decisión 2. Son 6 archivos y unas 450 líneas, dentro del tope de 600 líneas y 8 archivos del encargo, y no requieren prueba manual. |
 | 2 | 3 | Va sola: necesita prueba manual (revisión visual de Registrar) y tiene una ❓ decisión pendiente. |
 | 3 | 4 | Va sola: necesita prueba manual (revisión visual de Registros). |
-| 4 | 5 | Va sola: necesita prueba manual (revisión visual de Estadísticas y Jira). |
-| 5 | 6 | Va sola: necesita prueba manual (revisión visual de Configuración). |
+| 4 | 7 | Va sola: necesita prueba manual (capturas en claro y oscuro). Se adelanta a las etapas 5 y 6 para que Estadísticas, Jira y Configuración se revisen una sola vez, ya con la paleta final. Solo toca `components.css`, que esas etapas no editan, y depende de que la etapa 4 esté aprobada, porque captura Registros. |
+| 5 | 5 | Va sola: necesita prueba manual (revisión visual de Estadísticas y Jira). |
+| 6 | 6 | Va sola: necesita prueba manual (revisión visual de Configuración). |
+| 7 | 8 | Va sola: necesita prueba manual (el ciclo del botón en un navegador real). Además agrega una ruta `POST`, así que su revisión de seguridad es propia. |
+
+*(Reordenado el 2026-11-21: la etapa 7 pasa a la tanda 4. Las etapas 5 y 6 se renumeran a las tandas 5 y 6. Las tandas 1 a 3 no cambian.)*
 
 ## Etapas
 
@@ -247,7 +253,7 @@ Agregamos `OPTIONAL_PLACEHOLDER = "Opcional"` a `ui_messages.py` para Solicitant
 - Documentación al día: `README.md` ("Uso", Registrar) describe tipo en botones, personas como fichas e impacto en una línea.
 
 ### Etapa 4 — Registros: filtros y botón Eliminar
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** el filtro de `records_list.html` pasa a `c-form` con `field_row()` y cuatro `field`: dos fechas y dos `select`. El botón Filtrar queda dentro de `actions()`. Los `hx-*` del `<form>` siguen escritos en la etiqueta, idénticos. En `records_table.html` cambiamos `style="display: inline"` por `class="c-inline-form"`. El `onsubmit` de confirmación queda igual.
@@ -289,7 +295,7 @@ Agregamos `OPTIONAL_PLACEHOLDER = "Opcional"` a `ui_messages.py` para Solicitant
 
 ### Etapa 5 — Estadísticas y Jira: filtros y Refrescar
 **Estado:** ⬜ Pendiente
-**Tanda:** 4
+**Tanda:** 5
 
 **Qué vamos a hacer:** migramos los filtros de `stats.html` e `incidents.html` a `c-form` + `field_row()` + `field`, con Filtrar en `actions()`. En Estadísticas, el `select` de persona recibe sus cuatro `hx-*` por `attrs` y sigue apareciendo solo si hay `report`. En Jira, el formulario Refrescar usa `hidden_fields` para `filter`, `from` y `to`. Las tarjetas y tablas no cambian.
 
@@ -333,7 +339,7 @@ Agregamos `OPTIONAL_PLACEHOLDER = "Opcional"` a `ui_messages.py` para Solicitant
 
 ### Etapa 6 — Configuración: filtro de personas, acciones por fila y Sincronizar
 **Estado:** ⬜ Pendiente
-**Tanda:** 5
+**Tanda:** 6
 
 **Qué vamos a hacer:** migramos `settings_people.html`:
 - el filtro pasa a `c-form` con `field(control="select", id="status-filter", …)` y `hidden_fields` para `sort` y `order`; el `<noscript>` con Filtrar sigue igual;
@@ -381,6 +387,175 @@ En `settings.html`, Sincronizar va dentro de `actions()` y el `<form>` recibe `c
 - La revisión visual en claro, oscuro y 375 px está confirmada.
 - Documentación al día: `AGENTS.md` ("Interfaz", grilla de personas) menciona `field` y `hidden_fields`.
 
+### Etapa 7 — Paleta "C · Grafito y ámbar"
+**Estado:** ⬜ Pendiente
+**Tanda:** 4 (antes que las etapas 5 y 6; ver `## Tandas`)
+
+**Qué vamos a hacer:** sobrescribimos en `components.css` las variables de color de Pico con la paleta que eligió el usuario, en claro y en oscuro. Al final del archivo agregamos un bloque **"Palette"**, el único lugar donde se permiten colores fijos. Las reglas `c-*`, `.error` y `.notice` siguen usando solo variables. Esta etapa cambia la decisión 4 ("ningún `#hex`").
+
+**Selectores.** Replicamos los de Pico 2.1.1 (`pico.min.css`), en este orden y con la misma especificidad:
+1. `:root:not([data-theme=dark]), [data-theme=light] { … }` → valores claros.
+2. `@media only screen and (prefers-color-scheme: dark) { :root:not([data-theme]) { … } }` → valores oscuros.
+3. `[data-theme=dark] { … }` → los mismos valores oscuros.
+
+Omitimos los `:host(…)` de Pico porque la app no usa shadow DOM. El orden importa: sin `data-theme` y con el sistema en oscuro, los bloques 1 y 2 aplican con la misma especificidad, así que gana el que va después, igual que en Pico. Como `components.css` se carga después de Pico, cada bloque gana al de Pico equivalente. El bloque 2 y el 3 repiten valores: en CSS no se puede unir una media query con un selector suelto sin JavaScript, y una prueba exige que ambos sean idénticos.
+
+**Valores** (diseño aprobado). Primero los tokens del usuario, después la variable a la que van:
+
+| Variable | Claro | Oscuro |
+|---|---|---|
+| `--pico-background-color`, `--pico-card-background-color` | `#ffffff` | `#121212` |
+| `--pico-form-element-background-color`, `--pico-form-element-active-background-color`, `--pico-card-sectioning-background-color`, `--pico-code-background-color`, `--pico-table-row-stripped-background-color`, `--pico-dropdown-background-color`, `--pico-secondary-background` (superficie) | `#f6f5f3` | `#1c1b19` |
+| `--pico-form-element-border-color`, `--pico-muted-border-color`, `--pico-table-border-color`, `--pico-card-border-color`, `--pico-border-color`, `--pico-secondary-border` (borde) | `#dcd9d3` | `#34312c` |
+| `--pico-color`, `--pico-form-element-color`, `--pico-dropdown-color`, `--pico-secondary-inverse` (texto) | `#1f1d1a` | `#ece9e4` |
+| `--pico-muted-color`, `--pico-form-element-placeholder-color`, `--pico-secondary`, `--pico-secondary-hover` (texto atenuado) | `#625d55` | `#a39d93` |
+| `--pico-primary`, `--pico-primary-background`, `--pico-primary-border`, `--pico-form-element-active-border-color` | `#b45309` | `#f59e0b` |
+| `--pico-primary-hover`, `--pico-primary-hover-background`, `--pico-primary-hover-border` | `#92400e` | `#fbbf24` |
+| `--pico-primary-underline`, `--pico-primary-hover-underline` | `#b4530980` | `#f59e0b80` |
+| `--pico-primary-focus`, `--pico-form-element-focus-color` | `#b4530966` | `#f59e0b66` |
+| `--pico-primary-inverse` (texto sobre primario) | `#ffffff` | `#121212` |
+| `--pico-secondary-hover-background`, `--pico-secondary-hover-border` | `#dcd9d3` | `#34312c` |
+| `--c-selected-background` (fichas marcadas) | `#fdf3e7` | `#3a2a12` |
+| `--c-selected-color` | `#92400e` | `#fcd9a0` |
+| `--c-notice-background` / `--c-notice-color` | `#166534` / `#ffffff` | `#14532d` / `#dcfce7` |
+| `--c-error-background` / `--c-error-color` | `#b91c1c` / `#ffffff` | `#7f1d1d` / `#fee2e2` |
+
+Decisiones de esta etapa:
+- **Transparencias en hex de 8 dígitos** (`#rrggbbaa`). `rgb(` y `hsl(` siguen prohibidos en todo el archivo, también en la paleta. Así hay una sola notación y la prueba la parsea fácil.
+- **Tokens propios `--c-*`** para lo seleccionado y los avisos, porque Pico no trae un par fondo/texto para eso. Reusar `--pico-primary-focus` (anillo de foco) o `--pico-ins-color`/`--pico-del-color` (que también colorean `<ins>`/`<del>`) mezclaría usos distintos.
+- **Reglas que cambian:** `.c-chip:has(:checked)` pasa a `background: var(--c-selected-background); color: var(--c-selected-color)`, con el borde en `--pico-primary-border`. `.notice` usa `--c-notice-*` y `.error` usa `--c-error-*`. El resto de sus declaraciones no cambia. El segmentado sigue en `--pico-primary-background` / `--pico-primary-inverse`.
+- Contrastes calculados de antemano (WCAG): texto/fondo 16,8 y 15,5; primario/texto sobre primario 5,0 y 8,7; seleccionado 6,5 y 10,3; aviso 7,1 y 8,3; error 6,5 y 8,2. Todos ≥ 4,5. La prueba los vuelve a calcular desde el CSS.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/static/components.css` — bloque "Palette" al final, con un comentario de una línea que diga que es el único lugar con colores fijos; `.c-chip:has(:checked)`, `.notice` y `.error` pasan a los tokens `--c-*`; se actualiza el comentario de la línea 1.
+- `tests/web/test_palette_css.py` — se crea: parser de los bloques de tema y pruebas de presencia, igualdad y contraste.
+- `tests/web/test_components_web.py` — la prueba de `FIXED_COLOR_PATTERN` pasa a quitar del texto los bloques de paleta antes de buscar colores, y a exigir que esos bloques existan.
+- `AGENTS.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Interfaz": cambiar "solo usan variables `--pico-*` (…), sin colores fijos". La regla nueva: la paleta "Grafito y ámbar" vive en el bloque "Palette" de `components.css`, con los cuatro selectores de tema de Pico. Es el único lugar con colores fijos: hex de 6 u 8 dígitos y solo en declaraciones de variables `--pico-*` o `--c-*`. Ninguna regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`.
+- `README.md` — sin cambios de documentación: no describe colores y el tema sigue al sistema (el botón llega en la etapa 8).
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias sobre el CSS (parseo estructural y cálculo de contraste).
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - Presencia: cada una de estas variables se declara en los **cuatro** contextos (`:root:not([data-theme=dark])` y `[data-theme=light]` en la misma regla, `:root:not([data-theme])` dentro de `@media … (prefers-color-scheme: dark)` y `[data-theme=dark]`): `--pico-background-color`, `--pico-color`, `--pico-muted-color`, `--pico-muted-border-color`, `--pico-primary`, `--pico-primary-background`, `--pico-primary-border`, `--pico-primary-hover`, `--pico-primary-hover-background`, `--pico-primary-focus`, `--pico-primary-inverse`, `--pico-form-element-background-color`, `--pico-form-element-border-color`, `--pico-form-element-color`, `--pico-secondary`, `--pico-card-background-color`, `--pico-table-border-color`, `--c-selected-background`, `--c-selected-color`, `--c-notice-background`, `--c-notice-color`, `--c-error-background` y `--c-error-color` (parametrizada por variable).
+  - Valores aprobados: `--pico-background-color` es `#ffffff` en claro y `#121212` en oscuro; `--pico-primary` es `#b45309` / `#f59e0b`; `--pico-primary-hover` es `#92400e` / `#fbbf24` (los tokens de la tabla del usuario, parametrizados).
+  - El bloque oscuro de la media query y el de `[data-theme=dark]` declaran exactamente el mismo diccionario de variables.
+  - Orden: el bloque claro aparece antes que la media query oscura, y esta antes que `[data-theme=dark]`.
+  - Contraste AA ≥ 4.5, calculado con la fórmula WCAG 2.x (luminancia relativa con linealización sRGB, `(L1 + 0.05) / (L2 + 0.05)`) a partir de los hex parseados, en claro y en oscuro (parametrizada por par y tema): `--pico-color`/`--pico-background-color`, `--pico-primary-inverse`/`--pico-primary-background`, `--c-selected-color`/`--c-selected-background`, `--c-notice-color`/`--c-notice-background` y `--c-error-color`/`--c-error-background`. También `--pico-muted-color`/`--pico-background-color`.
+  - Prueba de la función de contraste: `#000000`/`#ffffff` → 21,0; `#777777`/`#ffffff` → 4,48 (± 0,01), para que un error de fórmula no apruebe todo; un hex inválido (`#12`) → `ValueError`.
+  - Colores fijos (modificada): fuera de los bloques de paleta no hay `#hex`, `rgb(` ni `hsl(`. Dentro de ellos no hay `rgb(` ni `hsl(`, y todo hex está en una declaración `--pico-*:` o `--c-*:`. La prueba exige además que los bloques existan, así que falla en el rojo.
+  - `.c-chip:has(:checked)` usa `var(--c-selected-background)` y `var(--c-selected-color)`; `.notice` y `.error` usan sus `--c-*`.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas (el diff no tiene Python de producción; la calidad la sostienen estas pruebas).
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- Visual con `uv run radar-equipo`, en `/records/new` y `/records`, en claro y en oscuro: preferencia del sistema o, en las herramientas de desarrollo, "Emular `prefers-color-scheme`". Se toman 4 capturas a ancho de escritorio (Registrar claro, Registrar oscuro, Registros claro y Registros oscuro) y se guardan en el scratchpad, no en el repo. En ellas se comprueba:
+  - fondo, controles y bordes en grafito, y primario en ámbar (Guardar, el tipo elegido y los enlaces);
+  - fichas marcadas con fondo `#fdf3e7` / `#3a2a12` y texto legible;
+  - foco de teclado visible en el segmentado y en las fichas;
+  - un aviso `.notice` (tras guardar) y un `.error` (guardar sin personas) legibles en ambos temas;
+  - botones `secondary outline` (atajos, Eliminar) legibles.
+
+**Lista para aprobar cuando:**
+- Las 23 variables clave existen en los cuatro contextos de tema, con los valores de la tabla, y los dos bloques oscuros son idénticos.
+- Los seis pares de contraste dan ≥ 4.5:1 en claro y en oscuro según la prueba.
+- Fuera del bloque "Palette" no hay ningún color fijo, y dentro de él solo hay hex en declaraciones de variables.
+- `.c-chip:has(:checked)`, `.notice` y `.error` usan los tokens `--c-*`; ninguna otra regla `c-*` cambió.
+- `pico.min.css` no cambió (`git diff --stat` no lo lista).
+- El usuario (o el revisor) confirma las 4 capturas.
+- La suite completa, ruff y mypy pasan.
+- Documentación al día: `AGENTS.md` ("Interfaz") describe el bloque de paleta, dónde se permiten los hex y la regla de contraste AA.
+
+### Etapa 8 — Botón de tema claro/oscuro sin JavaScript
+**Estado:** ⬜ Pendiente
+**Tanda:** 7
+
+**Qué vamos a hacer:** agregamos al menú un botón con ícono que cambia el tema en ciclo **sistema → claro → oscuro → sistema**. Es un `<form method="post" action="/theme">` normal, sin `hx-*` ni JavaScript. La ruta guarda el siguiente valor en una cookie `theme` y redirige con `303` a la página de origen. `base.html` pone `data-theme` en `<html>` según la cookie.
+
+Decisiones de esta etapa:
+- **Un solo módulo, `web/routes_theme.py`**, para no pasar el tope de archivos. Contiene:
+  - `ThemeChoice(StrEnum)` con `SYSTEM = "system"`, `LIGHT = "light"` y `DARK = "dark"`, y `THEME_CYCLE` (el orden);
+  - `next_theme(current) -> ThemeChoice`;
+  - `parse_theme(raw: str | None) -> ThemeChoice`, que devuelve `SYSTEM` para cualquier valor desconocido o ausente;
+  - `safe_return_path(raw: str | None) -> str`, que devuelve el valor solo si empieza con `/`, no empieza con `//` ni con `/\`, no contiene `\` ni caracteres de control o espacios (los navegadores borran tabuladores y saltos, así que `/\t/evil.com` se vuelve `//evil.com`) y `urlsplit` no le encuentra esquema ni host; en otro caso devuelve `/`;
+  - `ThemeToggle` (dataclass) con `current`, `next`, `data_theme` y `return_path`, y `theme_toggle(request) -> ThemeToggle`;
+  - `install(jinja_env)`, que registra `theme_toggle` como global;
+  - el `router` con `POST /theme` (`THEME_PATH`).
+- **Registro.** `create_app` llama a `routes_theme.install(...)` en los dos entornos Jinja, igual que `navigation.install`, e incluye `routes_theme.router` siempre (no depende de `session_factory`). Ningún otro `routes_*` importa `routes_theme` ni `navigation`, y ninguno pasa el tema a mano: `base.html` llama a `theme_toggle(request)`, porque `request` ya está en el contexto.
+- **Cookie.** `theme=<valor>` con `max_age=31536000` (un año), `httponly=True`, `samesite="lax"`, `path="/"` y `secure=False`, porque la app corre sobre http en `127.0.0.1`. Constantes con nombre (`THEME_COOKIE_NAME`, `THEME_COOKIE_MAX_AGE`, R-05/R-07).
+- **La ruta** lee la cookie actual con `parse_theme`, calcula `next_theme`, toma `next` del formulario (`Form`, opcional), lo pasa por `safe_return_path` y responde `RedirectResponse(…, status_code=303)` con la cookie. Nunca lee `Referer`.
+- **`next`** es `request.url.path` más `?` y `request.url.query` si hay query, para volver a la misma vista con sus filtros. Sale en un `<input type="hidden" name="next">` escapado por Jinja.
+- **`base.html`**:
+  - `<html lang="es"{% if toggle.data_theme %} data-theme="{{ toggle.data_theme }}"{% endif %}>`. `ThemeToggle.data_theme` (`str | None`) se calcula en Python: `None` para `SYSTEM` y el valor del `StrEnum` en los otros casos, nunca la cookie cruda. Así la plantilla no compara literales;
+  - en el `<nav>`, un tercer `<ul>` con el formulario: `<button type="submit" class="c-theme-toggle secondary outline" aria-label="…" title="…">` con el SVG del estado actual;
+  - tres SVG inline (monitor, sol, luna), de 20 px, con `aria-hidden="true"`, `focusable="false"` y `stroke="currentColor"`, sin colores fijos;
+  - el `{% if %}` elige el SVG según `toggle.current`.
+- **Textos** en `ui_messages.py`: `THEME_TOGGLE_LABELS: dict[ThemeChoice, str]`, por ejemplo `"Tema: sistema. Cambiar a claro."`, `"Tema: claro. Cambiar a oscuro."` y `"Tema: oscuro. Cambiar a sistema."`. `ui_messages` importa `ThemeChoice` de `routes_theme`, y `routes_theme` no importa `ui_messages` (sin ciclo). El `aria-label` y el `title` usan el mismo texto.
+- **Estilo:** `.c-theme-toggle` en `components.css` (ancho automático, padding chico, ícono centrado, solo variables).
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/routes_theme.py` — se crea.
+- `src/radar_equipo/app.py` — `install` en los dos entornos e `include_router`.
+- `src/radar_equipo/web/templates/base.html` — `data-theme` en `<html>` y el botón en el menú.
+- `src/radar_equipo/web/ui_messages.py` — `THEME_TOGGLE_LABELS`.
+- `src/radar_equipo/web/static/components.css` — `.c-theme-toggle`.
+- `tests/web/test_theme_web.py` — se crea (unitarias de las funciones y funcionales con `TestClient`).
+- `README.md` y `AGENTS.md` — ver Documentación.
+
+Son 8 archivos y unas 350 líneas, dentro del tope.
+
+**Documentación (R-09):**
+- `README.md` — "Uso": un párrafo sobre el botón de tema del menú. Explica el ciclo sistema → claro → oscuro, que el ícono muestra el tema actual y que la preferencia se guarda en el navegador (cookie `theme`, un año).
+- `AGENTS.md`:
+  - "Estructura": `routes_theme.py` (tema y cookie);
+  - "Interfaz": el tema sale de `theme_toggle(request)`, registrado con `routes_theme.install` en los dos entornos. `data-theme` solo toma valores de `ThemeChoice` y se omite en `system`. El botón es un `POST` sin `hx-*` ni JavaScript, y ningún `routes_*` pasa el tema a mano;
+  - "Seguridad": `POST /theme` queda detrás de `HostOriginMiddleware`. `next` solo acepta rutas locales (`safe_return_path`; cualquier otra cosa → `/`) y nunca se usa `Referer`. La cookie lleva `HttpOnly`, `SameSite=Lax` y `Path=/`, sin `Secure` porque la app sirve http en `127.0.0.1`.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias (`next_theme`, `parse_theme`, `safe_return_path`) y funcionales web (`TestClient`, con `Origin` válido salvo donde se indique).
+- Crítica: no. La ruta no toca dinero ni datos, y la redirección abierta se cubre con casos explícitos.
+- Casos de prueba (se escriben primero):
+  - Ciclo: `next_theme(SYSTEM)` → `LIGHT`, `LIGHT` → `DARK` y `DARK` → `SYSTEM`; tres `POST /theme` seguidos, enviando cada vez la cookie recibida → `light`, `dark` y `system`.
+  - `parse_theme`: `"light"` → `LIGHT`; `None`, `""`, `"LIGHT"`, `"blue"` y `"\"><script>"` → `SYSTEM`.
+  - `POST /theme` sin cookie → `303`, `Set-Cookie` con `theme=light`, `HttpOnly`, `SameSite=lax`, `Path=/` y `Max-Age=31536000`, y sin `Secure`.
+  - `POST /theme` con cookie `theme=bogus` → guarda `light` (cuenta como `system`).
+  - `next="/records?kind=meeting"` → `Location: /records?kind=meeting`.
+  - `next` malicioso (parametrizada): `//evil.com`, `https://evil.com`, `/\evil.com`, `/\t/evil.com`, `javascript:alert(1)`, `evil.com`, `""` y ausente → `Location: /`.
+  - `next` ausente con un `Referer: https://evil.com/` → `Location: /` (no se usa `Referer`).
+  - `POST /theme` sin `Origin` ni `Referer` → `403`, sin `Set-Cookie`; con `Origin: https://evil.com` → `403`.
+  - `GET /theme` → `405` (solo `POST`).
+  - `data-theme`: `GET /records` sin cookie → `<html lang="es">` sin `data-theme`; con `theme=light` → `data-theme="light"`; con `theme=dark` → `data-theme="dark"`; con `theme=system` o `theme=bogus` → sin `data-theme`.
+  - Ícono y etiqueta por estado (parametrizada): sin cookie, el botón tiene `aria-label` y `title` igual a `ui.THEME_TOGGLE_LABELS[SYSTEM]` y contiene el SVG del monitor (marcado con `data-icon="system"`); `light` → sol (`data-icon="light"`); `dark` → luna (`data-icon="dark"`). Cada SVG tiene `aria-hidden="true"` y solo hay uno por página.
+  - El formulario tiene `method="post"`, `action="/theme"`, ningún atributo `hx-` y un `<input type="hidden" name="next">` con la ruta y la query actuales.
+  - Escape: `GET /records?x="><script>alert(1)</script>` → el `value` de `next` sale escapado y la página no contiene `<script>alert(1)`; cookie `theme="><script>alert(1)</script>` → sin `data-theme` y sin ese texto en la página.
+  - Está en todas las páginas de `PAGES` (`tests/web/test_layout_web.py`) y no en el parcial HTMX de Registros.
+  - Sin `session_factory`, `POST /theme` sigue respondiendo `303`.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- Manual con `uv run radar-equipo`, en un navegador con el sistema en oscuro:
+  - en `/records?kind=meeting`, pulsar el botón tres veces: claro (sol), oscuro (luna) y sistema (monitor, sigue al sistema), volviendo siempre a la misma URL con su filtro;
+  - con el tema claro forzado y el sistema oscuro, la paleta clara de la etapa 7 se ve completa, y al revés;
+  - el foco de teclado es visible en el botón y el lector de pantalla anuncia el `aria-label`;
+  - a 375 px el botón cabe en el menú apilado.
+
+**Lista para aprobar cuando:**
+- `POST /theme` existe, está detrás de `HostOriginMiddleware` (sin `Origin` → `403`) y responde `303` con la cookie `theme` (`HttpOnly`, `SameSite=Lax`, `Path=/`, un año, sin `Secure`).
+- El ciclo es sistema → claro → oscuro → sistema y todo valor desconocido cuenta como `system`.
+- `next` solo redirige a rutas locales: los casos maliciosos van a `/` y no se lee `Referer`.
+- `<html>` lleva `data-theme` solo en `light` o `dark`, a partir de `ThemeChoice`.
+- El ícono y el `aria-label`/`title` corresponden al estado actual y salen de `ui_messages.THEME_TOGGLE_LABELS`; los SVG tienen `aria-hidden` y no tienen colores fijos.
+- Ningún `routes_*` salvo `routes_theme` contiene "theme", y ninguno importa `navigation` (`grep`).
+- El usuario (o el revisor) confirma el ciclo en el navegador.
+- La suite completa, ruff y mypy pasan.
+- Documentación al día: `README.md` ("Uso") explica el botón; `AGENTS.md` ("Estructura", "Interfaz" y "Seguridad") describe `routes_theme.py`, el mecanismo del tema, la validación de `next` y la cookie.
+
 ## Riesgos y cosas a vigilar
 
 - **Cadenas exactas en las pruebas** (orden de atributos, espacio antes de `selected`/`checked`, formato de los ocultos) → la decisión 2 fija el orden y la etapa 1 lo prueba en las macros. Si una prueba existente falla por formato, se corrige la macro, no la prueba.
@@ -392,13 +567,22 @@ En `settings.html`, Sincronizar va dentro de `actions()` y el `<form>` recibe `c
 - **`|xmlattr` con claves inválidas** lanza error al renderizar → las claves de `attrs` son literales de las plantillas, nunca datos; una prueba lo documenta.
 - **El PR #4 (`feature/quitar-issues-registros`) aún no se mergea** → si cambia antes de mergearse, esta rama debe traer esos cambios con un merge (sin rebase, para no reescribir los commits 🔴/🟢). `record_form.html` es el archivo con más riesgo de conflicto.
 - **La estética no se prueba en pytest** → cada etapa de pantalla va sola y lleva una revisión visual manual en claro, oscuro y 375 px.
+- **Orden de los bloques de tema (etapa 7).** Si el bloque claro queda después de la media query oscura, con el sistema en oscuro y sin `data-theme` ganaría el claro, porque tienen la misma especificidad. Lo mitiga una prueba de orden, y además se replican los selectores exactos de Pico.
+- **Valores oscuros repetidos (etapa 7).** La media query y `[data-theme=dark]` deben llevar los mismos valores y pueden desalinearse al editar uno solo. Lo mitiga una prueba que exige diccionarios idénticos y el comentario del bloque.
+- **Variables de Pico que la paleta no cubre** (`--pico-mark-*`, `--pico-switch-*`, `--pico-tooltip-*`, `--pico-ins-color`, `--pico-del-color`, `--pico-contrast*`) quedan con el azul o gris de Pico. Hoy el sitio no usa `mark`, `switch`, tooltips ni botones `contrast`, así que la revisión visual de la etapa 7 recorre solo Registrar y Registros. Si en las etapas 5 o 6 aparece un color de Pico fuera de la paleta, se agrega al bloque en esa etapa.
+- **Notice y error cambian de color (etapa 7).** Pasan a tokens propios: la decisión 5 y "Fuera de alcance" decían que solo se mudaban. Es un cambio pedido por el usuario y la prueba de contraste lo cubre.
+- **La paleta se adelanta a las etapas 5 y 6.** Esas pantallas se revisan ya con la paleta. Si la etapa 7 se devuelve, las tandas 5 y 6 esperan, porque el orden es estricto.
+- **Redirección abierta en `POST /theme` (etapa 8).** Variantes como `//`, `/\`, esquemas y tabuladores o saltos que el navegador borra → `safe_return_path` usa una lista blanca (empieza con un solo `/`, sin `\` ni caracteres de control, sin esquema ni host según `urlsplit`) y tiene casos parametrizados. Cualquier duda resuelve a `/`.
+- **`next` desactualizado tras un filtro HTMX (etapa 8).** Con `hx-push-url` la URL cambia, pero el menú no se vuelve a renderizar, así que `next` apunta a la vista de antes del filtro. Al cambiar de tema se vuelve a la página correcta, aunque quizá sin el último filtro. Es aceptable, se documenta y no se resuelve con `Referer`.
+- **Ciclo de imports (etapa 8).** `ui_messages` importa `ThemeChoice` de `routes_theme` → `routes_theme` no importa `ui_messages` ni ningún otro `routes_*`. Si una prueba de import lo detecta, se mueve `ThemeChoice` a un módulo neutro.
+- **CSRF del botón (etapa 8).** Lo cubren el `Origin` que exige `HostOriginMiddleware` y la cookie `SameSite=Lax`. Además, el efecto se limita a cambiar el tema del propio navegador.
 
 ## Fuera de alcance
 
 - Cambiar rutas, validaciones del servidor, `messages.py`, el middleware o el modelo de datos.
 - Agregar `maxlength` u otra validación nueva en el navegador (las macros lo permiten por `attrs`; sería otro trabajo).
 - Resaltar el atajo de duración que coincide con el valor escrito (el mockup lo muestra, pero exige JS que reaccione a cada cambio).
-- Rediseñar tablas, tarjetas de Estadísticas, el menú o los mensajes `.error`/`.notice` (solo se mudan de archivo).
+- Rediseñar tablas, tarjetas de Estadísticas o el menú. (`.error`/`.notice` cambian de color en la etapa 7; el botón de tema del menú es la etapa 8.)
 - Reemplazar el `onsubmit="return confirm(...)"` de Eliminar.
 - Editar o actualizar `pico.min.css`.
 
@@ -407,3 +591,5 @@ En `settings.html`, Sincronizar va dentro de `actions()` y el `<form>` recibe `c
 - Reporte de telemetría: `<dir>/vision-legacy/20261121_componentes-formulario.md`.
 - Tanda 1 (base `ec2d5ca`): E1 APROBADA (reviewer 0.90, test-reviewer 0.90) · E2 APROBADA (reviewer 0.90, test-reviewer 0.90) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: faltan pruebas de escape de `textarea`, `placeholder` e `id` en `field` (mutantes `|safe` sobreviven); el `onclick` de `button_group` se prueba solo por subcadena; dos `@media (max-width: 576px)` seguidos en `components.css`; `legend { grid-column }` de `.c-chips` posiblemente sin efecto (confirmar en la revisión visual).
 - Tanda 2 (base `331ca1f`): E3 APROBADA tras 2 rechazos (revisión visual del usuario: demasiado grande; reviewer: letra fija en px, `h1` < `h2`, atajos desbordados) · revisión final reviewer 0.88, test-reviewer 0.93 · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Se agregó una densidad compacta global en `components.css` (`--pico-font-size: 93.75%`). El usuario aprobó la revisión visual final. Menores: en anchos medios "Tipo" queda más abajo que "Fecha" (`align-items: end`); `.c-chip` sigue en `HEIGHT_SELECTORS` solo por subcadena; `tests/html_tree.py` sin type hints; `_impact_control` sin Args/Returns y con literales `"input"`/`"textarea"`; `README.md:68` largo.
+- Tanda 3 (base `92f061c`): E4 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Antes de revisar, el orquestador pidió pulir la tabla (`c-nowrap`, `c-row-actions`) y poner Filtrar en la fila (`c-row--toolbar`). Incluye los menores de E3. Menores: "Exportar CSV" queda pegado a los filtros (sugerido `.c-form--toolbar` con margen inferior, encargar en E5); filas altas a 390 px; pruebas CSS por subcadena; `ancestors[-2]` frágil y `len(cells) == 7` literal.
+- 2026-11-21: el usuario eligió la paleta "C · Grafito y ámbar" y pidió un botón de tema claro/oscuro. Se agregan las etapas 7 y 8; la etapa 7 se adelanta a la 5 y la 6.
