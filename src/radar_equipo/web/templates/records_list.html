@@ -9,7 +9,7 @@
 {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
 
 <form method="get" action="{{ records_path }}" hx-get="{{ records_path }}" hx-target="#records-table"
-      hx-trigger="change" hx-push-url="true" class="c-form">
+      hx-trigger="change" hx-push-url="true" class="c-form c-form--toolbar">
   {% call forms.field_row("toolbar") %}
   {{ forms.field(ui.DATE_FROM_LABEL, "date_from", value=filters.date_from or "", type="date") }}
   {{ forms.field(ui.DATE_TO_LABEL, "date_to", value=filters.date_to or "", type="date") }}

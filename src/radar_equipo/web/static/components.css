@@ -38,6 +38,8 @@ body > main { padding-block: 1rem; }
 
 .c-form > * { margin: 0; }
 
+.c-form--toolbar { margin-bottom: var(--pico-spacing); }
+
 .c-field {
   display: flex;
   flex-direction: column;
