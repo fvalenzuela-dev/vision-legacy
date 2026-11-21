@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from pydantic import ValidationError
 from radar_equipo import config
 
 TOKEN_VALUE = "super-secret-token-123"
+PROJECT_KEY = "OPS"
 ENV_FILE_NAME = ".env"
 VALID_JIRA = {
     "JIRA_BASE_URL": "https://acme.atlassian.net",
@@ -146,3 +148,63 @@ def test_validation_error_does_not_leak_token_value():
         config.Settings(_env_file=None, JIRA_API_TOKEN=TOKEN_VALUE)
 
     assert TOKEN_VALUE not in str(error_info.value)
+
+
+def test_jira_project_is_read_from_the_variable():
+    settings = config.Settings(_env_file=None, JIRA_PROJECT=PROJECT_KEY)
+
+    assert settings.jira_project == PROJECT_KEY
+
+
+def test_jira_project_defaults_to_none_and_keeps_full_jira_valid():
+    settings = build()
+
+    assert settings.jira_project is None
+    assert settings.jira_configured is True
+
+
+@pytest.mark.parametrize("key", ["AB", "A1", "A_B", "ABCDEFGHIJ"])
+def test_accepts_project_keys_at_the_format_limits(key: str):
+    settings = config.Settings(_env_file=None, JIRA_PROJECT=key)
+
+    assert settings.jira_project == key
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["ops", "1OPS", "A", "ABCDEFGHIJK", "OPS-1", "OPS) OR (1=1", "", " OPS"],
+    ids=[
+        "lowercase",
+        "digit-first",
+        "too-short",
+        "too-long",
+        "dash",
+        "injection",
+        "empty",
+        "space",
+    ],
+)
+def test_rejects_invalid_project_keys(key: str):
+    with pytest.raises(ValidationError, match=re.escape(config.INVALID_PROJECT_KEY_MESSAGE)):
+        config.Settings(_env_file=None, JIRA_PROJECT=key)
+
+
+def test_jira_project_alone_is_valid_but_not_sync_ready():
+    settings = config.Settings(_env_file=None, JIRA_PROJECT=PROJECT_KEY)
+
+    assert settings.jira_configured is False
+    assert settings.jira_sync_ready is False
+
+
+@pytest.mark.parametrize(
+    ("jira_complete", "project", "expected"),
+    [(True, True, True), (True, False, False), (False, True, False), (False, False, False)],
+)
+def test_jira_sync_ready_needs_jira_and_project(jira_complete: bool, project: bool, expected: bool):
+    values: dict[str, Any] = dict(VALID_JIRA) if jira_complete else {}
+    if project:
+        values["JIRA_PROJECT"] = PROJECT_KEY
+
+    settings = config.Settings(_env_file=None, **values)
+
+    assert settings.jira_sync_ready is expected
