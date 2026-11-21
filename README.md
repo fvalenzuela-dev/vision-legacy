@@ -146,7 +146,10 @@ inactivas nunca tienen pestaña propia). Las pestañas de
 personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida no se guarda en la URL: al
 refrescar o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave con su enlace a Jira, resumen,
-estado, prioridad, creación y última actualización (hora de Santiago). La clave abre el ticket
+estado, prioridad, creación, última actualización (hora de Santiago) y **Enlazados**: el total de tickets
+enlazados y cuántos siguen abiertos (según la categoría de estado de Jira), por ejemplo «3 · 2 abiertos»,
+o «—» si no hay. Al abrirlo se ve, de cada uno, la relación, la clave (abre Jira en otra pestaña), el
+resumen y el estado. La clave abre el ticket
 en otra pestaña. Si la tabla no cabe, se desplaza hacia el lado dentro de su recuadro (el resumen
 conserva un ancho mínimo) y la página no. Filtros
 (`/incidents?filter=<valor>`):

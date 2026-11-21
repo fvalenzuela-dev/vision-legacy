@@ -106,6 +106,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   tabla va en `.overflow-auto` (Pico) y las celdas de resumen (`th` y `td`) llevan
   `.c-ticket-summary` (`min-width` en `rem`), así que la tabla se desplaza dentro de su contenedor
   y no comprime el resumen, sin depender del número de columnas; la página no se desplaza.
+  La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
+  extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
+  primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.
   El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
   `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
   página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no

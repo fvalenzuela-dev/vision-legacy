@@ -13,6 +13,7 @@
       <th>{{ ui.PRIORITY_HEADING }}</th>
       <th>{{ ui.CREATED_HEADING }}</th>
       <th>{{ ui.UPDATED_HEADING }}</th>
+      <th>{{ ui.LINKED_HEADING }}</th>
     </tr>
   </thead>
   <tbody>
@@ -24,6 +25,14 @@
       <td class="c-nowrap">{{ ticket.priority or '' }}</td>
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
       <td class="c-nowrap">{{ format_date(ticket.updated) }}</td>
+      <td>{% if ticket.links %}<details class="c-links">
+        <summary>{{ links_summary(ticket) }}</summary>
+        <ul>
+          {% for link in ticket.links %}
+          <li>{{ link.relation }} <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.issue_key }}</a> {{ link.summary }} · {{ link.status }}</li>
+          {% endfor %}
+        </ul>
+      </details>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>

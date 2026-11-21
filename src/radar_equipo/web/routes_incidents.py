@@ -13,6 +13,7 @@ from radar_equipo.jira.incidents import (
     IncidentsView,
     IncidentTab,
     IncidentTabKind,
+    IncidentTicket,
     incident_tabs,
     local_time_text,
 )
@@ -33,6 +34,7 @@ FIXED_TAB_NAMES = {
 }
 INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
 SHORT_NAME_MIN_WORDS = 3
+SINGLE_OPEN_LINK = 1
 PENULTIMATE_WORD = -2
 
 router = APIRouter()
@@ -99,6 +101,21 @@ def tab_label(tab: IncidentTab) -> str:
     return ui_messages.TAB_LABEL_TEXT.format(name=name, count=tab.count)
 
 
+def links_summary(ticket: IncidentTicket) -> str:
+    """Write the summary of the linked issues of a ticket, such as ``3 · 2 abiertos``.
+
+    The counts come from the domain; the open word is singular only for exactly one open issue.
+    """
+    open_word = (
+        ui_messages.OPEN_LINK_WORD
+        if ticket.linked_open == SINGLE_OPEN_LINK
+        else ui_messages.OPEN_LINKS_WORD
+    )
+    return ui_messages.LINKS_SUMMARY_TEXT.format(
+        total=ticket.linked_total, open=ticket.linked_open, open_word=open_word
+    )
+
+
 def _render(
     request: Request,
     *,
@@ -130,6 +147,7 @@ def _render(
         "incidents_path": INCIDENTS_PATH,
         "refresh_path": REFRESH_PATH,
         "format_date": format_ticket_date,
+        "links_summary": links_summary,
         "not_configured": view is not None and view.status is IncidentsStatus.NOT_CONFIGURED,
         "ui": ui_messages,
     }
