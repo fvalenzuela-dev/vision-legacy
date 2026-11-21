@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from radar_equipo.domain import catalog, periods, records, stats
-from radar_equipo.models import Record
+from radar_equipo.models import Record, RecordPerson
 
 NOW = datetime(2026, 11, 20, 15, 0)
 DATE_FROM = date(2026, 11, 1)
@@ -376,3 +376,41 @@ def test_record_without_participants_counts_minutes_but_adds_no_person_minutes(
     assert result.team.person_minutes == 10
     assert result.areas[0].person_minutes == 10
     assert result.weekly[2].by_kind[MEETING] == 10
+
+
+def test_period_at_the_end_of_the_calendar_builds_its_weeks_without_overflowing(
+    session: Session, ana: int
+):
+    last_day = date.max
+    add(session, [ana], on=last_day, minutes=15)
+
+    try:
+        result = stats.compute_stats(session, date(9999, 12, 28), last_day)
+    except OverflowError as error:
+        pytest.fail(f"weekly series overflowed: {error}")
+
+    assert [week.week_start for week in result.weekly] == [date(9999, 12, 27)]
+    assert result.weekly[0].by_kind[MEETING] == 15
+    assert result.team.person_minutes == 15
+
+
+def test_requesters_that_are_empty_or_only_spaces_are_ignored_even_when_stored_that_way(
+    session: Session, ana: int
+):
+    add(session, [ana], requester="Ventas")
+    for stored_text in ("", "   "):
+        orphan = Record(
+            kind=MEETING.value,
+            date=DEFAULT_DAY,
+            duration_min=5,
+            requester=stored_text,
+            description="Blank requester",
+        )
+        session.add(orphan)
+        session.flush()
+        session.add(RecordPerson(record_id=orphan.id, person_id=ana))
+    session.commit()
+
+    result = report(session).requesters
+
+    assert [item.requester for item in result] == ["ventas"]
