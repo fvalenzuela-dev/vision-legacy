@@ -19,6 +19,7 @@ RELATION_VALUES = ("related", "blocked")
 MIN_DURATION_MIN = 1
 MAX_DURATION_MIN = 1440
 NAME_MAX_LENGTH = 100
+JIRA_ACCOUNT_ID_MAX_LENGTH = 100
 EMAIL_MAX_LENGTH = 254
 ISSUE_KEY_MAX_LENGTH = 50
 CACHE_KEY_LENGTH = 64
@@ -27,8 +28,12 @@ FILTER_LABEL_MAX_LENGTH = 200
 
 
 def utc_now() -> datetime:
-    """Return the current time as a timezone-aware UTC datetime."""
-    return datetime.now(UTC)
+    """Return the current UTC time as a naive datetime.
+
+    Columns are ``DateTime`` without time zone and every stored value is UTC, so reads from the
+    database and values from this function compare without offset errors.
+    """
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
@@ -49,7 +54,9 @@ class Person(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(NAME_MAX_LENGTH), unique=True)
     email: Mapped[str | None] = mapped_column(String(EMAIL_MAX_LENGTH))
-    jira_account_id: Mapped[str | None] = mapped_column(String(NAME_MAX_LENGTH), unique=True)
+    jira_account_id: Mapped[str | None] = mapped_column(
+        String(JIRA_ACCOUNT_ID_MAX_LENGTH), unique=True
+    )
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
@@ -83,7 +90,7 @@ class Record(Base):
     requester: Mapped[str | None] = mapped_column(String(REQUESTER_MAX_LENGTH))
     area_id: Mapped[int | None] = mapped_column(ForeignKey("area.id"))
     impact: Mapped[str | None] = mapped_column(Text)
-    description: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime)

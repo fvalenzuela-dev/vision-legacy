@@ -42,7 +42,7 @@ def upgrade() -> None:
         sa.Column("requester", sa.String(200)),
         sa.Column("area_id", sa.Integer(), sa.ForeignKey("area.id")),
         sa.Column("impact", sa.Text()),
-        sa.Column("description", sa.Text()),
+        sa.Column("description", sa.Text(), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
         sa.Column("deleted_at", sa.DateTime()),
