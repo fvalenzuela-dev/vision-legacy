@@ -76,7 +76,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 ## Etapas
 
 ### Etapa 1 — Estadísticas sin áreas (pantalla y CSV)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** quitamos la tabla "Áreas con más horas-persona" de Estadísticas y la sección `areas` de la exportación CSV. El dominio sigue calculando `report.areas` (se retira en la etapa 2); la pantalla simplemente deja de leerlo.
@@ -691,3 +691,5 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261121_configuracion-jira.md`.
+- Tanda 1 (E1) · base `9658a0c` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: línea de 121 caracteres en README (Estadísticas); prueba de ausencia de "Support" depende de la fixture.
