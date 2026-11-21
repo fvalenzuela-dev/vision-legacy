@@ -182,8 +182,8 @@ def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
 
     parser = parse_nav(client.get("/stats").text)
 
-    assert len(parser.lists) == 2
-    title_list, links_list = parser.lists
+    assert len(parser.lists) == 3
+    title_list, links_list, _theme_list = parser.lists
     assert "Radar Equipo" in title_list["text"]
     assert not title_list["links"]
     assert [link["text"].strip() for link in links_list["links"]] == [
