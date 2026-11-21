@@ -102,9 +102,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label`, que acorta
   los nombres de persona con `short_person_name` (3 o más palabras: la primera y la penúltima), y la
   plantilla no cuenta ni suma tickets. El filtro de Incidencias ofrece solo `INCIDENT_FILTERS`
-  (`open`, `week`, `month`, `year`; sin fechas): `parse_incidents_filter` responde `400` ante
-  `range`, que sigue existiendo en `JiraFilter` para Estadísticas (ambas pantallas leen el filtro
-  con `parse_jira_filter`).
+  (`open`, `current_month`, `current_year`; sin fechas). Ambas pantallas validan con
+  `parse_offered_filter`: Incidencias responde `400` ante `week`, `month`, `year` y `range`, que
+  siguen en `JiraFilter` para Estadísticas, y Estadísticas, que ofrece `STATS_FILTERS`, ante
+  `current_month` y `current_year`.
 
 ## Configuración
 
@@ -166,7 +167,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 ## Jira
 
 - Ningún texto del navegador entra en la JQL: `jira/jql.py` solo interpola valores del enum
-  `JiraFilter`, fechas ya parseadas (`date`), un campo de fecha de la lista cerrada y la clave
+  `JiraFilter`, fechas ya parseadas (`date`), un campo de fecha de la lista cerrada, las funciones
+  constantes `startOfMonth()`/`startOfYear()` (solo para `current_month`/`current_year`, siempre
+  sobre ese campo) y la clave
   `JIRA_PROJECT`, esta última solo en `build_project_assignees_jql`: la valida otra vez con
   `PROJECT_KEY_PATTERN`, la pone siempre entre comillas dobles y lanza `ValueError` antes de armar
   nada. Al cambiar esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el

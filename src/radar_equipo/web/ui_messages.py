@@ -140,6 +140,8 @@ FILTER_LABEL_OPEN = "Incidencias abiertas"
 FILTER_LABEL_WEEK = "Últimos 7 días"
 FILTER_LABEL_MONTH = "Últimos 30 días"
 FILTER_LABEL_YEAR = "Últimos 365 días"
+FILTER_LABEL_CURRENT_MONTH = "Mes en curso"
+FILTER_LABEL_CURRENT_YEAR = "Año en curso"
 FILTER_LABEL_RANGE = "Del {date_from} al {date_to}"
 
 STALE_WARNING = "Datos del {fetched_at}; Jira no respondió."

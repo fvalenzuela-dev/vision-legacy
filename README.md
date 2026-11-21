@@ -152,9 +152,12 @@ estado, prioridad, creación y última actualización (hora de Santiago). Filtro
 | Filtro | Tickets |
 |---|---|
 | `open` (por defecto) | Que no están en estado final |
-| `week`, `month`, `year` | Del campo de fecha (`JIRA_CAMPO_FECHA`) en los últimos 7, 30 o 365 días |
+| `current_month` («Mes en curso») | Del campo de fecha (`JIRA_CAMPO_FECHA`) desde el primer día del mes |
+| `current_year` («Año en curso») | Del campo de fecha desde el 1 de enero |
 
-Un filtro fuera de esa lista (incluido `range`, que Incidencias no ofrece) responde `400`. Los
+Jira calcula el inicio del mes y del año con la zona horaria de la cuenta configurada, por lo que el
+corte puede diferir unas horas de la hora de Santiago. Un filtro fuera de esa lista (`week`,
+`month`, `year` y `range`, que Incidencias no ofrece) responde `400`. Los
 resultados se guardan en caché `JIRA_CACHE_TTL_MIN` minutos por filtro; **Refrescar** ignora la caché. La pantalla indica
 «Actualizado a las HH:MM». Si Jira falla, se muestran los últimos datos obtenidos con el aviso
 «Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,

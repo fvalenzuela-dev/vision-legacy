@@ -31,7 +31,7 @@ FIXED_TAB_NAMES = {
     IncidentTabKind.UNASSIGNED: ui_messages.UNASSIGNED_HEADING,
     IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
 }
-INCIDENT_FILTERS = tuple(LABELS)
+INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
 SHORT_NAME_MIN_WORDS = 3
 PENULTIMATE_WORD = -2
 
@@ -43,38 +43,24 @@ class JiraRequestError(Exception):
     """Raised when the filter or the dates of a Jira request are not valid; the text is Spanish."""
 
 
-def parse_jira_filter(raw_filter: str) -> JiraFilter:
-    """Read the Jira filter of a request.
+def parse_offered_filter(raw_filter: str, offered: tuple[JiraFilter, ...]) -> JiraFilter:
+    """Read the Jira filter of a request, accepting only the ones a screen offers.
 
     Args:
         raw_filter: Value of the filter parameter; blank means ``open``.
+        offered: Filters the screen offers.
 
     Returns:
-        The matching ``JiraFilter``.
+        The matching member of ``offered``.
 
     Raises:
-        JiraRequestError: With a Spanish text if the value is not one of the closed set.
+        JiraRequestError: With a Spanish text if the value is not one of ``offered``.
     """
     try:
-        return JiraFilter(raw_filter or DEFAULT_FILTER)
+        jira_filter = JiraFilter(raw_filter or DEFAULT_FILTER)
     except ValueError as error:
         raise JiraRequestError(ui_messages.INVALID_INCIDENTS_FILTER_ERROR) from error
-
-
-def parse_incidents_filter(raw_filter: str) -> JiraFilter:
-    """Read the filter of an incidents request, which offers no date range.
-
-    Args:
-        raw_filter: Value of the filter parameter; blank means ``open``.
-
-    Returns:
-        One of ``INCIDENT_FILTERS``.
-
-    Raises:
-        JiraRequestError: With a Spanish text if the value is not offered on this screen.
-    """
-    jira_filter = parse_jira_filter(raw_filter)
-    if jira_filter not in INCIDENT_FILTERS:
+    if jira_filter not in offered:
         raise JiraRequestError(ui_messages.INVALID_INCIDENTS_FILTER_ERROR)
     return jira_filter
 
@@ -156,7 +142,7 @@ def _show(
 ) -> HTMLResponse:
     """Parse the filter, query the service and render the screen (400 if invalid)."""
     try:
-        jira_filter = parse_incidents_filter(raw_filter)
+        jira_filter = parse_offered_filter(raw_filter, INCIDENT_FILTERS)
     except JiraRequestError as error:
         return _render(request, view=None, raw_filter=raw_filter, error=str(error))
     view = service.get_incidents(jira_filter, None, None, force_refresh)
