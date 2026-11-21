@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/componentes-formulario` (ya existe, creada desde `feature/quitar-issues-registros` en `e3c3f83`, PR #4 sin mergear)
 **Fecha:** 2026-11-21
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -471,7 +471,7 @@ Decisiones de esta etapa:
 - Documentación al día: `AGENTS.md` ("Interfaz") describe el bloque de paleta, dónde se permiten los hex y la regla de contraste AA.
 
 ### Etapa 8 — Botón de tema claro/oscuro sin JavaScript
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 7
 
 **Qué vamos a hacer:** agregamos al menú un botón con ícono que cambia el tema en ciclo **sistema → claro → oscuro → sistema**. Es un `<form method="post" action="/theme">` normal, sin `hx-*` ni JavaScript. La ruta guarda el siguiente valor en una cookie `theme` y redirige con `303` a la página de origen. `base.html` pone `data-theme` en `<html>` según la cookie.
@@ -482,7 +482,7 @@ Decisiones de esta etapa:
   - `next_theme(current) -> ThemeChoice`;
   - `parse_theme(raw: str | None) -> ThemeChoice`, que devuelve `SYSTEM` para cualquier valor desconocido o ausente;
   - `safe_return_path(raw: str | None) -> str`, que devuelve el valor solo si empieza con `/`, no empieza con `//` ni con `/\`, no contiene `\` ni caracteres de control o espacios (los navegadores borran tabuladores y saltos, así que `/\t/evil.com` se vuelve `//evil.com`) y `urlsplit` no le encuentra esquema ni host; en otro caso devuelve `/`;
-  - `ThemeToggle` (dataclass) con `current`, `next`, `data_theme` y `return_path`, y `theme_toggle(request) -> ThemeToggle`;
+  - `ThemeToggle` (dataclass) con `current`, `data_theme` y `return_path` (`next` se quitó en la revisión 1 por no usarse), y `theme_toggle(request) -> ThemeToggle`;
   - `install(jinja_env)`, que registra `theme_toggle` como global;
   - el `router` con `POST /theme` (`THEME_PATH`).
 - **Registro.** `create_app` llama a `routes_theme.install(...)` en los dos entornos Jinja, igual que `navigation.install`, e incluye `routes_theme.router` siempre (no depende de `session_factory`). Ningún otro `routes_*` importa `routes_theme` ni `navigation`, y ninguno pasa el tema a mano: `base.html` llama a `theme_toggle(request)`, porque `request` ya está en el contexto.
@@ -596,3 +596,4 @@ Son 8 archivos y unas 350 líneas, dentro del tope.
 - Tanda 4 (base `053fb99`): E7 APROBADA (reviewer 0.87, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Antes de revisar, el orquestador pidió títulos h1–h6 en grafito y capturas de estados (edición, aviso, error). Menores: faltan en `CONTRAST_PAIRS` los pares hover del primario, secundario y primario/fondo; `--pico-secondary-focus`, `--pico-text-selection-color` y las sombras siguen con el tono de Pico; el anillo de foco de fichas y segmentado contrasta < 3:1; `AGENTS.md` dice "hex de 6 u 8" y `HEX_PATTERN` acepta 3; el foco de teclado no se verificó a ojo.
 - Tanda 5 (base `ffc90c7`): E5 APROBADA (reviewer 0.85, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Cambio de alcance pedido por el orquestador: `c-nowrap` en las columnas cortas de las tablas de Estadísticas y Jira (solo presentación). Incluye los menores de E4 (`.c-form--toolbar`) y E7 (`--pico-secondary-focus`, `--pico-text-selection-color`, anillo de foco sólido), con un único 🔴 compartido. Menores: sombra difusa de las tarjetas (`--pico-card-box-shadow`, pendiente para la paleta); "Refrescar" en fila propia y con estilo primario; las variables translúcidas no entran en la medición de contraste; aserciones `c-nowrap` por posición.
 - Tanda 6 (base `ce87d7e`): E6 APROBADA tras 1 rechazo (test-reviewer: faltaba probar el valor del oculto `action` por fila) · revisión final reviewer 0.92, test-reviewer 0.95 · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Cambio fuera de "Archivos que se tocan": `components.css` (`.c-form--toolbar > .c-field`, `.c-inline-form button`), necesario para el filtro y los botones de fila. Incluye los menores de E7 (sombra corta de tarjetas en la paleta) y E5 (`.c-status-bar`, Refrescar `secondary outline`). Menores: pruebas antiguas con literales `"activate"`/`"deactivate"`; `KeyError` en un rojo de E7; la exención de la sombra en la prueba de hex vive en otra prueba.
+- Tanda 7 (base `34ffdd9`): E8 APROBADA tras 1 rechazo (reviewer: `next` hacia rutas solo-POST, literal en la plantilla, prueba anulada por el `next`) · revisión final reviewer 0.88, test-reviewer 0.95 · cobertura global 100 % (líneas y ramas), diff-cover 100 % · tiempos en el reporte. Menores: `return_path` se asigna y luego se sobrescribe (podría ser una sola expresión); una línea larga en `AGENTS.md` (sección "Interfaz"); `parts.scheme`/`parts.netloc` en `safe_return_path` son defensa inalcanzable; el ciclo del botón no se probó a mano en un navegador real.
