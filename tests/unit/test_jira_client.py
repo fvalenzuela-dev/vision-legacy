@@ -34,6 +34,7 @@ EXPECTED_FIELDS = [
     "resolutiondate",
 ]
 MAX_PAGES = 20
+PAGE_SIZE = 100
 DEFAULT_WAIT = 2
 RETRY_AFTER_CAP = 30
 ASSIGNABLE_PAGE_SIZE = 100
@@ -679,6 +680,24 @@ def test_list_project_assignees_keeps_one_entry_per_person_across_pages():
     assert [user.account_id for user in result.users] == ["acc-ana", "acc-bea"]
     assert result.truncated is False
     assert fake.body(1)["nextPageToken"] == "t1"
+
+
+def test_list_project_assignees_keeps_the_first_occurrence_of_a_repeated_person():
+    first = assignee_json("acc-ana", "Ana", emailAddress="ana@acme.com")
+    again = assignee_json("acc-ana", "Ana Renamed", emailAddress="other@acme.com")
+    fake = FakeJira([people_page([assigned_issue(first), assigned_issue(again, "LLT-2")])])
+
+    result = make_client(fake).list_project_assignees("LLT")
+
+    assert [(user.display_name, user.email) for user in result.users] == [("Ana", "ana@acme.com")]
+
+
+def test_list_project_assignees_requests_pages_of_the_page_size():
+    fake = FakeJira([people_page([])])
+
+    make_client(fake).list_project_assignees("LLT")
+
+    assert fake.body(0)["maxResults"] == PAGE_SIZE
 
 
 @pytest.mark.parametrize("account_type", ["app", "customer"])
