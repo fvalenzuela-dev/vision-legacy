@@ -1,4 +1,4 @@
-"""Statistics screen: team, member, requester and issue figures, with CSV export."""
+"""Statistics screen: team, member and requester figures, with CSV export."""
 
 import datetime as dt
 from collections.abc import Callable
@@ -62,7 +62,6 @@ class StatsSection(StrEnum):
     BY_KIND = "by_kind"
     BY_MEMBER = "by_member"
     REQUESTERS = "requesters"
-    ISSUES = "issues"
     WEEKLY = "weekly"
 
 
@@ -276,22 +275,6 @@ def _requesters_table(report: stats.StatsReport) -> CsvTable:
     )
 
 
-def _issues_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV of the top issues."""
-    return CsvTable(
-        [
-            ui_messages.ISSUE_HEADING,
-            ui_messages.RECORDS_HEADING,
-            ui_messages.PERSON_MINUTES_HEADING,
-            ui_messages.BLOCKED_HEADING,
-        ],
-        [
-            [item.issue_key, item.record_count, item.person_minutes, item.blocked_count]
-            for item in report.issues
-        ],
-    )
-
-
 def _weekly_table(report: stats.StatsReport) -> CsvTable:
     """Build the CSV of the weekly series, with a total column."""
     headers = [
@@ -314,7 +297,6 @@ SECTION_BUILDERS: dict[StatsSection, Callable[[stats.StatsReport], CsvTable]] = 
     StatsSection.BY_KIND: _by_kind_table,
     StatsSection.BY_MEMBER: _by_member_table,
     StatsSection.REQUESTERS: _requesters_table,
-    StatsSection.ISSUES: _issues_table,
     StatsSection.WEEKLY: _weekly_table,
 }
 
