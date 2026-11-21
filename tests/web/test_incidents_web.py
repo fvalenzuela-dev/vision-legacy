@@ -44,9 +44,8 @@ TABS_LEGEND = "Responsable"
 INVALID_FILTER_TEXT = "El filtro elegido no existe."
 FILTER_LABELS = [
     "Incidencias abiertas",
-    "Últimos 7 días",
-    "Últimos 30 días",
-    "Últimos 365 días",
+    "Mes en curso",
+    "Año en curso",
 ]
 INACTIVE_ACCOUNT = "acc-old"
 PANEL_PATTERN = re.compile(
@@ -366,9 +365,9 @@ def test_ticket_dates_with_an_unexpected_format_are_shown_as_received(
 
 
 SCRIPT = '"><script>x</script>'
-WEEK_PARAMS = {"filter": "week"}
+MONTH_PARAMS = {"filter": "current_month"}
 FILTER_NAMES = ["filter"]
-FILTER_VALUES = ["open", "week", "month", "year"]
+FILTER_VALUES = ["open", "current_month", "current_year"]
 
 
 def page_forms(html: str, method: str) -> list[dict]:
@@ -406,7 +405,7 @@ def test_incidents_filter_uses_the_compact_form_class_keeping_method_and_action(
 
 
 def test_incidents_filter_fields_sit_inside_one_toolbar_row(new_jira_client: JiraClientFactory):
-    response = new_jira_client().get(INCIDENTS_PATH, params=WEEK_PARAMS)
+    response = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS)
 
     form = page_forms(response.text, "get")[0]
     labels = [label for label in parse_elements(response.text, "label") if inside_form(label, form)]
@@ -421,7 +420,7 @@ def test_incidents_filter_fields_sit_inside_one_toolbar_row(new_jira_client: Jir
 
 
 def test_incidents_filter_marks_the_chosen_option(new_jira_client: JiraClientFactory):
-    response = new_jira_client().get(INCIDENTS_PATH, params=WEEK_PARAMS)
+    response = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS)
 
     form = page_forms(response.text, "get")[0]
     selected = [
@@ -429,11 +428,11 @@ def test_incidents_filter_marks_the_chosen_option(new_jira_client: JiraClientFac
         for option in parse_elements(response.text, "option")
         if "selected" in option["attrs"] and inside_form(option, form)
     ]
-    assert selected == ["week"]
-    assert '<option value="week" selected>' in response.text
+    assert selected == ["current_month"]
+    assert '<option value="current_month" selected>' in response.text
 
 
-def test_incidents_filter_offers_only_the_four_filters_and_no_date_fields(
+def test_incidents_filter_offers_only_the_three_filters_and_no_date_fields(
     new_jira_client: JiraClientFactory,
 ):
     html = new_jira_client().get(INCIDENTS_PATH).text
@@ -466,7 +465,7 @@ def test_incidents_filter_button_sits_inside_the_actions_of_the_same_row(
 def test_refresh_form_carries_only_the_filter_as_hidden_field(
     new_jira_client: JiraClientFactory,
 ):
-    response = new_jira_client().get(INCIDENTS_PATH, params=WEEK_PARAMS)
+    response = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS)
 
     form = page_forms(response.text, "post")[0]
     assert form["attrs"]["action"] == REFRESH_PATH
@@ -475,7 +474,7 @@ def test_refresh_form_carries_only_the_filter_as_hidden_field(
         for i in parse_elements(response.text, "input")
         if inside_form(i, form)
     ]
-    assert hidden == [("filter", "week")]
+    assert hidden == [("filter", "current_month")]
     for name, value in hidden:
         assert f'<input type="hidden" name="{name}" value="{value}">' in response.text
 
@@ -529,7 +528,7 @@ def test_refresh_form_shares_a_status_bar_with_the_updated_text(
 def test_refresh_button_is_secondary_outline_and_keeps_its_form_attributes(
     new_jira_client: JiraClientFactory,
 ):
-    response = new_jira_client().get(INCIDENTS_PATH, params=WEEK_PARAMS)
+    response = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS)
 
     form = page_forms(response.text, "post")[0]
     buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
@@ -752,3 +751,83 @@ def test_tab_label_shortens_only_person_names():
     person = make_tab(IncidentTabKind.PERSON, "Fernando Andrés Valenzuela Soto", 2)
 
     assert routes_incidents.tab_label(person) == "Fernando Valenzuela (2)"
+
+
+NOT_OFFERED_FILTERS = ["week", "month", "year", "range", "foo"]
+CALENDAR_TAIL = "AND created >= {start} ORDER BY priority DESC, created DESC"
+
+
+def test_incidents_current_month_sends_the_calendar_jql(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS)
+
+    assert response.status_code == OK_STATUS
+    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfMonth()"))
+
+
+def test_status_bar_names_the_current_year_filter(new_jira_client: JiraClientFactory):
+    page = new_jira_client().get(INCIDENTS_PATH, params={"filter": "current_year"}).text
+
+    bar = page.split('<div class="c-status-bar">', 1)[1]
+    assert bar.lstrip().startswith("Año en curso · Actualizado a las")
+
+
+def test_refresh_of_the_current_year_queries_jira_again_with_start_of_year(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    client = new_jira_client()
+    client.get(INCIDENTS_PATH, params={"filter": "current_year"})
+
+    response = post_form(client, app_url, REFRESH_PATH, {"filter": "current_year"})
+
+    assert response.status_code == OK_STATUS
+    assert len(fake_jira.jqls()) == 2
+    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfYear()"))
+
+
+def test_each_calendar_filter_has_its_own_cache_entry(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    client.get(INCIDENTS_PATH, params=MONTH_PARAMS)
+    client.get(INCIDENTS_PATH, params=MONTH_PARAMS)
+    assert len(fake_jira.jqls()) == 1
+    client.get(INCIDENTS_PATH, params={"filter": "current_year"})
+
+    assert len(fake_jira.jqls()) == 2
+
+
+def test_incidents_rejects_the_filters_it_does_not_offer(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    for value in NOT_OFFERED_FILTERS:
+        response = client.get(INCIDENTS_PATH, params={"filter": value})
+
+        assert response.status_code == BAD_REQUEST_STATUS
+        assert INVALID_FILTER_TEXT in response.text
+    assert fake_jira.requests == []
+
+
+def test_refresh_rejects_the_filters_it_does_not_offer(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    for value in NOT_OFFERED_FILTERS:
+        response = post_form(client, app_url, REFRESH_PATH, {"filter": value})
+
+        assert response.status_code == BAD_REQUEST_STATUS
+        assert INVALID_FILTER_TEXT in response.text
+    assert fake_jira.requests == []
+
+
+def test_incidents_without_filter_still_uses_open(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    new_jira_client().get(INCIDENTS_PATH)
+
+    assert "statusCategory != Done" in fake_jira.jqls()[-1]
