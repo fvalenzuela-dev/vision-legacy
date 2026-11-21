@@ -3,6 +3,7 @@
 {% block content %}
 <h1>{{ ui.SETTINGS_TITLE }}</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if notice %}<p role="status">{{ notice }}</p>{% endif %}
 
 <h2>{{ ui.PEOPLE_HEADING }}</h2>
 {% if not people %}<p>{{ ui.NO_PEOPLE_TEXT }}</p>{% endif %}
@@ -51,6 +52,9 @@
   {% elif jira.state == states.INVALID_JQL %}{{ ui.JIRA_STATE_INVALID_JQL.format(details=jira.detail) }}
   {% else %}{{ jira.detail }}{% endif %}
 </p>
+<form method="post" action="/settings/jira/sync">
+  <button type="submit">{{ ui.SYNC_BUTTON }}</button>
+</form>
 {% if jira.state != states.NOT_CONFIGURED %}
 <form method="post" action="/settings/jira/test">
   <button type="submit">{{ ui.TEST_CONNECTION_BUTTON }}</button>

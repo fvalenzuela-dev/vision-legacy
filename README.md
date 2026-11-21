@@ -51,9 +51,10 @@ uv run radar-equipo
 Abra `http://127.0.0.1:8000` (o el puerto configurado). La aplicación escucha siempre en
 `127.0.0.1`; no hay opción para cambiarlo.
 
-Primer paso: abra **Configuración** (`/settings`) y cargue las personas del equipo.
-Cada persona puede tener un `accountId` de Jira, que se pega a mano (es opcional). Las personas no
-se borran: se desactivan, y los registros anteriores conservan su referencia.
+Primer paso: defina `JIRA_PROJECT`, abra **Configuración** (`/settings`) y pulse **Sincronizar
+personas desde Jira**. Las personas nuevas llegan inactivas: active las que forman parte del
+equipo. Quienes salen del proyecto no se borran. Las personas no se borran nunca: se desactivan, y
+los registros anteriores conservan su referencia.
 
 Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
 (`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
@@ -145,6 +146,12 @@ caché `JIRA_CACHE_TTL_MIN` minutos por filtro; **Refrescar** ignora la caché. 
 «Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,
 JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
 actividades y las estadísticas funcionan igual con Jira caído o sin configurar.
+
+**Sincronizar personas:** en **Configuración**, sección Jira, el botón **Sincronizar personas
+desde Jira** (`POST /settings/jira/sync`) lee los usuarios asignables del proyecto `JIRA_PROJECT`
+(solo lectura: `GET /rest/api/3/user/assignable/search`) y muestra cuántas personas se crearon
+(inactivas), actualizaron, quedaron sin cambios u omitidas. Sin Jira o sin `JIRA_PROJECT` avisa y
+no llama a Jira; si se alcanza el tope de páginas, lo indica.
 
 **Mapear el `accountId` de cada persona:** en **Configuración**, sección Jira, elija a la persona,
 escriba parte del nombre o correo de su cuenta en **Buscar usuario de Jira** y pulse **Usar** en

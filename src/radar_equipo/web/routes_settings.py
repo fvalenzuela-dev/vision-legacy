@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from radar_equipo.config import Settings
-from radar_equipo.domain import catalog
+from radar_equipo.domain import catalog, people_sync
 from radar_equipo.jira.client import JiraClient, JiraError, JiraUser
 from radar_equipo.jira.connection import ConnectionState, check_connection, error_text
 from radar_equipo.jira.incidents import classify_error, failure_message
@@ -54,6 +54,7 @@ def _render_settings(
     request: Request,
     session: Session,
     error: str | None = None,
+    notice: str | None = None,
     jira_users: list[JiraUser] | None = None,
     search_person_id: int | None = None,
 ) -> HTMLResponse:
@@ -63,12 +64,14 @@ def _render_settings(
         request: Current request; its application state holds the Jira connection.
         session: Database session.
         error: Spanish error text; the response then has status 422.
+        notice: Spanish text of a successful action, shown as a status message.
         jira_users: Candidates of a Jira user search, or ``None`` if none was made.
         search_person_id: Person the candidates are meant for.
     """
     context = {
         "people": catalog.list_people(session),
         "error": error,
+        "notice": notice,
         "jira": request.app.state.jira_connection,
         "states": ConnectionState,
         "user_query_max_length": ui_messages.USER_QUERY_MAX_LENGTH,
@@ -252,3 +255,32 @@ def assign_jira_account(
         partial(catalog.set_jira_account_id, session, chosen, account_id),
         ui_messages.PERSON_DUPLICATE_NAME_ERROR,
     )
+
+
+@router.post("/settings/jira/sync")
+def sync_jira_people(
+    request: Request, session: SessionDep, settings: SettingsDep, client: JiraClientDep
+) -> Response:
+    """Create or update people from the assignable users of the Jira project.
+
+    Jira is not called when it is not configured or ``JIRA_PROJECT`` is missing.
+    """
+    if client is None:
+        return _render_settings(request, session, ui_messages.JIRA_NOT_CONFIGURED_TEXT)
+    if settings.jira_project is None:
+        return _render_settings(request, session, ui_messages.SYNC_NO_PROJECT_TEXT)
+    try:
+        assignable = client.list_assignable_users(settings.jira_project)
+    except JiraError as error:
+        message = error_text(classify_error(error), failure_message(error))
+        return _render_settings(request, session, message)
+    result = people_sync.sync_people(session, assignable.users)
+    notice = ui_messages.SYNC_RESULT_TEXT.format(
+        created=result.created,
+        updated=result.updated,
+        unchanged=result.unchanged,
+        skipped=result.skipped,
+    )
+    if assignable.truncated:
+        notice = f"{notice} {ui_messages.SYNC_TRUNCATED_TEXT}"
+    return _render_settings(request, session, notice=notice)

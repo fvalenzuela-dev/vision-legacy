@@ -178,6 +178,13 @@ JIRA_STATE_UNCHECKED = "Sin verificar"
 JIRA_STATE_VALID = "JQL válida"
 JIRA_STATE_INVALID_JQL = "La JQL no es válida: {details}"
 TEST_CONNECTION_BUTTON = "Probar conexión"
+SYNC_BUTTON = "Sincronizar personas desde Jira"
+SYNC_RESULT_TEXT = (
+    "Sincronización terminada: {created} nuevas, {updated} actualizadas, "
+    "{unchanged} sin cambios, {skipped} omitidas."
+)
+SYNC_TRUNCATED_TEXT = "Se alcanzó el tope de páginas; es posible que falten personas."
+SYNC_NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
 USER_SEARCH_LABEL = "Buscar usuario de Jira"
 USER_SEARCH_BUTTON = "Buscar"
 USE_ACCOUNT_BUTTON = "Usar"
