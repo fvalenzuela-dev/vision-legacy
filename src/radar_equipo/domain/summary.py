@@ -23,7 +23,7 @@ from radar_equipo.jira.incidents import (
     IncidentService,
     IncidentsStatus,
     IncidentsView,
-    IncidentTicket,
+    all_tickets,
 )
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.models import (
@@ -130,11 +130,6 @@ def _summary_records(session: Session, date_from: dt.date, date_to: dt.date) -> 
 
 def _summary_tickets(view: IncidentsView) -> list[SummaryTicket]:
     """Flatten the tickets of every section of a view, ordered by key."""
-    tickets: list[IncidentTicket] = [
-        *view.unassigned,
-        *(ticket for section in view.people for ticket in section.tickets),
-        *(ticket for group in view.outside for ticket in group.tickets),
-    ]
     return [
         SummaryTicket(
             issue_key=ticket.issue_key,
@@ -146,7 +141,7 @@ def _summary_tickets(view: IncidentsView) -> list[SummaryTicket]:
             updated=ticket.updated,
             resolved=ticket.resolved,
         )
-        for ticket in sorted(tickets, key=lambda item: item.issue_key)
+        for ticket in sorted(all_tickets(view), key=lambda item: item.issue_key)
     ]
 
 

@@ -101,6 +101,15 @@ class StatsReport(BaseModel):
     weekly: list[WeekStats]
 
 
+class PeriodTotals(BaseModel):
+    """Headline figures of a period for the screen cards."""
+
+    record_count: int
+    minutes: int
+    person_minutes: int
+    people_with_records: int
+
+
 def _percent(part: int, total: int) -> float:
     """Return ``part`` as a percentage of ``total`` rounded to one decimal; 0 if no total."""
     if not total:
@@ -299,4 +308,21 @@ def compute_stats(session: Session, date_from: dt.date, date_to: dt.date) -> Sta
         requesters=_requesters(session, date_from, date_to),
         issues=_issues(session, date_from, date_to),
         weekly=_weekly(session, date_from, date_to),
+    )
+
+
+def period_totals(report: StatsReport) -> PeriodTotals:
+    """Derive the headline totals of a period from its report, without recomputing figures.
+
+    Args:
+        report: Statistics of the period.
+
+    Returns:
+        Team totals plus the number of people with at least one record in the period.
+    """
+    return PeriodTotals(
+        record_count=report.team.record_count,
+        minutes=report.team.minutes,
+        person_minutes=report.team.person_minutes,
+        people_with_records=sum(1 for member in report.members if member.record_count),
     )

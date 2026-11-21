@@ -74,6 +74,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `meta`): es el contrato de la fase 2 (`resumen_periodo` en la arquitectura). Cambiar sus campos
   exige actualizar el plan de la fase 2. Reutiliza `compute_stats` (no recalcula cifras) y lee Jira
   vía `IncidentService` sin forzar refresco.
+- Los totales de la pantalla salen de `period_totals` (`domain/stats.py`) y de `ticket_total`
+  (`jira/incidents.py`); la web y las plantillas no suman cifras. `period_totals` deriva de
+  `StatsReport` sin cambiar `PeriodSummary`.
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
