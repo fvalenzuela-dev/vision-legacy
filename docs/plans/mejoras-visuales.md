@@ -50,7 +50,7 @@ Todas las etapas las respetan. Por eso las etapas que las aplican en archivos di
 ## Etapas
 
 ### Etapa 1 — Pico CSS vendorizado y layout base
-**Estado:** ⬜ Pendiente
+**Estado:** 🔍 En revisión
 **Tanda:** 1
 
 **Qué vamos a hacer:** copiamos `pico.min.css` 2.1.1 en `web/static/` (decisión 1) y lo enlazamos en `base.html` antes del `<style>` propio. Envolvemos el contenido en `<main class="container">`. Reducimos el `<style>` inline a `.error`, `.notice` e `.inactive`, reescritos con variables de Pico (decisión 2). Quitamos las reglas de `body`, `nav`, `main`, `table`, `td/th` y `fieldset`, porque Pico ya las cubre. El menú todavía no cambia de forma; eso es la etapa 2.
@@ -90,7 +90,7 @@ Todas las etapas las respetan. Por eso las etapas que las aplican en archivos di
 - Documentación al día: `README.md` ("Requisitos") nombra Pico 2.1.1 y su licencia MIT. `AGENTS.md` ("Estructura" e "Interfaz") dice de dónde sale el archivo, que no se edita y cómo se actualiza.
 
 ### Etapa 2 — Menú Pico con la página actual marcada
-**Estado:** ⬜ Pendiente
+**Estado:** 🔍 En revisión
 **Tanda:** 1
 
 **Qué vamos a hacer:** creamos `web/navigation.py` con `NavItem` (ruta y texto), `MENU_ITEMS` (los cinco enlaces, con las constantes de ruta y los textos `ui_messages.MENU_*` existentes), `current_menu_path(path, items=MENU_ITEMS) -> str | None` (decisión 4) e `install(env)` (decisión 5). `create_app` llama a `install` sobre los dos entornos Jinja. En `base.html` el menú queda como `<header class="container"><nav><ul><li><strong>…</strong></li></ul><ul>…enlaces…</ul></nav></header>`, generado con un `for` sobre `menu_items`. El enlace activo lleva `aria-current="page"`. Agregamos al `<style>` propio una regla para anchos de hasta 576 px: el `nav` pasa a columna y los `ul` hacen `flex-wrap: wrap`, así los cinco enlaces caben en un teléfono sin desplazamiento horizontal.
