@@ -2,9 +2,9 @@ from collections.abc import Callable
 
 import httpx
 from fastapi.testclient import TestClient
-from jira_fakes import FakeJira
 from sqlalchemy.orm import Session
 
+from jira_fakes import FakeJira
 from radar_equipo.domain import catalog
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -31,6 +31,8 @@ ANA_ACCOUNT = "acc-ana"
 DUPLICATE_JIRA_TEXT = "Esa cuenta de Jira ya está asignada a otra persona."
 MISSING_ID = "999"
 SERVICE_UNAVAILABLE = 503
+ENGLISH_REJECTION = "Jira rejected"
+QUERY_MAX_LENGTH = 100
 
 
 def post_form(
@@ -285,3 +287,74 @@ def test_lifespan_with_a_rejected_parse_request_shows_the_jira_message(
 
     assert response.status_code == OK_STATUS
     assert JQL_ERROR_TEXT in response.text
+
+
+def test_lifespan_with_a_rejected_parse_request_without_details_shows_a_spanish_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.parse_status = 400
+    fake_jira.parse_body = {}
+
+    with new_jira_client() as client:
+        response = client.get(SETTINGS_PATH)
+
+    assert "Jira rechazó la consulta sin dar detalles." in response.text
+    assert ENGLISH_REJECTION not in response.text
+
+
+def test_user_search_rejected_by_jira_shows_spanish_text(
+    new_jira_client: JiraClientFactory, app_url: str, session: Session, fake_jira: FakeJira
+):
+    person = catalog.create_person(session, "Ana Pérez")
+    fake_jira.users_status = 400
+    fake_jira.users_body = {"errorMessages": ["bad query"]}
+
+    response = post_form(
+        new_jira_client(),
+        app_url,
+        SEARCH_USER_PATH,
+        {"query": "ana", "person_id": str(person.id)},
+    )
+
+    assert "bad query" in response.text
+    assert ENGLISH_REJECTION not in response.text
+
+
+def test_user_search_longer_than_the_limit_shows_its_own_message(
+    new_jira_client: JiraClientFactory, app_url: str, session: Session, fake_jira: FakeJira
+):
+    person = catalog.create_person(session, "Ana Pérez")
+
+    response = post_form(
+        new_jira_client(),
+        app_url,
+        SEARCH_USER_PATH,
+        {"query": "a" * (QUERY_MAX_LENGTH + 1), "person_id": str(person.id)},
+    )
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert f"La búsqueda puede tener hasta {QUERY_MAX_LENGTH} caracteres." in response.text
+    assert "Escriba un nombre o correo" not in response.text
+    assert fake_jira.requests == []
+
+
+def test_assigning_a_blank_account_shows_its_own_message(
+    new_jira_client: JiraClientFactory, app_url: str, session: Session
+):
+    person = catalog.create_person(session, "Ana Pérez")
+
+    response = post_form(
+        new_jira_client(), app_url, ASSIGN_PATH, {"person_id": str(person.id), "account_id": "  "}
+    )
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert "Seleccione un usuario de Jira." in response.text
+    assert "El nombre debe tener" not in response.text
+
+
+def test_search_form_limits_the_query_length_with_the_same_constant(
+    new_jira_client: JiraClientFactory,
+):
+    text = new_jira_client().get(SETTINGS_PATH).text
+
+    assert f'maxlength="{QUERY_MAX_LENGTH}"' in text

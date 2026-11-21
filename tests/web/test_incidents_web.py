@@ -3,9 +3,9 @@ from collections.abc import Callable
 
 import httpx
 from fastapi.testclient import TestClient
-from jira_fakes import FakeJira
 from sqlalchemy.orm import Session
 
+from jira_fakes import FakeJira
 from radar_equipo.domain import catalog
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -32,6 +32,7 @@ JQL_ERROR_TEXT = "Field foo does not exist"
 RAW_SUMMARY = "<img src=x onerror=alert(1)>"
 ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
+ENGLISH_REJECTION = "Jira rejected"
 
 
 def create_ana(session: Session) -> None:
@@ -134,7 +135,7 @@ def test_incidents_auth_error_shows_credentials_hint_without_the_token(
     assert TOKEN_VALUE not in response.text
 
 
-def test_incidents_query_error_shows_the_jira_message(
+def test_incidents_query_error_shows_spanish_text_with_the_jira_details(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_status = BAD_REQUEST_STATUS
@@ -143,7 +144,33 @@ def test_incidents_query_error_shows_the_jira_message(
     response = new_jira_client().get(INCIDENTS_PATH)
 
     assert response.status_code == OK_STATUS
-    assert JQL_ERROR_TEXT in response.text
+    assert f"La JQL no es válida: {JQL_ERROR_TEXT}" in response.text
+    assert ENGLISH_REJECTION not in response.text
+
+
+def test_incidents_query_error_without_details_shows_a_spanish_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = BAD_REQUEST_STATUS
+    fake_jira.search_body = {}
+
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    assert "Jira rechazó la consulta sin dar detalles." in response.text
+    assert ENGLISH_REJECTION not in response.text
+
+
+def test_stats_page_query_error_shows_spanish_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = BAD_REQUEST_STATUS
+    fake_jira.search_body = {"errorMessages": [JQL_ERROR_TEXT]}
+
+    response = new_jira_client().get("/stats")
+
+    assert response.status_code == OK_STATUS
+    assert f"La JQL no es válida: {JQL_ERROR_TEXT}" in response.text
+    assert ENGLISH_REJECTION not in response.text
 
 
 def test_incidents_unavailable_without_snapshot_shows_a_message_and_no_error_page(
