@@ -96,8 +96,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   El filtro (`field`, `id="status-filter"`) y los campos ocultos de cada fila salen de `field` y
   `hidden_fields` de `components/forms.html`; los formularios de fila llevan `c-inline-form` y
   Sincronizar va dentro de `actions()`.
-- En Incidencias, el texto "Incidencias abiertas · Actualizado …" y el botón Refrescar (`secondary
-  outline`) comparten la fila `.c-status-bar` (texto a la izquierda, botón a la derecha).
+- En Incidencias, `.c-status-bar` lleva solo el texto "Incidencias abiertas · Actualizado …". El
+  botón Refrescar (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
+  de `#incident-results`, con `formmethod="post"` y `formaction` a `/incidents/refresh`: envía el
+  `filter` elegido en el selector y, como el formulario solo escucha `change`, htmx no lo intercepta
+  (`POST` nativo). Se muestra siempre que Jira esté configurado (`not_configured` falso); no
+  depende de la vista, así que un cambio por HTMX no lo desfasa.
   El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
   `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
   página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no

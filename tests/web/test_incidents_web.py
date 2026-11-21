@@ -606,7 +606,8 @@ def test_refresh_button_is_outside_the_results_and_no_form_posts_on_its_own(
     assert len(buttons) == 1
     assert not any(attrs.get("id") == RESULTS_ID for _, attrs in buttons[0]["ancestors"])
     assert page_forms(html, "post") == []
-    assert [i for i in parse_elements(html, "input") if i["attrs"].get("type") == "hidden"] == []
+    page = without_theme_form(html)
+    assert [i for i in parse_elements(page, "input") if i["attrs"].get("type") == "hidden"] == []
 
 
 def test_status_bar_holds_only_the_text_without_buttons_or_forms(

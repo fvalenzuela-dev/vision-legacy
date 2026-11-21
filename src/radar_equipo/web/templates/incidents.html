@@ -42,6 +42,9 @@
   {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
   {% call forms.actions() %}
   <noscript><button type="submit">{{ ui.FILTER_BUTTON }}</button></noscript>
+  {% if not not_configured %}
+  <button type="submit" formmethod="post" formaction="{{ refresh_path }}" class="secondary outline">{{ ui.REFRESH_BUTTON }}</button>
+  {% endif %}
   {% endcall %}
   {% endcall %}
 </form>
@@ -55,12 +58,6 @@
 {% if has_data %}
 <div class="c-status-bar">
   <p>{{ view.label }}{% if updated_at %} · {{ updated_at }}{% endif %}</p>
-  <form method="post" action="{{ refresh_path }}" class="c-form c-form--toolbar">
-    {{ forms.hidden_fields([("filter", selected_filter)]) }}
-    {% call forms.actions() %}
-    <button type="submit" class="secondary outline">{{ ui.REFRESH_BUTTON }}</button>
-    {% endcall %}
-  </form>
 </div>
 
 {% call(tab) forms.tabs(ui.INCIDENT_TABS_LEGEND, tabs_name, tab_items) %}

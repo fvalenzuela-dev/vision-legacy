@@ -100,7 +100,8 @@ body > main { padding-block: 1rem; }
 
 .c-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 .c-actions > * { margin-bottom: 0; }
-.c-actions > button { width: auto; padding-inline: 1.5rem; }
+.c-actions > button,
+.c-actions > noscript > button { width: auto; padding-inline: 1.5rem; }
 
 .c-inline-form { display: inline; }
 
@@ -119,8 +120,7 @@ body > main { padding-block: 1rem; }
   margin-bottom: var(--pico-spacing);
 }
 
-.c-status-bar > p,
-.c-status-bar > .c-form { margin: 0; }
+.c-status-bar > p { margin: 0; }
 
 .c-row-actions {
   display: flex;
