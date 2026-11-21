@@ -98,6 +98,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Sincronizar va dentro de `actions()`.
 - En Incidencias, el texto "Incidencias abiertas · Actualizado …" y el botón Refrescar (`secondary
   outline`) comparten la fila `.c-status-bar` (texto a la izquierda, botón a la derecha).
+  El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
+  `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
+  página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no
+  configurado", barra de estado y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza.
+  El botón Filtrar queda dentro de `<noscript>`.
 - Los tickets de Incidencias se muestran con `forms.tabs` alimentado por `incident_tabs`
   (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label`, que acorta
   los nombres de persona con `short_person_name` (3 o más palabras: la primera y la penúltima), y la

@@ -33,19 +33,21 @@
 {% endmacro %}
 {% block content %}
 <h1>{{ ui.INCIDENTS_TITLE }}</h1>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-
 {% set filter_options = [] %}
 {% for item in filters %}{% set _ = filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
-<form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar">
+<form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar" hx-get="{{ incidents_path }}"
+      hx-trigger="change" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
+      hx-push-url="true">
   {% call forms.field_row("toolbar") %}
   {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
   {% call forms.actions() %}
-  <button type="submit">{{ ui.FILTER_BUTTON }}</button>
+  <noscript><button type="submit">{{ ui.FILTER_BUTTON }}</button></noscript>
   {% endcall %}
   {% endcall %}
 </form>
 
+<div id="incident-results">
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if not_configured %}
 <p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>
 {% elif view %}
@@ -73,4 +75,5 @@
 {% endcall %}
 {% endif %}
 {% endif %}
+</div>
 {% endblock %}
