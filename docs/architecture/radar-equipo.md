@@ -140,9 +140,10 @@ La JQL final es siempre:
 - **Consulta:**
   - `POST /rest/api/3/search/jql`, paginada con `nextPageToken`, pidiendo solo `summary`, `status`, `assignee`, `priority`, `created`, `updated` y `resolutiondate`.
   - Tope de páginas (p. ej., 20 × 100 tickets) para cortar si un token se repite o el filtro es demasiado amplio. Si se alcanza el tope, se muestra un aviso.
+- **JQL de Sincronizar (la única otra que arma la app).** Para traer las personas del proyecto, `build_project_assignees_jql` compone `project = "<JIRA_PROJECT>" AND assignee IS NOT EMPTY AND updated >= -90d`, sin `ORDER BY` ni la JQL base. La ventana es `PROJECT_PEOPLE_WINDOW_DAYS` (90 días). La clave sale de la configuración, nunca del navegador; se valida otra vez con `PROJECT_KEY_PATTERN` (`ValueError` antes de componer) y va siempre entre comillas dobles, así no puede cerrar la cadena ni confundirse con una palabra reservada (`OR`, `IN`, `IS`, `NOT`).
 - **Reparto:** `assignee` nulo → "Sin asignar"; `accountId` mapeado → la sección de la persona; sin mapeo → "Asignadas a personas fuera del catálogo".
 
-**Mapeo persona ↔ Jira.** La columna `persona.jira_account_id` se completa sincronizando por proyecto (`JIRA_PROJECT`) con `GET /rest/api/3/user/assignable/search?project=…`: las personas nuevas nacen inactivas y se actualizan por `accountId` (Jira puede ocultar el correo por privacidad).
+**Mapeo persona ↔ Jira.** La columna `persona.jira_account_id` se completa sincronizando por proyecto (`JIRA_PROJECT`): se leen las personas asignadas a tickets del proyecto actualizados en los últimos 90 días, con `POST /rest/api/3/search/jql` pidiendo solo `assignee` (solo cuentas `atlassian`, sin duplicados). Las personas nuevas nacen inactivas y se actualizan por `accountId` (Jira puede ocultar el correo por privacidad).
 
 **Caché por filtro.**
 
@@ -159,7 +160,7 @@ La JQL final es siempre:
 - Se muestra el último snapshot válido de esa clave con un aviso de antigüedad.
 - El registro de actividades y las estadísticas propias nunca dependen de Jira.
 
-**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()`, `validar_jql()` y `listar_usuarios_asignables()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
+**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()`, `validar_jql()` y `listar_asignados_del_proyecto()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
 
 ### Modelo de datos (MVP)
 
@@ -345,6 +346,6 @@ No quedan decisiones bloqueantes para el MVP. Lo que falta confirmar es técnico
 - Que `--strict-mcp-config` sin `--mcp-config` deje la sesión sin servidores MCP (por las dudas, también se usa `--disallowedTools "mcp__*"`).
 - Endpoint de validación de JQL de Jira Cloud (`/rest/api/3/jql/parse`) y su comportamiento actual.
 - Comportamiento de `nextPageToken` en `POST /rest/api/3/search/jql` (hay reportes comunitarios de tokens repetidos).
-- Que `GET /rest/api/3/user/assignable/search` acepte `project`, `startAt` y `maxResults` y devuelva una lista JSON sin total (hipótesis de `list_assignable_users`; se verifica con el Jira real en la prueba manual de la etapa 14).
+- ~~Que `GET /rest/api/3/user/assignable/search` acepte `project`, `startAt` y `maxResults` y devuelva una lista JSON sin total.~~ Descartada el 2026-11-21: el endpoint responde como se supuso, pero devuelve a quien *puede* recibir tickets, que en el sitio del usuario es casi todo el sitio. La fuente pasó a ser las personas asignadas a tickets recientes del proyecto (búsqueda JQL, ventana de 90 días).
 - Disponibilidad de API tokens con alcance limitado en la organización de Jira Cloud.
 - Wheels de todas las dependencias para Python 3.15; versiones vigentes de `uv`, Jinja2, HTMX y `uvicorn`.

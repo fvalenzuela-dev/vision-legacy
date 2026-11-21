@@ -13,6 +13,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from radar_equipo.config import INVALID_PROJECT_KEY_MESSAGE, PROJECT_KEY_PATTERN, Settings
+from radar_equipo.jira.jql import build_project_assignees_jql
 from radar_equipo.messages import (
     JIRA_AUTH_MESSAGE,
     JIRA_MALFORMED_REASON,
@@ -40,6 +41,7 @@ SEARCH_FIELDS = [
     "resolutiondate",
 ]
 PROBE_FIELDS = SEARCH_FIELDS[:1]
+ASSIGNEE_FIELDS = ["assignee"]
 PAGE_SIZE = 100
 MAX_PAGES = 20
 ASSIGNABLE_PAGE_SIZE = 100
@@ -120,8 +122,8 @@ class JiraUser(BaseModel):
     email: str | None = None
 
 
-class AssignableUsers(BaseModel):
-    """People who can be assigned issues in a project and whether the page cap cut the list."""
+class ProjectUsers(BaseModel):
+    """People found in a project and whether the page cap cut the list short."""
 
     users: list[JiraUser]
     truncated: bool
@@ -217,6 +219,17 @@ def _parse_user(raw: Any) -> JiraUser | None:
         )
     except (KeyError, TypeError, AttributeError, ValidationError) as error:
         raise _unavailable(JIRA_MALFORMED_REASON) from error
+
+
+def _parse_assignee(raw: Any) -> JiraUser | None:
+    """Return the Atlassian assignee of a raw issue, or ``None`` if there is none to keep."""
+    try:
+        assignee = raw["fields"]["assignee"]
+    except (KeyError, TypeError) as error:
+        raise _unavailable(JIRA_MALFORMED_REASON) from error
+    if assignee is None:
+        return None
+    return _parse_user(assignee)
 
 
 class JiraClient:
@@ -335,25 +348,41 @@ class JiraClient:
             JiraQueryError: If Jira rejects the query.
             JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
         """
-        issues: list[JiraIssue] = []
+        issues, truncated = self._search_pages(
+            {"jql": jql, "fields": SEARCH_FIELDS, "maxResults": PAGE_SIZE}, _parse_issue
+        )
+        return SearchResult(issues=issues, truncated=truncated)
+
+    def _search_pages[Parsed](
+        self, body: dict[str, Any], parse: Callable[[Any], Parsed]
+    ) -> tuple[list[Parsed], bool]:
+        """Run a search following ``nextPageToken`` up to ``MAX_PAGES`` pages.
+
+        Args:
+            body: First request body.
+            parse: Converts one raw issue; it may raise ``JiraUnavailableError``.
+
+        Returns:
+            The parsed issues and whether the page cap or a repeated token cut the search short.
+        """
+        parsed: list[Parsed] = []
         seen_tokens: set[str] = set()
-        body: dict[str, Any] = {"jql": jql, "fields": SEARCH_FIELDS, "maxResults": PAGE_SIZE}
         for _ in range(MAX_PAGES):
             data = _json_body(self._request("POST", SEARCH_PATH, json=body))
             try:
-                issues.extend(_parse_issue(raw) for raw in data["issues"])
+                parsed.extend(parse(raw) for raw in data["issues"])
                 token = data.get("nextPageToken")
             except (KeyError, TypeError, AttributeError) as error:
                 raise _unavailable(JIRA_MALFORMED_REASON) from error
             if token is None or token == "":
-                return SearchResult(issues=issues, truncated=False)
+                return parsed, False
             if not isinstance(token, str):
                 raise _unavailable(JIRA_MALFORMED_REASON)
             if token in seen_tokens:
-                return SearchResult(issues=issues, truncated=True)
+                return parsed, True
             seen_tokens.add(token)
             body = {**body, "nextPageToken": token}
-        return SearchResult(issues=issues, truncated=True)
+        return parsed, True
 
     def validate_jql(self, jql: str) -> JqlValidation:
         """Validate a JQL with Jira's parser, or with a one-result search if it is unavailable.
@@ -393,7 +422,7 @@ class JiraClient:
             return JqlValidation(valid=False, errors=list(error.messages))
         return JqlValidation(valid=True, errors=[])
 
-    def list_assignable_users(self, project_key: str) -> AssignableUsers:
+    def list_assignable_users(self, project_key: str) -> ProjectUsers:
         """List the people assignable in a project, keeping only ``atlassian`` accounts.
 
         Unverified assumption: ``GET /rest/api/3/user/assignable/search`` accepts ``project``,
@@ -432,5 +461,34 @@ class JiraClient:
                 if user is not None:
                     users.setdefault(user.account_id, user)
             if len(data) < ASSIGNABLE_PAGE_SIZE:
-                return AssignableUsers(users=list(users.values()), truncated=False)
-        return AssignableUsers(users=list(users.values()), truncated=True)
+                return ProjectUsers(users=list(users.values()), truncated=False)
+        return ProjectUsers(users=list(users.values()), truncated=True)
+
+    def list_project_assignees(self, project_key: str) -> ProjectUsers:
+        """List the people assigned to recent issues of a project (``atlassian`` accounts only).
+
+        The JQL comes from ``build_project_assignees_jql``; only the ``assignee`` field is read.
+        Pagination and truncation follow the same rules as ``search_issues``.
+
+        Args:
+            project_key: Jira project key; must match ``PROJECT_KEY_PATTERN``.
+
+        Returns:
+            The distinct people found (first occurrence wins) and whether the search was cut
+            short.
+
+        Raises:
+            ValueError: If ``project_key`` is not a valid project key (no request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraQueryError: If Jira rejects the query.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
+        """
+        jql = build_project_assignees_jql(project_key)
+        assignees, truncated = self._search_pages(
+            {"jql": jql, "fields": ASSIGNEE_FIELDS, "maxResults": PAGE_SIZE}, _parse_assignee
+        )
+        users: dict[str, JiraUser] = {}
+        for user in assignees:
+            if user is not None:
+                users.setdefault(user.account_id, user)
+        return ProjectUsers(users=list(users.values()), truncated=truncated)
