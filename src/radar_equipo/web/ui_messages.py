@@ -48,6 +48,7 @@ PEOPLE_LEGEND = "Personas"
 NO_ACTIVE_PEOPLE_TEXT = "No hay personas activas: agréguelas en Configuración."
 REQUESTER_LABEL = "Solicitante"
 IMPACT_LABEL = "Impacto"
+OPTIONAL_PLACEHOLDER = "Opcional"
 DESCRIPTION_LABEL = "Descripción"
 SAVE_RECORD_BUTTON = "Guardar registro"
 

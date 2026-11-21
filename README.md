@@ -62,9 +62,10 @@ o solo inactivas) y permite **Activar** o **Desactivar** a cada persona, todo si
 página y conservando el filtro y el orden elegidos.
 
 Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
-(`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
-15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el solicitante, el
-impacto y la descripción. Al guardar, el formulario queda vacío con el aviso de éxito; si hay
+(`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo en la fila de botones, la
+duración (atajos de 15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas
+(se muestran como fichas), el solicitante, el impacto (se escribe en una sola línea; si el valor
+ya tiene saltos de línea, se muestra en un cuadro de texto) y la descripción. Al guardar, el formulario queda vacío con el aviso de éxito; si hay
 errores, se conservan los valores ingresados. Para **duplicar un registro**,
 `/records/new?from_record=<id>` (copia tipo, personas y descripción, con la fecha de hoy).
 

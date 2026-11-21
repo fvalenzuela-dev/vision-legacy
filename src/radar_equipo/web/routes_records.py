@@ -25,6 +25,7 @@ from radar_equipo.web.routes_settings import TEMPLATES_DIR
 NEW_RECORD_PATH = "/records/new"
 RECORDS_PATH = "/records"
 RECORD_FORM_TEMPLATE = "record_form.html"
+LINE_BREAKS = ("\n", "\r")
 RECORDS_LIST_TEMPLATE = "records_list.html"
 RECORDS_TABLE_TEMPLATE = "records_table.html"
 EXPORT_PATH = f"{RECORDS_PATH}/export.csv"
@@ -68,6 +69,11 @@ class RecordForm(BaseModel):
     description: str = ""
 
 
+def _impact_control(impact: str) -> str:
+    """Return the control that shows ``impact``: a textarea if it has line breaks, else an input."""
+    return "textarea" if any(line_break in impact for line_break in LINE_BREAKS) else "input"
+
+
 def _render_form(
     request: Request,
     session: Session,
@@ -92,15 +98,17 @@ def _render_form(
         The rendered screen.
     """
     editing = record_id is not None
+    people = [
+        person
+        for person in catalog.list_people(session)
+        if person.active or (editing and str(person.id) in form.person_ids)
+    ]
     context = {
         "form": form,
+        "impact_control": _impact_control(form.impact),
         "form_title": ui_messages.RECORD_EDIT_TITLE if editing else ui_messages.RECORD_FORM_TITLE,
         "form_action": f"{RECORDS_PATH}/{record_id}" if editing else RECORDS_PATH,
-        "people": [
-            person
-            for person in catalog.list_people(session)
-            if person.active or (editing and str(person.id) in form.person_ids)
-        ],
+        "people_options": [(person.id, person.name) for person in people],
         "errors": errors or [],
         "notice": notice,
         "ui": ui_messages,
