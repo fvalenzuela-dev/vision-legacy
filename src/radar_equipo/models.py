@@ -15,13 +15,11 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 KIND_VALUES = ("meeting", "emergency", "unofficial")
-RELATION_VALUES = ("related", "blocked")
 MIN_DURATION_MIN = 1
 MAX_DURATION_MIN = 1440
 NAME_MAX_LENGTH = 100
 JIRA_ACCOUNT_ID_MAX_LENGTH = 100
 EMAIL_MAX_LENGTH = 254
-ISSUE_KEY_MAX_LENGTH = 50
 CACHE_KEY_LENGTH = 64
 REQUESTER_MAX_LENGTH = 200
 FILTER_LABEL_MAX_LENGTH = 200
@@ -64,8 +62,10 @@ class Person(Base):
 class Record(Base):
     """Meeting, emergency or unofficial task logged for the team.
 
-    The ``record.area_id`` column and the ``area`` table still exist in the database as legacy
-    data. They are deliberately not mapped, so no ORM path can read or write them.
+    The ``record.area_id`` column, the ``area`` table and the ``record_issue`` table still exist
+    in the database as legacy data. They are deliberately not mapped, so no ORM path can read or
+    write them. ``record_issue`` keeps a foreign key to ``record.id``, so a physical delete of a
+    record with legacy links would fail.
     """
 
     __tablename__ = "record"
@@ -96,19 +96,6 @@ class RecordPerson(Base):
 
     record_id: Mapped[int] = mapped_column(ForeignKey("record.id"), primary_key=True)
     person_id: Mapped[int] = mapped_column(ForeignKey("person.id"), primary_key=True)
-
-
-class RecordIssue(Base):
-    """Jira issue linked to a record."""
-
-    __tablename__ = "record_issue"
-    __table_args__ = (
-        CheckConstraint(_in_list("relation", RELATION_VALUES), name="ck_record_issue_relation"),
-    )
-
-    record_id: Mapped[int] = mapped_column(ForeignKey("record.id"), primary_key=True)
-    issue_key: Mapped[str] = mapped_column(String(ISSUE_KEY_MAX_LENGTH), primary_key=True)
-    relation: Mapped[str] = mapped_column(String(20))
 
 
 class JiraSnapshot(Base):

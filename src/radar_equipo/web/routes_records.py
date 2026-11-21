@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from radar_equipo.domain import catalog, records
 from radar_equipo.domain.records import Clock
 from radar_equipo.messages import INVALID_FILTER_MESSAGE
-from radar_equipo.models import Record, RecordIssue, RecordPerson
+from radar_equipo.models import Record, RecordPerson
 from radar_equipo.web import csv_export, ui_messages
 from radar_equipo.web.deps import HTMX_REQUEST_HEADER, get_clock, get_session
 from radar_equipo.web.routes_settings import TEMPLATES_DIR
@@ -37,7 +37,6 @@ DONE_NOTICES = {
 LIST_ITEM_SEPARATOR = ", "
 SAVED_FLAG = "1"
 SAVED_REDIRECT = f"{NEW_RECORD_PATH}?saved={SAVED_FLAG}"
-ISSUES_FIELD = "issues"
 
 FIELD_ERRORS = {
     "kind": ui_messages.INVALID_KIND_ERROR,
@@ -47,7 +46,6 @@ FIELD_ERRORS = {
     "requester": ui_messages.INVALID_REQUESTER_ERROR,
     "impact": ui_messages.INVALID_IMPACT_ERROR,
     "description": ui_messages.INVALID_DESCRIPTION_ERROR,
-    ISSUES_FIELD: ui_messages.INVALID_ISSUES_ERROR,
 }
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
@@ -68,8 +66,6 @@ class RecordForm(BaseModel):
     requester: str = ""
     impact: str = ""
     description: str = ""
-    issue_key: list[str] = Field(default_factory=list)
-    issue_relation: list[str] = Field(default_factory=list)
 
 
 def _render_form(
@@ -95,8 +91,6 @@ def _render_form(
     Returns:
         The rendered screen.
     """
-    pairs = list(zip(form.issue_key, form.issue_relation, strict=False))
-    blank_rows = [("", records.IssueRelation.RELATED.value)] * (records.MAX_ISSUES - len(pairs))
     editing = record_id is not None
     context = {
         "form": form,
@@ -107,7 +101,6 @@ def _render_form(
             for person in catalog.list_people(session)
             if person.active or (editing and str(person.id) in form.person_ids)
         ],
-        "issue_rows": (pairs + blank_rows)[: records.MAX_ISSUES],
         "errors": errors or [],
         "notice": notice,
         "ui": ui_messages,
@@ -135,8 +128,6 @@ def _record_to_form(session: Session, record_id: int, form_date: str | None = No
     person_ids = session.scalars(
         select(RecordPerson.person_id).where(RecordPerson.record_id == record.id)
     )
-    links = session.scalars(select(RecordIssue).where(RecordIssue.record_id == record.id))
-    ordered_links = sorted(links, key=lambda link: link.issue_key)
     return RecordForm(
         kind=record.kind,
         date=form_date or record.date.isoformat(),
@@ -145,8 +136,6 @@ def _record_to_form(session: Session, record_id: int, form_date: str | None = No
         requester=record.requester or "",
         impact=record.impact or "",
         description=record.description,
-        issue_key=[link.issue_key for link in ordered_links],
-        issue_relation=[link.relation for link in ordered_links],
     )
 
 
@@ -155,32 +144,15 @@ def _parse_record_id(raw_id: str) -> int | None:
     return int(raw_id) if raw_id.isdecimal() else None
 
 
-def _add_issue_key(form: RecordForm, raw_key: str) -> str | None:
-    """Append a valid issue key to the form unless it is already there.
-
-    Returns:
-        A warning text if the key is not valid, otherwise ``None``.
-    """
-    try:
-        link = records.IssueLink(issue_key=raw_key, relation=records.IssueRelation.RELATED)
-    except ValidationError:
-        return ui_messages.INVALID_ISSUE_KEY_NOTICE.format(issue_key=raw_key)
-    if link.issue_key not in form.issue_key:
-        form.issue_key.append(link.issue_key)
-        form.issue_relation.append(link.relation.value)
-    return None
-
-
 @router.get(NEW_RECORD_PATH, response_class=HTMLResponse)
 def show_record_form(
     request: Request,
     session: SessionDep,
     clock: ClockDep,
-    issue_key: str | None = None,
     from_record: str | None = None,
     saved: str | None = None,
 ) -> HTMLResponse:
-    """Show the empty form, or one preloaded from an issue or a copied record."""
+    """Show the empty form, or one preloaded from a copied record."""
     today = records.santiago_today(clock).isoformat()
     form = RecordForm(date=today)
     warnings: list[str] = []
@@ -192,8 +164,6 @@ def show_record_form(
             form = _record_to_form(session, record_id, today)
         except catalog.NotFoundError:
             warnings.append(ui_messages.RECORD_NOT_FOUND_NOTICE)
-    if issue_key is not None and (warning := _add_issue_key(form, issue_key)):
-        warnings.append(warning)
     if saved == SAVED_FLAG:
         warnings.append(ui_messages.RECORD_SAVED_NOTICE)
     return _render_form(request, session, form, notice=" ".join(warnings) or None)
@@ -217,11 +187,6 @@ def _build_record_input(form: RecordForm) -> records.RecordInput:
             "requester": form.requester,
             "impact": form.impact,
             "description": form.description,
-            "issues": [
-                {"issue_key": key, "relation": relation}
-                for key, relation in zip(form.issue_key, form.issue_relation, strict=False)
-                if key.strip()
-            ],
         }
     )
 
@@ -230,7 +195,7 @@ def _validation_errors(error: ValidationError) -> list[str]:
     """Translate pydantic errors into distinct Spanish texts, keeping their order."""
     texts = []
     for detail in error.errors():
-        field = str(detail["loc"][0]) if detail["loc"] else ISSUES_FIELD
+        field = str(detail["loc"][0]) if detail["loc"] else ""
         texts.append(FIELD_ERRORS.get(field, ui_messages.INVALID_FORM_ERROR))
     return list(dict.fromkeys(texts))
 
@@ -339,7 +304,6 @@ class RecordFilters:
     date_to: dt.date | None = None
     kind: records.RecordKind | None = None
     person_id: int | None = None
-    issue_key: str | None = None
     page: int = records.FIRST_PAGE
 
     def query_string(self, page: int | None = None) -> str:
@@ -349,7 +313,6 @@ class RecordFilters:
             "date_to": self.date_to,
             "kind": self.kind,
             "person_id": self.person_id,
-            "issue_key": self.issue_key,
             "page": page,
         }
         return urlencode({key: str(value) for key, value in values.items() if value is not None})
@@ -394,7 +357,6 @@ def get_filters(
     date_to: FilterQuery = "",
     kind: FilterQuery = "",
     person_id: FilterQuery = "",
-    issue_key: FilterQuery = "",
     page: FilterQuery = "",
 ) -> RecordFilters:
     """Parse the query of the list and the export; blank values mean "no filter".
@@ -408,7 +370,6 @@ def get_filters(
             date_to=optional_date(date_to),
             kind=records.RecordKind(kind) if kind.strip() else None,
             person_id=optional_int(person_id),
-            issue_key=issue_key.strip() or None,
             page=_page_number(page),
         )
     except ValueError as error:
@@ -430,7 +391,6 @@ class RecordRow:
     requester: str
     impact: str
     description: str
-    issues: list[str]
 
     def csv_cells(self) -> list[csv_export.Cell]:
         """Return the cells of the CSV row, in the order of ``ui_messages.CSV_HEADERS``."""
@@ -442,15 +402,13 @@ class RecordRow:
             self.requester,
             self.impact,
             self.description,
-            LIST_ITEM_SEPARATOR.join(self.issues),
         ]
 
 
 def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
-    """Add people and issue texts to the records, using one query per relation."""
+    """Add the people names to the records, using one query."""
     ids = [item.id for item in items]
     people = records.people_names_by_record(session, ids)
-    issues = records.issue_links_by_record(session, ids)
     return [
         RecordRow(
             record_id=item.id,
@@ -461,7 +419,6 @@ def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
             requester=item.requester or "",
             impact=item.impact or "",
             description=item.description,
-            issues=[issue_key for issue_key, _ in issues[item.id]],
         )
         for item in items
     ]
@@ -475,7 +432,6 @@ def _list_page(session: Session, filters: RecordFilters, page: int) -> list[Reco
         date_to=filters.date_to,
         kind=filters.kind,
         person_id=filters.person_id,
-        issue_key=filters.issue_key,
         page=page,
     )
 

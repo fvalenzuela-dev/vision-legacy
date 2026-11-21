@@ -3,6 +3,7 @@
 **Rama sugerida:** `feature/radar-equipo` (ya existe)
 **Fecha:** 2026-11-20
 **Estado:** ✅ Completado
+**Nota 2026-11-21:** el resumen del período de la etapa 17 ya no trae issues (`stats.issues` ni `records[].issues`); ver el plan `quitar-issues-registros`. Las etapas históricas no se reescriben.
 
 ## ¿Qué queremos lograr?
 

@@ -12,7 +12,6 @@
       <th>{{ ui.PRIORITY_HEADING }}</th>
       <th>{{ ui.CREATED_HEADING }}</th>
       <th>{{ ui.UPDATED_HEADING }}</th>
-      <th></th>
     </tr>
   </thead>
   <tbody>
@@ -24,7 +23,6 @@
       <td>{{ ticket.priority or '' }}</td>
       <td>{{ format_date(ticket.created) }}</td>
       <td>{{ format_date(ticket.updated) }}</td>
-      <td><a href="/records/new?issue_key={{ ticket.issue_key | urlencode }}">{{ ui.REGISTER_TIME_LINK }}</a></td>
     </tr>
     {% endfor %}
   </tbody>

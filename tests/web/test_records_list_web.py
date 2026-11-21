@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
+from issue_sql import insert_record_issue, read_record_issues
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record
 from radar_equipo.web import deps
@@ -36,8 +37,12 @@ CSV_HEADERS = [
     "Solicitante",
     "Impacto",
     "Descripción",
-    "Issues",
 ]
+LEGACY_ISSUE_KEY = "PROJ-9"
+LEGACY_RELATION = "blocked"
+ISSUE_HEADER = "Issues de Jira"
+FILTER_TRIGGER = 'hx-trigger="change"'
+ISSUE_FILTER_MARKERS = ('name="issue_key"', 'id="issue_key"', "from:#issue_key")
 UPDATED_REDIRECT = "/records?done=updated"
 DELETED_REDIRECT = "/records?done=deleted"
 UPDATED_NOTICE = "El registro se actualizó correctamente."
@@ -90,8 +95,6 @@ def edit_form(person_id: int, **overrides: str | list[str]) -> dict[str, str | l
         "requester": "",
         "impact": "",
         "description": "Edited description",
-        "issue_key": [""],
-        "issue_relation": ["related"],
     }
     data.update(overrides)
     return data
@@ -136,23 +139,64 @@ def test_list_filters_by_kind_and_person(new_client: ClientFactory, session: Ses
     assert "Other kind" not in response.text
 
 
-def test_list_filters_by_dates_and_issue(new_client: ClientFactory, session: Session):
+def test_list_filters_by_dates(new_client: ClientFactory, session: Session):
     ana = catalog.create_person(session, "Ana Activa")
-    issues = [{"issue_key": "PROJ-9", "relation": "related"}]
-    add_record(
-        session, [ana.id], date=dt.date(2026, 3, 10), issues=issues, description="Match record"
-    )
-    add_record(session, [ana.id], date=dt.date(2026, 3, 10), description="No issue")
-    add_record(session, [ana.id], date=dt.date(2026, 2, 1), issues=issues, description="Too old")
+    add_record(session, [ana.id], date=dt.date(2026, 3, 10), description="Match record")
+    add_record(session, [ana.id], date=dt.date(2026, 2, 1), description="Too old")
 
     response = new_client().get(
-        LIST_PATH,
-        params={"date_from": "2026-03-01", "date_to": "2026-03-31", "issue_key": "proj-9"},
+        LIST_PATH, params={"date_from": "2026-03-01", "date_to": "2026-03-31"}
     )
 
     assert "Match record" in response.text
-    assert "No issue" not in response.text
     assert "Too old" not in response.text
+
+
+def test_list_has_no_issue_filter_nor_column(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="Visible record")
+    client = new_client()
+
+    full = client.get(LIST_PATH)
+    partial = client.get(LIST_PATH, headers={"HX-Request": "true"})
+
+    for text in (full.text, partial.text):
+        assert ISSUE_HEADER not in text
+    for marker in ISSUE_FILTER_MARKERS:
+        assert marker not in full.text
+    assert FILTER_TRIGGER in full.text
+
+
+def test_list_ignores_legacy_issue_links_and_the_issue_key_parameter(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    linked = add_record(session, [ana.id], description="Linked record")
+    add_record(session, [ana.id], description="Plain record")
+    insert_record_issue(session, linked.id, LEGACY_ISSUE_KEY, "related")
+    client = new_client()
+
+    plain = client.get(LIST_PATH)
+    filtered = client.get(LIST_PATH, params={"issue_key": LEGACY_ISSUE_KEY})
+
+    for response in (plain, filtered):
+        assert response.status_code == OK_STATUS
+        assert "Linked record" in response.text
+        assert "Plain record" in response.text
+        assert LEGACY_ISSUE_KEY not in response.text
+
+
+def test_list_pagination_links_do_not_carry_the_issue_key(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    for index in range(PAGE_SIZE + 1):
+        add_record(session, [ana.id], description=f"Item {index:03d}")
+
+    response = new_client().get(LIST_PATH, params={"issue_key": "X", "kind": "meeting"})
+
+    assert NEXT_PAGE_LINK in response.text
+    assert "issue_key=" not in response.text
 
 
 def test_list_has_no_area_filter_nor_column(new_client: ClientFactory, session: Session):
@@ -469,6 +513,35 @@ def test_delete_hides_the_record_from_list_and_csv_but_keeps_it_stored(
     assert stored(session, record.id).deleted_at == LATER
 
 
+def test_edit_keeps_the_legacy_issue_links_of_the_record(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id], description="Linked record")
+    insert_record_issue(session, record.id, LEGACY_ISSUE_KEY, LEGACY_RELATION)
+
+    response = post_form(new_client(), app_url, f"/records/{record.id}", edit_form(ana.id))
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert stored(session, record.id).description == "Edited description"
+    assert read_record_issues(session, record.id) == [(LEGACY_ISSUE_KEY, LEGACY_RELATION)]
+
+
+def test_delete_keeps_the_legacy_issue_links_of_the_record(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id], description="Linked record")
+    insert_record_issue(session, record.id, LEGACY_ISSUE_KEY, LEGACY_RELATION)
+    client = new_client()
+
+    response = post_form(client, app_url, f"/records/{record.id}/delete")
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert "Linked record" not in client.get(LIST_PATH).text
+    assert read_record_issues(session, record.id) == [(LEGACY_ISSUE_KEY, LEGACY_RELATION)]
+
+
 def test_delete_of_a_missing_or_already_deleted_record_is_not_found(
     new_client: ClientFactory, session: Session, app_url: str
 ):
@@ -512,10 +585,6 @@ def test_export_returns_the_filtered_rows_as_csv_with_a_dated_filename(
         requester="Marta",
         impact="High",
         description="Filtered record",
-        issues=[
-            {"issue_key": "PROJ-1", "relation": "related"},
-            {"issue_key": "PROJ-2", "relation": "blocked"},
-        ],
     )
     add_record(session, [ana.id], kind="meeting", description="Excluded record")
 
@@ -540,9 +609,24 @@ def test_export_returns_the_filtered_rows_as_csv_with_a_dated_filename(
             "Marta",
             "High",
             "Filtered record",
-            "PROJ-1, PROJ-2",
         ],
     ]
+
+
+def test_export_has_no_issues_column_even_with_legacy_links(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+    insert_record_issue(session, record.id, LEGACY_ISSUE_KEY, "related")
+
+    response = new_client().get(EXPORT_PATH)
+
+    rows = read_csv(response)
+    assert rows[0] == CSV_HEADERS
+    assert len(rows) == 2
+    assert {len(row) for row in rows} == {len(CSV_HEADERS)}
+    assert LEGACY_ISSUE_KEY not in response.text
 
 
 def test_export_without_dates_uses_placeholders_in_the_filename(new_client: ClientFactory):

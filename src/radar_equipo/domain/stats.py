@@ -1,26 +1,24 @@
-"""Team statistics over a period: person-hours, breakdowns, rankings and a weekly series.
+"""Team statistics over a period: person-hours, breakdowns, requesters ranking and a weekly series.
 
 A *person-minute* is ``duration_min`` times the number of participants of a record. Weeks are ISO
 weeks, identified by their Monday. Every figure is aggregated in SQL and deleted records never
-count. Ties in rankings are broken by name or key so results are stable.
+count. Ties in rankings are broken by name so results are stable.
 """
 
 import datetime as dt
 
 from pydantic import BaseModel
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from radar_equipo.domain.periods import validate_period
 from radar_equipo.domain.records import RecordKind, active_in_period
-from radar_equipo.models import Person, Record, RecordIssue, RecordPerson
+from radar_equipo.models import Person, Record, RecordPerson
 
 TOP_REQUESTERS = 5
-TOP_ISSUES = 10
 PERCENT_DECIMALS = 1
 PERCENT_BASE = 100
 DAYS_PER_WEEK = 7
-BLOCKED_RELATION = "blocked"
 NO_PARTICIPANTS = 0
 EMPTY_TEXT = ""
 
@@ -62,15 +60,6 @@ class RequesterStats(BaseModel):
     person_minutes: int
 
 
-class IssueStats(BaseModel):
-    """Figures of a Jira issue linked to records."""
-
-    issue_key: str
-    record_count: int
-    person_minutes: int
-    blocked_count: int
-
-
 class WeekStats(BaseModel):
     """Person-minutes of an ISO week by kind; ``week_start`` is its Monday."""
 
@@ -86,7 +75,6 @@ class StatsReport(BaseModel):
     team: TeamStats
     members: list[MemberStats]
     requesters: list[RequesterStats]
-    issues: list[IssueStats]
     weekly: list[WeekStats]
 
 
@@ -212,27 +200,6 @@ def _requesters(session: Session, date_from: dt.date, date_to: dt.date) -> list[
     ]
 
 
-def _issues(session: Session, date_from: dt.date, date_to: dt.date) -> list[IssueStats]:
-    """Compute the top issues by record count and person-minutes."""
-    count = func.count(RecordIssue.record_id)
-    blocked = func.sum(case((RecordIssue.relation == BLOCKED_RELATION, 1), else_=0))
-    rows = session.execute(
-        select(RecordIssue.issue_key, count, _PERSON_MINUTES, blocked)
-        .join(Record, Record.id == RecordIssue.record_id)
-        .outerjoin(_PARTICIPANTS, _PARTICIPANTS.c.record_id == Record.id)
-        .where(active_in_period(date_from, date_to))
-        .group_by(RecordIssue.issue_key)
-        .order_by(count.desc(), _PERSON_MINUTES.desc(), RecordIssue.issue_key)
-        .limit(TOP_ISSUES)
-    ).all()
-    return [
-        IssueStats(
-            issue_key=key, record_count=total, person_minutes=pm, blocked_count=blocked_total
-        )
-        for key, total, pm, blocked_total in rows
-    ]
-
-
 def _monday(day: dt.date) -> dt.date:
     """Return the Monday of the ISO week of ``day``."""
     return day - dt.timedelta(days=day.weekday())
@@ -265,7 +232,7 @@ def compute_stats(session: Session, date_from: dt.date, date_to: dt.date) -> Sta
         date_to: Last day of the period (inclusive).
 
     Returns:
-        The team totals, per-member figures, rankings and weekly series.
+        The team totals, per-member figures, requesters and weekly series.
 
     Raises:
         InvalidPeriodError: If the period is reversed or longer than two years.
@@ -277,7 +244,6 @@ def compute_stats(session: Session, date_from: dt.date, date_to: dt.date) -> Sta
         team=_team(session, date_from, date_to),
         members=_members(session, date_from, date_to),
         requesters=_requesters(session, date_from, date_to),
-        issues=_issues(session, date_from, date_to),
         weekly=_weekly(session, date_from, date_to),
     )
 

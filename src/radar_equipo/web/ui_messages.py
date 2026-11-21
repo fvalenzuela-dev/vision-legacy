@@ -4,8 +4,6 @@ from radar_equipo.domain.periods import MAX_RANGE_DAYS
 from radar_equipo.domain.records import (
     DESCRIPTION_MAX_LENGTH,
     IMPACT_MAX_LENGTH,
-    MAX_ISSUES,
-    IssueRelation,
     RecordKind,
 )
 from radar_equipo.models import MAX_DURATION_MIN, MIN_DURATION_MIN, REQUESTER_MAX_LENGTH
@@ -51,18 +49,10 @@ NO_ACTIVE_PEOPLE_TEXT = "No hay personas activas: agréguelas en Configuración.
 REQUESTER_LABEL = "Solicitante"
 IMPACT_LABEL = "Impacto"
 DESCRIPTION_LABEL = "Descripción"
-ISSUES_LEGEND = "Issues de Jira"
-ISSUE_KEY_LABEL = "Issue (por ejemplo PROJ-123)"
-ISSUE_RELATION_LABEL = "Relación"
-RELATION_LABELS = {
-    IssueRelation.RELATED.value: "Relacionado",
-    IssueRelation.BLOCKED.value: "Bloqueado",
-}
 SAVE_RECORD_BUTTON = "Guardar registro"
 
 RECORD_SAVED_NOTICE = "El registro se guardó correctamente."
 RECORD_NOT_FOUND_NOTICE = "No se encontró el registro."
-INVALID_ISSUE_KEY_NOTICE = "El issue «{issue_key}» no es válido y se ignoró."
 INVALID_KIND_ERROR = "Seleccione el tipo de actividad."
 INVALID_DATE_ERROR = "La fecha no es válida."
 INVALID_DURATION_ERROR = (
@@ -74,9 +64,6 @@ INVALID_REQUESTER_ERROR = f"El solicitante puede tener hasta {REQUESTER_MAX_LENG
 INVALID_IMPACT_ERROR = f"El impacto puede tener hasta {IMPACT_MAX_LENGTH} caracteres."
 INVALID_DESCRIPTION_ERROR = (
     f"La descripción es obligatoria y puede tener hasta {DESCRIPTION_MAX_LENGTH} caracteres."
-)
-INVALID_ISSUES_ERROR = (
-    f"Revise los issues: use el formato PROJ-123, sin repetir y hasta {MAX_ISSUES}."
 )
 INVALID_FORM_ERROR = "Revise los datos ingresados."
 
@@ -106,7 +93,6 @@ CSV_HEADERS = (
     "Solicitante",
     "Impacto",
     "Descripción",
-    "Issues",
 )
 CSV_FILENAME = "registros_{date_from}_{date_to}.csv"
 CSV_OPEN_START = "inicio"
@@ -123,7 +109,6 @@ INVALID_SECTION_ERROR = "La sección elegida no existe."
 TEAM_HEADING = "Equipo por tipo"
 MEMBERS_HEADING = "Por persona"
 REQUESTERS_HEADING = "Solicitantes principales"
-ISSUES_HEADING = "Issues más frecuentes"
 WEEKLY_HEADING = "Serie semanal (minutos-persona)"
 RECORDS_HEADING = "Registros"
 PERSON_MINUTES_HEADING = "Minutos-persona"
@@ -135,8 +120,6 @@ JIRA_TICKETS_CARD_TITLE = "Tickets de Jira"
 TICKETS_TRUNCATED_NOTICE = "Puede haber más tickets"
 PERCENT_HEADING = "Porcentaje (%)"
 STATE_HEADING = "Estado"
-BLOCKED_HEADING = "Bloqueados"
-ISSUE_HEADING = "Issue"
 WEEK_HEADING = "Semana (lunes)"
 TOTAL_HEADING = "Total"
 NO_DATA_TEXT = "Sin datos en el período."
@@ -163,7 +146,6 @@ UPDATED_AT_TEXT = "Actualizado a las {time}"
 UPDATED_TIME_FORMAT = "%H:%M"
 TICKET_DATE_FORMAT = "%d-%m-%Y %H:%M"
 JIRA_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S.%f%z"
-REGISTER_TIME_LINK = "Registrar tiempo"
 REFRESH_BUTTON = "Refrescar"
 FILTER_FIELD_LABEL = "Filtro"
 FILTER_OPTION_RANGE = "Rango de fechas"

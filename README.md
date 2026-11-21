@@ -64,13 +64,12 @@ página y conservando el filtro y el orden elegidos.
 Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
 (`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
 15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el solicitante, el
-impacto, la descripción y hasta 10 issues de Jira con su relación. Al guardar, el formulario queda
-vacío con el aviso de éxito; si hay errores, se conservan los valores ingresados. Para precargar un issue use
-`/records/new?issue_key=PROJ-123`; para **duplicar un registro**, `/records/new?from_record=<id>`
-(copia tipo, personas, issues y descripción, con la fecha de hoy).
+impacto y la descripción. Al guardar, el formulario queda vacío con el aviso de éxito; si hay
+errores, se conservan los valores ingresados. Para **duplicar un registro**,
+`/records/new?from_record=<id>` (copia tipo, personas y descripción, con la fecha de hoy).
 
 Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
-página por rango de fechas, tipo, persona e issue, y se pagina de a 50. Cada fila tiene
+página por rango de fechas, tipo y persona, y se pagina de a 50. Cada fila tiene
 **Editar** (el mismo formulario, con los datos del registro) y **Eliminar** (pide confirmación; el
 registro deja de mostrarse pero se conserva en la base). **Exportar CSV**
 (`/records/export.csv`, con los mismos filtros y todas las páginas) descarga
@@ -86,11 +85,11 @@ participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 h
 pantalla abre con cuatro tarjetas (las horas-persona, los registros con sus minutos de reloj, las
 personas con registros y los tickets de Jira del filtro elegido; sin Jira, la tarjeta dice el
 motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona (el
-selector filtra sin recargar la página), los 5 solicitantes principales (sin distinguir mayúsculas), los 10 issues más
-frecuentes (con cuántos están bloqueados) y la serie semanal por semana ISO (de lunes a domingo,
+selector filtra sin recargar la página), los 5 solicitantes principales (sin distinguir mayúsculas)
+y la serie semanal por semana ISO (de lunes a domingo,
 con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
 **Exportar CSV** (`/stats/export.csv?section=<sección>&from=&to=`, con `section` igual a `by_kind`,
-`by_member`, `requesters`, `issues` o `weekly`), con el mismo formato que Registros. Una
+`by_member`, `requesters` o `weekly`), con el mismo formato que Registros. Una
 fecha o sección inválida responde `400` con un mensaje claro.
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
@@ -102,10 +101,10 @@ muestra el motivo y el resto de la pantalla funciona igual.
 **Exportar resumen (JSON)** (`/stats/summary.json?from=&to=&jira_filter=`) descarga
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
-- `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes, issues y serie
+- `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes y serie
   semanal).
 - `records`: cada registro del período (tipo, fecha, duración, personas, impacto,
-  descripción, solicitante e issues con su relación); los eliminados no aparecen.
+  descripción y solicitante); los eliminados no aparecen.
 - `jira`: los tickets del snapshot (clave, resumen, estado, prioridad, asignado y fechas), o
   `null` si Jira no está configurado o falló sin datos previos.
 - `meta`: período, filtro, `jira_status` (`ok`, `not_configured` o `error`),
@@ -135,8 +134,7 @@ variables de Jira, la sección **Jira** de **Configuración** lo indica.
 **Incidencias Jira** (`/incidents`) muestra los tickets en secciones: una por persona del
 catálogo con `accountId` (aunque tenga 0 tickets), **Sin asignar** y **Asignadas a personas fuera
 del catálogo**. Cada fila trae la clave con su enlace a Jira, resumen, estado, prioridad, creación
-y última actualización (hora de Santiago), y **Registrar tiempo**, que abre el formulario con el
-issue precargado. Filtros (`/incidents?filter=<valor>`):
+y última actualización (hora de Santiago). Filtros (`/incidents?filter=<valor>`):
 
 | Filtro | Tickets |
 |---|---|

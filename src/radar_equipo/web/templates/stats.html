@@ -116,33 +116,6 @@
 </div>
 {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
 
-<h2>{{ ui.ISSUES_HEADING }}</h2>
-<p><a href="{{ export_urls.issues }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
-{% if report.issues %}
-<div class="overflow-auto">
-<table>
-  <thead>
-    <tr>
-      <th>{{ ui.ISSUE_HEADING }}</th>
-      <th>{{ ui.RECORDS_HEADING }}</th>
-      <th>{{ ui.PERSON_MINUTES_HEADING }}</th>
-      <th>{{ ui.BLOCKED_HEADING }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for item in report.issues %}
-    <tr>
-      <td>{{ item.issue_key }}</td>
-      <td>{{ item.record_count }}</td>
-      <td>{{ item.person_minutes }}</td>
-      <td>{{ item.blocked_count }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
-{% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
-
 <h2>{{ ui.WEEKLY_HEADING }}</h2>
 <p><a href="{{ export_urls.weekly }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 <div class="overflow-auto">

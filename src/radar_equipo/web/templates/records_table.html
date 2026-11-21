@@ -10,7 +10,6 @@
       <th>{{ ui.PEOPLE_LEGEND }}</th>
       <th>{{ ui.REQUESTER_LABEL }}</th>
       <th>{{ ui.DESCRIPTION_LABEL }}</th>
-      <th>{{ ui.ISSUES_LEGEND }}</th>
       <th>{{ ui.ACTIONS_HEADING }}</th>
     </tr>
   </thead>
@@ -23,7 +22,6 @@
       <td>{{ row.people | join(', ') }}</td>
       <td>{{ row.requester }}</td>
       <td>{{ row.description }}</td>
-      <td>{{ row.issues | join(', ') }}</td>
       <td>
         <a href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
         <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" style="display: inline"

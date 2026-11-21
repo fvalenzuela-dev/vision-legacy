@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, set_record_area
+from issue_sql import insert_record_issue
 from radar_equipo.domain import catalog, periods, records, stats
 from radar_equipo.models import Record, RecordPerson
 
@@ -14,9 +15,7 @@ MEETING = records.RecordKind.MEETING
 EMERGENCY = records.RecordKind.EMERGENCY
 UNOFFICIAL = records.RecordKind.UNOFFICIAL
 BLOCKED = "blocked"
-RELATED = "related"
 TOP_REQUESTERS = 5
-TOP_ISSUES = 10
 MEETING_PERSON_MINUTES = 180
 EMERGENCY_PERSON_MINUTES = 30
 TOTAL_PERSON_MINUTES = 210
@@ -140,7 +139,6 @@ def test_empty_period_has_zero_totals_and_lists_active_people(
     ]
     assert kind_figures(result.members[0].by_kind)[MEETING] == (0, 0, 0.0)
     assert result.requesters == []
-    assert result.issues == []
     assert [week.week_start for week in result.weekly] == [
         date(2026, 10, 26),
         date(2026, 11, 2),
@@ -159,7 +157,6 @@ def test_deleted_records_do_not_count(session: Session, ana: int):
         [ana],
         minutes=45,
         requester="Carla",
-        issues=[{"issue_key": "PROJ-1", "relation": BLOCKED}],
     )
     records.soft_delete_record(session, deleted_id, clock=lambda: NOW)
 
@@ -169,7 +166,6 @@ def test_deleted_records_do_not_count(session: Session, ana: int):
     assert result.team.person_minutes == 20
     assert result.members[0].minutes == 20
     assert result.requesters[0].person_minutes == 20
-    assert result.issues == []
 
 
 def test_range_includes_both_ends_and_excludes_neighbour_days(session: Session, ana: int):
@@ -227,56 +223,6 @@ def test_requesters_order_by_count_then_minutes_then_name_and_keep_the_top_five(
         "c-small",
     ]
     assert len(result) == TOP_REQUESTERS
-
-
-def test_issue_counts_records_blocked_ones_and_person_minutes(
-    session: Session, ana: int, luis: int
-):
-    add(session, [ana], minutes=10, issues=[{"issue_key": "PROJ-1", "relation": BLOCKED}])
-    add(
-        session,
-        [ana, luis],
-        minutes=20,
-        issues=[
-            {"issue_key": "PROJ-1", "relation": BLOCKED},
-            {"issue_key": "PROJ-2", "relation": RELATED},
-        ],
-    )
-    add(session, [luis], minutes=30, issues=[{"issue_key": "proj-1", "relation": RELATED}])
-
-    result = {item.issue_key: item for item in report(session).issues}
-
-    assert (result["PROJ-1"].record_count, result["PROJ-1"].blocked_count) == (3, 2)
-    assert result["PROJ-1"].person_minutes == 80
-    assert (result["PROJ-2"].record_count, result["PROJ-2"].blocked_count) == (1, 0)
-    assert result["PROJ-2"].person_minutes == 40
-
-
-def test_issues_keep_the_top_ten_ordered_by_count_minutes_and_key(session: Session, ana: int):
-    for number in range(1, 12):
-        add(
-            session,
-            [ana],
-            minutes=number,
-            issues=[{"issue_key": f"PROJ-{number}", "relation": RELATED}],
-        )
-    add(session, [ana], minutes=1, issues=[{"issue_key": "PROJ-11", "relation": RELATED}])
-    add(session, [ana], minutes=1, issues=[{"issue_key": "PROJ-1", "relation": RELATED}])
-
-    result = report(session).issues
-
-    assert [item.issue_key for item in result[:4]] == ["PROJ-11", "PROJ-1", "PROJ-10", "PROJ-9"]
-    assert len(result) == TOP_ISSUES
-    assert "PROJ-2" not in [item.issue_key for item in result]
-
-
-def test_issues_with_equal_figures_are_ordered_by_key(session: Session, ana: int):
-    add(session, [ana], minutes=10, issues=[{"issue_key": "PROJ-2", "relation": RELATED}])
-    add(session, [ana], minutes=10, issues=[{"issue_key": "PROJ-1", "relation": RELATED}])
-
-    result = report(session).issues
-
-    assert [item.issue_key for item in result] == ["PROJ-1", "PROJ-2"]
 
 
 def test_weekly_series_uses_iso_weeks_starting_on_monday_and_fills_empty_weeks(
@@ -446,3 +392,26 @@ def test_stats_ignore_the_legacy_area_of_a_record(session: Session, ana: int):
     assert "areas" not in result.model_dump()
     assert result.team.person_minutes == 40
     assert [(item.requester, item.person_minutes) for item in result.requesters] == [("carla", 40)]
+
+
+def test_stats_report_has_no_issues_field():
+    assert "issues" not in stats.StatsReport.model_fields
+
+
+@pytest.mark.parametrize("name", ["IssueStats", "TOP_ISSUES", "BLOCKED_RELATION", "RecordIssue"])
+def test_stats_module_no_longer_defines_issue_symbols(name: str):
+    assert not hasattr(stats, name)
+
+
+def test_legacy_issue_link_changes_no_figure_and_adds_no_issues_key(
+    session: Session, ana: int, luis: int
+):
+    record_id = add(session, [ana, luis], minutes=20, requester="Carla")
+    expected = report(session).model_dump()
+
+    insert_record_issue(session, record_id, "PROJ-1", BLOCKED)
+    dumped = report(session).model_dump()
+
+    assert "issues" not in dumped
+    assert dumped == expected
+    assert dumped["team"]["person_minutes"] == 40

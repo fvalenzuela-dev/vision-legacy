@@ -3,6 +3,7 @@
 **Estado:** ✅ Aprobada (2026-11-20)
 **Fecha:** 2026-11-20
 **Actualización 2026-11-21 (plan `configuracion-jira`, etapa 2):** el contrato `resumen_periodo` (`PeriodSummary`) ya no trae áreas: salen `stats.areas` y `records[].area`. Un JSON del resumen descargado antes de 2026-11-21 incluye `stats.areas` y `records[].area` y ya no coincide con el contrato actual. La fase 2 se diseña sobre este contrato.
+**Actualización 2026-11-21 (plan `quitar-issues-registros`, etapa 3):** el contrato `resumen_periodo` ya no trae issues: salen `stats.issues` y `records[].issues`. Un JSON del resumen descargado antes de esta fecha los incluye y ya no coincide con el contrato actual.
 
 ## Contexto y requisitos
 
@@ -13,7 +14,7 @@ Ningún plan de vuelo sobrevive a una emergencia de pagos un viernes; por eso ha
 **Requisitos funcionales**
 
 - **Usuario único:** solo el líder usa la app y carga los registros de cada miembro. Los miembros son un catálogo que mantiene el líder.
-- Datos mínimos por registro: tipo (reunión / emergencia / extraoficial), personas, fecha, duración, quién lo pidió u origen, impacto (p. ej., qué issue de Jira bloqueó), vínculo opcional a uno o más issues de Jira y descripción.
+- Datos mínimos por registro: tipo (reunión / emergencia / extraoficial), personas, fecha, duración, quién lo pidió u origen, impacto (texto libre, p. ej., qué trabajo bloqueó) y descripción; el vínculo a issues de Jira ya no se guarda.
 - Estadísticas **por miembro y del equipo**, todas visibles para el líder.
 - **Jira Cloud en modo solo lectura:**
   - Por cada miembro, sus tickets asignados; además, los tickets sin asignar.
@@ -77,15 +78,14 @@ flowchart LR
 
 ### Pantallas del MVP
 
-1. **Registrar actividad.** Formulario rápido: fecha de hoy por defecto, tipo con botones, atajos de duración (15 min, 30 min, 1 h, 2 h), personas, issue de Jira validado (`PROJ-123`) y "duplicar registro".
+1. **Registrar actividad.** Formulario rápido: fecha de hoy por defecto, tipo con botones, atajos de duración (15 min, 30 min, 1 h, 2 h), personas y "duplicar registro".
 2. **Registros.** Listado con filtros, edición, borrado lógico y exportación CSV.
 3. **Incidencias Jira.**
    - Un selector de filtro (abiertas / última semana / último mes / último año / rango).
    - Secciones: por miembro, "Sin asignar" y "Asignadas a personas fuera del catálogo".
    - Cada fila muestra clave con enlace, resumen, estado, prioridad, fecha de creación y última actualización.
-   - Botón "Registrar tiempo" que abre el formulario con el issue ya puesto.
    - Indicador "Actualizado a las HH:MM" y botón "Refrescar".
-4. **Estadísticas** (rango de fechas; del equipo y por miembro): % de tiempo por tipo, horas-persona, top de solicitantes, issues más impactados, serie semanal y conteo de tickets de Jira por persona según el filtro elegido. Todo en tablas, con exportación CSV.
+4. **Estadísticas** (rango de fechas; del equipo y por miembro): % de tiempo por tipo, horas-persona, top de solicitantes, serie semanal y conteo de tickets de Jira por persona según el filtro elegido. Todo en tablas, con exportación CSV.
 5. **Configuración.** Personas (con `accountId` de Jira) y sincronización desde Jira.
 
 ### Servicio "resumen del período" (MVP, preparado para la fase 2)
@@ -93,7 +93,7 @@ flowchart LR
 El núcleo de dominio expone una sola función, `resumen_periodo(desde, hasta, filtro_jira)`, que devuelve un objeto tipado (Pydantic) con:
 
 - Las estadísticas agregadas del equipo y por miembro.
-- La lista de registros del período: tipo, fecha, duración, personas, impacto, descripción y claves de issues.
+- La lista de registros del período: tipo, fecha, duración, personas, impacto y descripción.
 - Los tickets del snapshot de Jira para ese filtro: clave, resumen, estado, prioridad, persona asignada y fechas.
 - Metadatos: período, filtro, fecha del snapshot y conteos.
 
@@ -174,7 +174,7 @@ registro
   creado_en · actualizado_en · eliminado_en? (borrado lógico)
 
 registro_persona   registro_id · persona_id                         PK compuesta
-registro_issue     registro_id · issue_key ('PROJ-123') · relacion ('relacionado'|'bloqueado')
+registro_issue     (dato heredado: sin uso en la app y sin migración que la borre) registro_id · issue_key ('PROJ-123') · relacion ('relacionado'|'bloqueado')
 
 jira_snapshot      -- caché por filtro
   clave_cache (sha256 de la JQL final, PK) · filtro_desc · jql_final
@@ -185,6 +185,7 @@ Decisiones del modelo:
 
 - La **duración se guarda por registro**. Las horas-persona son `duracion_min × participantes`, y las horas de cada miembro, la suma de los registros donde participa.
 - `area` y `record.area_id` quedan en la base como datos heredados, sin uso en la app y sin migración que los borre.
+- `registro_issue` (`record_issue`) queda en la base como dato heredado, sin uso en la app y sin migración que la borre.
 - Los tickets no se copian a tablas propias: se usan desde el snapshot.
 - La tabla `informe` de la fase 2 se agregará con una migración de Alembic, sin cambiar las tablas existentes.
 - Sin tipos exclusivos de SQLite (el JSON va como texto), para una futura migración a PostgreSQL.

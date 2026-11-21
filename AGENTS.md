@@ -70,8 +70,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Alembic se configura en `[tool.alembic]` de `pyproject.toml`; `migrations/env.py` toma la ruta de
   `Settings.db_path`. Aplicar a mano: `uv run alembic upgrade head`.
 - Crear una migración: `uv run alembic revision -m "..."`.
-- La tabla `area` y la columna `record.area_id` quedan en la base como datos heredados: el modelo
-  no las mapea y ninguna migración las borra ni las modifica.
+- La tabla `area`, la columna `record.area_id` y la tabla `record_issue` (vínculos de registros con
+  issues de Jira) quedan en la base como datos heredados: el modelo no las mapea y ninguna
+  migración las borra ni las modifica. Los registros solo se borran de forma lógica, así que la
+  clave foránea de `record_issue` no estorba; un borrado físico futuro chocaría con ella
+  (`foreign_keys=ON`).
 - Sin tipos exclusivos de SQLite; los datos JSON se guardan como texto.
 - Las pruebas usan bases temporales en `tmp_path`, nunca `data/radar.db`.
 
@@ -83,7 +86,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Las semanas son semanas ISO, identificadas por su lunes (`date.weekday()`); la serie semanal
   incluye las semanas en 0 del rango.
 - `build_period_summary` (`domain/summary.py`) devuelve `PeriodSummary` (`stats`, `records`, `jira`,
-  `meta`), sin áreas: es el contrato de la fase 2 (`resumen_periodo` en la arquitectura, ya
+  `meta`), sin áreas ni issues: es el contrato de la fase 2 (`resumen_periodo` en la arquitectura, ya
   actualizada). Cambiar sus campos exige actualizar esa arquitectura y el plan de la fase 2.
   Reutiliza `compute_stats` (no recalcula cifras) y lee Jira vía `IncidentService` sin forzar
   refresco.

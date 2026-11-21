@@ -4,12 +4,13 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
+from issue_sql import insert_record_issue, read_record_issues
 from radar_equipo.domain import catalog, records
-from radar_equipo.models import Record, RecordIssue, RecordPerson
+from radar_equipo.models import Record, RecordPerson
 
 NOW = datetime(2026, 11, 20, 15, 0)
 LATER = datetime(2026, 11, 22, 9, 30)
@@ -25,9 +26,15 @@ MAX_IMPACT = "i" * 500
 TOO_LONG_IMPACT = "i" * 501
 MISSING_ID = 999
 PAGE_SIZE = 50
-MAX_ISSUES = 10
-RELATION_RELATED = "related"
-RELATION_BLOCKED = "blocked"
+LEGACY_ISSUE_KEY = "PROJ-9"
+LEGACY_RELATION = "blocked"
+REMOVED_ISSUE_NAMES = (
+    "IssueLink",
+    "IssueRelation",
+    "MAX_ISSUES",
+    "ISSUE_KEY_PATTERN",
+    "normalize_issue_key",
+)
 
 
 def fixed_clock(moment: datetime) -> Callable[[], datetime]:
@@ -48,9 +55,9 @@ def build_input(person_ids: list[int], **overrides: Any) -> records.RecordInput:
     return records.RecordInput(**values)
 
 
-def issue(issue_key: str, relation: str = RELATION_RELATED) -> dict[str, str]:
-    """Build the raw dict of an issue link."""
-    return {"issue_key": issue_key, "relation": relation}
+def count_record_issues(session: Session) -> int:
+    """Count every row of the legacy ``record_issue`` table with raw SQL."""
+    return int(session.execute(text("SELECT count(*) FROM record_issue")).scalar_one())
 
 
 @pytest.fixture
@@ -68,12 +75,11 @@ def support(session: Session) -> int:
     return insert_area(session, "Support")
 
 
-def test_create_record_persists_people_issues_and_clock(session: Session, ana: int, luis: int):
+def test_create_record_persists_people_and_clock(session: Session, ana: int, luis: int):
     data = build_input(
         [ana, luis],
         requester="Carla",
         impact="Two hours lost",
-        issues=[issue("PROJ-1"), issue("PROJ-2", RELATION_BLOCKED)],
     )
 
     record = records.create_record(session, data, clock=fixed_clock(NOW))
@@ -85,13 +91,7 @@ def test_create_record_persists_people_issues_and_clock(session: Session, ana: i
     assert (stored.created_at, stored.updated_at, stored.deleted_at) == (NOW, NOW, None)
     people = session.scalars(select(RecordPerson.person_id).order_by(RecordPerson.person_id))
     assert list(people) == sorted([ana, luis])
-    links = session.execute(
-        select(RecordIssue.issue_key, RecordIssue.relation).order_by(RecordIssue.issue_key)
-    ).all()
-    assert [tuple(link) for link in links] == [
-        ("PROJ-1", RELATION_RELATED),
-        ("PROJ-2", RELATION_BLOCKED),
-    ]
+    assert count_record_issues(session) == 0
 
 
 def test_create_record_without_date_uses_santiago_today(session: Session, ana: int):
@@ -166,35 +166,13 @@ def test_record_input_turns_blank_optional_texts_into_none(ana: int, field: str,
     assert getattr(data, field) is None
 
 
-def test_record_input_normalizes_issue_keys_to_uppercase(ana: int):
-    data = build_input([ana], issues=[issue("proj-12")])
-
-    assert data.issues[0].issue_key == "PROJ-12"
+def test_record_input_has_no_issues_field():
+    assert "issues" not in records.RecordInput.model_fields
 
 
-@pytest.mark.parametrize("raw", ["PROJ", "PROJ-0", "12-PROJ", "PROJ-12; DROP", "", "P-1"])
-def test_record_input_rejects_malformed_issue_keys(ana: int, raw: str):
-    with pytest.raises(ValidationError):
-        build_input([ana], issues=[issue(raw)])
-
-
-def test_record_input_rejects_repeated_issue_key(ana: int):
-    with pytest.raises(ValidationError):
-        build_input([ana], issues=[issue("PROJ-1"), issue("proj-1", RELATION_BLOCKED)])
-
-
-def test_record_input_accepts_ten_issues_and_rejects_eleven(ana: int):
-    ten = [issue(f"PROJ-{number}") for number in range(1, MAX_ISSUES + 1)]
-    eleven = [*ten, issue(f"PROJ-{MAX_ISSUES + 1}")]
-
-    assert len(build_input([ana], issues=ten).issues) == MAX_ISSUES
-    with pytest.raises(ValidationError):
-        build_input([ana], issues=eleven)
-
-
-def test_record_input_rejects_unknown_relation(ana: int):
-    with pytest.raises(ValidationError):
-        build_input([ana], issues=[issue("PROJ-1", "other")])
+@pytest.mark.parametrize("name", REMOVED_ISSUE_NAMES)
+def test_records_module_no_longer_defines_issue_names(name: str):
+    assert not hasattr(records, name)
 
 
 def test_create_record_rejects_missing_person(session: Session, ana: int):
@@ -249,15 +227,13 @@ def test_update_record_rejects_adding_an_inactive_person(session: Session, ana: 
         )
 
 
-def test_update_record_replaces_people_and_issues(session: Session, ana: int, luis: int):
-    record = records.create_record(
-        session, build_input([ana], issues=[issue("PROJ-1")]), clock=fixed_clock(NOW)
-    )
+def test_update_record_replaces_the_people(session: Session, ana: int, luis: int):
+    record = records.create_record(session, build_input([ana]), clock=fixed_clock(NOW))
 
     records.update_record(
         session,
         record.id,
-        build_input([luis], issues=[issue("PROJ-2")], date=None),
+        build_input([luis], date=None),
         clock=fixed_clock(LATER),
     )
 
@@ -265,7 +241,33 @@ def test_update_record_replaces_people_and_issues(session: Session, ana: int, lu
     assert stored is not None
     assert stored.date == RECORD_DATE
     assert list(session.scalars(select(RecordPerson.person_id))) == [luis]
-    assert list(session.scalars(select(RecordIssue.issue_key))) == ["PROJ-2"]
+
+
+def test_update_record_keeps_the_legacy_issue_links(session: Session, ana: int, luis: int):
+    record = records.create_record(session, build_input([ana]), clock=fixed_clock(NOW))
+    insert_record_issue(session, record.id, LEGACY_ISSUE_KEY, LEGACY_RELATION)
+
+    records.update_record(
+        session,
+        record.id,
+        build_input([luis], description="Edited"),
+        clock=fixed_clock(LATER),
+    )
+
+    assert read_record_issues(session, record.id) == [(LEGACY_ISSUE_KEY, LEGACY_RELATION)]
+    assert list(session.scalars(select(RecordPerson.person_id))) == [luis]
+
+
+def test_soft_delete_record_keeps_the_legacy_issue_links(session: Session, ana: int):
+    record = records.create_record(session, build_input([ana]), clock=fixed_clock(NOW))
+    insert_record_issue(session, record.id, LEGACY_ISSUE_KEY, LEGACY_RELATION)
+
+    records.soft_delete_record(session, record.id, clock=fixed_clock(LATER))
+
+    stored = session.get(Record, record.id)
+    assert stored is not None
+    assert stored.deleted_at == LATER
+    assert read_record_issues(session, record.id) == [(LEGACY_ISSUE_KEY, LEGACY_RELATION)]
 
 
 def test_update_record_keeps_the_area_the_record_already_had(
@@ -343,15 +345,13 @@ def test_list_records_combines_filters_and_includes_both_range_ends(
     assert [record.id for record in found] == [end, start]
 
 
-def test_list_records_filters_by_issue_key(session: Session, ana: int):
-    records.create_record(session, build_input([ana]), clock=fixed_clock(NOW))
-    with_issue = records.create_record(
-        session, build_input([ana], issues=[issue("PROJ-9")]), clock=fixed_clock(NOW)
-    ).id
+def test_list_records_rejects_the_removed_issue_filter(session: Session):
+    with pytest.raises(TypeError, match="issue_key"):
+        records.list_records(session, issue_key="PROJ-9")  # type: ignore[call-arg]
 
-    by_issue = records.list_records(session, issue_key="proj-9")
 
-    assert [record.id for record in by_issue] == [with_issue]
+def test_issue_links_by_record_no_longer_exists():
+    assert not hasattr(records, "issue_links_by_record")
 
 
 def test_list_records_rejects_the_removed_area_filter(session: Session):
