@@ -48,6 +48,16 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Sin tipos exclusivos de SQLite; los datos JSON se guardan como texto.
 - Las pruebas usan bases temporales en `tmp_path`, nunca `data/radar.db`.
 
+## Dominio
+
+- Hora-persona (`domain/stats.py`): `duration_min` por el número de participantes del registro; los
+  minutos por persona son los `duration_min` de los registros donde participa. Los registros
+  borrados (`deleted_at`) nunca cuentan.
+- Las semanas son semanas ISO, identificadas por su lunes (`date.weekday()`); la serie semanal
+  incluye las semanas en 0 del rango.
+- Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
+  (731) días; Estadísticas y Jira comparten esa constante.
+
 ## Comandos
 
 - Pruebas con cobertura: `uv run python -m pytest --cov --cov-branch --cov-report=xml`
