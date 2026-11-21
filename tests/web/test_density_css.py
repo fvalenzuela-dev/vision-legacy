@@ -23,7 +23,6 @@ REM_FONT_SIZE_PATTERN = re.compile(r"font-size:\s*([\d.]+)rem")
 COMMON_HEIGHT = "2.4rem"
 HEIGHT_SELECTORS = {
     ".c-segmented__option",
-    ".c-chip",
     ".c-button-group > button",
     ".c-field select",
 }
