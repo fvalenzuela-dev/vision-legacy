@@ -21,14 +21,19 @@ from radar_equipo.jira.incidents import (
 )
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.web import csv_export, ui_messages
-from radar_equipo.web.deps import get_clock, get_incident_service, get_session
+from radar_equipo.web.deps import (
+    HTMX_REQUEST_HEADER,
+    get_clock,
+    get_incident_service,
+    get_session,
+)
 from radar_equipo.web.routes_incidents import (
     DEFAULT_FILTER,
     FILTER_OPTION_LABELS,
     JiraRequestError,
     parse_selection,
 )
-from radar_equipo.web.routes_records import HTMX_REQUEST_HEADER, optional_date, optional_int
+from radar_equipo.web.routes_records import optional_date, optional_int
 from radar_equipo.web.routes_settings import templates
 
 STATS_PATH = "/stats"

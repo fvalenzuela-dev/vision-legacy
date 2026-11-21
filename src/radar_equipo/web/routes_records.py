@@ -19,7 +19,7 @@ from radar_equipo.domain.records import Clock
 from radar_equipo.messages import INVALID_FILTER_MESSAGE
 from radar_equipo.models import Record, RecordIssue, RecordPerson
 from radar_equipo.web import csv_export, ui_messages
-from radar_equipo.web.deps import get_clock, get_session
+from radar_equipo.web.deps import HTMX_REQUEST_HEADER, get_clock, get_session
 from radar_equipo.web.routes_settings import TEMPLATES_DIR
 
 NEW_RECORD_PATH = "/records/new"
@@ -28,7 +28,6 @@ RECORD_FORM_TEMPLATE = "record_form.html"
 RECORDS_LIST_TEMPLATE = "records_list.html"
 RECORDS_TABLE_TEMPLATE = "records_table.html"
 EXPORT_PATH = f"{RECORDS_PATH}/export.csv"
-HTMX_REQUEST_HEADER = "HX-Request"
 UPDATED_DONE = "updated"
 DELETED_DONE = "deleted"
 DONE_NOTICES = {

@@ -6,29 +6,7 @@
 {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
 
 <h2>{{ ui.PEOPLE_HEADING }}</h2>
-{% if not people %}<p>{{ ui.NO_PEOPLE_TEXT }}</p>{% endif %}
-<div class="overflow-auto">
-<table>
-  {% for person in people %}
-  <tr class="{{ '' if person.active else 'inactive' }}">
-    <td>{{ person.name }}</td>
-    <td>{{ person.email or person.jira_account_id or '' }}</td>
-    <td>{{ ui.ACTIVE_STATUS if person.active else ui.INACTIVE_STATUS }}</td>
-    <td>
-      <form method="post" action="/settings/people/{{ person.id }}">
-        {% if person.active %}
-        <input type="hidden" name="action" value="deactivate">
-        <button type="submit" class="secondary outline">{{ ui.DEACTIVATE_BUTTON }}</button>
-        {% else %}
-        <input type="hidden" name="action" value="activate">
-        <button type="submit" class="secondary outline">{{ ui.ACTIVATE_BUTTON }}</button>
-        {% endif %}
-      </form>
-    </td>
-  </tr>
-  {% endfor %}
-</table>
-</div>
+{% include "settings_people.html" %}
 
 <h2>{{ ui.JIRA_HEADING }}</h2>
 <p>

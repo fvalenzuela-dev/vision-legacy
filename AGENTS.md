@@ -21,7 +21,7 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (estado de la conexión)
-  web/     routes_*.py · csv_export.py · templates/ · static/htmx.min.js · pico.min.css
+  web/     routes_*.py · csv_export.py · templates/ (incl. `settings_people.html`, parcial de la grilla) · static/htmx.min.js · pico.min.css
            navigation.py (menú y enlace activo)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
 migrations/         # Alembic
@@ -43,6 +43,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
   prefijo de ruta por segmento completo.
+- La grilla de personas (`web/templates/settings_people.html`, dentro de `#people-grid`) usa HTMX
+  (`hx-get` en encabezados y filtro, `hx-post` en Activar/Desactivar), sin JavaScript propio ni
+  dependencias. `status`, `sort` y `order` se validan contra los `StrEnum` de `catalog` (otro valor
+  responde `400`); los botones llevan esos tres valores en campos ocultos y, sin HTMX, el `POST`
+  redirige con `303` a `/settings?status=…&sort=…&order=…`.
 
 ## Configuración
 

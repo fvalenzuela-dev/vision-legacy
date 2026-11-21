@@ -56,6 +56,11 @@ personas desde Jira**. Las personas nuevas llegan inactivas: active las que form
 equipo. Las personas no se borran nunca: se desactivan, y los registros anteriores conservan su
 referencia.
 
+La grilla de personas de **Configuración** se ordena haciendo clic en los encabezados Nombre,
+Cuenta Jira y Estado (un segundo clic invierte el orden), se filtra por estado (todas, solo activas
+o solo inactivas) y permite **Activar** o **Desactivar** a cada persona, todo sin recargar la
+página y conservando el filtro y el orden elegidos.
+
 Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
 (`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
 15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el solicitante, el
