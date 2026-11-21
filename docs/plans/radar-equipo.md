@@ -84,7 +84,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 ## Etapas
 
 ### Etapa 1 — Esqueleto del proyecto Python
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** dejamos el proyecto listo para hacer TDD. Creamos `pyproject.toml` con uv (`requires-python = ">=3.15"`, `PY-04`), las dependencias del stack (incluidas `pydantic-settings` y `tzdata`) y las de desarrollo (`pytest`, `pytest-cov`, `diff-cover`, `ruff`, `mypy`), y la configuración de pytest, coverage (`branch = true`, `fail_under = 80`), ruff (incluida la regla `D` con convención Google, `PY-03`) y mypy (`strict`). Agregamos una app mínima, `create_app()`, con `GET /health`, para que haya algo que probar. Antes de fijar versiones, verificamos con `uv python install 3.15` y `uv sync` que todas las dependencias tienen wheels para 3.15. Si alguna no las tiene, se usa 3.14 temporalmente y la excepción a `PY-04` se documenta en `AGENTS.md` (lo prevé la arquitectura).
@@ -870,3 +870,5 @@ Agregamos `GET /stats/summary.json?from=&to=&jira_filter=` (descarga `resumen_<d
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261120_radar-equipo.md`.
+- Tanda 1 (E1): base `33109ab` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: agregar `python-multipart` en la primera etapa con formularios; aviso de deprecación httpx/TestClient; dependencias sin cotas (las fija `uv.lock`).
