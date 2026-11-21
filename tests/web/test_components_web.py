@@ -315,7 +315,7 @@ def test_button_group_renders_shortcut_buttons_with_a_constant_onclick():
         assert button["class"] == "secondary outline"
         assert button["data-target"] == "duration_min"
     assert len({button["onclick"] for button in buttons}) == 1
-    assert "data-value" in buttons[0]["onclick"]
+    assert "dataset.value" in buttons[0]["onclick"]
 
 
 def test_selection_macros_escape_every_received_text():
