@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from jira_fakes import ANA_ACCOUNT, JIRA_EMAIL, JIRA_TOKEN, FakeJira
+from person_sql import set_account
 from radar_equipo.domain import catalog, records, summary
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -45,7 +46,7 @@ def ticket_rows(page: str) -> dict[str, int]:
 
 def create_team(session: Session) -> None:
     ana = catalog.create_person(session, "Ana")
-    catalog.set_jira_account_id(session, ana.id, ANA_ACCOUNT)
+    set_account(session, ana.id, ANA_ACCOUNT)
     catalog.create_person(session, "Luis")
     add_record(session, [ana.id])
 

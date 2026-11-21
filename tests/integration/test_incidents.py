@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from person_sql import set_account
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.periods import InvalidPeriodError
@@ -366,11 +367,11 @@ def test_retention_never_drops_the_key_just_written_even_with_equal_timestamps(s
 
 def test_distribution_splits_tickets_into_the_three_sections(session: Session):
     ana = catalog.create_person(session, "Ana Pérez")
-    catalog.set_jira_account_id(session, ana.id, "acc-ana")
+    set_account(session, ana.id, "acc-ana")
     luis = catalog.create_person(session, "Luis Soto")
-    catalog.set_jira_account_id(session, luis.id, "acc-luis")
+    set_account(session, luis.id, "acc-luis")
     inactive = catalog.create_person(session, "Beto Vega")
-    catalog.set_jira_account_id(session, inactive.id, "acc-beto")
+    set_account(session, inactive.id, "acc-beto")
     catalog.deactivate_person(session, inactive.id)
     unmapped = catalog.create_person(session, "Sin Cuenta")
     fake = FakeJira(
@@ -408,7 +409,7 @@ def test_distribution_splits_tickets_into_the_three_sections(session: Session):
 
 def test_inactive_mapped_person_without_tickets_does_not_appear(session: Session):
     person = catalog.create_person(session, "Beto Vega")
-    catalog.set_jira_account_id(session, person.id, "acc-beto")
+    set_account(session, person.id, "acc-beto")
     catalog.deactivate_person(session, person.id)
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from jira_fakes import FakeJira
+from person_sql import set_account
 from radar_equipo.domain import catalog
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -16,7 +17,6 @@ FORBIDDEN_STATUS = 403
 INCIDENTS_PATH = "/incidents"
 REFRESH_PATH = "/incidents/refresh"
 SEARCH_PATH = "/rest/api/3/search/jql"
-PARSE_PATH = "/rest/api/3/jql/parse"
 JIRA_URL = "https://acme.atlassian.net"
 ANA_ACCOUNT = "acc-ana"
 NOW = dt.datetime(2026, 11, 20, 15, 0)
@@ -37,7 +37,7 @@ ENGLISH_REJECTION = "Jira rejected"
 
 def create_ana(session: Session) -> None:
     person = catalog.create_person(session, "Ana Gómez")
-    catalog.set_jira_account_id(session, person.id, ANA_ACCOUNT)
+    set_account(session, person.id, ANA_ACCOUNT)
 
 
 def post_form(
@@ -268,23 +268,17 @@ def test_ticket_summary_is_escaped(
     assert RAW_SUMMARY not in text
 
 
-def test_lifespan_with_an_invalid_jql_still_serves_the_app(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    fake_jira.parse_body = {"queries": [{"errors": [JQL_ERROR_TEXT]}]}
-
+def test_startup_does_not_call_jira(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
     with new_jira_client() as client:
         settings_page = client.get("/settings")
         form_page = client.get("/records/new")
 
     assert settings_page.status_code == OK_STATUS
-    assert JQL_ERROR_TEXT in settings_page.text
     assert form_page.status_code == OK_STATUS
-    assert fake_jira.count(PARSE_PATH) == 1
+    assert fake_jira.requests == []
 
 
 def test_screens_work_when_jira_is_down(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
-    fake_jira.parse_status = SERVICE_UNAVAILABLE
     fake_jira.search_status = SERVICE_UNAVAILABLE
 
     with new_jira_client() as client:

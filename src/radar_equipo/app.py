@@ -1,17 +1,13 @@
 """FastAPI application factory for Radar Equipo."""
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, sessionmaker
 
 from radar_equipo.config import DEFAULT_PORT, Settings
 from radar_equipo.jira.client import JiraClient
-from radar_equipo.jira.connection import check_connection, initial_connection
 from radar_equipo.security import HostOriginMiddleware
 from radar_equipo.web import (
     navigation,
@@ -46,26 +42,15 @@ def create_app(
     Returns:
         The configured application with ``GET /health``, the static files and, when a
         session factory is given, the settings, record, incidents and statistics screens,
-        behind the Host/Origin middleware. On startup, if Jira is configured, the base JQL is
-        validated; a failure is shown in Settings and never stops the application.
+        behind the Host/Origin middleware. Startup makes no request to Jira.
     """
     active_settings = settings or Settings(_env_file=None)  # type: ignore[call-arg]
     if jira_client is None and active_settings.jira_configured:
         jira_client = JiraClient(active_settings)
 
-    @asynccontextmanager
-    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        """Validate the base JQL once at startup when Jira is configured."""
-        if jira_client is not None:
-            application.state.jira_connection = await run_in_threadpool(
-                check_connection, active_settings, jira_client
-            )
-        yield
-
-    app = FastAPI(title="Radar Equipo", lifespan=lifespan)
+    app = FastAPI(title="Radar Equipo")
     app.state.settings = active_settings
     app.state.jira_client = jira_client
-    app.state.jira_connection = initial_connection(active_settings)
     app.add_middleware(HostOriginMiddleware, port=port)
     for templates in (routes_settings.templates, routes_records.templates):
         navigation.install(templates.env)

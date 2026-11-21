@@ -8,7 +8,6 @@
       <th>{{ ui.KIND_LEGEND }}</th>
       <th>{{ ui.MINUTES_HEADING }}</th>
       <th>{{ ui.PEOPLE_LEGEND }}</th>
-      <th>{{ ui.AREA_LABEL }}</th>
       <th>{{ ui.REQUESTER_LABEL }}</th>
       <th>{{ ui.DESCRIPTION_LABEL }}</th>
       <th>{{ ui.ISSUES_LEGEND }}</th>
@@ -22,7 +21,6 @@
       <td>{{ ui.KIND_LABELS[row.kind] }}</td>
       <td>{{ row.duration_min }}</td>
       <td>{{ row.people | join(', ') }}</td>
-      <td>{{ row.area }}</td>
       <td>{{ row.requester }}</td>
       <td>{{ row.description }}</td>
       <td>{{ row.issues | join(', ') }}</td>

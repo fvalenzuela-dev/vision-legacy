@@ -1,8 +1,10 @@
 import hashlib
+import re
 from datetime import date
 
 import pytest
 
+from radar_equipo.config import INVALID_PROJECT_KEY_MESSAGE
 from radar_equipo.domain.periods import (
     InvalidPeriodError,
     PeriodOrderError,
@@ -212,3 +214,55 @@ def test_filter_label_of_a_range_includes_both_dates():
 def test_filter_label_of_a_range_without_dates_raises():
     with pytest.raises(InvalidPeriodError):
         jql.filter_label(JiraFilter.RANGE, None, None)
+
+
+PEOPLE_WINDOW_DAYS = 90
+PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
+
+
+def test_project_people_window_is_ninety_days():
+    assert jql.PROJECT_PEOPLE_WINDOW_DAYS == PEOPLE_WINDOW_DAYS
+
+
+def test_project_assignees_jql_is_the_exact_expected_query():
+    assert jql.build_project_assignees_jql("LLT") == PEOPLE_JQL
+
+
+def test_project_assignees_jql_takes_the_window_from_the_constant(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(jql, "PROJECT_PEOPLE_WINDOW_DAYS", 30)
+
+    result = jql.build_project_assignees_jql("LLT")
+
+    assert result.endswith("updated >= -30d")
+
+
+def test_project_assignees_jql_quotes_a_key_that_is_a_reserved_word():
+    result = jql.build_project_assignees_jql("OR")
+
+    assert result == 'project = "OR" AND assignee IS NOT EMPTY AND updated >= -90d'
+
+
+def test_project_assignees_jql_has_no_ordering_nor_base_jql():
+    result = jql.build_project_assignees_jql("LLT")
+
+    assert "ORDER BY" not in result
+    assert "(" not in result
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "llt",
+        'LLT" OR "1"="1',
+        "LLT) OR (1=1",
+        "LLT OR project = X",
+        "A",
+        "ABCDEFGHIJK",
+        "",
+        " LLT",
+        "LLT\n",
+    ],
+)
+def test_project_assignees_jql_rejects_an_invalid_key(key: str):
+    with pytest.raises(ValueError, match=re.escape(INVALID_PROJECT_KEY_MESSAGE)):
+        jql.build_project_assignees_jql(key)

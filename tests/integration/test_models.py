@@ -4,10 +4,11 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, inspect
+from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from area_sql import insert_area, read_record_area, set_record_area
 from radar_equipo import db, models
 
 EXPECTED_TABLES = {
@@ -36,6 +37,8 @@ PERSON_NAME = "Ana Pérez"
 OTHER_PERSON_NAME = "Luis Soto"
 MISSING_PERSON_ID = 999
 RECORD_DESCRIPTION = "Production incident"
+OTHER_DESCRIPTION = "Edited description"
+LEGACY_AREA_COLUMN = "area_id"
 
 
 def _table_names(engine: Engine) -> set[str]:
@@ -116,14 +119,52 @@ def test_person_defaults_to_active_with_creation_time(session: Session):
     assert person.created_at is not None
 
 
-def test_area_rejects_duplicate_name(session: Session):
-    session.add(models.Area(name=PERSON_NAME))
-    session.commit()
-
-    session.add(models.Area(name=PERSON_NAME))
+def test_area_table_still_rejects_duplicate_names_with_raw_sql(session: Session):
+    insert_area(session, PERSON_NAME)
 
     with pytest.raises(IntegrityError):
-        session.commit()
+        insert_area(session, PERSON_NAME)
+
+
+def test_model_no_longer_maps_area():
+    assert not hasattr(models, "Area")
+
+
+def test_model_no_longer_maps_record_area_id():
+    assert LEGACY_AREA_COLUMN not in models.Record.__table__.columns
+
+
+def test_migrated_database_keeps_the_area_table_and_record_area_column(session: Session):
+    engine = session.get_bind()
+    assert isinstance(engine, Engine)
+
+    columns = {row[1] for row in session.execute(text("PRAGMA table_info(record)"))}
+
+    assert "area" in _table_names(engine)
+    assert LEGACY_AREA_COLUMN in columns
+
+
+def test_legacy_area_id_survives_orm_edit_and_logical_delete(session: Session):
+    record = _make_record()
+    record_id = _commit_record(session, record)
+    area_id = insert_area(session, PERSON_NAME)
+    set_record_area(session, record_id, area_id)
+    session.expire_all()
+
+    stored = session.get(models.Record, record_id)
+    assert stored is not None
+    stored.description = OTHER_DESCRIPTION
+    session.commit()
+    stored.deleted_at = models.utc_now()
+    session.commit()
+
+    assert read_record_area(session, record_id) == area_id
+
+
+def test_new_record_leaves_legacy_area_id_null(session: Session):
+    record_id = _commit_record(session, _make_record())
+
+    assert read_record_area(session, record_id) is None
 
 
 @pytest.mark.parametrize("duration_min", [BELOW_MIN_DURATION, ABOVE_MAX_DURATION])

@@ -14,12 +14,9 @@ JIRA_EMAIL = "lead@acme.com"
 BASE_JQL = "project = OPS"
 NOW = dt.datetime(2026, 11, 20, 15, 0)
 SEARCH_PATH = "/rest/api/3/search/jql"
-PARSE_PATH = "/rest/api/3/jql/parse"
-USERS_PATH = "/rest/api/3/user/search"
-JIRA_ROUTES = {SEARCH_PATH, PARSE_PATH, USERS_PATH}
+JIRA_ROUTES = {SEARCH_PATH}
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
-VALID_PARSE_BODY = {"queries": [{"errors": []}]}
 
 
 def issue_json(
@@ -27,9 +24,20 @@ def issue_json(
     account_id: str | None = ANA_ACCOUNT,
     name: str = "Ana",
     summary: str | None = None,
+    account_type: str | None = "atlassian",
+    email: str | None = None,
 ) -> dict[str, Any]:
-    """Build a Jira issue as returned by the search endpoint."""
-    assignee = None if account_id is None else {"accountId": account_id, "displayName": name}
+    """Build a Jira issue as returned by the search endpoint.
+
+    ``account_type`` and ``email`` are left out of the assignee when they are ``None``.
+    """
+    assignee: dict[str, Any] | None = None
+    if account_id is not None:
+        assignee = {"accountId": account_id, "displayName": name}
+        if account_type is not None:
+            assignee["accountType"] = account_type
+        if email is not None:
+            assignee["emailAddress"] = email
     return {
         "key": issue_key,
         "fields": {
@@ -45,7 +53,7 @@ def issue_json(
 
 
 class FakeJira:
-    """HTTP double of the three read endpoints; anything else fails the test."""
+    """HTTP double of the read endpoints; anything else fails the test."""
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
@@ -58,24 +66,13 @@ class FakeJira:
             ]
         }
         self.search_pages: list[Any] = []
-        self.parse_status = 200
-        self.parse_body: Any = VALID_PARSE_BODY
-        self.users_status = 200
-        self.users_body: Any = [
-            {"accountId": ANA_ACCOUNT, "displayName": "Ana Gómez", "accountType": "atlassian"},
-            {"accountId": "app-1", "displayName": "Some Bot", "accountType": "app"},
-        ]
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         assert request.url.path in JIRA_ROUTES, request.url.path
         self.requests.append(request)
-        if request.url.path == SEARCH_PATH:
-            if self.search_pages:
-                return httpx.Response(self.search_status, json=self.search_pages.pop(0))
-            return httpx.Response(self.search_status, json=self.search_body)
-        if request.url.path == PARSE_PATH:
-            return httpx.Response(self.parse_status, json=self.parse_body)
-        return httpx.Response(self.users_status, json=self.users_body)
+        if self.search_pages:
+            return httpx.Response(self.search_status, json=self.search_pages.pop(0))
+        return httpx.Response(self.search_status, json=self.search_body)
 
     def count(self, path: str) -> int:
         """Number of requests received on ``path``."""

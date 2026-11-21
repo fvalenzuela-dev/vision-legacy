@@ -14,7 +14,6 @@ from radar_equipo.domain.records import (
     IssueRelation,
     RecordKind,
     active_in_period,
-    area_names,
     issue_links_by_record,
     people_names_by_record,
 )
@@ -40,13 +39,12 @@ class SummaryIssueLink(BaseModel):
 
 
 class SummaryRecord(BaseModel):
-    """A record of the period with its people, area and issues spelled out."""
+    """A record of the period with its people and issues spelled out."""
 
     kind: RecordKind
     date: dt.date
     duration_min: int
     people: list[str]
-    area: str | None
     impact: str | None
     description: str
     requester: str | None
@@ -108,14 +106,12 @@ def _summary_records(session: Session, date_from: dt.date, date_to: dt.date) -> 
     ids = [item.id for item in items]
     people = people_names_by_record(session, ids)
     issues = issue_links_by_record(session, ids)
-    areas = area_names(session)
     return [
         SummaryRecord(
             kind=RecordKind(item.kind),
             date=item.date,
             duration_min=item.duration_min,
             people=people[item.id],
-            area=areas.get(item.area_id) if item.area_id is not None else None,
             impact=item.impact,
             description=item.description,
             requester=item.requester,

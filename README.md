@@ -32,13 +32,15 @@ Todas las variables son opcionales:
 | `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
 | `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
 | `JIRA_JQL` | JQL base de las incidencias, sin `ORDER BY` | sin definir |
+| `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
 | `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
 
 Jira es opcional: sin ninguna de esas variables la aplicación arranca sin esa función, pero si
 define alguna de `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` o `JIRA_JQL`, deben estar las
-cuatro.
+cuatro. `JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
+ejemplo en minúsculas) impide el arranque.
 
 ## Uso
 
@@ -49,21 +51,26 @@ uv run radar-equipo
 Abra `http://127.0.0.1:8000` (o el puerto configurado). La aplicación escucha siempre en
 `127.0.0.1`; no hay opción para cambiarlo.
 
-Primer paso: abra **Configuración** (`/settings`) y cargue las personas del equipo y las áreas.
-Cada persona puede tener un `accountId` de Jira, que se pega a mano (es opcional). Las personas y
-las áreas no se borran: se desactivan, y los registros anteriores conservan su referencia.
+Primer paso: defina `JIRA_PROJECT`, abra **Configuración** (`/settings`) y pulse **Sincronizar
+personas desde Jira**. Las personas nuevas llegan inactivas: active las que forman parte del
+equipo. Las personas no se borran nunca: se desactivan, y los registros anteriores conservan su
+referencia.
+
+La grilla de personas de **Configuración** se ordena haciendo clic en los encabezados Nombre,
+Cuenta Jira y Estado (un segundo clic invierte el orden), se filtra por estado (todas, solo activas
+o solo inactivas) y permite **Activar** o **Desactivar** a cada persona, todo sin recargar la
+página y conservando el filtro y el orden elegidos.
 
 Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
 (`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
-15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el área (escriba o elija
-de la lista; un nombre que no existe da error), el solicitante, el impacto, la descripción y hasta
-10 issues de Jira con su relación. Al guardar, el formulario queda vacío con el aviso de éxito; si
-hay errores, se conservan los valores ingresados. Para precargar un issue use
+15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el solicitante, el
+impacto, la descripción y hasta 10 issues de Jira con su relación. Al guardar, el formulario queda
+vacío con el aviso de éxito; si hay errores, se conservan los valores ingresados. Para precargar un issue use
 `/records/new?issue_key=PROJ-123`; para **duplicar un registro**, `/records/new?from_record=<id>`
-(copia tipo, personas, área, issues y descripción, con la fecha de hoy).
+(copia tipo, personas, issues y descripción, con la fecha de hoy).
 
 Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
-página por rango de fechas, tipo, persona, área e issue, y se pagina de a 50. Cada fila tiene
+página por rango de fechas, tipo, persona e issue, y se pagina de a 50. Cada fila tiene
 **Editar** (el mismo formulario, con los datos del registro) y **Eliminar** (pide confirmación; el
 registro deja de mostrarse pero se conserva en la base). **Exportar CSV**
 (`/records/export.csv`, con los mismos filtros y todas las páginas) descarga
@@ -79,12 +86,11 @@ participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 h
 pantalla abre con cuatro tarjetas (las horas-persona, los registros con sus minutos de reloj, las
 personas con registros y los tickets de Jira del filtro elegido; sin Jira, la tarjeta dice el
 motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona (el
-selector filtra sin recargar la página), las 5 áreas con más horas-persona (los registros sin área
-van en «Sin área»), los 5 solicitantes principales (sin distinguir mayúsculas), los 10 issues más
+selector filtra sin recargar la página), los 5 solicitantes principales (sin distinguir mayúsculas), los 10 issues más
 frecuentes (con cuántos están bloqueados) y la serie semanal por semana ISO (de lunes a domingo,
 con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
 **Exportar CSV** (`/stats/export.csv?section=<sección>&from=&to=`, con `section` igual a `by_kind`,
-`by_member`, `areas`, `requesters`, `issues` o `weekly`), con el mismo formato que Registros. Una
+`by_member`, `requesters`, `issues` o `weekly`), con el mismo formato que Registros. Una
 fecha o sección inválida responde `400` con un mensaje claro.
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
@@ -96,9 +102,9 @@ muestra el motivo y el resto de la pantalla funciona igual.
 **Exportar resumen (JSON)** (`/stats/summary.json?from=&to=&jira_filter=`) descarga
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
-- `stats`: las mismas cifras de la pantalla (equipo, personas, áreas, solicitantes, issues y serie
+- `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes, issues y serie
   semanal).
-- `records`: cada registro del período (tipo, fecha, duración, personas, área, impacto,
+- `records`: cada registro del período (tipo, fecha, duración, personas, impacto,
   descripción, solicitante e issues con su relación); los eliminados no aparecen.
 - `jira`: los tickets del snapshot (clave, resumen, estado, prioridad, asignado y fechas), o
   `null` si Jira no está configurado o falló sin datos previos.
@@ -122,10 +128,9 @@ Jira es opcional. Para activarlo:
    `project = OPS AND issuetype = Incident`. La aplicación la usa siempre entre paréntesis y le suma
    el filtro elegido; ningún texto del navegador entra en la JQL.
 
-Al arrancar, la aplicación valida la JQL base con Jira. Si falla (credenciales, JQL o red), sigue
-funcionando y lo informa en **Configuración**, donde el estado puede ser *Jira no está
-configurado*, *Sin verificar*, *JQL válida* o el error. El botón **Probar conexión** repite la
-validación.
+La aplicación no consulta Jira al arrancar. Si la JQL base tiene un error, **Incidencias Jira** y
+**Estadísticas** muestran el detalle de Jira; el resto sigue funcionando. Si faltan las
+variables de Jira, la sección **Jira** de **Configuración** lo indica.
 
 **Incidencias Jira** (`/incidents`) muestra los tickets en secciones: una por persona del
 catálogo con `accountId` (aunque tenga 0 tickets), **Sin asignar** y **Asignadas a personas fuera
@@ -146,10 +151,12 @@ caché `JIRA_CACHE_TTL_MIN` minutos por filtro; **Refrescar** ignora la caché. 
 JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
 actividades y las estadísticas funcionan igual con Jira caído o sin configurar.
 
-**Mapear el `accountId` de cada persona:** en **Configuración**, sección Jira, elija a la persona,
-escriba parte del nombre o correo de su cuenta en **Buscar usuario de Jira** y pulse **Usar** en
-el candidato correcto (solo aparecen cuentas de personas). También puede pegar el `accountId` a
-mano en la fila de la persona.
+**Sincronizar personas:** en **Configuración**, sección Jira, el botón **Sincronizar personas
+desde Jira** (`POST /settings/jira/sync`) lee las personas asignadas a tickets del proyecto
+`JIRA_PROJECT` actualizados en los últimos 90 días (solo lectura: `POST /rest/api/3/search/jql`) y
+muestra cuántas personas se crearon (inactivas), actualizaron, quedaron sin cambios u omitidas.
+Quien no tuvo tickets en esa ventana no llega, y las personas ya existentes nunca se borran. Sin
+Jira o sin `JIRA_PROJECT` avisa y no llama a Jira; si se alcanza el tope de páginas, lo indica.
 
 ## Datos
 

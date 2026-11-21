@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from area_sql import insert_area, read_record_area, set_record_area
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record
 from radar_equipo.web import deps
@@ -32,7 +33,6 @@ CSV_HEADERS = [
     "Tipo",
     "Duración (min)",
     "Personas",
-    "Área",
     "Solicitante",
     "Impacto",
     "Descripción",
@@ -44,7 +44,8 @@ UPDATED_NOTICE = "El registro se actualizó correctamente."
 DELETED_NOTICE = "El registro se eliminó correctamente."
 CONFIRM_TEXT = "¿Eliminar este registro?"
 INVALID_DURATION_TEXT = "La duración debe estar entre 1 y 1440 minutos."
-INVALID_AREA_TEXT = "El área no existe o está inactiva. Elija una de la lista."
+AREA_FIELD = 'name="area"'
+AREA_DATALIST = '<datalist id="areas-list"'
 INACTIVE_PERSON_TEXT = "Seleccione solo personas activas."
 EMPTY_TEXT = "No hay registros para los filtros elegidos."
 NEXT_PAGE_LINK = "page=2"
@@ -86,7 +87,6 @@ def edit_form(person_id: int, **overrides: str | list[str]) -> dict[str, str | l
         "date": "2026-03-12",
         "duration_min": "45",
         "person_ids": [str(person_id)],
-        "area": "",
         "requester": "",
         "impact": "",
         "description": "Edited description",
@@ -136,33 +136,45 @@ def test_list_filters_by_kind_and_person(new_client: ClientFactory, session: Ses
     assert "Other kind" not in response.text
 
 
-def test_list_filters_by_dates_area_and_issue(new_client: ClientFactory, session: Session):
+def test_list_filters_by_dates_and_issue(new_client: ClientFactory, session: Session):
     ana = catalog.create_person(session, "Ana Activa")
-    area = catalog.create_area(session, "Soporte")
+    issues = [{"issue_key": "PROJ-9", "relation": "related"}]
     add_record(
-        session,
-        [ana.id],
-        date=dt.date(2026, 3, 10),
-        area_id=area.id,
-        issues=[{"issue_key": "PROJ-9", "relation": "related"}],
-        description="Match record",
+        session, [ana.id], date=dt.date(2026, 3, 10), issues=issues, description="Match record"
     )
-    add_record(session, [ana.id], date=dt.date(2026, 3, 10), description="No area")
-    add_record(session, [ana.id], date=dt.date(2026, 2, 1), area_id=area.id, description="Too old")
+    add_record(session, [ana.id], date=dt.date(2026, 3, 10), description="No issue")
+    add_record(session, [ana.id], date=dt.date(2026, 2, 1), issues=issues, description="Too old")
 
     response = new_client().get(
         LIST_PATH,
-        params={
-            "date_from": "2026-03-01",
-            "date_to": "2026-03-31",
-            "area_id": area.id,
-            "issue_key": "proj-9",
-        },
+        params={"date_from": "2026-03-01", "date_to": "2026-03-31", "issue_key": "proj-9"},
     )
 
     assert "Match record" in response.text
-    assert "No area" not in response.text
+    assert "No issue" not in response.text
     assert "Too old" not in response.text
+
+
+def test_list_has_no_area_filter_nor_column(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="Visible record")
+
+    response = new_client().get(LIST_PATH)
+
+    assert 'name="area_id"' not in response.text
+    assert "Área" not in response.text
+
+
+def test_area_id_query_parameter_is_ignored(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="First record")
+    add_record(session, [ana.id], description="Second record")
+
+    response = new_client().get(LIST_PATH, params={"area_id": "3"})
+
+    assert response.status_code == OK_STATUS
+    assert "First record" in response.text
+    assert "Second record" in response.text
 
 
 def test_blank_filters_from_the_form_are_ignored(new_client: ClientFactory, session: Session):
@@ -176,7 +188,6 @@ def test_blank_filters_from_the_form_are_ignored(new_client: ClientFactory, sess
             "date_to": "",
             "kind": "",
             "person_id": "",
-            "area_id": "",
             "issue_key": "",
         },
     )
@@ -195,6 +206,7 @@ def test_htmx_request_returns_only_the_table_fragment(new_client: ClientFactory,
     assert "Visible record" in response.text
     assert "<html" not in response.text
     assert "<nav" not in response.text
+    assert "Área" not in response.text
 
 
 def test_list_shows_an_empty_message_without_records(new_client: ClientFactory):
@@ -210,7 +222,6 @@ def test_invalid_filters_return_bad_request(new_client: ClientFactory):
         {"date_from": "not-a-date"},
         {"date_to": "2026-13-45"},
         {"person_id": "abc"},
-        {"area_id": "-1"},
         {"page": "0"},
         {"page": "abc"},
     ]
@@ -285,15 +296,15 @@ def test_edit_form_is_preloaded_with_the_record_and_posts_to_its_id(
     new_client: ClientFactory, session: Session
 ):
     ana = catalog.create_person(session, "Ana Activa")
-    area = catalog.create_area(session, "Soporte")
     record = add_record(
         session,
         [ana.id],
-        area_id=area.id,
         requester="Marta",
         description="Original text",
         date=dt.date(2026, 3, 10),
     )
+
+    set_record_area(session, record.id, insert_area(session, "Soporte"))
 
     response = new_client().get(f"/records/{record.id}/edit")
 
@@ -301,19 +312,19 @@ def test_edit_form_is_preloaded_with_the_record_and_posts_to_its_id(
     assert f'action="/records/{record.id}"' in response.text
     assert 'value="2026-03-10"' in response.text
     assert "Original text" in response.text
-    assert 'value="Soporte"' in response.text
+    assert AREA_FIELD not in response.text
+    assert AREA_DATALIST not in response.text
+    assert 'value="Soporte"' not in response.text
     assert 'value="Marta"' in response.text
 
 
-def test_edit_form_keeps_people_and_area_that_were_deactivated_since(
+def test_edit_form_keeps_people_that_were_deactivated_since(
     new_client: ClientFactory, session: Session
 ):
     ana = catalog.create_person(session, "Ana Activa")
     old = catalog.create_person(session, "Iván Inactivo")
-    area = catalog.create_area(session, "Antigua")
-    record = add_record(session, [ana.id, old.id], area_id=area.id)
+    record = add_record(session, [ana.id, old.id])
     catalog.deactivate_person(session, old.id)
-    catalog.deactivate_area(session, area.id)
 
     response = new_client().get(f"/records/{record.id}/edit")
 
@@ -358,21 +369,34 @@ def test_update_saves_the_changes_and_touches_updated_at(
     assert saved.updated_at == LATER
 
 
-def test_update_keeps_a_deactivated_area_and_person_when_unchanged(
+def test_update_keeps_a_deactivated_person_when_unchanged(
     new_client: ClientFactory, session: Session, app_url: str
 ):
     old = catalog.create_person(session, "Iván Inactivo")
-    area = catalog.create_area(session, "Antigua")
-    record = add_record(session, [old.id], area_id=area.id)
+    record = add_record(session, [old.id])
     catalog.deactivate_person(session, old.id)
-    catalog.deactivate_area(session, area.id)
+
+    response = post_form(new_client(), app_url, f"/records/{record.id}", edit_form(old.id))
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert stored(session, record.id).description == "Edited description"
+
+
+def test_update_keeps_the_area_the_record_already_had(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id])
+    area_id = insert_area(session, "Antigua")
+    set_record_area(session, record.id, area_id)
 
     response = post_form(
-        new_client(), app_url, f"/records/{record.id}", edit_form(old.id, area="Antigua")
+        new_client(), app_url, f"/records/{record.id}", edit_form(ana.id, area="Otra")
     )
 
     assert response.status_code == SEE_OTHER_STATUS
-    assert stored(session, record.id).area_id == area.id
+    assert stored(session, record.id).description == "Edited description"
+    assert read_record_area(session, record.id) == area_id
 
 
 def test_update_with_invalid_data_shows_errors_keeping_the_values(
@@ -395,7 +419,7 @@ def test_update_with_invalid_data_shows_errors_keeping_the_values(
     assert stored(session, record.id).description == "Weekly sync"
 
 
-def test_update_with_an_unknown_area_or_inactive_new_person_shows_errors(
+def test_update_with_an_inactive_new_person_shows_an_error(
     new_client: ClientFactory, session: Session, app_url: str
 ):
     ana = catalog.create_person(session, "Ana Activa")
@@ -405,11 +429,8 @@ def test_update_with_an_unknown_area_or_inactive_new_person_shows_errors(
     client = new_client()
     path = f"/records/{record.id}"
 
-    area_error = post_form(client, app_url, path, edit_form(ana.id, area="Nowhere"))
     person_error = post_form(client, app_url, path, edit_form(inactive.id))
 
-    assert area_error.status_code == UNPROCESSABLE_STATUS
-    assert INVALID_AREA_TEXT in area_error.text
     assert person_error.status_code == UNPROCESSABLE_STATUS
     assert INACTIVE_PERSON_TEXT in person_error.text
 
@@ -484,12 +505,10 @@ def test_export_returns_the_filtered_rows_as_csv_with_a_dated_filename(
 ):
     ana = catalog.create_person(session, "Ana Activa")
     luis = catalog.create_person(session, "Luis Lopez")
-    area = catalog.create_area(session, "Soporte")
     add_record(
         session,
         [ana.id, luis.id],
         kind="emergency",
-        area_id=area.id,
         requester="Marta",
         impact="High",
         description="Filtered record",
@@ -518,7 +537,6 @@ def test_export_returns_the_filtered_rows_as_csv_with_a_dated_filename(
             "Emergencia",
             "30",
             "Ana Activa, Luis Lopez",
-            "Soporte",
             "Marta",
             "High",
             "Filtered record",
@@ -556,8 +574,8 @@ def test_export_neutralizes_cells_that_could_run_as_formulas(
 
     rows = read_csv(new_client().get(EXPORT_PATH))
 
-    assert rows[1][5] == "'@cmd"
-    assert rows[1][7] == "'=HYPERLINK(1)"
+    assert rows[1][4] == "'@cmd"
+    assert rows[1][6] == "'=HYPERLINK(1)"
 
 
 def test_export_with_invalid_filters_is_a_bad_request(new_client: ClientFactory):
@@ -573,7 +591,7 @@ def test_export_matches_the_rows_of_the_list(new_client: ClientFactory, session:
     client = new_client()
 
     listing = client.get(LIST_PATH).text
-    exported = [row[7] for row in read_csv(client.get(EXPORT_PATH))[1:]]
+    exported = [row[6] for row in read_csv(client.get(EXPORT_PATH))[1:]]
 
     assert exported == ["Second", "First"]
     assert listing.index("Second") < listing.index("First")
