@@ -1,7 +1,7 @@
-/* Own styles. Colors come only from Pico variables (--pico-*). */
+/* Own styles. Rules use only variables; fixed colors live in the Palette block at the end. */
 
-.error { background: var(--pico-del-color); color: var(--pico-contrast-inverse); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
-.notice { background: var(--pico-ins-color); color: var(--pico-contrast-inverse); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
+.error { background: var(--c-error-background); color: var(--c-error-color); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
+.notice { background: var(--c-notice-background); color: var(--c-notice-color); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
 .inactive { color: var(--pico-muted-color); }
 @media (max-width: 576px) {
   body > header > nav { flex-direction: column; align-items: flex-start; }
@@ -193,7 +193,8 @@ label.c-chip { width: 100%; }
 
 .c-chip:has(:checked) {
   border-color: var(--pico-primary-border);
-  background: var(--pico-primary-focus);
+  background: var(--c-selected-background);
+  color: var(--c-selected-color);
 }
 
 .c-button-group {
@@ -225,4 +226,146 @@ label.c-chip { width: 100%; }
   .c-row--toolbar { flex-direction: column; align-items: stretch; }
   .c-row--toolbar > .c-field { flex: 0 0 auto; }
   .c-row--toolbar > .c-actions { justify-content: flex-end; }
+}
+
+/* Palette "Graphite and amber": the only place with fixed colors (hex, in --pico-* and --c-* variables). Same selectors and order as Pico. */
+:root:not([data-theme=dark]),
+[data-theme=light] {
+  --pico-background-color: #ffffff;
+  --pico-card-background-color: #ffffff;
+  --pico-form-element-background-color: #f6f5f3;
+  --pico-form-element-active-background-color: #f6f5f3;
+  --pico-card-sectioning-background-color: #f6f5f3;
+  --pico-code-background-color: #f6f5f3;
+  --pico-table-row-stripped-background-color: #f6f5f3;
+  --pico-dropdown-background-color: #f6f5f3;
+  --pico-secondary-background: #f6f5f3;
+  --pico-form-element-border-color: #dcd9d3;
+  --pico-muted-border-color: #dcd9d3;
+  --pico-table-border-color: #dcd9d3;
+  --pico-card-border-color: #dcd9d3;
+  --pico-border-color: #dcd9d3;
+  --pico-secondary-border: #dcd9d3;
+  --pico-color: #1f1d1a;
+  --pico-form-element-color: #1f1d1a;
+  --pico-dropdown-color: #1f1d1a;
+  --pico-secondary-inverse: #1f1d1a;
+  --pico-muted-color: #625d55;
+  --pico-form-element-placeholder-color: #625d55;
+  --pico-secondary: #625d55;
+  --pico-secondary-hover: #625d55;
+  --pico-primary: #b45309;
+  --pico-primary-background: #b45309;
+  --pico-primary-border: #b45309;
+  --pico-form-element-active-border-color: #b45309;
+  --pico-primary-hover: #92400e;
+  --pico-primary-hover-background: #92400e;
+  --pico-primary-hover-border: #92400e;
+  --pico-primary-underline: #b4530980;
+  --pico-primary-hover-underline: #b4530980;
+  --pico-primary-focus: #b4530966;
+  --pico-form-element-focus-color: #b4530966;
+  --pico-primary-inverse: #ffffff;
+  --pico-secondary-hover-background: #dcd9d3;
+  --pico-secondary-hover-border: #dcd9d3;
+  --c-selected-background: #fdf3e7;
+  --c-selected-color: #92400e;
+  --c-notice-background: #166534;
+  --c-notice-color: #ffffff;
+  --c-error-background: #b91c1c;
+  --c-error-color: #ffffff;
+}
+
+@media only screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --pico-background-color: #121212;
+    --pico-card-background-color: #121212;
+    --pico-form-element-background-color: #1c1b19;
+    --pico-form-element-active-background-color: #1c1b19;
+    --pico-card-sectioning-background-color: #1c1b19;
+    --pico-code-background-color: #1c1b19;
+    --pico-table-row-stripped-background-color: #1c1b19;
+    --pico-dropdown-background-color: #1c1b19;
+    --pico-secondary-background: #1c1b19;
+    --pico-form-element-border-color: #34312c;
+    --pico-muted-border-color: #34312c;
+    --pico-table-border-color: #34312c;
+    --pico-card-border-color: #34312c;
+    --pico-border-color: #34312c;
+    --pico-secondary-border: #34312c;
+    --pico-color: #ece9e4;
+    --pico-form-element-color: #ece9e4;
+    --pico-dropdown-color: #ece9e4;
+    --pico-secondary-inverse: #ece9e4;
+    --pico-muted-color: #a39d93;
+    --pico-form-element-placeholder-color: #a39d93;
+    --pico-secondary: #a39d93;
+    --pico-secondary-hover: #a39d93;
+    --pico-primary: #f59e0b;
+    --pico-primary-background: #f59e0b;
+    --pico-primary-border: #f59e0b;
+    --pico-form-element-active-border-color: #f59e0b;
+    --pico-primary-hover: #fbbf24;
+    --pico-primary-hover-background: #fbbf24;
+    --pico-primary-hover-border: #fbbf24;
+    --pico-primary-underline: #f59e0b80;
+    --pico-primary-hover-underline: #f59e0b80;
+    --pico-primary-focus: #f59e0b66;
+    --pico-form-element-focus-color: #f59e0b66;
+    --pico-primary-inverse: #121212;
+    --pico-secondary-hover-background: #34312c;
+    --pico-secondary-hover-border: #34312c;
+    --c-selected-background: #3a2a12;
+    --c-selected-color: #fcd9a0;
+    --c-notice-background: #14532d;
+    --c-notice-color: #dcfce7;
+    --c-error-background: #7f1d1d;
+    --c-error-color: #fee2e2;
+  }
+}
+
+[data-theme=dark] {
+  --pico-background-color: #121212;
+  --pico-card-background-color: #121212;
+  --pico-form-element-background-color: #1c1b19;
+  --pico-form-element-active-background-color: #1c1b19;
+  --pico-card-sectioning-background-color: #1c1b19;
+  --pico-code-background-color: #1c1b19;
+  --pico-table-row-stripped-background-color: #1c1b19;
+  --pico-dropdown-background-color: #1c1b19;
+  --pico-secondary-background: #1c1b19;
+  --pico-form-element-border-color: #34312c;
+  --pico-muted-border-color: #34312c;
+  --pico-table-border-color: #34312c;
+  --pico-card-border-color: #34312c;
+  --pico-border-color: #34312c;
+  --pico-secondary-border: #34312c;
+  --pico-color: #ece9e4;
+  --pico-form-element-color: #ece9e4;
+  --pico-dropdown-color: #ece9e4;
+  --pico-secondary-inverse: #ece9e4;
+  --pico-muted-color: #a39d93;
+  --pico-form-element-placeholder-color: #a39d93;
+  --pico-secondary: #a39d93;
+  --pico-secondary-hover: #a39d93;
+  --pico-primary: #f59e0b;
+  --pico-primary-background: #f59e0b;
+  --pico-primary-border: #f59e0b;
+  --pico-form-element-active-border-color: #f59e0b;
+  --pico-primary-hover: #fbbf24;
+  --pico-primary-hover-background: #fbbf24;
+  --pico-primary-hover-border: #fbbf24;
+  --pico-primary-underline: #f59e0b80;
+  --pico-primary-hover-underline: #f59e0b80;
+  --pico-primary-focus: #f59e0b66;
+  --pico-form-element-focus-color: #f59e0b66;
+  --pico-primary-inverse: #121212;
+  --pico-secondary-hover-background: #34312c;
+  --pico-secondary-hover-border: #34312c;
+  --c-selected-background: #3a2a12;
+  --c-selected-color: #fcd9a0;
+  --c-notice-background: #14532d;
+  --c-notice-color: #dcfce7;
+  --c-error-background: #7f1d1d;
+  --c-error-color: #fee2e2;
 }

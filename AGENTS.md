@@ -38,8 +38,14 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Para actualizarlo: cambiar el archivo, la versión en `README.md` y la prueba de versión en
   `tests/web/test_layout_web.py`.
 - Los estilos propios viven en `web/static/components.css` (sin `<style>` en `base.html`), se enlazan
-  después de Pico, sus clases nuevas llevan el prefijo `c-` y solo usan variables `--pico-*` (el
-  tema claro/oscuro sigue al sistema), sin colores fijos.
+  después de Pico, sus clases nuevas llevan el prefijo `c-` y solo usan variables (el tema
+  claro/oscuro sigue al sistema).
+- La paleta "Grafito y ámbar" vive en el bloque "Palette" al final de `components.css`, con los
+  selectores de tema de Pico (`:root:not([data-theme=dark]), [data-theme=light]`, la media query
+  `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`). Es el único
+  lugar con colores fijos: hex de 6 u 8 dígitos y solo en variables `--pico-*` o `--c-*`. Ninguna
+  regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
+  cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`.
 - `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
   la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
   escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
