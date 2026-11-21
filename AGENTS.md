@@ -107,10 +107,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `ORDER BY` lo agrega la app. La ventana de Sincronizar es `PROJECT_PEOPLE_WINDOW_DAYS`
   (su valor vive en `jira/jql.py`).
 - `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
-  `validate_jql`, `list_assignable_users` (lectura, `GET`; la clave del proyecto
-  va como parámetro de consulta y se valida con `PROJECT_KEY_PATTERN`) y `list_project_assignees`
-  (lectura, `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la
-  paginación). No se agregan métodos que escriban en Jira.
+  `validate_jql` y `list_project_assignees` (lectura, `POST` a la búsqueda con
+  `fields=["assignee"]`; comparte con `search_issues` la paginación). No se agregan métodos que
+  escriban en Jira.
 - `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
   configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
   `tests/jira_fakes.py`). Al arrancar se valida la JQL base; un fallo no detiene la app.

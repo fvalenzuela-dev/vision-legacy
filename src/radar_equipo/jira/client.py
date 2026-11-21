@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from radar_equipo.config import INVALID_PROJECT_KEY_MESSAGE, PROJECT_KEY_PATTERN, Settings
+from radar_equipo.config import Settings
 from radar_equipo.jira.jql import build_project_assignees_jql
 from radar_equipo.messages import (
     JIRA_AUTH_MESSAGE,
@@ -30,7 +30,6 @@ logger = logging.getLogger(__name__)
 
 SEARCH_PATH = "/rest/api/3/search/jql"
 PARSE_PATH = "/rest/api/3/jql/parse"
-ASSIGNABLE_USERS_PATH = "/rest/api/3/user/assignable/search"
 SEARCH_FIELDS = [
     "summary",
     "status",
@@ -44,8 +43,6 @@ PROBE_FIELDS = SEARCH_FIELDS[:1]
 ASSIGNEE_FIELDS = ["assignee"]
 PAGE_SIZE = 100
 MAX_PAGES = 20
-ASSIGNABLE_PAGE_SIZE = 100
-MAX_USER_PAGES = 20
 PROBE_PAGE_SIZE = 1
 VALIDATION_MODE = "strict"
 ATLASSIAN_ACCOUNT_TYPE = "atlassian"
@@ -426,48 +423,6 @@ class JiraClient:
         except JiraQueryError as error:
             return JqlValidation(valid=False, errors=list(error.messages))
         return JqlValidation(valid=True, errors=[])
-
-    def list_assignable_users(self, project_key: str) -> ProjectUsers:
-        """List the people assignable in a project, keeping only ``atlassian`` accounts.
-
-        Unverified assumption: ``GET /rest/api/3/user/assignable/search`` accepts ``project``,
-        ``startAt`` and ``maxResults`` and answers a plain JSON list without a total. Pages of
-        ``ASSIGNABLE_PAGE_SIZE`` raw items are requested until one comes back shorter, up to
-        ``MAX_USER_PAGES`` pages. The project key travels as a query parameter, never in a JQL.
-
-        Args:
-            project_key: Jira project key; must match ``PROJECT_KEY_PATTERN``.
-
-        Returns:
-            The distinct people found and whether the page cap cut the list short.
-
-        Raises:
-            ValueError: If ``project_key`` is not a valid project key (no request is made).
-            JiraAuthError: If Jira rejects the login.
-            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
-        """
-        if not PROJECT_KEY_PATTERN.fullmatch(project_key):
-            raise ValueError(INVALID_PROJECT_KEY_MESSAGE)
-        users: dict[str, JiraUser] = {}
-        for page_index in range(MAX_USER_PAGES):
-            response = self._request(
-                "GET",
-                ASSIGNABLE_USERS_PATH,
-                params={
-                    "project": project_key,
-                    "startAt": page_index * ASSIGNABLE_PAGE_SIZE,
-                    "maxResults": ASSIGNABLE_PAGE_SIZE,
-                },
-            )
-            data = _json_body(response)
-            if not isinstance(data, list):
-                raise _unavailable(JIRA_MALFORMED_REASON)
-            for user in map(_parse_user, data):
-                if user is not None:
-                    users.setdefault(user.account_id, user)
-            if len(data) < ASSIGNABLE_PAGE_SIZE:
-                return ProjectUsers(users=list(users.values()), truncated=False)
-        return ProjectUsers(users=list(users.values()), truncated=True)
 
     def list_project_assignees(self, project_key: str) -> ProjectUsers:
         """List the people assigned to recent issues of a project (``atlassian`` accounts only).

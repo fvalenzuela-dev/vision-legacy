@@ -251,7 +251,7 @@ def test_jira_connection(
 def sync_jira_people(
     request: Request, session: SessionDep, settings: SettingsDep, client: JiraClientDep
 ) -> Response:
-    """Create or update people from the assignable users of the Jira project.
+    """Create or update people from those assigned to recent tickets of the Jira project.
 
     Jira is not called when it is not configured or ``JIRA_PROJECT`` is missing.
     """
@@ -260,14 +260,14 @@ def sync_jira_people(
     if settings.jira_project is None:
         return _render_settings(request, session, ui_messages.SYNC_NO_PROJECT_TEXT)
     try:
-        assignable = client.list_assignable_users(settings.jira_project)
+        assignees = client.list_project_assignees(settings.jira_project)
     except JiraError as error:
         message = error_text(classify_error(error), failure_message(error))
         return _render_settings(request, session, message)
-    result = people_sync.sync_people(session, assignable.users)
+    result = people_sync.sync_people(session, assignees.users)
     notice = ui_messages.sync_result_text(
         result.created, result.updated, result.unchanged, result.skipped
     )
-    if assignable.truncated:
+    if assignees.truncated:
         notice = f"{notice} {ui_messages.SYNC_TRUNCATED_TEXT}"
     return _render_settings(request, session, notice=notice)

@@ -32,7 +32,7 @@ Todas las variables son opcionales:
 | `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
 | `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
 | `JIRA_JQL` | JQL base de las incidencias, sin `ORDER BY` | sin definir |
-| `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignables se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
+| `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
 | `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
@@ -153,10 +153,11 @@ JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el 
 actividades y las estadísticas funcionan igual con Jira caído o sin configurar.
 
 **Sincronizar personas:** en **Configuración**, sección Jira, el botón **Sincronizar personas
-desde Jira** (`POST /settings/jira/sync`) lee los usuarios asignables del proyecto `JIRA_PROJECT`
-(solo lectura: `GET /rest/api/3/user/assignable/search`) y muestra cuántas personas se crearon
-(inactivas), actualizaron, quedaron sin cambios u omitidas. Sin Jira o sin `JIRA_PROJECT` avisa y
-no llama a Jira; si se alcanza el tope de páginas, lo indica.
+desde Jira** (`POST /settings/jira/sync`) lee las personas asignadas a tickets del proyecto
+`JIRA_PROJECT` actualizados en los últimos 90 días (solo lectura: `POST /rest/api/3/search/jql`) y
+muestra cuántas personas se crearon (inactivas), actualizaron, quedaron sin cambios u omitidas.
+Quien no tuvo tickets en esa ventana no llega, y las personas ya existentes nunca se borran. Sin
+Jira o sin `JIRA_PROJECT` avisa y no llama a Jira; si se alcanza el tope de páginas, lo indica.
 
 ## Datos
 
