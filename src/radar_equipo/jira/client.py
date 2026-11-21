@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from radar_equipo.config import Settings
+from radar_equipo.config import INVALID_PROJECT_KEY_MESSAGE, PROJECT_KEY_PATTERN, Settings
 from radar_equipo.messages import (
     JIRA_AUTH_MESSAGE,
     JIRA_MALFORMED_REASON,
@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 SEARCH_PATH = "/rest/api/3/search/jql"
 PARSE_PATH = "/rest/api/3/jql/parse"
 USERS_PATH = "/rest/api/3/user/search"
+ASSIGNABLE_USERS_PATH = "/rest/api/3/user/assignable/search"
 SEARCH_FIELDS = [
     "summary",
     "status",
@@ -42,6 +43,9 @@ PROBE_FIELDS = SEARCH_FIELDS[:1]
 PAGE_SIZE = 100
 MAX_PAGES = 20
 USER_PAGE_SIZE = 20
+ASSIGNABLE_PAGE_SIZE = 100
+MAX_USER_PAGES = 20
+EMAIL_MAX_LENGTH = 254
 PROBE_PAGE_SIZE = 1
 VALIDATION_MODE = "strict"
 ATLASSIAN_ACCOUNT_TYPE = "atlassian"
@@ -115,6 +119,14 @@ class JiraUser(BaseModel):
 
     account_id: str
     display_name: str
+    email: str | None = None
+
+
+class AssignableUsers(BaseModel):
+    """People who can be assigned issues in a project and whether the page cap cut the list."""
+
+    users: list[JiraUser]
+    truncated: bool
 
 
 class SearchResult(BaseModel):
@@ -188,12 +200,23 @@ def _parse_issue(raw: Any) -> JiraIssue:
         raise _unavailable(JIRA_MALFORMED_REASON) from error
 
 
+def _parse_email(raw: Any) -> str | None:
+    """Return a usable ``emailAddress`` or ``None`` if it is missing, blank or too long."""
+    if not isinstance(raw, str) or not raw or len(raw) > EMAIL_MAX_LENGTH:
+        return None
+    return raw
+
+
 def _parse_user(raw: Any) -> JiraUser | None:
     """Convert a raw Jira user; non-Atlassian accounts give ``None``."""
     try:
         if raw.get("accountType") != ATLASSIAN_ACCOUNT_TYPE:
             return None
-        return JiraUser(account_id=raw["accountId"], display_name=raw["displayName"])
+        return JiraUser(
+            account_id=raw["accountId"],
+            display_name=raw["displayName"],
+            email=_parse_email(raw.get("emailAddress")),
+        )
     except (KeyError, TypeError, AttributeError, ValidationError) as error:
         raise _unavailable(JIRA_MALFORMED_REASON) from error
 
@@ -393,3 +416,45 @@ class JiraClient:
             raise _unavailable(JIRA_MALFORMED_REASON)
         users = (_parse_user(raw) for raw in data)
         return [user for user in users if user is not None]
+
+    def list_assignable_users(self, project_key: str) -> AssignableUsers:
+        """List the people assignable in a project, keeping only ``atlassian`` accounts.
+
+        Unverified assumption: ``GET /rest/api/3/user/assignable/search`` accepts ``project``,
+        ``startAt`` and ``maxResults`` and answers a plain JSON list without a total. Pages of
+        ``ASSIGNABLE_PAGE_SIZE`` raw items are requested until one comes back shorter, up to
+        ``MAX_USER_PAGES`` pages. The project key travels as a query parameter, never in a JQL.
+
+        Args:
+            project_key: Jira project key; must match ``PROJECT_KEY_PATTERN``.
+
+        Returns:
+            The distinct people found and whether the page cap cut the list short.
+
+        Raises:
+            ValueError: If ``project_key`` is not a valid project key (no request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
+        """
+        if not PROJECT_KEY_PATTERN.fullmatch(project_key):
+            raise ValueError(INVALID_PROJECT_KEY_MESSAGE)
+        users: dict[str, JiraUser] = {}
+        for page_index in range(MAX_USER_PAGES):
+            response = self._request(
+                "GET",
+                ASSIGNABLE_USERS_PATH,
+                params={
+                    "project": project_key,
+                    "startAt": page_index * ASSIGNABLE_PAGE_SIZE,
+                    "maxResults": ASSIGNABLE_PAGE_SIZE,
+                },
+            )
+            data = _json_body(response)
+            if not isinstance(data, list):
+                raise _unavailable(JIRA_MALFORMED_REASON)
+            for user in map(_parse_user, data):
+                if user is not None:
+                    users.setdefault(user.account_id, user)
+            if len(data) < ASSIGNABLE_PAGE_SIZE:
+                return AssignableUsers(users=list(users.values()), truncated=False)
+        return AssignableUsers(users=list(users.values()), truncated=True)

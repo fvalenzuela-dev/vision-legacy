@@ -92,7 +92,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el `ORDER BY` lo agrega
   la app.
 - `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
-  `validate_jql` y `search_users`. No se agregan métodos que escriban en Jira.
+  `validate_jql`, `search_users` y `list_assignable_users` (lectura, `GET`; la clave del proyecto va como
+  parámetro de consulta y se valida con `PROJECT_KEY_PATTERN`). No se agregan métodos que escriban en Jira.
 - `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
   configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
   `tests/jira_fakes.py`). Al arrancar se valida la JQL base; un fallo no detiene la app.

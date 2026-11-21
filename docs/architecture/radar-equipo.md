@@ -142,7 +142,7 @@ La JQL final es siempre:
   - Tope de páginas (p. ej., 20 × 100 tickets) para cortar si un token se repite o el filtro es demasiado amplio. Si se alcanza el tope, se muestra un aviso.
 - **Reparto:** `assignee` nulo → "Sin asignar"; `accountId` mapeado → la sección de la persona; sin mapeo → "Asignadas a personas fuera del catálogo".
 
-**Mapeo persona ↔ Jira.** La columna `persona.jira_account_id` se completa buscando con `GET /rest/api/3/user/search?query=…` o pegando el `accountId` a mano (Jira puede ocultar el correo por privacidad).
+**Mapeo persona ↔ Jira.** La columna `persona.jira_account_id` se completa sincronizando por proyecto (`JIRA_PROJECT`) con `GET /rest/api/3/user/assignable/search?project=…`: las personas nuevas nacen inactivas y se actualizan por `accountId` (Jira puede ocultar el correo por privacidad).
 
 **Caché por filtro.**
 
@@ -159,7 +159,7 @@ La JQL final es siempre:
 - Se muestra el último snapshot válido de esa clave con un aviso de antigüedad.
 - El registro de actividades y las estadísticas propias nunca dependen de Jira.
 
-**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()`, `validar_jql()` y `buscar_usuarios()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
+**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()`, `validar_jql()`, `buscar_usuarios()` y `listar_usuarios_asignables()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
 
 ### Modelo de datos (MVP)
 
@@ -345,5 +345,6 @@ No quedan decisiones bloqueantes para el MVP. Lo que falta confirmar es técnico
 - Que `--strict-mcp-config` sin `--mcp-config` deje la sesión sin servidores MCP (por las dudas, también se usa `--disallowedTools "mcp__*"`).
 - Endpoint de validación de JQL de Jira Cloud (`/rest/api/3/jql/parse`) y su comportamiento actual.
 - Comportamiento de `nextPageToken` en `POST /rest/api/3/search/jql` (hay reportes comunitarios de tokens repetidos) y parámetros de `GET /rest/api/3/user/search`.
+- Que `GET /rest/api/3/user/assignable/search` acepte `project`, `startAt` y `maxResults` y devuelva una lista JSON sin total (hipótesis de `list_assignable_users`; se verifica con el Jira real en la prueba manual de la etapa 14).
 - Disponibilidad de API tokens con alcance limitado en la organización de Jira Cloud.
 - Wheels de todas las dependencias para Python 3.15; versiones vigentes de `uv`, Jinja2, HTMX y `uvicorn`.
