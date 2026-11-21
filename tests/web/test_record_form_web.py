@@ -222,6 +222,54 @@ def test_issue_key_is_added_to_a_copied_record(new_client: ClientFactory, sessio
     assert 'value="PROJ-2"' in response.text
 
 
+def test_issue_key_already_in_a_copied_record_is_not_duplicated(
+    new_client: ClientFactory, session: Session
+):
+    client = new_client()
+    person = catalog.create_person(session, "Ana Pérez")
+    original = records.create_record(
+        session,
+        records.RecordInput(
+            kind=records.RecordKind.MEETING,
+            duration_min=15,
+            person_ids=[person.id],
+            description="Base",
+            issues=[records.IssueLink(issue_key="PROJ-7", relation=records.IssueRelation.BLOCKED)],
+        ),
+    )
+
+    response = client.get(FORM_PATH, params={"from_record": original.id, "issue_key": "proj-7"})
+
+    assert response.text.count('value="PROJ-7"') == 1
+    assert 'value="blocked" selected' in response.text
+
+
+def test_issue_key_is_not_added_when_the_copied_record_has_the_maximum_issues(
+    new_client: ClientFactory, session: Session
+):
+    client = new_client()
+    person = catalog.create_person(session, "Ana Pérez")
+    issue_keys = [f"PROJ-{number}" for number in range(1, records.MAX_ISSUES + 1)]
+    original = records.create_record(
+        session,
+        records.RecordInput(
+            kind=records.RecordKind.MEETING,
+            duration_min=15,
+            person_ids=[person.id],
+            description="Full",
+            issues=[
+                records.IssueLink(issue_key=key, relation=records.IssueRelation.RELATED)
+                for key in issue_keys
+            ],
+        ),
+    )
+
+    response = client.get(FORM_PATH, params={"from_record": original.id, "issue_key": "NEW-1"})
+
+    assert 'value="NEW-1"' not in response.text
+    assert response.text.count('name="issue_key"') == records.MAX_ISSUES
+
+
 def test_post_valid_form_saves_the_record_and_redirects(
     new_client: ClientFactory, session: Session, app_url: str
 ):
