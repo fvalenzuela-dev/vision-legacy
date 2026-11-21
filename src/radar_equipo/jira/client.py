@@ -1,6 +1,6 @@
 """Read-only Jira Cloud client.
 
-The client exposes only searches and validations. Nothing here writes to Jira, and the API token
+The client exposes only searches. Nothing here writes to Jira, and the API token
 is never logged, shown in an error message or included in a ``repr``.
 """
 
@@ -29,7 +29,6 @@ from radar_equipo.models import EMAIL_MAX_LENGTH
 logger = logging.getLogger(__name__)
 
 SEARCH_PATH = "/rest/api/3/search/jql"
-PARSE_PATH = "/rest/api/3/jql/parse"
 SEARCH_FIELDS = [
     "summary",
     "status",
@@ -39,12 +38,9 @@ SEARCH_FIELDS = [
     "updated",
     "resolutiondate",
 ]
-PROBE_FIELDS = SEARCH_FIELDS[:1]
 ASSIGNEE_FIELDS = ["assignee"]
 PAGE_SIZE = 100
 MAX_PAGES = 20
-PROBE_PAGE_SIZE = 1
-VALIDATION_MODE = "strict"
 ATLASSIAN_ACCOUNT_TYPE = "atlassian"
 MAX_ATTEMPTS = 2
 DEFAULT_RETRY_WAIT_S = 2
@@ -54,7 +50,6 @@ RATE_LIMIT_STATUS = 429
 SERVER_ERROR_STATUS = 500
 BAD_REQUEST_STATUS = 400
 AUTH_STATUSES = frozenset({401, 403})
-FALLBACK_PARSE_STATUSES = frozenset({404, 405})
 RETRY_LOG_MESSAGE = "Jira request failed (%s); retrying once"
 
 type Sleep = Callable[[float], None]
@@ -131,13 +126,6 @@ class SearchResult(BaseModel):
 
     issues: list[JiraIssue]
     truncated: bool
-
-
-class JqlValidation(BaseModel):
-    """Outcome of validating a JQL."""
-
-    valid: bool
-    errors: list[str]
 
 
 def _unavailable(reason: str) -> JiraUnavailableError:
@@ -282,7 +270,6 @@ class JiraClient:
         *,
         json: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
-        accepted: frozenset[int] = frozenset(),
     ) -> httpx.Response:
         """Send a request with at most one retry on network errors, ``5xx`` and ``429``.
 
@@ -291,10 +278,9 @@ class JiraClient:
             path: Path below the Jira site.
             json: JSON body.
             params: Query string parameters.
-            accepted: Extra statuses returned to the caller instead of raising.
 
         Returns:
-            A successful response or one whose status is in ``accepted``.
+            The successful response.
 
         Raises:
             JiraAuthError: On ``401``/``403``.
@@ -311,7 +297,7 @@ class JiraClient:
                 reason = JIRA_NETWORK_REASON
                 cause: Exception = error
             else:
-                if response.is_success or response.status_code in accepted:
+                if response.is_success:
                     return response
                 if response.status_code in AUTH_STATUSES:
                     raise JiraAuthError(JIRA_AUTH_MESSAGE)
@@ -385,44 +371,6 @@ class JiraClient:
             seen_tokens.add(token)
             body = {**body, "nextPageToken": token}
         return parsed, True
-
-    def validate_jql(self, jql: str) -> JqlValidation:
-        """Validate a JQL with Jira's parser, or with a one-result search if it is unavailable.
-
-        Args:
-            jql: JQL to validate.
-
-        Returns:
-            Whether the JQL is valid and, if not, Jira's error messages.
-
-        Raises:
-            JiraAuthError: If Jira rejects the login.
-            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
-        """
-        response = self._request(
-            "POST",
-            PARSE_PATH,
-            json={"queries": [jql]},
-            params={"validation": VALIDATION_MODE},
-            accepted=FALLBACK_PARSE_STATUSES,
-        )
-        if not response.is_success:
-            return self._validate_by_search(jql)
-        data = _json_body(response)
-        try:
-            errors = [str(text) for text in data["queries"][0].get("errors", [])]
-        except (KeyError, IndexError, TypeError, AttributeError) as error:
-            raise _unavailable(JIRA_MALFORMED_REASON) from error
-        return JqlValidation(valid=not errors, errors=errors)
-
-    def _validate_by_search(self, jql: str) -> JqlValidation:
-        """Validate a JQL by running it with ``maxResults=1``."""
-        body = {"jql": jql, "fields": PROBE_FIELDS, "maxResults": PROBE_PAGE_SIZE}
-        try:
-            self._request("POST", SEARCH_PATH, json=body)
-        except JiraQueryError as error:
-            return JqlValidation(valid=False, errors=list(error.messages))
-        return JqlValidation(valid=True, errors=[])
 
     def list_project_assignees(self, project_key: str) -> ProjectUsers:
         """List the people assigned to recent issues of a project (``atlassian`` accounts only).

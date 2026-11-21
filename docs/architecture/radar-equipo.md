@@ -160,7 +160,7 @@ La JQL final es siempre:
 - Se muestra el último snapshot válido de esa clave con un aviso de antigüedad.
 - El registro de actividades y las estadísticas propias nunca dependen de Jira.
 
-**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()`, `validar_jql()` y `listar_asignados_del_proyecto()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
+**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()` y `listar_asignados_del_proyecto()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
 
 ### Modelo de datos (MVP)
 
@@ -344,7 +344,6 @@ No quedan decisiones bloqueantes para el MVP. Lo que falta confirmar es técnico
 - Que `--settings '{"disableAllHooks": true}'` desactive en una ejecución los hooks definidos en `~/.claude/settings.json`, y cómo interactúa con la configuración administrada (prueba de arranque en la fase 2).
 - Que `--json-schema` funcione con `--tools ""`. Plan B: pedir el JSON en `result` y validarlo con Pydantic.
 - Que `--strict-mcp-config` sin `--mcp-config` deje la sesión sin servidores MCP (por las dudas, también se usa `--disallowedTools "mcp__*"`).
-- Endpoint de validación de JQL de Jira Cloud (`/rest/api/3/jql/parse`) y su comportamiento actual.
 - Comportamiento de `nextPageToken` en `POST /rest/api/3/search/jql` (hay reportes comunitarios de tokens repetidos).
 - ~~Que `GET /rest/api/3/user/assignable/search` acepte `project`, `startAt` y `maxResults` y devuelva una lista JSON sin total.~~ Descartada el 2026-11-21: el endpoint responde como se supuso, pero devuelve a quien *puede* recibir tickets, que en el sitio del usuario es casi todo el sitio. La fuente pasó a ser las personas asignadas a tickets recientes del proyecto (búsqueda JQL, ventana de 90 días).
 - Disponibilidad de API tokens con alcance limitado en la organización de Jira Cloud.
