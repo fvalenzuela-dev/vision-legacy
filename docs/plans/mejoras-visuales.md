@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/mejoras-visuales` (ya existe, creada desde `main` en `90305eb`)
 **Fecha:** 2026-11-21
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -230,7 +230,7 @@ La ruta arma `totals` con `stats.period_totals(report)` y `ticket_total` con el 
 - Documentación al día: `README.md` ("Uso", Estadísticas) describe las tarjetas. `AGENTS.md` sin cambios: la regla ya está desde la etapa 3.
 
 ### Etapa 5 — Ajustes de las demás pantallas para Pico y revisión visual
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** hacemos ajustes mínimos de marcado para que Pico se vea bien en todas las pantallas, sin cambiar comportamiento:
@@ -304,3 +304,4 @@ Aprobadas por el usuario, todas según la recomendación:
 - Tanda 1 (E1, E2) · base `8959640` · E1 APROBADA (reviewer 0.87, test-reviewer 0.93) · E2 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. El commit `36c44c9` quedó sin estos estados por un fallo del script; se completan en el commit siguiente, que es la base de la tanda 2.
 - Tanda 2 (E3) · base `5c318de` · E3 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: docstrings de una línea en `all_tickets`/`ticket_total`; falta prueba de `ticket_total` con vista truncada.
 - Tanda 3 (E4) · base `4ebfc8d` · E4 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. Desvío aceptado: campo de contexto `ticket_label` (etiqueta con fechas del rango). Menores: la prueba del truncado fija 2 por un issue repetido del fake (el cliente no deduplica por `issue_key`, preexistente); falta prueba de Jira OK con 0 tickets. Se corrigen en la tanda 4 con ámbito E4.
+- Tanda 4 (E5) · base `47f5cb0` · E5 APROBADA (reviewer 0.88, test-reviewer 0.93) · revisión visual del usuario aprobada (2026-11-21) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E4 (`1ceb93c`). Menor pendiente: `div role="group"` dentro de `<p>` en `record_form.html`, se corrige a continuación por el camino directo.
