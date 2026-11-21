@@ -73,6 +73,12 @@ CONTRAST_PAIRS = [
 ]
 TRANSLUCENT_VARIABLES = ["--pico-secondary-focus", "--pico-text-selection-color"]
 EIGHT_DIGIT_HEX_PATTERN = re.compile(r"^#[0-9a-fA-F]{8}$")
+SHADOW_VARIABLE = "--pico-card-box-shadow"
+SHADOW_LAYER_PATTERN = re.compile(r"^0 (\d+)px (\d+)px (#[0-9a-fA-F]{8})$")
+MAX_SHADOW_OFFSET_PX = 2
+MAX_SHADOW_BLUR_PX = 6
+MAX_SHADOW_LAYERS = 3
+SHADOW_TONES = {LIGHT: "#1f1d1a", DARK: "#000000"}
 
 
 def read_css() -> str:
@@ -191,4 +197,36 @@ def test_every_palette_value_is_a_six_or_eight_digit_hex():
 
     for name, declared in blocks.items():
         for variable, value in declared.items():
-            assert HEX_PATTERN.match(value), (name, variable, value)
+            if variable != SHADOW_VARIABLE:
+                assert HEX_PATTERN.match(value), (name, variable, value)
+
+
+def shadow_layers(block: str) -> list[re.Match[str]]:
+    """Return the parsed layers of the card shadow declared by ``block``."""
+    value = parse_blocks()[block].get(SHADOW_VARIABLE, "")
+    matches = [SHADOW_LAYER_PATTERN.match(layer.strip()) for layer in value.split(",")]
+    assert value
+    assert all(matches), (block, value)
+    return [match for match in matches if match]
+
+
+@pytest.mark.parametrize("block", BLOCK_PATTERNS)
+def test_card_shadow_is_short_with_eight_digit_hex_layers_in_the_four_contexts(block):
+    layers = shadow_layers(block)
+
+    assert 1 <= len(layers) <= MAX_SHADOW_LAYERS
+    for layer in layers:
+        assert int(layer[1]) <= MAX_SHADOW_OFFSET_PX
+        assert int(layer[2]) <= MAX_SHADOW_BLUR_PX
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_card_shadow_uses_the_graphite_tone_of_its_theme_translucent(theme):
+    for block in THEME_BLOCKS[theme]:
+        for layer in shadow_layers(block):
+            assert layer[3].lower().startswith(SHADOW_TONES[theme])
+            assert layer[3].lower() != SHADOW_TONES[theme] + "ff"
+
+
+def test_card_shadow_is_the_same_in_media_dark_and_data_theme_dark():
+    assert parse_blocks()["media"][SHADOW_VARIABLE] == parse_blocks()["dark"][SHADOW_VARIABLE]
