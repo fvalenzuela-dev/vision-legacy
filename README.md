@@ -55,12 +55,11 @@ las áreas no se borran: se desactivan, y los registros anteriores conservan su 
 
 Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
 (`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
-15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el área (escriba o elija
-de la lista; un nombre que no existe da error), el solicitante, el impacto, la descripción y hasta
-10 issues de Jira con su relación. Al guardar, el formulario queda vacío con el aviso de éxito; si
-hay errores, se conservan los valores ingresados. Para precargar un issue use
+15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el solicitante, el
+impacto, la descripción y hasta 10 issues de Jira con su relación. Al guardar, el formulario queda
+vacío con el aviso de éxito; si hay errores, se conservan los valores ingresados. Para precargar un issue use
 `/records/new?issue_key=PROJ-123`; para **duplicar un registro**, `/records/new?from_record=<id>`
-(copia tipo, personas, área, issues y descripción, con la fecha de hoy).
+(copia tipo, personas, issues y descripción, con la fecha de hoy).
 
 Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
 página por rango de fechas, tipo, persona e issue, y se pagina de a 50. Cada fila tiene

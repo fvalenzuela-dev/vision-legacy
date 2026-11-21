@@ -38,15 +38,6 @@
   </fieldset>
 
   <p>
-    <label>{{ ui.AREA_LABEL }}
-      <input name="area" value="{{ form.area }}" list="areas-list" autocomplete="off">
-    </label>
-    <datalist id="areas-list">
-      {% for area in areas %}<option value="{{ area.name }}">{% endfor %}
-    </datalist>
-  </p>
-
-  <p>
     <label>{{ ui.REQUESTER_LABEL }}
       <input name="requester" value="{{ form.requester }}">
     </label>

@@ -8,7 +8,6 @@ DUPLICATE_JIRA_ACCOUNT_MESSAGE = "That Jira account is already assigned to anoth
 INVALID_JIRA_ACCOUNT_MESSAGE = "Jira account id must not be blank"
 NOT_FOUND_MESSAGE = "Catalog entry not found"
 INVALID_PERSON_MESSAGE = "Every person must exist and be active"
-INVALID_AREA_MESSAGE = "The area must exist and be active"
 INVALID_ISSUE_KEY_MESSAGE = "Issue key must look like PROJ-123"
 DUPLICATE_ISSUE_KEY_MESSAGE = "Issue keys must not repeat"
 INVALID_PAGE_MESSAGE = "Page must be 1 or greater"

@@ -48,7 +48,6 @@ DURATION_SHORTCUTS = ((15, "15 min"), (30, "30 min"), (60, "1 h"), (120, "2 h"))
 DURATION_SHORTCUTS_LABEL = "Duraciones frecuentes"
 PEOPLE_LEGEND = "Personas"
 NO_ACTIVE_PEOPLE_TEXT = "No hay personas activas: agréguelas en Configuración."
-AREA_LABEL = "Área"
 REQUESTER_LABEL = "Solicitante"
 IMPACT_LABEL = "Impacto"
 DESCRIPTION_LABEL = "Descripción"
@@ -71,7 +70,6 @@ INVALID_DURATION_ERROR = (
 )
 NO_PERSON_ERROR = "Seleccione al menos una persona."
 INACTIVE_PERSON_ERROR = "Seleccione solo personas activas."
-INVALID_AREA_ERROR = "El área no existe o está inactiva. Elija una de la lista."
 INVALID_REQUESTER_ERROR = f"El solicitante puede tener hasta {REQUESTER_MAX_LENGTH} caracteres."
 INVALID_IMPACT_ERROR = f"El impacto puede tener hasta {IMPACT_MAX_LENGTH} caracteres."
 INVALID_DESCRIPTION_ERROR = (

@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session
 from radar_equipo.domain.catalog import CatalogError, NotFoundError
 from radar_equipo.messages import (
     DUPLICATE_ISSUE_KEY_MESSAGE,
-    INVALID_AREA_MESSAGE,
     INVALID_ISSUE_KEY_MESSAGE,
     INVALID_PAGE_MESSAGE,
     INVALID_PERSON_MESSAGE,
@@ -29,7 +28,6 @@ from radar_equipo.models import (
     MAX_DURATION_MIN,
     MIN_DURATION_MIN,
     REQUESTER_MAX_LENGTH,
-    Area,
     Person,
     Record,
     RecordIssue,
@@ -50,10 +48,6 @@ ISSUE_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]+-[1-9][0-9]*")
 
 class InvalidPersonError(CatalogError):
     """Raised when a person of a record does not exist or is inactive."""
-
-
-class InvalidAreaError(CatalogError):
-    """Raised when the area of a record does not exist or is inactive."""
 
 
 class RecordKind(StrEnum):
@@ -119,7 +113,6 @@ class RecordInput(BaseModel):
     date: dt.date | None = None
     duration_min: Annotated[int, Field(ge=MIN_DURATION_MIN, le=MAX_DURATION_MIN)]
     person_ids: Annotated[list[int], Field(min_length=1)]
-    area_id: int | None = None
     requester: Annotated[
         Annotated[str, Field(max_length=REQUESTER_MAX_LENGTH)] | None,
         BeforeValidator(_blank_to_none),
@@ -179,17 +172,6 @@ def _ensure_people_are_valid(
             raise InvalidPersonError(INVALID_PERSON_MESSAGE)
 
 
-def _ensure_area_is_valid(
-    session: Session, area_id: int | None, current_area_id: int | None
-) -> None:
-    """Raise ``InvalidAreaError`` unless the area is empty, unchanged or exists and is active."""
-    if area_id is None or area_id == current_area_id:
-        return
-    area = session.get(Area, area_id)
-    if area is None or not area.active:
-        raise InvalidAreaError(INVALID_AREA_MESSAGE)
-
-
 def _replace_links(session: Session, record: Record, data: RecordInput) -> None:
     """Replace the people and issue links of a record with those of ``data``."""
     session.execute(delete(RecordPerson).where(RecordPerson.record_id == record.id))
@@ -205,7 +187,6 @@ def _apply_fields(record: Record, data: RecordInput) -> None:
     """Copy the scalar fields of ``data`` into ``record`` (the date is handled by the caller)."""
     record.kind = data.kind.value
     record.duration_min = data.duration_min
-    record.area_id = data.area_id
     record.requester = data.requester
     record.impact = data.impact
     record.description = data.description
@@ -224,10 +205,8 @@ def create_record(session: Session, data: RecordInput, clock: Clock = utc_now) -
 
     Raises:
         InvalidPersonError: If a person does not exist or is inactive.
-        InvalidAreaError: If the area does not exist or is inactive.
     """
     _ensure_people_are_valid(session, data.person_ids, already_linked=set())
-    _ensure_area_is_valid(session, data.area_id, current_area_id=None)
     now = clock()
     record = Record(date=data.date or santiago_today(clock), created_at=now, updated_at=now)
     _apply_fields(record, data)
@@ -243,8 +222,9 @@ def update_record(
 ) -> Record:
     """Replace the data of a record.
 
-    People and the area that the record already had are kept even if they were deactivated
-    since. A ``date`` of ``None`` keeps the current date.
+    People that the record already had are kept even if they were deactivated since. Columns
+    that ``RecordInput`` does not carry are left untouched. A ``date`` of ``None`` keeps the
+    current date.
 
     Args:
         session: Database session.
@@ -258,14 +238,12 @@ def update_record(
     Raises:
         NotFoundError: If the record does not exist or was deleted.
         InvalidPersonError: If a new person does not exist or is inactive.
-        InvalidAreaError: If a new area does not exist or is inactive.
     """
     record = _get_active_record(session, record_id)
     linked = set(
         session.scalars(select(RecordPerson.person_id).where(RecordPerson.record_id == record.id))
     )
     _ensure_people_are_valid(session, data.person_ids, already_linked=linked)
-    _ensure_area_is_valid(session, data.area_id, current_area_id=record.area_id)
     _apply_fields(record, data)
     record.date = data.date or record.date
     record.updated_at = clock()
