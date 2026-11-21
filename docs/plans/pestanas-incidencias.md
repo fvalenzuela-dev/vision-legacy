@@ -69,7 +69,7 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 ## Etapas
 
 ### Etapa 1 — Pestañas calculadas en el dominio
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos `IncidentTabKind`, `IncidentTab` e `incident_tabs(view)` en `jira/incidents.py`, según la decisión 1. Es una función pura sobre una `IncidentsView` ya repartida: no consulta la base ni Jira. La pantalla aún no la usa.
@@ -111,7 +111,7 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 - Documentación al día: `AGENTS.md`, "Dominio", describe `incident_tabs`.
 
 ### Etapa 2 — Macro `tabs` y sus estilos
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos la macro `tabs(legend, name, items)` a `components/forms.html` (decisión 3) y las clases `c-tabs`, `c-tabs__radio`, `c-tabs__tab` y `c-tabs__panel` a `components.css` (decisión 4), antes del bloque "Palette". Es reutilizable: no sabe nada de Jira.
@@ -228,4 +228,5 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 - Cambiar la paleta o agregar tokens nuevos.
 
 ## Bitácora
-<!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261121_pestanas-incidencias.md`.
+- Tanda 1 (base `4ca3621`): E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.88, test-reviewer 0.90) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: la aserción de escape `>= 3` de `tabs` es débil (mejor aserciones puntuales en `legend`, `label` y panel); `UNASSIGNED_TAB_KEY`/`OUTSIDE_TAB_KEY` repiten los valores de `IncidentTabKind`; `{% if items %}` es verdadero con un generador vacío; la prueba de las cuatro clases `c-tabs*` pasa por subcadena; sin pruebas de `:hover`, `order` ni `flex-basis` del panel.
