@@ -1038,7 +1038,7 @@ TABLE_PATTERN = re.compile(r"<table>.*?</table>", re.DOTALL)
 LINKED_CELL_PATTERN = re.compile(r"<td[^>]*>((?:(?!</td>).)*?)</td>\s*</tr>", re.DOTALL)
 DETAILS_PATTERN = re.compile(r"<details.*?</details>", re.DOTALL)
 LIST_ITEM_PATTERN = re.compile(r"<li[^>]*>(.*?)</li>", re.DOTALL)
-COUNT_FILTER_PATTERN = re.compile(r"(?:tickets|links)\s*\|\s*length|len\(\s*(?:tickets|links)")
+COUNT_FILTER_PATTERN = re.compile(r"\|\s*(?:length|count)\b|\blen\(")
 
 
 def make_ticket(total: int, open_count: int) -> IncidentTicket:
@@ -1576,6 +1576,18 @@ def test_the_excerpt_cut_does_not_leave_a_trailing_space_before_the_ellipsis():
     result = routes_incidents.comment_excerpt(text)
 
     assert result.text == f"{filler}…"
+
+
+def test_the_excerpt_keeps_the_whole_head_when_the_next_character_is_a_space():
+    limit = routes_incidents.COMMENT_EXCERPT_LENGTH
+    head = "ab " * (limit // 3) + "c" * (limit % 3)
+    text = f"{head} tail"
+    assert text[limit] == " "
+
+    result = routes_incidents.comment_excerpt(text)
+
+    assert result.text == f"{head}…"
+    assert result.has_more is True
 
 
 def test_the_excerpt_of_a_long_text_without_spaces_is_cut_at_the_limit():
