@@ -1,9 +1,11 @@
 import datetime as dt
+import json
 import re
 from collections.abc import Callable
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -11,7 +13,8 @@ from html_tree import has_class, parse_elements, without_theme_form
 from jira_fakes import FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
-from radar_equipo.jira.incidents import IncidentTab, IncidentTabKind
+from radar_equipo.jira.incidents import IncidentLink, IncidentTab, IncidentTabKind, IncidentTicket
+from radar_equipo.models import JiraSnapshot
 from radar_equipo.web import routes_incidents, ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -38,7 +41,9 @@ RAW_SUMMARY = "<img src=x onerror=alert(1)>"
 ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
-EXPECTED_COLUMNS = 6
+EXPECTED_COLUMNS = 7
+SUMMARY_COLUMN = 1
+LINKED_COLUMN = 6
 EXPECTED_TAB_COUNT = 3
 NOT_FOUND = -1
 TABS_LEGEND = "Responsable"
@@ -566,8 +571,8 @@ def test_ticket_cells_do_not_wrap_except_the_summary(new_jira_client: JiraClient
     assert cells
     assert len(cells) % EXPECTED_COLUMNS == 0
     for index, cell in enumerate(cells):
-        is_summary = index % EXPECTED_COLUMNS == 1
-        assert has_class(cell["attrs"], "c-nowrap") is not is_summary
+        wraps = index % EXPECTED_COLUMNS in (SUMMARY_COLUMN, LINKED_COLUMN)
+        assert has_class(cell["attrs"], "c-nowrap") is not wraps
 
 
 def ticket_links(html: str) -> list[dict]:
@@ -1018,3 +1023,242 @@ def test_incidents_without_filter_still_uses_open(
     new_jira_client().get(INCIDENTS_PATH)
 
     assert "statusCategory != Done" in fake_jira.jqls()[-1]
+
+
+LINKED_HEADING = "Enlazados"
+EMPTY_CELL = "—"
+SCRIPT_PAYLOAD = "<script>alert(7)</script>"
+ESCAPED_SCRIPT_PAYLOAD = "&lt;script&gt;alert(7)&lt;/script&gt;"
+TABLE_PATTERN = re.compile(r"<table>.*?</table>", re.DOTALL)
+LINKED_CELL_PATTERN = re.compile(r"<td[^>]*>((?:(?!</td>).)*?)</td>\s*</tr>", re.DOTALL)
+LIST_ITEM_PATTERN = re.compile(r"<li[^>]*>(.*?)</li>", re.DOTALL)
+
+
+def make_ticket(total: int, open_count: int) -> IncidentTicket:
+    return IncidentTicket(
+        issue_key="OPS-1",
+        summary="s",
+        status="Open",
+        assignee_account_id=None,
+        assignee_name=None,
+        priority=None,
+        created=None,
+        updated=None,
+        resolved=None,
+        url=f"{JIRA_URL}/browse/OPS-1",
+        links=tuple(
+            IncidentLink(
+                relation="blocks",
+                issue_key=f"OPS-{index}",
+                summary="s",
+                status="Open",
+                done=False,
+                url=f"{JIRA_URL}/browse/OPS-{index}",
+            )
+            for index in range(total)
+        ),
+        linked_total=total,
+        linked_open=open_count,
+    )
+
+
+def link_json(
+    issue_key: str,
+    category: str = "indeterminate",
+    relation: str = "blocks",
+    summary: str | None = None,
+    status: str = "Some state",
+) -> dict:
+    return {
+        "type": {"name": "Blocks", "inward": "is blocked by", "outward": relation},
+        "outwardIssue": {
+            "key": issue_key,
+            "fields": {
+                "summary": summary or f"Summary of {issue_key}",
+                "status": {"name": status, "statusCategory": {"key": category}},
+            },
+        },
+    }
+
+
+def serve_links(fake_jira: FakeJira, links: list[dict] | None) -> None:
+    fake_jira.search_body = {"issues": [issue_json("OPS-1", links=links)]}
+
+
+def linked_cells(html: str) -> list[str]:
+    """Return the inner HTML of the last cell of each ticket row."""
+    return [
+        match.group(1)
+        for table in TABLE_PATTERN.findall(html)
+        for match in LINKED_CELL_PATTERN.finditer(table)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("total", "open_count", "expected"),
+    [(3, 2, "3 · 2 abiertos"), (2, 1, "2 · 1 abierto"), (2, 0, "2 · 0 abiertos")],
+)
+def test_links_summary_writes_total_and_open_count_in_singular_or_plural(
+    total: int, open_count: int, expected: str
+):
+    ticket = make_ticket(total, open_count)
+
+    assert routes_incidents.links_summary(ticket) == expected
+
+
+def test_incidents_linked_heading_is_the_last_header_of_every_table(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    fake_jira.search_body = {
+        "issues": [
+            issue_json("OPS-1"),
+            issue_json("OPS-2", account_id=None),
+            issue_json("OPS-3", "acc-out", "Out"),
+        ]
+    }
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    tables = TABLE_PATTERN.findall(html)
+    assert len(tables) == EXPECTED_TAB_COUNT
+    for table in tables:
+        headings = [
+            re.sub(r"<[^>]+>", "", match).strip()
+            for match in re.findall(r"<th[^>]*>(.*?)</th>", table, re.DOTALL)
+        ]
+        assert headings[-1] == LINKED_HEADING
+        assert len(headings) == EXPECTED_COLUMNS
+
+
+def linked_ticket_html(new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session):
+    create_ana(session)
+    serve_links(
+        fake_jira,
+        [
+            link_json("DONE-1", "done", "relates to", "Closed one", "Closed"),
+            link_json("OPS-10", "new", "blocks", "First open", "To Do"),
+            link_json("OPS-11", "indeterminate", "is blocked by", "Second open", "In Progress"),
+        ],
+    )
+    return new_jira_client().get(INCIDENTS_PATH).text
+
+
+def test_a_ticket_with_links_has_a_closed_details_with_the_summary_first(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = linked_ticket_html(new_jira_client, fake_jira, session)
+
+    details = parse_elements(html, "details")
+    assert len(details) == 1
+    assert "open" not in details[0]["attrs"]
+    assert ("td", {}) in [(tag, {}) for tag, _ in details[0]["ancestors"]]
+    assert re.search(r"<details[^>]*>\s*<summary[^>]*>\s*3 · 2 abiertos\s*</summary>", html)
+
+
+def test_the_details_lists_one_item_per_link_with_open_ones_first(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = linked_ticket_html(new_jira_client, fake_jira, session)
+
+    items = LIST_ITEM_PATTERN.findall(html)
+    assert len(items) == 3
+    expected = [
+        ("blocks", "OPS-10", "First open", "To Do"),
+        ("is blocked by", "OPS-11", "Second open", "In Progress"),
+        ("relates to", "DONE-1", "Closed one", "Closed"),
+    ]
+    for item, (relation, key, summary, state) in zip(items, expected, strict=True):
+        assert relation in item
+        assert f'href="{JIRA_URL}/browse/{key}"' in item
+        assert summary in item
+        assert state in item
+
+
+def test_each_link_opens_jira_in_another_tab_safely(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = linked_ticket_html(new_jira_client, fake_jira, session)
+
+    anchors = [
+        element
+        for element in parse_elements(html, "a")
+        if any(tag == "details" for tag, _ in element["ancestors"])
+    ]
+    assert [a["attrs"]["href"] for a in anchors] == [
+        f"{JIRA_URL}/browse/{key}" for key in ("OPS-10", "OPS-11", "DONE-1")
+    ]
+    for anchor in anchors:
+        assert anchor["attrs"].get("target") == "_blank"
+        assert anchor["attrs"].get("rel") == "noopener noreferrer"
+
+
+def test_a_ticket_without_links_shows_a_dash_and_no_details(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    serve_links(fake_jira, None)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    cells = linked_cells(html)
+    assert cells
+    assert all(cell.strip() == EMPTY_CELL for cell in cells)
+    assert not parse_elements(html, "details")
+
+
+def test_link_summary_and_relation_are_escaped(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    serve_links(fake_jira, [link_json("OPS-10", relation=SCRIPT_PAYLOAD, summary=SCRIPT_PAYLOAD)])
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert SCRIPT_PAYLOAD not in html
+    assert html.count(ESCAPED_SCRIPT_PAYLOAD) == 2
+
+
+def test_the_tables_add_no_script_handlers_or_htmx_attributes(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = linked_ticket_html(new_jira_client, fake_jira, session)
+
+    tables = TABLE_PATTERN.findall(html)
+    assert tables
+    assert parse_elements(html, "details")
+    for table in tables:
+        assert "onclick" not in table
+        assert "<script" not in table
+        assert "hx-" not in table
+
+
+def test_the_template_does_not_count_nor_use_safe():
+    template = (
+        Path(__file__).parents[2] / "src/radar_equipo/web/templates/incidents.html"
+    ).read_text()
+
+    assert "|safe" not in template
+    assert "linked_total" not in template
+    assert "length" not in template
+
+
+def test_a_stale_snapshot_without_links_shows_dashes_and_the_warning(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    assert new_jira_client(now=NOW).get(INCIDENTS_PATH).status_code == OK_STATUS
+    for snapshot in session.query(JiraSnapshot):
+        payload = json.loads(snapshot.issues_json or "")
+        payload.pop("version", None)
+        snapshot.issues_json = json.dumps(payload)
+    session.commit()
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    html = new_jira_client(now=LATER).get(INCIDENTS_PATH).text
+
+    assert STALE_TEXT in html
+    cells = linked_cells(html)
+    assert cells
+    assert all(cell.strip() == EMPTY_CELL for cell in cells)

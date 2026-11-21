@@ -533,3 +533,17 @@ def test_tabs_stylesheet_marks_the_selected_tab_with_selected_tokens():
 
 def test_tabs_stylesheet_shows_focus_on_the_label():
     assert "outline: 2px solid var(--pico-primary)" in css_body(FOCUS_SELECTOR)
+
+
+def test_links_stylesheet_styles_the_summary_and_gives_the_open_cell_a_minimum_width():
+    closed = css_body(".c-links")
+    opened = css_body(".c-links[open]")
+
+    assert "cursor: pointer" in css_body(".c-links summary")
+    assert "margin" in closed
+    assert re.search(r"min-width:\s*[\d.]+rem\s*;", opened)
+    assert "list-style: none" in css_body(".c-links ul")
+
+
+def test_links_stylesheet_shows_focus_on_the_summary():
+    assert "outline: 2px solid var(--pico-primary)" in css_body(".c-links summary:focus-visible")
