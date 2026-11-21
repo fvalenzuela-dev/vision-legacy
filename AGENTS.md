@@ -49,6 +49,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `Settings` vive en `src/radar_equipo/config.py` (`load_settings()` lee el archivo de entorno y
   avisa si sus permisos son más abiertos que `600`). Variables en `.env.example`; ver `README.md`.
 - Las credenciales (`JIRA_API_TOKEN` es `SecretStr`) nunca se registran en logs ni se muestran.
+- `JIRA_PROJECT` (opcional) se valida con `PROJECT_KEY_PATTERN`, nunca entra en una JQL y solo
+  habilita Sincronizar (`Settings.jira_sync_ready`: Jira completo y proyecto definido).
 - No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
 - Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
 

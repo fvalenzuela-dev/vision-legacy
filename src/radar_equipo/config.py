@@ -24,8 +24,14 @@ JIRA_BASE_URL_VAR = "JIRA_BASE_URL"
 JIRA_EMAIL_VAR = "JIRA_EMAIL"
 JIRA_API_TOKEN_VAR = "JIRA_API_TOKEN"
 JIRA_JQL_VAR = "JIRA_JQL"
+JIRA_PROJECT_VAR = "JIRA_PROJECT"
+PROJECT_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{1,9}")
 
 INVALID_BASE_URL_MESSAGE = "JIRA_BASE_URL must start with https://"
+INVALID_PROJECT_KEY_MESSAGE = (
+    "JIRA_PROJECT must be a Jira project key: an uppercase letter followed by 1 to 9 uppercase "
+    "letters, digits or underscores"
+)
 BLANK_JQL_MESSAGE = "JIRA_JQL must not be blank"
 ORDER_BY_MESSAGE = "JIRA_JQL must not contain ORDER BY; the application adds its own ordering"
 MISSING_JIRA_VARS_MESSAGE = "Incomplete Jira configuration, missing: {names}"
@@ -53,6 +59,7 @@ class Settings(BaseSettings):
     jira_email: str | None = Field(default=None, validation_alias=JIRA_EMAIL_VAR)
     jira_api_token: SecretStr | None = Field(default=None, validation_alias=JIRA_API_TOKEN_VAR)
     jira_jql: str | None = Field(default=None, validation_alias=JIRA_JQL_VAR)
+    jira_project: str | None = Field(default=None, validation_alias=JIRA_PROJECT_VAR)
     jira_date_field: JiraDateField = Field(default="created", validation_alias="JIRA_CAMPO_FECHA")
     jira_cache_ttl_min: Annotated[int, Field(gt=0)] = Field(
         default=DEFAULT_CACHE_TTL_MIN, validation_alias="JIRA_CACHE_TTL_MIN"
@@ -81,6 +88,14 @@ class Settings(BaseSettings):
             raise ValueError(ORDER_BY_MESSAGE)
         return value
 
+    @field_validator("jira_project")
+    @classmethod
+    def _validate_project_key(cls, value: str | None) -> str | None:
+        """Require a Jira project key exactly as written, without case conversion."""
+        if value is not None and not PROJECT_KEY_PATTERN.fullmatch(value):
+            raise ValueError(INVALID_PROJECT_KEY_MESSAGE)
+        return value
+
     @model_validator(mode="after")
     def _validate_jira_completeness(self) -> Self:
         """Require all Jira variables when at least one of them is defined."""
@@ -99,6 +114,11 @@ class Settings(BaseSettings):
     def jira_configured(self) -> bool:
         """Whether every Jira variable is defined."""
         return self.jira_base_url is not None and self.jira_jql is not None
+
+    @property
+    def jira_sync_ready(self) -> bool:
+        """Whether Jira is configured and a project key is set, so people can be synchronized."""
+        return self.jira_configured and self.jira_project is not None
 
 
 def warn_if_file_too_open(path: Path) -> None:

@@ -32,13 +32,15 @@ Todas las variables son opcionales:
 | `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
 | `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
 | `JIRA_JQL` | JQL base de las incidencias, sin `ORDER BY` | sin definir |
+| `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignables se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
 | `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
 
 Jira es opcional: sin ninguna de esas variables la aplicación arranca sin esa función, pero si
 define alguna de `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` o `JIRA_JQL`, deben estar las
-cuatro.
+cuatro. `JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
+ejemplo en minúsculas) impide el arranque.
 
 ## Uso
 
