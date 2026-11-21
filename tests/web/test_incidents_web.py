@@ -500,6 +500,6 @@ def test_refresh_button_is_secondary_outline_and_keeps_its_form_attributes(
     form = page_forms(response.text, "post")[0]
     buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
     assert len(buttons) == 1
-    assert buttons[0]["attrs"]["class"] == "secondary outline"
+    assert buttons[0]["attrs"].get("class") == "secondary outline"
     assert form["attrs"]["method"] == "post"
     assert form["attrs"]["action"] == REFRESH_PATH
