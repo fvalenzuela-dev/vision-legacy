@@ -160,6 +160,14 @@ def test_record_input_rejects_too_long_optional_texts(ana: int, field: str, valu
         build_input([ana], **{field: value})
 
 
+@pytest.mark.parametrize("field", ["requester", "impact"])
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_record_input_turns_blank_optional_texts_into_none(ana: int, field: str, blank: str):
+    data = build_input([ana], **{field: blank})
+
+    assert getattr(data, field) is None
+
+
 def test_record_input_normalizes_issue_keys_to_uppercase(ana: int):
     data = build_input([ana], issues=[issue("proj-12")])
 
