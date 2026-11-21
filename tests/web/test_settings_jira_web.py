@@ -262,3 +262,26 @@ def test_user_search_without_origin_is_forbidden(
 
     assert response.status_code == FORBIDDEN_STATUS
     assert fake_jira.requests == []
+
+
+def test_user_search_without_a_person_is_rejected_without_calling_jira(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    response = post_form(new_jira_client(), app_url, SEARCH_USER_PATH, {"query": "ana"})
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert "Seleccione una persona." in response.text
+    assert fake_jira.requests == []
+
+
+def test_lifespan_with_a_rejected_parse_request_shows_the_jira_message(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.parse_status = 400
+    fake_jira.parse_body = {"errorMessages": [JQL_ERROR_TEXT]}
+
+    with new_jira_client() as client:
+        response = client.get(SETTINGS_PATH)
+
+    assert response.status_code == OK_STATUS
+    assert JQL_ERROR_TEXT in response.text

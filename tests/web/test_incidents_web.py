@@ -268,3 +268,29 @@ def test_screens_work_when_jira_is_down(new_jira_client: JiraClientFactory, fake
 
 def test_menu_links_to_incidents(new_jira_client: JiraClientFactory):
     assert 'href="/incidents"' in new_jira_client(configured=False).get("/records/new").text
+
+
+def test_incidents_rejects_a_range_longer_than_the_maximum(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    params = {"filter": "range", "from": "2020-01-01", "to": "2026-01-01"}
+
+    response = new_jira_client().get(INCIDENTS_PATH, params=params)
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert "El período no puede superar 731 días." in response.text
+    assert fake_jira.requests == []
+
+
+def test_ticket_dates_with_an_unexpected_format_are_shown_as_received(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    fields = fake_jira.search_body["issues"][0]["fields"]
+    fields["created"] = "not-a-date"
+    fields["updated"] = None
+
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    assert response.status_code == OK_STATUS
+    assert "not-a-date" in response.text
