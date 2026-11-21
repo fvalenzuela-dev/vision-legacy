@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from area_sql import insert_area, set_record_area
 from radar_equipo.domain import catalog, records
-from radar_equipo.web import deps
+from radar_equipo.web import deps, routes_stats, ui_messages
 
 type ClientFactory = Callable[[], TestClient]
 
@@ -32,6 +32,8 @@ INVALID_SECTION_TEXT = "La sección elegida no existe."
 MISSING_PERSON_ID = "999"
 AREAS_HEADING_TEXT = "Áreas con más horas-persona"
 NO_AREA_TEXT = "Sin área"
+ISSUES_HEADING_TEXT = "Issues más frecuentes"
+BLOCKED_HEADING_TEXT = "Bloqueados"
 SECTION_HEADERS = {
     "by_kind": ["Tipo", "Registros", "Minutos-persona", "Porcentaje (%)"],
     "by_member": [
@@ -44,14 +46,12 @@ SECTION_HEADERS = {
         "Tarea no oficial (min)",
     ],
     "requesters": ["Solicitante", "Registros", "Minutos-persona"],
-    "issues": ["Issue", "Registros", "Minutos-persona", "Bloqueados"],
     "weekly": ["Semana (lunes)", "Reunión", "Emergencia", "Tarea no oficial", "Total"],
 }
 SECTION_FIRST_ROW = {
     "by_kind": ["Reunión", "1", "180", "85,7"],
     "by_member": ["Ana", "Activa", "1", "60", "60", "0", "0"],
     "requesters": ["gerencia", "1", "180"],
-    "issues": ["PROJ-1", "1", "180", "1"],
     "weekly": ["2026-10-26", "0", "0", "0", "0"],
 }
 
@@ -94,7 +94,6 @@ def people(session: Session) -> dict[str, int]:
         session,
         list(ids.values()),
         requester="Gerencia ",
-        issues=[{"issue_key": "PROJ-1", "relation": "blocked"}],
     )
     set_record_area(session, with_area.id, insert_area(session, "Support"))
     add_record(session, [ids["Eva"]], kind="emergency", duration_min=30, date=dt.date(2026, 11, 12))
@@ -123,7 +122,6 @@ def test_stats_page_shows_every_table_with_decimal_comma_percentages(
         "Estadísticas",
         "Reunión",
         "gerencia",
-        "PROJ-1",
         "2026-11-09",
         "Ana",
         "Luis",
@@ -163,6 +161,35 @@ def test_export_rejects_the_removed_areas_section(
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert INVALID_SECTION_TEXT in response.text
+
+
+def test_stats_page_does_not_show_the_issues_table(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    assert ISSUES_HEADING_TEXT not in response.text
+    assert BLOCKED_HEADING_TEXT not in response.text
+    assert "section=issues" not in response.text
+
+
+def test_export_rejects_the_removed_issues_section(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(EXPORT_PATH, params={**PERIOD, "section": "issues"})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert ui_messages.INVALID_SECTION_ERROR in response.text
+
+
+def test_stats_sections_do_not_include_issues():
+    assert "issues" not in {section.value for section in routes_stats.StatsSection}
+
+
+@pytest.mark.parametrize("name", ["ISSUES_HEADING", "ISSUE_HEADING", "BLOCKED_HEADING"])
+def test_issue_texts_were_removed(name: str):
+    assert not hasattr(ui_messages, name)
 
 
 def test_stats_page_for_an_empty_period_shows_zeros_without_errors(
