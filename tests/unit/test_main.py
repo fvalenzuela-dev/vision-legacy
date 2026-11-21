@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from sqlalchemy.orm import sessionmaker
 
 from radar_equipo import main
 
@@ -36,7 +37,9 @@ def test_run_builds_the_app_with_the_configured_port(monkeypatch: pytest.MonkeyP
     ):
         main.run()
 
-    create_app.assert_called_once_with(port=8123)
+    create_app.assert_called_once()
+    assert create_app.call_args.kwargs["port"] == 8123
+    assert isinstance(create_app.call_args.kwargs["session_factory"], sessionmaker)
 
 
 def test_run_migrates_the_configured_database_before_serving(
