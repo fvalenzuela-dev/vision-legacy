@@ -21,8 +21,10 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
-  web/     routes_*.py · csv_export.py · templates/ (incl. `settings_people.html`, parcial de la grilla) · static/htmx.min.js · pico.min.css
-           navigation.py (menú y enlace activo)
+  web/     routes_*.py · csv_export.py · static/htmx.min.js · pico.min.css · components.css
+           templates/ (incl. `settings_people.html`, parcial de la grilla;
+           `components/forms.html`, macros de formulario)
+           navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
 migrations/         # Alembic
 tests/  unit/ · integration/ · web/
@@ -37,19 +39,60 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   un CDN.
 - Para actualizarlo: cambiar el archivo, la versión en `README.md` y la prueba de versión en
   `tests/web/test_layout_web.py`.
-- Los estilos propios viven en el `<style>` de `web/templates/base.html` y usan variables
-  `--pico-*` (el tema claro/oscuro sigue al sistema).
+- Los estilos propios viven en `web/static/components.css` (sin `<style>` en `base.html`), se enlazan
+  después de Pico, sus clases nuevas llevan el prefijo `c-` y solo usan variables (el tema
+  claro/oscuro sigue al sistema).
+- La paleta "Grafito y ámbar" vive en el bloque "Palette" al final de `components.css`, con los
+  selectores de tema de Pico (`:root:not([data-theme=dark]), [data-theme=light]`, la media query
+  `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`). Es el único
+  lugar con colores fijos: hex de 6 u 8 dígitos y solo en variables `--pico-*` o `--c-*`. La sombra
+  de las tarjetas (`--pico-card-box-shadow`) es corta y graduada, con capas de hex de 8 dígitos. Ninguna
+  regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
+  cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`.
+- `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
+  la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
+  escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
+  la preferencia de letra del usuario; los títulos cumplen `h1 > h2 > h3`.
+- Las macros de formulario están en `web/templates/components/forms.html` y se importan con
+  `{% import "components/forms.html" as forms %}`. No leen el contexto (los textos entran por
+  parámetro, desde `ui_messages.py`), los atributos extra pasan por `attrs` con `|xmlattr` y está
+  prohibido usar `|safe` con datos.
+- `segmented` y `chips` son radios y checkboxes reales estilizados con `:has()`, sin JS.
+  `button_group` usa el único `onclick` permitido: una constante que copia `data-value` al campo
+  `data-target` del mismo formulario y no interpola datos.
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
+- La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
+  ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border`
+  del bloque "Palette" de `components.css`, en los cuatro contextos de tema.
+- El `nav` de la franja es una grilla `1fr auto 1fr` en escritorio: título a la izquierda, enlaces
+  (segundo `ul`) centrados en la ventana y botón de tema a la derecha; en móvil (≤ 576 px) vuelve a
+  apilarse. Los enlaces usan `--c-selected-background` en `:hover` y, en `aria-current="page"`,
+  además `--c-selected-color`, `font-weight: 600` y una barra inferior de 2 px en `--pico-primary`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
   prefijo de ruta por segmento completo.
+- El tema claro/oscuro sale de `theme_toggle(request)` (`web/routes_theme.py`), que `create_app`
+  registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `base.html`
+  elige el ícono) en los dos entornos Jinja; `base.html` lo llama y ningún
+  `routes_*` pasa el tema a mano. `data-theme` de `<html>` solo toma valores de `ThemeChoice` y se
+  omite en `system` (el sistema decide). El botón del menú es un `<form method="post"
+  action="/theme">` sin `hx-*` ni JavaScript; el ícono (SVG inline sin colores fijos) y su
+  `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El campo oculto `next` repite la
+  URL de la página al renderizarla solo si responde a un `GET` (en otro método vale `/`), así que
+  las pruebas que miran el texto de toda la página usan
+  `without_theme_form` (`tests/html_tree.py`).
 - La grilla de personas (`web/templates/settings_people.html`, dentro de `#people-grid`) usa HTMX
   (`hx-get` en encabezados y filtro, `hx-post` en Activar/Desactivar), sin JavaScript propio ni
   dependencias. `status`, `sort` y `order` se validan contra los `StrEnum` de `catalog` (otro valor
   responde `400`); los botones llevan esos tres valores en campos ocultos y, sin HTMX, el `POST`
   redirige con `303` a `/settings?status=…&sort=…&order=…`.
+  El filtro (`field`, `id="status-filter"`) y los campos ocultos de cada fila salen de `field` y
+  `hidden_fields` de `components/forms.html`; los formularios de fila llevan `c-inline-form` y
+  Sincronizar va dentro de `actions()`.
+- En Incidencias, el texto "Incidencias abiertas · Actualizado …" y el botón Refrescar (`secondary
+  outline`) comparten la fila `.c-status-bar` (texto a la izquierda, botón a la derecha).
 
 ## Configuración
 
@@ -142,6 +185,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `127.0.0.1:<puerto>` ni `localhost:<puerto>` recibe `400`; un `POST`/`PUT`/`PATCH`/`DELETE` cuyo
   `Origin` (o `Referer`, si falta `Origin`) no sea la propia app recibe `403`. Las lecturas (`GET`)
   no exigen `Origin`.
+- `POST /theme` queda detrás de `HostOriginMiddleware`. `next` solo acepta rutas locales
+  (`safe_return_path`: lista blanca; `//`, `\\`, esquemas, espacios, caracteres de control y
+  `%2F`/`%5C` en la ruta van a `/`) y nunca se usa `Referer`. La cookie `theme` lleva `HttpOnly`,
+  `SameSite=Lax`, `Path=/` y un año de vida, sin `Secure` porque la app sirve http en
+  `127.0.0.1`; un valor desconocido cuenta como `system`.
 - Toda ruta nueva queda detrás del middleware (se registra en `create_app`, no se evita).
 - Las acciones que cambian datos se hacen con `POST`/`PUT`/`PATCH`/`DELETE`, nunca con `GET`.
 - Los mensajes de error del backend viven en `messages.py` como constantes (R-06, R-07).

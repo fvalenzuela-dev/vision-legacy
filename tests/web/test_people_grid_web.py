@@ -7,8 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from html_tree import has_class, parse_elements
 from person_sql import set_account
 from radar_equipo.domain import catalog
+from radar_equipo.web.routes_settings import ACTIVATE_ACTION, DEACTIVATE_ACTION
 
 type ClientFactory = Callable[[], TestClient]
 
@@ -380,3 +382,199 @@ def test_person_name_with_script_is_escaped_in_the_partial(
 
     assert ESCAPED_SCRIPT_NAME in page
     assert SCRIPT_NAME not in page
+
+
+FILTER_HX = {
+    "hx-get": "/settings",
+    "hx-trigger": "change",
+    "hx-target": "#people-grid",
+    "hx-swap": "outerHTML",
+    "hx-push-url": "true",
+}
+VIEW_PARAMS = {"status": "all", "sort": "account", "order": "desc"}
+
+
+def person_forms(page: str) -> list[dict]:
+    """Return the per-row ``POST`` forms of the grid."""
+    return [
+        form
+        for form in parse_elements(page, "form")
+        if form["attrs"].get("action", "").startswith("/settings/people/")
+    ]
+
+
+def filter_form(page: str) -> dict:
+    """Return the filter ``GET`` form of the grid."""
+    forms = [f for f in parse_elements(page, "form") if f["attrs"].get("method") == "get"]
+    assert len(forms) == 1
+    return forms[0]
+
+
+def hidden_pairs(page: str, form: dict) -> list[tuple[str, str]]:
+    """Return the ``(name, value)`` of the hidden inputs inside ``form``, in order."""
+    return [
+        (item["attrs"]["name"], item["attrs"]["value"])
+        for item in parse_elements(page, "input")
+        if item["attrs"].get("type") == "hidden"
+        and any(attrs == form["attrs"] for _, attrs in item["ancestors"])
+    ]
+
+
+def test_filter_form_uses_the_compact_form_classes_keeping_the_htmx_attributes(
+    new_client: ClientFactory, session: Session
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH).text
+
+    form = filter_form(page)
+    assert has_class(form["attrs"], "c-form"), "filter form lacks class c-form"
+    assert has_class(form["attrs"], "c-form--toolbar"), "filter form lacks class c-form--toolbar"
+    assert form["attrs"]["action"] == SETTINGS_PATH
+    for name, value in FILTER_HX.items():
+        assert form["attrs"][name] == value
+
+
+def test_filter_select_is_wrapped_by_a_field_label_bound_to_its_id(
+    new_client: ClientFactory, session: Session
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH).text
+
+    labels = [
+        item
+        for item in parse_elements(page, "label")
+        if item["attrs"].get("for") == "status-filter"
+    ]
+    assert len(labels) == 1
+    assert has_class(labels[0]["attrs"], "c-field"), "status label lacks class c-field"
+    selects = parse_elements(page, "select")
+    assert len(selects) == 1
+    assert selects[0]["attrs"]["name"] == "status"
+    assert selects[0]["attrs"]["id"] == "status-filter"
+    assert selects[0]["parent"] == ("label", labels[0]["attrs"])
+
+
+def test_filter_keeps_the_hidden_sort_and_order_and_the_noscript_button(
+    new_client: ClientFactory, session: Session
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS).text
+
+    assert hidden_pairs(page, filter_form(page)) == [("sort", "account"), ("order", "desc")]
+    assert "<noscript><button" in page
+    assert "Filtrar</button></noscript>" in page
+
+
+def test_filter_marks_the_chosen_status_option(new_client: ClientFactory, session: Session):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params={"status": "inactive"}).text
+
+    assert INACTIVE_SELECTED in page
+    assert page.count(" selected>") == 1
+
+
+def test_row_forms_are_inline_forms_with_the_four_hidden_fields_of_the_view(
+    new_client: ClientFactory, session: Session
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS).text
+
+    forms = person_forms(page)
+    assert len(forms) == 3
+    for form in forms:
+        attrs = form["attrs"]
+        person_id = attrs["action"].rsplit("/", 1)[1]
+        assert has_class(attrs, "c-inline-form"), "row form lacks class c-inline-form"
+        assert attrs["hx-post"] == f"/settings/people/{person_id}"
+        assert attrs["hx-target"] == "#people-grid"
+        assert attrs["hx-swap"] == "outerHTML"
+        pairs = hidden_pairs(page, form)
+        assert [name for name, _ in pairs] == ["action", "status", "sort", "order"]
+        assert pairs[1:] == [("status", "all"), ("sort", "account"), ("order", "desc")]
+
+
+@pytest.mark.parametrize("headers", [{}, HTMX_HEADER], ids=["full-page", "htmx-partial"])
+def test_row_action_value_matches_the_person_state(
+    new_client: ClientFactory, session: Session, headers: dict[str, str]
+):
+    """Characterization: an active row posts ``deactivate`` and an inactive row ``activate``."""
+    active = catalog.create_person(session, "Ana")
+    inactive = catalog.create_person(session, "beto")
+    catalog.deactivate_person(session, inactive.id)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS, headers=headers).text
+
+    actions = {
+        form["attrs"]["action"]: dict(hidden_pairs(page, form))["action"]
+        for form in person_forms(page)
+    }
+    assert actions == {
+        PERSON_PATH.format(person_id=active.id): DEACTIVATE_ACTION,
+        PERSON_PATH.format(person_id=inactive.id): ACTIVATE_ACTION,
+    }
+
+
+def test_row_buttons_keep_secondary_outline_and_the_action_text(
+    new_client: ClientFactory, session: Session
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS).text
+
+    buttons = [
+        item
+        for item in parse_elements(page, "button")
+        if any(
+            tag == "form" and attrs.get("action", "").startswith("/settings/people/")
+            for tag, attrs in item["ancestors"]
+        )
+    ]
+    assert len(buttons) == 3
+    for button in buttons:
+        assert button["attrs"]["class"] == "secondary outline"
+        assert button["attrs"]["type"] == "submit"
+    assert page.count(">Desactivar</button>") == 2
+    assert page.count(">Activar</button>") == 1
+
+
+def test_htmx_partial_uses_the_same_classes_and_hidden_fields(
+    new_client: ClientFactory, session: Session
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS, headers=HTMX_HEADER).text
+
+    assert "<html" not in page
+    assert has_class(filter_form(page)["attrs"], "c-form"), "filter form lacks class c-form"
+    assert hidden_pairs(page, filter_form(page)) == [("sort", "account"), ("order", "desc")]
+    forms = person_forms(page)
+    assert len(forms) == 3
+    for form in forms:
+        assert has_class(form["attrs"], "c-inline-form"), "row form lacks class c-inline-form"
+        pairs = hidden_pairs(page, form)
+        assert [name for name, _ in pairs] == ["action", "status", "sort", "order"]
+        assert pairs[1:] == [("status", "all"), ("sort", "account"), ("order", "desc")]
+
+
+def test_htmx_post_response_uses_the_same_classes(
+    new_client: ClientFactory, app_url: str, session: Session
+):
+    ana = catalog.create_person(session, "Ana")
+
+    response = post_person(
+        new_client(),
+        app_url,
+        ana.id,
+        {"action": "deactivate", "status": "all", "sort": "name", "order": "asc"},
+        htmx=True,
+    )
+
+    assert has_class(filter_form(response.text)["attrs"], "c-form"), "filter form lacks c-form"
+    assert all(has_class(f["attrs"], "c-inline-form") for f in person_forms(response.text)), (
+        "a row form lacks class c-inline-form"
+    )

@@ -5,6 +5,7 @@ import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from html_tree import has_class, parse_elements, without_theme_form
 from jira_fakes import FakeJira
 from person_sql import set_account
 from radar_equipo.domain import catalog
@@ -341,3 +342,165 @@ def test_ticket_dates_with_an_unexpected_format_are_shown_as_received(
 
     assert response.status_code == OK_STATUS
     assert "not-a-date" in response.text
+
+
+SCRIPT = '"><script>x</script>'
+ESCAPED_SCRIPT = "&#34;&gt;&lt;script&gt;x&lt;/script&gt;"
+RANGE_PARAMS = {"filter": "range", "from": "2026-01-01", "to": "2026-01-31"}
+FILTER_NAMES = ["filter", "from", "to"]
+
+
+def page_forms(html: str, method: str) -> list[dict]:
+    """Return the forms of the page that use ``method``."""
+    forms = parse_elements(without_theme_form(html), "form")
+    return [form for form in forms if form["attrs"].get("method") == method]
+
+
+def inside_form(element: dict, form: dict) -> bool:
+    """Whether ``element`` is a descendant of a form with the attributes of ``form``."""
+    return any(tag == "form" and attrs == form["attrs"] for tag, attrs in element["ancestors"])
+
+
+def get_form_controls(html: str) -> list[dict]:
+    """Return the inputs and selects of the filter form."""
+    form = page_forms(html, "get")[0]
+    return [
+        control
+        for tag in ("input", "select")
+        for control in parse_elements(html, tag)
+        if inside_form(control, form)
+    ]
+
+
+def test_incidents_filter_uses_the_compact_form_class_keeping_method_and_action(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    forms = page_forms(response.text, "get")
+    assert len(forms) == 1
+    assert has_class(forms[0]["attrs"], "c-form")
+    assert has_class(forms[0]["attrs"], "c-form--toolbar")
+    assert forms[0]["attrs"]["action"] == INCIDENTS_PATH
+
+
+def test_incidents_filter_fields_sit_inside_one_toolbar_row(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(INCIDENTS_PATH, params=RANGE_PARAMS)
+
+    form = page_forms(response.text, "get")[0]
+    labels = [label for label in parse_elements(response.text, "label") if inside_form(label, form)]
+    assert len(labels) == len(FILTER_NAMES)
+    for label in labels:
+        assert has_class(label["attrs"], "c-field")
+        assert label["parent"][0] == "div"
+        assert has_class(label["parent"][1], "c-row")
+        assert has_class(label["parent"][1], "c-row--toolbar")
+    controls = {c["attrs"]["name"]: c for c in get_form_controls(response.text)}
+    assert sorted(controls) == sorted(FILTER_NAMES)
+    assert controls["from"]["attrs"]["type"] == "date"
+    assert controls["from"]["attrs"]["value"] == "2026-01-01"
+    assert controls["to"]["attrs"]["type"] == "date"
+    assert controls["to"]["attrs"]["value"] == "2026-01-31"
+
+
+def test_incidents_filter_marks_the_chosen_option(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(INCIDENTS_PATH, params=RANGE_PARAMS)
+
+    form = page_forms(response.text, "get")[0]
+    selected = [
+        option["attrs"]["value"]
+        for option in parse_elements(response.text, "option")
+        if "selected" in option["attrs"] and inside_form(option, form)
+    ]
+    assert selected == ["range"]
+    assert '<option value="range" selected>' in response.text
+
+
+def test_incidents_filter_button_sits_inside_the_actions_of_the_same_row(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    form = page_forms(response.text, "get")[0]
+    buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
+    assert len(buttons) == 1
+    assert buttons[0]["parent"][0] == "div"
+    assert has_class(buttons[0]["parent"][1], "c-actions")
+    assert has_class(buttons[0]["ancestors"][-2][1], "c-row--toolbar")
+
+
+def test_refresh_form_carries_exactly_the_three_hidden_fields_of_the_query(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client().get(INCIDENTS_PATH, params=RANGE_PARAMS)
+
+    form = page_forms(response.text, "post")[0]
+    assert form["attrs"]["action"] == REFRESH_PATH
+    hidden = [
+        (i["attrs"]["name"], i["attrs"]["value"])
+        for i in parse_elements(response.text, "input")
+        if inside_form(i, form)
+    ]
+    assert hidden == [("filter", "range"), ("from", "2026-01-01"), ("to", "2026-01-31")]
+    for name, value in hidden:
+        assert f'<input type="hidden" name="{name}" value="{value}">' in response.text
+
+
+def test_refresh_button_sits_inside_the_actions_container(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    form = page_forms(response.text, "post")[0]
+    buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
+    assert len(buttons) == 1
+    assert buttons[0]["attrs"].get("type") == "submit"
+    assert buttons[0]["parent"][0] == "div"
+    assert has_class(buttons[0]["parent"][1], "c-actions")
+
+
+def test_incidents_filter_escapes_the_invalid_date_value(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(INCIDENTS_PATH, params={"filter": "range", "from": SCRIPT})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert SCRIPT not in response.text
+    assert ESCAPED_SCRIPT in response.text
+    assert has_class(page_forms(response.text, "get")[0]["attrs"], "c-form")
+
+
+def test_ticket_cells_do_not_wrap_except_the_summary(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    cells = parse_elements(response.text, "td")
+    assert cells
+    assert len(cells) % EXPECTED_COLUMNS == 0
+    for index, cell in enumerate(cells):
+        is_summary = index % EXPECTED_COLUMNS == 1
+        assert has_class(cell["attrs"], "c-nowrap") is not is_summary
+
+
+def test_refresh_form_shares_a_status_bar_with_the_updated_text(
+    new_jira_client: JiraClientFactory,
+):
+    page = new_jira_client().get(INCIDENTS_PATH).text
+
+    bar = page_forms(page, "post")[0]["parent"]
+    assert bar[0] == "div"
+    assert has_class(bar[1], "c-status-bar")
+    bar_html = page.split('<div class="c-status-bar">', 1)[1]
+    text_part, form_part = bar_html.split(f'<form method="post" action="{REFRESH_PATH}"', 1)
+    assert "Incidencias abiertas" in text_part
+    assert UPDATED_TEXT in text_part
+    assert "<form" not in text_part
+    assert "Incidencias abiertas" not in form_part.split("</form>", 1)[0]
+
+
+def test_refresh_button_is_secondary_outline_and_keeps_its_form_attributes(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client().get(INCIDENTS_PATH, params=RANGE_PARAMS)
+
+    form = page_forms(response.text, "post")[0]
+    buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
+    assert len(buttons) == 1
+    assert buttons[0]["attrs"].get("class") == "secondary outline"
+    assert form["attrs"]["method"] == "post"
+    assert form["attrs"]["action"] == REFRESH_PATH

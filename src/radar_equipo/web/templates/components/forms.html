@@ -1,0 +1,67 @@
+{#- Form components. Macros never read the template context: every text comes in as a parameter.
+    Extra attributes go through `attrs` and `|xmlattr`, which escapes them; never use `|safe` here. -#}
+
+{%- macro field(label, name, value="", type="text", control="input", options=(), rows=3, id=none, width=none, required=false, placeholder=none, attrs={}) -%}
+<label class="c-field{% if width %} c-field--{{ width }}{% endif %}"{% if id %} for="{{ id }}"{% endif %}>{{ label }}
+{% if control == "textarea" -%}
+<textarea name="{{ name }}"{% if id %} id="{{ id }}"{% endif %} rows="{{ rows }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{{ attrs|xmlattr }}>{{ value }}</textarea>
+{%- elif control == "select" -%}
+{%- set current = "" if value is none else value|string -%}
+<select name="{{ name }}"{% if id %} id="{{ id }}"{% endif %}{% if required %} required{% endif %}{{ attrs|xmlattr }}>
+{% for option_value, option_text in options -%}
+<option value="{{ option_value }}"{% if option_value|string == current %} selected{% endif %}>{{ option_text }}</option>
+{% endfor -%}
+</select>
+{%- else -%}
+<input type="{{ type }}" name="{{ name }}"{% if id %} id="{{ id }}"{% endif %} value="{{ value }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{{ attrs|xmlattr }}>
+{%- endif %}
+</label>
+{%- endmacro -%}
+
+{%- macro field_row(layout="auto") -%}
+<div class="c-row c-row--{{ layout }}">{{ caller() }}</div>
+{%- endmacro -%}
+
+{%- macro actions() -%}
+<div class="c-actions">{{ caller() }}</div>
+{%- endmacro -%}
+
+{%- macro hidden_fields(fields) -%}
+{% for field_name, field_value in fields -%}
+<input type="hidden" name="{{ field_name }}" value="{{ field_value }}">
+{% endfor -%}
+{%- endmacro -%}
+
+{%- macro segmented(legend, name, options, selected=none, required=false) -%}
+<fieldset class="c-segmented">
+<legend>{{ legend }}</legend>
+<div class="c-segmented__options">
+{% for option_value, option_text in options -%}
+<label class="c-segmented__option"><input type="radio" name="{{ name }}" value="{{ option_value }}"{% if selected is not none and option_value|string == selected|string %} checked{% endif %}{% if required %} required{% endif %}> {{ option_text }}</label>
+{% endfor -%}
+</div>
+</fieldset>
+{%- endmacro -%}
+
+{%- macro chips(legend, name, options, selected=(), columns=4, empty_text=none) -%}
+<fieldset class="c-chips c-chips--{{ columns }}">
+<legend>{{ legend }}</legend>
+{% if not options and empty_text -%}
+<p>{{ empty_text }}</p>
+{% endif -%}
+{% set selected_texts = selected|map("string")|list -%}
+{% for option_value, option_text in options -%}
+<label class="c-chip"><input type="checkbox" name="{{ name }}" value="{{ option_value }}"{% if option_value|string in selected_texts %} checked{% endif %}> {{ option_text }}</label>
+{% endfor -%}
+</fieldset>
+{%- endmacro -%}
+
+{#- The only inline handler allowed: a constant that copies `data-value` into the field named by
+    `data-target` in the same form. It never interpolates data. -#}
+{%- macro button_group(label, items, target) -%}
+<div role="group" class="c-button-group" aria-label="{{ label }}">
+{% for item_value, item_text in items -%}
+<button type="button" class="secondary outline" data-target="{{ target }}" data-value="{{ item_value }}" onclick="this.form.elements[this.dataset.target].value = this.dataset.value">{{ item_text }}</button>
+{% endfor -%}
+</div>
+{%- endmacro -%}

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
+from html_tree import has_class, parse_elements, without_theme_form
 from issue_sql import insert_record_issue, read_record_issues
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record
@@ -55,6 +56,15 @@ INACTIVE_PERSON_TEXT = "Seleccione solo personas activas."
 EMPTY_TEXT = "No hay registros para los filtros elegidos."
 NEXT_PAGE_LINK = "page=2"
 PREVIOUS_PAGE_LINK = "page=1"
+FILTER_FORM_ATTRIBUTES = {
+    "method": "get",
+    "action": "/records",
+    "hx-get": "/records",
+    "hx-target": "#records-table",
+    "hx-trigger": "change",
+    "hx-push-url": "true",
+}
+FILTER_CONTROL_NAMES = ["date_from", "date_to", "kind", "person_id"]
 SCRIPT = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 
@@ -183,7 +193,7 @@ def test_list_ignores_legacy_issue_links_and_the_issue_key_parameter(
         assert response.status_code == OK_STATUS
         assert "Linked record" in response.text
         assert "Plain record" in response.text
-        assert LEGACY_ISSUE_KEY not in response.text
+        assert LEGACY_ISSUE_KEY not in without_theme_form(response.text)
 
 
 def test_list_pagination_links_do_not_carry_the_issue_key(
@@ -196,7 +206,7 @@ def test_list_pagination_links_do_not_carry_the_issue_key(
     response = new_client().get(LIST_PATH, params={"issue_key": "X", "kind": "meeting"})
 
     assert NEXT_PAGE_LINK in response.text
-    assert "issue_key=" not in response.text
+    assert "issue_key=" not in without_theme_form(response.text)
 
 
 def test_list_has_no_area_filter_nor_column(new_client: ClientFactory, session: Session):
@@ -285,10 +295,10 @@ def test_list_paginates_by_fifty_keeping_the_filters(new_client: ClientFactory, 
     second = client.get(LIST_PATH, params={"kind": "meeting", "page": "2"})
 
     assert f"{NEXT_PAGE_LINK}" in first.text
-    assert "kind=meeting" in first.text
+    assert "kind=meeting" in without_theme_form(first.text)
     assert "Item 000" not in first.text
     assert "Item 000" in second.text
-    assert NEXT_PAGE_LINK not in second.text
+    assert NEXT_PAGE_LINK not in without_theme_form(second.text)
     assert PREVIOUS_PAGE_LINK in second.text
 
 
@@ -679,3 +689,187 @@ def test_export_matches_the_rows_of_the_list(new_client: ClientFactory, session:
 
     assert exported == ["Second", "First"]
     assert listing.index("Second") < listing.index("First")
+
+
+def filter_form(html: str) -> dict:
+    """Return the single form of the page that carries the HTMX filter attributes."""
+    forms = [form for form in parse_elements(html, "form") if "hx-get" in form["attrs"]]
+    assert len(forms) == 1
+    return forms[0]
+
+
+def inside_filter(element: dict) -> bool:
+    """Whether ``element`` is a descendant of the HTMX filter form."""
+    return any(tag == "form" and "hx-get" in attrs for tag, attrs in element["ancestors"])
+
+
+def selected_options(html: str) -> dict[str, str]:
+    """Map each filter ``select`` name to the value of its ``selected`` option."""
+    return {
+        option["parent"][1]["name"]: option["attrs"]["value"]
+        for option in parse_elements(html, "option")
+        if "selected" in option["attrs"] and inside_filter(option)
+    }
+
+
+def test_filter_form_keeps_its_htmx_attributes_and_uses_the_compact_form_class(
+    new_client: ClientFactory,
+):
+    response = new_client().get(LIST_PATH)
+
+    attributes = filter_form(response.text)["attrs"]
+    for name, value in FILTER_FORM_ATTRIBUTES.items():
+        assert attributes.get(name) == value
+    assert has_class(attributes, "c-form")
+    assert has_class(attributes, "c-form--toolbar")
+
+
+def test_filter_labels_are_fields_inside_a_row_and_hold_the_four_controls(
+    new_client: ClientFactory,
+):
+    response = new_client().get(LIST_PATH)
+
+    labels = [label for label in parse_elements(response.text, "label") if inside_filter(label)]
+    assert len(labels) == len(FILTER_CONTROL_NAMES)
+    for label in labels:
+        assert has_class(label["attrs"], "c-field")
+        assert label["parent"][0] == "div"
+        assert has_class(label["parent"][1], "c-row")
+    controls = [
+        control["attrs"]["name"]
+        for tag in ("input", "select")
+        for control in parse_elements(response.text, tag)
+        if inside_filter(control) and control["attrs"].get("type") != "hidden"
+    ]
+    assert sorted(controls) == sorted(FILTER_CONTROL_NAMES)
+
+
+def test_filter_keeps_the_selection_from_the_url(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+
+    response = new_client().get(LIST_PATH, params={"kind": "meeting", "person_id": str(ana.id)})
+
+    assert selected_options(response.text) == {"kind": "meeting", "person_id": str(ana.id)}
+
+
+def test_filter_selects_the_all_option_without_filters(new_client: ClientFactory, session: Session):
+    catalog.create_person(session, "Ana Activa")
+
+    response = new_client().get(LIST_PATH)
+
+    assert selected_options(response.text) == {"kind": "", "person_id": ""}
+
+
+def test_filter_button_sits_inside_the_actions_container(new_client: ClientFactory):
+    response = new_client().get(LIST_PATH)
+
+    buttons = [
+        button
+        for button in parse_elements(response.text, "button")
+        if inside_filter(button) and button["attrs"].get("type") == "submit"
+    ]
+    assert len(buttons) == 1
+    assert button_parent_is_actions(buttons[0])
+
+
+def button_parent_is_actions(button: dict) -> bool:
+    """Whether the direct parent of ``button`` is a ``div.c-actions``."""
+    tag, attributes = button["parent"]
+    return tag == "div" and has_class(attributes, "c-actions")
+
+
+def test_filter_escapes_person_names(new_client: ClientFactory, session: Session):
+    catalog.create_person(session, SCRIPT)
+
+    response = new_client().get(LIST_PATH)
+
+    assert SCRIPT not in response.text
+    assert ESCAPED_SCRIPT in response.text
+
+
+def test_delete_form_uses_a_class_instead_of_inline_style(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id])
+
+    response = new_client().get(LIST_PATH)
+
+    delete_forms = [
+        form
+        for form in parse_elements(response.text, "form")
+        if form["attrs"].get("action", "").endswith("/delete")
+    ]
+    assert len(delete_forms) == 1
+    attributes = delete_forms[0]["attrs"]
+    assert has_class(attributes, "c-inline-form")
+    assert "style" not in attributes
+    assert CONFIRM_TEXT in attributes["onsubmit"]
+    assert 'style="' not in response.text
+
+
+def test_htmx_partial_has_no_page_chrome_nor_filter_form(new_client: ClientFactory):
+    response = new_client().get(LIST_PATH, headers={"HX-Request": "true"})
+
+    assert "<html" not in response.text
+    assert "<nav" not in response.text
+
+
+NOWRAP_COLUMNS = 3
+
+
+def test_date_kind_and_minutes_cells_do_not_wrap(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id])
+
+    response = new_client().get(LIST_PATH)
+
+    cells = parse_elements(response.text, "td")
+    assert len(cells) == 7
+    for cell in cells[:NOWRAP_COLUMNS]:
+        assert has_class(cell["attrs"], "c-nowrap")
+    for cell in cells[NOWRAP_COLUMNS:]:
+        assert not has_class(cell["attrs"], "c-nowrap")
+
+
+def test_edit_link_and_delete_form_share_one_row_actions_container(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id])
+
+    response = new_client().get(LIST_PATH)
+
+    containers = [
+        div
+        for div in parse_elements(response.text, "div")
+        if has_class(div["attrs"], "c-row-actions")
+    ]
+    assert len(containers) == 1
+    link = next(
+        a for a in parse_elements(response.text, "a") if a["attrs"]["href"].endswith("/edit")
+    )
+    delete = next(
+        f
+        for f in parse_elements(response.text, "form")
+        if f["attrs"].get("action", "").endswith("/delete")
+    )
+    assert has_class(link["parent"][1], "c-row-actions")
+    assert has_class(delete["parent"][1], "c-row-actions")
+    assert delete["attrs"]["method"] == "post"
+    assert CONFIRM_TEXT in delete["attrs"]["onsubmit"]
+
+
+def test_filter_button_shares_the_row_of_the_filter_fields(new_client: ClientFactory):
+    response = new_client().get(LIST_PATH)
+
+    button = next(
+        b
+        for b in parse_elements(response.text, "button")
+        if inside_filter(b) and b["attrs"].get("type") == "submit"
+    )
+    label = next(label for label in parse_elements(response.text, "label") if inside_filter(label))
+    actions_parent_attrs = button["ancestors"][-2][1]
+    assert has_class(actions_parent_attrs, "c-row")
+    assert has_class(actions_parent_attrs, "c-row--toolbar")
+    assert label["parent"][1] == actions_parent_attrs

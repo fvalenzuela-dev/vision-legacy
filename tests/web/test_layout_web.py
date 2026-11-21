@@ -3,11 +3,13 @@ from html.parser import HTMLParser
 
 import pytest
 
+from html_tree import has_class, parse_elements
 from radar_equipo.domain import catalog, records
 from radar_equipo.web import ui_messages
 
 PAGES = ["/records", "/records/new", "/incidents", "/stats", "/settings"]
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
+COMPONENTS_LINK = '<link rel="stylesheet" href="/static/components.css">'
 MAIN_CONTAINER = '<main class="container">'
 HTMX_CONFIG_META = '<meta name="htmx-config" content=\'{"historyRestoreAsHxRequest":false}\'>'
 
@@ -51,6 +53,17 @@ def test_page_links_pico_and_wraps_content_in_container(new_client, path):
     assert response.status_code == 200
     assert STYLESHEET_LINK in response.text
     assert MAIN_CONTAINER in response.text
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_page_links_components_after_pico_and_has_no_style_block(new_client, path):
+    client = new_client()
+
+    html = client.get(path).text
+
+    assert COMPONENTS_LINK in html
+    assert html.index(COMPONENTS_LINK) > html.index(STYLESHEET_LINK)
+    assert "<style" not in html
 
 
 @pytest.mark.parametrize("path", PAGES)
@@ -169,8 +182,8 @@ def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
 
     parser = parse_nav(client.get("/stats").text)
 
-    assert len(parser.lists) == 2
-    title_list, links_list = parser.lists
+    assert len(parser.lists) == 3
+    title_list, links_list, _theme_list = parser.lists
     assert "Radar Equipo" in title_list["text"]
     assert not title_list["links"]
     assert [link["text"].strip() for link in links_list["links"]] == [
@@ -195,49 +208,6 @@ SEEDED_DATE = dt.date(2026, 11, 10)
 STATS_PERIOD = {"from": "2026-11-01", "to": "2026-11-30"}
 FILTER_HX_ATTRIBUTES = ("hx-get", "hx-target", "hx-trigger")
 SHORTCUT_COUNT_MIN = 1
-
-
-class ElementTree(HTMLParser):
-    """Record, for every start tag, its attributes and the tag and attributes of its parent."""
-
-    VOID_TAGS = frozenset({"input", "meta", "link", "br", "img", "hr"})
-
-    def __init__(self):
-        super().__init__()
-        self.stack: list[tuple[str, dict]] = []
-        self.elements: list[dict] = []
-
-    def handle_starttag(self, tag, attrs):
-        attributes = dict(attrs)
-        parent = self.stack[-1] if self.stack else (None, {})
-        self.elements.append(
-            {
-                "tag": tag,
-                "attrs": attributes,
-                "parent": parent,
-                "ancestors": [item for item in self.stack],
-            }
-        )
-        if tag not in self.VOID_TAGS:
-            self.stack.append((tag, attributes))
-
-    def handle_endtag(self, tag):
-        for index in range(len(self.stack) - 1, -1, -1):
-            if self.stack[index][0] == tag:
-                del self.stack[index:]
-                return
-
-
-def parse_elements(html: str, tag: str) -> list[dict]:
-    """Return every element named ``tag`` with its parent and ancestors."""
-    parser = ElementTree()
-    parser.feed(html)
-    return [element for element in parser.elements if element["tag"] == tag]
-
-
-def has_class(attributes: dict, name: str) -> bool:
-    """Whether the ``class`` attribute of an element contains ``name``."""
-    return name in (attributes.get("class") or "").split()
 
 
 def assert_tables_are_wrapped(html: str) -> None:
@@ -312,14 +282,14 @@ def test_duration_shortcuts_are_inside_a_button_group(new_client):
     shortcuts = [
         button
         for button in parse_elements(response.text, "button")
-        if "data-minutes" in button["attrs"]
+        if "data-value" in button["attrs"]
     ]
     assert len(shortcuts) >= SHORTCUT_COUNT_MIN
     for button in shortcuts:
         assert button["attrs"]["type"] == "button"
         group_tag, group_attrs = button["parent"]
         assert group_attrs.get("role") == "group"
-        assert has_class(group_attrs, "secondary")
+        assert has_class(group_attrs, "c-button-group")
 
 
 def assert_button_group_is_valid_and_labelled(html: str) -> None:
@@ -333,8 +303,10 @@ def assert_button_group_is_valid_and_labelled(html: str) -> None:
     for group in groups:
         assert "p" not in [tag for tag, _ in group["ancestors"]]
         assert group["attrs"].get("aria-label") == ui_messages.DURATION_SHORTCUTS_LABEL
+    shortcuts = [b for b in parse_elements(html, "button") if "data-value" in b["attrs"]]
+    assert shortcuts
     for button in parse_elements(html, "button"):
-        if "data-minutes" in button["attrs"]:
+        if "data-value" in button["attrs"]:
             assert "form" in [tag for tag, _ in button["ancestors"]]
             assert button["attrs"]["type"] == "button"
             assert has_class(button["attrs"], "secondary")
@@ -368,7 +340,7 @@ def test_edit_record_button_group_is_outside_paragraph_and_labelled(new_client, 
     assert_button_group_is_valid_and_labelled(response.text)
 
 
-def test_records_filter_form_groups_its_labels_in_a_grid_and_keeps_htmx(new_client):
+def test_records_filter_form_groups_its_labels_in_a_row_and_keeps_htmx(new_client):
     client = new_client()
 
     response = client.get("/records")
@@ -386,7 +358,7 @@ def test_records_filter_form_groups_its_labels_in_a_grid_and_keeps_htmx(new_clie
     ]
     assert labels
     for label in labels:
-        assert has_class(label["parent"][1], "grid")
+        assert has_class(label["parent"][1], "c-row")
 
 
 @pytest.mark.parametrize("path", PAGES)
@@ -396,3 +368,18 @@ def test_page_disables_htmx_history_restore_as_hx_request(new_client, path):
     response = client.get(path)
 
     assert HTMX_CONFIG_META in response.text
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_menu_strip_is_a_full_width_header_with_a_container_nav(new_client, path):
+    client = new_client()
+
+    response = client.get(path)
+
+    headers = [h for h in parse_elements(response.text, "header") if h["parent"][0] == "body"]
+    navs = [n for n in parse_elements(response.text, "nav") if n["parent"][0] == "header"]
+    assert len(headers) == 1
+    assert has_class(headers[0]["attrs"], "c-app-header")
+    assert not has_class(headers[0]["attrs"], "container")
+    assert len(navs) == 1
+    assert has_class(navs[0]["attrs"], "container")

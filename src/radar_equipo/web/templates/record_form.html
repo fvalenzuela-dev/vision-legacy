@@ -1,58 +1,32 @@
 {% extends "base.html" %}
+{% import "components/forms.html" as forms %}
 {% block title %}{{ form_title }} · {{ ui.APP_TITLE }}{% endblock %}
 {% block content %}
 <h1>{{ form_title }}</h1>
 {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
 {% for error in errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
 
-<form method="post" action="{{ form_action }}">
-  <fieldset>
-    <legend>{{ ui.KIND_LEGEND }}</legend>
-    {% for value, label in ui.KIND_LABELS.items() %}
-    <label><input type="radio" name="kind" value="{{ value }}" {{ 'checked' if form.kind == value else '' }} required> {{ label }}</label>
-    {% endfor %}
-  </fieldset>
+<form method="post" action="{{ form_action }}" class="c-form">
+  {% call forms.field_row("split") %}
+    {{ forms.segmented(ui.KIND_LEGEND, "kind", ui.KIND_LABELS.items(), selected=form.kind, required=true) }}
+    {% call forms.field_row("inline") %}
+      {{ forms.field(ui.DATE_LABEL, "date", value=form.date, type="date", width="date") }}
+      {{ forms.field(ui.DURATION_LABEL, "duration_min", value=form.duration_min, type="number", width="narrow", required=true) }}
+      {{ forms.button_group(ui.DURATION_SHORTCUTS_LABEL, ui.DURATION_SHORTCUTS, "duration_min") }}
+    {% endcall %}
+  {% endcall %}
 
-  <p>
-    <label>{{ ui.DATE_LABEL }} <input type="date" name="date" value="{{ form.date }}"></label>
-  </p>
+  {{ forms.chips(ui.PEOPLE_LEGEND, "person_ids", people_options, selected=form.person_ids, columns=4, empty_text=ui.NO_ACTIVE_PEOPLE_TEXT) }}
 
-  <div>
-    <label>{{ ui.DURATION_LABEL }}
-      <input type="number" name="duration_min" value="{{ form.duration_min }}" required>
-    </label>
-    <div role="group" class="secondary" aria-label="{{ ui.DURATION_SHORTCUTS_LABEL }}">
-      {% for minutes, label in ui.DURATION_SHORTCUTS %}
-      <button type="button" class="secondary" data-minutes="{{ minutes }}"
-              onclick="this.form.duration_min.value = this.dataset.minutes">{{ label }}</button>
-      {% endfor %}
-    </div>
-  </div>
+  {% call forms.field_row("split") %}
+    {{ forms.field(ui.REQUESTER_LABEL, "requester", value=form.requester, placeholder=ui.OPTIONAL_PLACEHOLDER) }}
+    {{ forms.field(ui.IMPACT_LABEL, "impact", value=form.impact, control=impact_control, rows=2, placeholder=ui.OPTIONAL_PLACEHOLDER) }}
+  {% endcall %}
 
-  <fieldset>
-    <legend>{{ ui.PEOPLE_LEGEND }}</legend>
-    {% if not people %}<p>{{ ui.NO_ACTIVE_PEOPLE_TEXT }}</p>{% endif %}
-    {% for person in people %}
-    <label><input type="checkbox" name="person_ids" value="{{ person.id }}" {{ 'checked' if person.id | string in form.person_ids else '' }}> {{ person.name }}</label>
-    {% endfor %}
-  </fieldset>
+  {{ forms.field(ui.DESCRIPTION_LABEL, "description", value=form.description, control="textarea", rows=3, required=true) }}
 
-  <p>
-    <label>{{ ui.REQUESTER_LABEL }}
-      <input name="requester" value="{{ form.requester }}">
-    </label>
-  </p>
-  <p>
-    <label>{{ ui.IMPACT_LABEL }}
-      <textarea name="impact" rows="2">{{ form.impact }}</textarea>
-    </label>
-  </p>
-  <p>
-    <label>{{ ui.DESCRIPTION_LABEL }}
-      <textarea name="description" rows="4" required>{{ form.description }}</textarea>
-    </label>
-  </p>
-
-  <button type="submit">{{ ui.SAVE_RECORD_BUTTON }}</button>
+  {% call forms.actions() %}
+    <button type="submit">{{ ui.SAVE_RECORD_BUTTON }}</button>
+  {% endcall %}
 </form>
 {% endblock %}

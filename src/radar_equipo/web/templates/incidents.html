@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "components/forms.html" as forms %}
 {% block title %}{{ ui.INCIDENTS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% macro ticket_rows(tickets) %}
 {% if not tickets %}<p>{{ ui.NO_TICKETS_TEXT }}</p>{% else %}
@@ -17,12 +18,12 @@
   <tbody>
     {% for ticket in tickets %}
     <tr>
-      <td><a href="{{ ticket.url }}">{{ ticket.issue_key }}</a></td>
+      <td class="c-nowrap"><a href="{{ ticket.url }}">{{ ticket.issue_key }}</a></td>
       <td>{{ ticket.summary }}</td>
-      <td>{{ ticket.status }}</td>
-      <td>{{ ticket.priority or '' }}</td>
-      <td>{{ format_date(ticket.created) }}</td>
-      <td>{{ format_date(ticket.updated) }}</td>
+      <td class="c-nowrap">{{ ticket.status }}</td>
+      <td class="c-nowrap">{{ ticket.priority or '' }}</td>
+      <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
+      <td class="c-nowrap">{{ format_date(ticket.updated) }}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -34,19 +35,17 @@
 <h1>{{ ui.INCIDENTS_TITLE }}</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
-<form method="get" action="{{ incidents_path }}">
-  <div class="grid">
-  <label>{{ ui.FILTER_FIELD_LABEL }}
-    <select name="filter">
-      {% for item in filters %}
-      <option value="{{ item.value }}"{{ ' selected' if item.value == selected_filter else '' }}>{{ filter_labels[item] }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label>{{ ui.DATE_FROM_LABEL }} <input type="date" name="from" value="{{ from_value }}"></label>
-  <label>{{ ui.DATE_TO_LABEL }} <input type="date" name="to" value="{{ to_value }}"></label>
-  </div>
+{% set filter_options = [] %}
+{% for item in filters %}{% set _ = filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
+<form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar">
+  {% call forms.field_row("toolbar") %}
+  {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
+  {{ forms.field(ui.DATE_FROM_LABEL, "from", value=from_value, type="date") }}
+  {{ forms.field(ui.DATE_TO_LABEL, "to", value=to_value, type="date") }}
+  {% call forms.actions() %}
   <button type="submit">{{ ui.FILTER_BUTTON }}</button>
+  {% endcall %}
+  {% endcall %}
 </form>
 
 {% if not_configured %}
@@ -54,13 +53,15 @@
 {% elif view %}
 {% for warning in view.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
 {% if has_data %}
-<p>{{ view.label }}{% if updated_at %} · {{ updated_at }}{% endif %}</p>
-<form method="post" action="{{ refresh_path }}">
-  <input type="hidden" name="filter" value="{{ selected_filter }}">
-  <input type="hidden" name="from" value="{{ from_value }}">
-  <input type="hidden" name="to" value="{{ to_value }}">
-  <button type="submit">{{ ui.REFRESH_BUTTON }}</button>
-</form>
+<div class="c-status-bar">
+  <p>{{ view.label }}{% if updated_at %} · {{ updated_at }}{% endif %}</p>
+  <form method="post" action="{{ refresh_path }}" class="c-form c-form--toolbar">
+    {{ forms.hidden_fields([("filter", selected_filter), ("from", from_value), ("to", to_value)]) }}
+    {% call forms.actions() %}
+    <button type="submit" class="secondary outline">{{ ui.REFRESH_BUTTON }}</button>
+    {% endcall %}
+  </form>
+</div>
 
 {% for section in view.people %}
 <h2>{{ section.name }}</h2>

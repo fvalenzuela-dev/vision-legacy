@@ -8,6 +8,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
+from html_tree import has_class, parse_elements, without_theme_form
 from issue_sql import insert_record_issue
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record, RecordPerson
@@ -56,6 +57,11 @@ SANTIAGO_DATE_VALUE = 'value="2025-12-31"'
 UTC_DATE_VALUE = 'value="2026-01-01"'
 DURATION_SHORTCUTS = ("15", "30", "60", "120")
 LONG_TEXT = "x" * 2001
+OPTIONAL_TEXT = "Opcional"
+MULTILINE_IMPACT = "línea 1\nlínea 2"
+SCRIPT_IMPACT = "<script>alert(1)</script>"
+ESCAPED_SCRIPT_IMPACT = "&lt;script&gt;alert(1)&lt;/script&gt;"
+SHORTCUT_VALUES = ["15", "30", "60", "120"]
 
 
 def post_form(
@@ -103,7 +109,7 @@ def test_form_defaults_to_today_in_santiago_and_offers_duration_shortcuts(
     assert SANTIAGO_DATE_VALUE in response.text
     assert UTC_DATE_VALUE not in response.text
     for minutes in DURATION_SHORTCUTS:
-        assert f'data-minutes="{minutes}"' in response.text
+        assert f'data-value="{minutes}"' in response.text
 
 
 def test_form_lists_only_active_people(new_client: ClientFactory, session: Session):
@@ -412,3 +418,237 @@ def test_post_without_origin_is_forbidden(new_client: ClientFactory, session: Se
 
     assert response.status_code == FORBIDDEN_STATUS
     assert stored_records(session) == []
+
+
+def find_one(html: str, tag: str, **attrs: str) -> dict:
+    """Return the only ``tag`` element whose attributes include ``attrs``."""
+    found = [
+        element
+        for element in parse_elements(html, tag)
+        if all(element["attrs"].get(key) == value for key, value in attrs.items())
+    ]
+    assert len(found) == 1
+    return found[0]
+
+
+def ancestor_with_class(element: dict, name: str) -> int | None:
+    """Return the document index of the nearest ancestor of ``element`` with the class ``name``."""
+    for (_, attributes), index in zip(
+        reversed(element["ancestors"]), reversed(element["ancestor_indexes"]), strict=True
+    ):
+        if has_class(attributes, name):
+            return index
+    return None
+
+
+def make_record(session: Session, person_ids: list[int], **overrides) -> Record:
+    """Create a record of kind emergency for ``person_ids``."""
+    data = {
+        "kind": records.RecordKind.EMERGENCY,
+        "duration_min": 20,
+        "person_ids": person_ids,
+        "description": "Edit me",
+    }
+    data.update(overrides)
+    return records.create_record(session, records.RecordInput(**data))
+
+
+def test_new_form_uses_the_component_structure(new_client: ClientFactory, session: Session):
+    client = new_client()
+    ana = catalog.create_person(session, "Ana Pérez")
+    bea = catalog.create_person(session, "Bea Soto")
+
+    html = without_theme_form(client.get(FORM_PATH).text)
+
+    form = find_one(html, "form", method="post")
+    assert has_class(form["attrs"], "c-form")
+    segmented = [
+        e for e in parse_elements(html, "fieldset") if has_class(e["attrs"], "c-segmented")
+    ]
+    assert len(segmented) == 1
+    radios = [e for e in parse_elements(html, "input") if e["attrs"].get("name") == "kind"]
+    assert [r["attrs"]["value"] for r in radios] == list(ui_messages.KIND_LABELS)
+    assert all(r["attrs"]["type"] == "radio" and "required" in r["attrs"] for r in radios)
+    chips = [e for e in parse_elements(html, "fieldset") if has_class(e["attrs"], "c-chips--4")]
+    assert len(chips) == 1
+    assert has_class(chips[0]["attrs"], "c-chips")
+    boxes = [e for e in parse_elements(html, "input") if e["attrs"].get("name") == "person_ids"]
+    assert [b["attrs"]["value"] for b in boxes] == [str(ana.id), str(bea.id)]
+    assert all(b["attrs"]["type"] == "checkbox" for b in boxes)
+
+
+def test_date_duration_and_shortcuts_share_an_inline_row_next_to_the_kind(
+    new_client: ClientFactory,
+):
+    client = new_client()
+
+    html = client.get(FORM_PATH).text
+
+    date = find_one(html, "input", name="date")
+    duration = find_one(html, "input", name="duration_min")
+    group = find_one(html, "div", role="group")
+    assert duration["attrs"]["type"] == "number" and "required" in duration["attrs"]
+    assert date["attrs"]["type"] == "date"
+    inline_rows = []
+    for element in (date, duration, group):
+        inline_rows.append(ancestor_with_class(element, "c-row--inline"))
+    assert all(row is not None for row in inline_rows)
+    assert inline_rows[0] == inline_rows[1] == inline_rows[2]
+    segmented = next(
+        e for e in parse_elements(html, "fieldset") if has_class(e["attrs"], "c-segmented")
+    )
+    split_of_inline = ancestor_with_class(date, "c-row--split")
+    assert split_of_inline is not None
+    assert ancestor_with_class(segmented, "c-row--split") is split_of_inline
+    assert ancestor_with_class(segmented, "c-row--inline") is None
+
+
+def test_duration_shortcuts_are_generic_buttons_inside_the_form(new_client: ClientFactory):
+    client = new_client()
+
+    html = client.get(FORM_PATH).text
+
+    buttons = [e for e in parse_elements(html, "button") if "data-target" in e["attrs"]]
+    assert [b["attrs"]["data-value"] for b in buttons] == SHORTCUT_VALUES
+    for button in buttons:
+        assert button["attrs"]["data-target"] == "duration_min"
+        assert button["attrs"]["type"] == "button"
+        assert has_class(button["attrs"], "secondary")
+        assert "onclick" in button["attrs"]
+        assert "form" in [tag for tag, _ in button["ancestors"]]
+        assert button["parent"][1].get("aria-label") == ui_messages.DURATION_SHORTCUTS_LABEL
+    assert "data-minutes" not in html
+
+
+def test_requester_and_impact_share_a_split_row_with_optional_placeholders(
+    new_client: ClientFactory,
+):
+    client = new_client()
+
+    html = client.get(FORM_PATH).text
+
+    requester = find_one(html, "input", name="requester")
+    impact = find_one(html, "input", name="impact")
+    assert impact["attrs"]["type"] == "text"
+    assert "maxlength" not in impact["attrs"]
+    assert requester["attrs"]["placeholder"] == OPTIONAL_TEXT == ui_messages.OPTIONAL_PLACEHOLDER
+    assert impact["attrs"]["placeholder"] == ui_messages.OPTIONAL_PLACEHOLDER
+    row = ancestor_with_class(requester, "c-row--split")
+    assert row is not None
+    assert ancestor_with_class(impact, "c-row--split") is row
+    assert '<textarea name="impact"' not in html
+
+
+def test_description_is_a_required_textarea_of_three_rows(new_client: ClientFactory):
+    client = new_client()
+
+    html = client.get(FORM_PATH).text
+
+    assert '<textarea name="description" rows="3" required>' in html
+
+
+def test_submit_button_is_inside_the_actions_container(new_client: ClientFactory):
+    client = new_client()
+
+    html = without_theme_form(client.get(FORM_PATH).text)
+
+    submit = find_one(html, "button", type="submit")
+    assert ancestor_with_class(submit, "c-actions") is not None
+    assert ui_messages.SAVE_RECORD_BUTTON in html
+
+
+def test_form_without_active_people_shows_the_empty_text_and_no_checkbox(
+    new_client: ClientFactory,
+):
+    client = new_client()
+
+    html = client.get(FORM_PATH).text
+
+    assert ui_messages.NO_ACTIVE_PEOPLE_TEXT in html
+    assert not [e for e in parse_elements(html, "input") if e["attrs"].get("type") == "checkbox"]
+
+
+def test_edit_form_preselects_kind_people_and_single_line_impact(
+    new_client: ClientFactory, session: Session
+):
+    client = new_client()
+    ana = catalog.create_person(session, "Ana Pérez")
+    bea = catalog.create_person(session, "Bea Soto")
+    record = make_record(session, [ana.id, bea.id], impact="Orders stopped")
+
+    html = client.get(f"{RECORDS_PATH}/{record.id}/edit").text
+
+    assert 'value="emergency" checked' in html
+    assert f'value="{ana.id}" checked' in html
+    assert f'value="{bea.id}" checked' in html
+    assert find_one(html, "input", name="impact")["attrs"]["value"] == "Orders stopped"
+    assert '<textarea name="impact"' not in html
+
+
+def test_edit_form_shows_a_multiline_impact_in_a_textarea(
+    new_client: ClientFactory, session: Session
+):
+    client = new_client()
+    ana = catalog.create_person(session, "Ana Pérez")
+    record = make_record(session, [ana.id], impact=MULTILINE_IMPACT)
+
+    html = client.get(f"{RECORDS_PATH}/{record.id}/edit").text
+
+    textarea = find_one(html, "textarea", name="impact")
+    assert textarea["attrs"]["rows"] == "2"
+    assert textarea["attrs"]["placeholder"] == ui_messages.OPTIONAL_PLACEHOLDER
+    assert f">{MULTILINE_IMPACT}</textarea>" in html
+    assert not [e for e in parse_elements(html, "input") if e["attrs"].get("name") == "impact"]
+    requester = find_one(html, "input", name="requester")
+    assert ancestor_with_class(textarea, "c-row--split") is ancestor_with_class(
+        requester, "c-row--split"
+    )
+
+
+def test_multiline_impact_with_carriage_return_also_uses_a_textarea(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    client = new_client()
+    ana = catalog.create_person(session, "Ana Pérez")
+
+    response = post_form(
+        client, app_url, RECORDS_PATH, valid_form(ana.id, impact="a\rb", duration_min="0")
+    )
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert find_one(response.text, "textarea", name="impact")
+
+
+def test_new_form_impact_is_a_single_line_input(new_client: ClientFactory):
+    client = new_client()
+
+    html = client.get(FORM_PATH).text
+
+    assert find_one(html, "input", name="impact")["attrs"]["type"] == "text"
+    impact_textareas = [
+        e for e in parse_elements(html, "textarea") if e["attrs"].get("name") == "impact"
+    ]
+    assert not impact_textareas
+
+
+def test_impact_with_markup_is_escaped_in_the_value_attribute(
+    new_client: ClientFactory, session: Session
+):
+    client = new_client()
+    ana = catalog.create_person(session, "Ana Pérez")
+    record = make_record(session, [ana.id], impact=SCRIPT_IMPACT)
+
+    html = client.get(f"{RECORDS_PATH}/{record.id}/edit").text
+
+    assert SCRIPT_IMPACT not in html
+    assert f'value="{ESCAPED_SCRIPT_IMPACT}"' in html
+
+
+def test_form_keeps_the_seven_field_names(new_client: ClientFactory, session: Session):
+    client = new_client()
+    catalog.create_person(session, "Ana Pérez")
+
+    html = client.get(FORM_PATH).text
+
+    for field in FORM_FIELDS:
+        assert field in html

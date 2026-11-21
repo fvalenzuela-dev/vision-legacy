@@ -62,11 +62,18 @@ o solo inactivas) y permite **Activar** o **Desactivar** a cada persona, todo si
 página y conservando el filtro y el orden elegidos.
 
 Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
-(`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
-15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el solicitante, el
-impacto y la descripción. Al guardar, el formulario queda vacío con el aviso de éxito; si hay
-errores, se conservan los valores ingresados. Para **duplicar un registro**,
-`/records/new?from_record=<id>` (copia tipo, personas y descripción, con la fecha de hoy).
+(`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo en la fila de botones, la
+duración (atajos de 15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas
+(se muestran como fichas), el solicitante, el impacto (se escribe en una sola línea; si el valor
+ya tiene saltos de línea, se muestra en un cuadro de texto) y la descripción. Al guardar, el
+formulario queda vacío con el aviso de éxito; si hay errores, se conservan los valores ingresados.
+Para **duplicar un registro**, `/records/new?from_record=<id>` (copia tipo, personas y descripción,
+con la fecha de hoy).
+
+El botón con ícono del extremo derecho del menú cambia el tema en ciclo sistema, claro y oscuro:
+el ícono (monitor, sol o luna) muestra el tema actual y, con «sistema», la aplicación sigue el
+tema del equipo. La preferencia se guarda en el navegador (cookie `theme`, un año) y el botón
+vuelve a la misma página.
 
 Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
 página por rango de fechas, tipo y persona, y se pagina de a 50. Cada fila tiene

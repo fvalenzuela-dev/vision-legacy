@@ -1,33 +1,27 @@
 {% extends "base.html" %}
+{% import "components/forms.html" as forms %}
 {% block title %}{{ ui.STATS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% block content %}
 <h1>{{ ui.STATS_TITLE }}</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
-<form method="get" action="{{ stats_path }}">
-  <div class="grid">
-  <label>{{ ui.DATE_FROM_LABEL }} <input type="date" name="from" value="{{ from_value }}"></label>
-  <label>{{ ui.DATE_TO_LABEL }} <input type="date" name="to" value="{{ to_value }}"></label>
+{% set jira_filter_options = [] %}
+{% for item in jira_filters %}{% set _ = jira_filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
+<form method="get" action="{{ stats_path }}" class="c-form c-form--toolbar">
+  {% call forms.field_row("toolbar") %}
+  {{ forms.field(ui.DATE_FROM_LABEL, "from", value=from_value, type="date") }}
+  {{ forms.field(ui.DATE_TO_LABEL, "to", value=to_value, type="date") }}
   {% if report %}
-  <label>{{ ui.PERSON_FILTER_LABEL }}
-    <select name="person_id" hx-get="{{ stats_path }}" hx-trigger="change" hx-target="#member-detail"
-            hx-include="closest form">
-      <option value="">{{ ui.ALL_OPTION }}</option>
-      {% for member in report.members %}
-      <option value="{{ member.person_id }}"{{ ' selected' if member.person_id == selected_person_id else '' }}>{{ member.name }}</option>
-      {% endfor %}
-    </select>
-  </label>
+  {% set person_options = [("", ui.ALL_OPTION)] %}
+  {% for member in report.members %}{% set _ = person_options.append((member.person_id, member.name)) %}{% endfor %}
+  {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=selected_person_id, control="select", options=person_options,
+                 attrs={"hx-get": stats_path, "hx-trigger": "change", "hx-target": "#member-detail", "hx-include": "closest form"}) }}
   {% endif %}
-  <label>{{ ui.JIRA_FILTER_LABEL }}
-    <select name="jira_filter">
-      {% for item in jira_filters %}
-      <option value="{{ item.value }}"{{ ' selected' if item.value == jira_filter else '' }}>{{ filter_labels[item] }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  </div>
+  {{ forms.field(ui.JIRA_FILTER_LABEL, "jira_filter", value=jira_filter, control="select", options=jira_filter_options) }}
+  {% call forms.actions() %}
   <button type="submit">{{ ui.FILTER_BUTTON }}</button>
+  {% endcall %}
+  {% endcall %}
 </form>
 
 {% if report %}
@@ -74,11 +68,11 @@
   <tbody>
     {% for item in report.team.by_kind %}
     <tr>
-      <td>{{ kind_label(item.kind) }}</td>
-      <td>{{ item.count }}</td>
-      <td>{{ item.person_minutes }}</td>
-      <td>{{ format_hours(item.person_minutes) }}</td>
-      <td>{{ format_percent(item.percent) }}</td>
+      <td class="c-nowrap">{{ kind_label(item.kind) }}</td>
+      <td class="c-nowrap">{{ item.count }}</td>
+      <td class="c-nowrap">{{ item.person_minutes }}</td>
+      <td class="c-nowrap">{{ format_hours(item.person_minutes) }}</td>
+      <td class="c-nowrap">{{ format_percent(item.percent) }}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -107,8 +101,8 @@
     {% for item in report.requesters %}
     <tr>
       <td>{{ item.requester }}</td>
-      <td>{{ item.record_count }}</td>
-      <td>{{ item.person_minutes }}</td>
+      <td class="c-nowrap">{{ item.record_count }}</td>
+      <td class="c-nowrap">{{ item.person_minutes }}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -130,9 +124,9 @@
   <tbody>
     {% for week in report.weekly %}
     <tr>
-      <td>{{ week.week_start.isoformat() }}</td>
-      {% for kind in kinds %}<td>{{ week.by_kind[kind] }}</td>{% endfor %}
-      <td>{{ week.by_kind.values() | sum }}</td>
+      <td class="c-nowrap">{{ week.week_start.isoformat() }}</td>
+      {% for kind in kinds %}<td class="c-nowrap">{{ week.by_kind[kind] }}</td>{% endfor %}
+      <td class="c-nowrap">{{ week.by_kind.values() | sum }}</td>
     </tr>
     {% endfor %}
   </tbody>
