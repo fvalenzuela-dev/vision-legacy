@@ -172,7 +172,7 @@ def test_accepts_project_keys_at_the_format_limits(key: str):
 
 @pytest.mark.parametrize(
     "key",
-    ["ops", "1OPS", "A", "ABCDEFGHIJK", "OPS-1", "OPS) OR (1=1", "", " OPS"],
+    ["ops", "1OPS", "A", "ABCDEFGHIJK", "OPS-1", "OPS) OR (1=1", "", " OPS", "OPs", "_OPS"],
     ids=[
         "lowercase",
         "digit-first",
@@ -182,6 +182,8 @@ def test_accepts_project_keys_at_the_format_limits(key: str):
         "injection",
         "empty",
         "space",
+        "lowercase-inside",
+        "underscore-first",
     ],
 )
 def test_rejects_invalid_project_keys(key: str):
