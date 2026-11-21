@@ -339,6 +339,32 @@ def test_menu_current_link_is_highlighted_with_selection_tokens_and_a_bottom_bar
     assert "inset 0 -2px 0 var(--pico-primary)" in body
 
 
+def test_menu_current_link_keeps_a_visible_focus_ring_next_to_the_bottom_bar():
+    body = rule_body(menu_css(), LINKS + r'\[aria-current="page"\]:focus-visible')
+
+    assert "inset 0 -2px 0 var(--pico-primary)" in body
+    assert "0 0 0 var(--pico-outline-width) var(--pico-primary-focus)" in body
+
+
+def test_menu_other_links_do_not_override_the_pico_focus_ring():
+    css = menu_css()
+
+    bodies = [rule_body(css, LINKS), rule_body(css, LINKS + r":hover")]
+
+    assert not any("box-shadow" in body for body in bodies)
+
+
+def test_menu_link_margin_cancels_its_padding_to_align_with_the_title():
+    body = rule_body(menu_css(), LINKS)
+
+    padding = re.search(r"padding:\s*([\d.]+)rem ([\d.]+)rem", body)
+    margin = re.search(r"margin:\s*-([\d.]+)rem -([\d.]+)rem", body)
+
+    assert padding
+    assert margin
+    assert margin.groups() == padding.groups()
+
+
 def test_menu_link_rules_use_no_fixed_colors():
     css = menu_css()
     bodies = [
