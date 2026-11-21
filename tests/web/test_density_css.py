@@ -272,3 +272,9 @@ def test_toolbar_row_puts_the_actions_at_the_bottom_of_the_same_line_and_stacks_
     assert "align-items: flex-end" in row
     assert "flex: 0 0 auto" in actions
     assert "flex-direction: column" in mobile
+
+
+def test_toolbar_fields_do_not_grow_in_height_when_the_row_stacks_on_mobile():
+    mobile = declarations(media_rules("(max-width: 576px)"), ".c-row--toolbar > .c-field")
+
+    assert "flex: 0 0 auto" in mobile
