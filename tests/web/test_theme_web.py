@@ -374,6 +374,14 @@ def test_menu_link_rules_use_no_fixed_colors():
     assert not any(re.search(r"#[0-9a-fA-F]{3,8}\b", body) for body in bodies)
 
 
+def test_menu_stacked_lists_share_the_title_left_edge_on_mobile():
+    media = MOBILE_MEDIA.search(menu_css())
+
+    assert media
+    body = rule_body(media[1], r"\.c-app-header > nav > ul")
+    assert "margin-inline-start: calc(var(--pico-nav-element-spacing-horizontal) * -1)" in body
+
+
 def test_menu_stacks_again_on_mobile():
     media = MOBILE_MEDIA.search(menu_css())
 
