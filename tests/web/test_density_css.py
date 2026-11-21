@@ -218,10 +218,11 @@ def test_action_buttons_keep_the_width_of_their_text():
     assert "width: auto" in body
 
 
-def test_chips_fill_their_grid_cell():
-    body = declarations(top_level_rules(), ".c-chip")
+def test_chips_fill_their_grid_cell_beating_the_pico_label_width():
+    rules = top_level_rules()
 
-    assert "width: 100%" in body
+    assert "width: 100%" in declarations(rules, "label.c-chip")
+    body = declarations(rules, ".c-chip")
     assert "display: flex" in body
     assert "align-items: center" in body
 
