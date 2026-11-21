@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/configuracion-jira` (ya existe, creada desde `feature/mejoras-visuales` en `62739f3`; el PR #2 de esa rama sigue abierto)
 **Fecha:** 2026-11-21
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -652,7 +652,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `AGENTS.md` ("Dominio") nombra `people_grid`.
 
 ### Etapa 14 — Grilla de personas con HTMX y Pico (con revisión manual)
-**Estado:** ✅ Aprobada (revisores; pruebas manuales en E16)
+**Estado:** ✅ Aprobada
 **Tanda:** 10
 
 **Qué vamos a hacer:** convertimos la tabla de personas de Configuración en la grilla de la decisión 8. `GET /settings` lee y valida `status`, `sort` y `order`; con `HX-Request` devuelve solo la grilla. Los encabezados ordenan, el `<select>` filtra y Activar/Desactivar responde con la grilla actualizada sin recargar la página. Cerramos con dos pruebas manuales del usuario: la revisión visual y Sincronizar contra su Jira real.
@@ -1033,3 +1033,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 13 (E17) · base `bc5a389` · E17 APROBADA por revisores (reviewer 0.92, test-reviewer 0.95); revisión visual del usuario pendiente (junto con la prueba de E16) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E16 (`7aa99a8`). Menor para E18: `docs/architecture/radar-equipo.md:89` aún dice que Configuración muestra el estado de la conexión.
 - Tanda 14 (E18) · base `92f9ed7` · E18 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menor: I001 preexistente en `tests/web/conftest.py`.
 - Tanda 15 (E19) · base `68097e9` · E19 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores pendientes: parámetro `params` sin uso en `_request`/`_send`; sin prueba de reintento con `500` exacto (mutante `>=`→`>` sobrevive); riesgo preexistente de `hx-push-url` con `HX-History-Restore-Request`. Pruebas manuales del usuario (Sincronizar contra LLT y revisión visual de la grilla) pendientes.
+- Pruebas manuales del usuario (2026-11-21): Sincronizar contra LLT trajo las 5 personas esperadas y la grilla funciona bien. Plan completado. Menores pendientes para un trabajo posterior: `params` sin uso en `_request`/`_send`; sin prueba de reintento con `500` exacto; riesgo de `hx-push-url` con `HX-History-Restore-Request` no confirmado.
