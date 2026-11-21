@@ -58,6 +58,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
+## Jira
+
+- Ningún texto del navegador entra en la JQL: `jira/jql.py` solo interpola valores del enum
+  `JiraFilter`, fechas ya parseadas (`date`) y un campo de fecha de la lista cerrada. Al cambiar
+  esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el `ORDER BY` lo agrega
+  la app.
+
 ## Comandos
 
 - Pruebas con cobertura: `uv run python -m pytest --cov --cov-branch --cov-report=xml`
