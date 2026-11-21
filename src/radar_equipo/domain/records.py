@@ -119,10 +119,12 @@ class RecordInput(BaseModel):
     person_ids: Annotated[list[int], Field(min_length=1)]
     area_id: int | None = None
     requester: Annotated[
-        str | None, BeforeValidator(_blank_to_none), Field(max_length=REQUESTER_MAX_LENGTH)
+        Annotated[str, Field(max_length=REQUESTER_MAX_LENGTH)] | None,
+        BeforeValidator(_blank_to_none),
     ] = None
     impact: Annotated[
-        str | None, BeforeValidator(_blank_to_none), Field(max_length=IMPACT_MAX_LENGTH)
+        Annotated[str, Field(max_length=IMPACT_MAX_LENGTH)] | None,
+        BeforeValidator(_blank_to_none),
     ] = None
     description: Annotated[
         str, BeforeValidator(_strip), Field(min_length=1, max_length=DESCRIPTION_MAX_LENGTH)
@@ -149,7 +151,7 @@ def normalize_issue_key(raw_key: str) -> str:
     return raw_key.strip().upper()
 
 
-def _santiago_today(clock: Clock) -> dt.date:
+def santiago_today(clock: Clock = utc_now) -> dt.date:
     """Return today's date in Santiago from a clock that returns naive UTC."""
     utc_moment = clock().replace(tzinfo=dt.UTC)
     return utc_moment.astimezone(LOCAL_TIME_ZONE).date()
@@ -225,7 +227,7 @@ def create_record(session: Session, data: RecordInput, clock: Clock = utc_now) -
     _ensure_people_are_valid(session, data.person_ids, already_linked=set())
     _ensure_area_is_valid(session, data.area_id, current_area_id=None)
     now = clock()
-    record = Record(date=data.date or _santiago_today(clock), created_at=now, updated_at=now)
+    record = Record(date=data.date or santiago_today(clock), created_at=now, updated_at=now)
     _apply_fields(record, data)
     session.add(record)
     session.flush()

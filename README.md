@@ -52,6 +52,15 @@ Primer paso: abra **Configuración** (`/settings`) y cargue las personas del equ
 Cada persona puede tener un `accountId` de Jira, que se pega a mano (es opcional). Las personas y
 las áreas no se borran: se desactivan, y los registros anteriores conservan su referencia.
 
+Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
+(`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
+15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el área (escriba o elija
+de la lista; un nombre que no existe da error), el solicitante, el impacto, la descripción y hasta
+10 issues de Jira con su relación. Al guardar, el formulario queda vacío con el aviso de éxito; si
+hay errores, se conservan los valores ingresados. Para precargar un issue use
+`/records/new?issue_key=PROJ-123`; para **duplicar un registro**, `/records/new?from_record=<id>`
+(copia tipo, personas, área, issues y descripción, con la fecha de hoy).
+
 ## Datos
 
 La base SQLite queda en `data/radar.db` (o en `RADAR_DB_PATH`) y se crea sola al arrancar, en modo
