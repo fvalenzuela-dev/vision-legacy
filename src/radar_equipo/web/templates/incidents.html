@@ -13,6 +13,7 @@
       <th>{{ ui.PRIORITY_HEADING }}</th>
       <th>{{ ui.CREATED_HEADING }}</th>
       <th>{{ ui.UPDATED_HEADING }}</th>
+      <th>{{ ui.COMMENT_HEADING }}</th>
       <th>{{ ui.LINKED_HEADING }}</th>
     </tr>
   </thead>
@@ -25,6 +26,7 @@
       <td class="c-nowrap">{{ ticket.priority or '' }}</td>
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
       <td class="c-nowrap">{{ format_date(ticket.updated) }}</td>
+      <td class="c-nowrap">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.NEW_COMMENT_BADGE }}</strong> {% endif %}{{ comment_text(ticket.last_comment) }}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td>{% if ticket.links %}<details class="c-links">
         <summary>{{ links_summary(ticket) }}</summary>
         <ul>

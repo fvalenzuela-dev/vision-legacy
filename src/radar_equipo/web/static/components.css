@@ -121,6 +121,18 @@ body > main { padding-block: 1rem; }
 .c-links ul { list-style: none; margin: var(--pico-spacing) 0 0; padding: 0; }
 .c-links li { margin: 0 0 var(--pico-spacing); padding: 0; }
 
+/* Marks a new comment with text, not only color: the word is always visible. */
+.c-badge {
+  display: inline-block;
+  padding: 0.1em 0.5em;
+  border-radius: var(--pico-border-radius);
+  background-color: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+  font-size: 0.85em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .c-status-bar {
   display: flex;
   flex-wrap: wrap;

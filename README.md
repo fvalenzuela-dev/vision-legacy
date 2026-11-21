@@ -146,7 +146,11 @@ inactivas nunca tienen pestaña propia). Las pestañas de
 personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida no se guarda en la URL: al
 refrescar o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
-estado, prioridad, creación, última actualización (hora de Santiago) y **Enlazados**: el total de tickets
+estado, prioridad, creación, última actualización (hora de Santiago), **Comentario** y **Enlazados**.
+**Comentario** muestra el autor y la fecha del último comentario, y **Nuevo** cuando lo escribió otra
+persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. No se
+guarda qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
+entregó todos los comentarios y «—», que no hay. **Enlazados** es el total de tickets
 enlazados y cuántos siguen abiertos (según la categoría de estado de Jira), por ejemplo «3 · 2 abiertos»,
 o «—» si no hay. Al abrirlo se ve, de cada uno, la relación, la clave (abre Jira en otra pestaña), el
 resumen y el estado. Si la tabla no cabe, se desplaza hacia el lado dentro de su recuadro (el resumen

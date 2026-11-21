@@ -106,6 +106,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   tabla va en `.overflow-auto` (Pico) y las celdas de resumen (`th` y `td`) llevan
   `.c-ticket-summary` (`min-width` en `rem`), así que la tabla se desplaza dentro de su contenedor
   y no comprime el resumen, sin depender del número de columnas; la página no se desplaza.
+  La columna Comentario (antes de Enlazados) sale de `IncidentTicket`: la insignia
+  `<strong class="c-badge">` solo depende de `comment_unseen` (la plantilla no compara cuentas ni
+  fechas), el texto "autor · fecha" lo arma `routes_incidents.comment_text` (fecha con
+  `format_ticket_date`), `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
+  `EMPTY_CELL_TEXT`. `.c-badge` usa `--pico-primary-inverse` sobre `--pico-primary-background` (par ya
+  probado AA) y dice "Nuevo" con texto, no solo con color.
   La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
   extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
   primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.

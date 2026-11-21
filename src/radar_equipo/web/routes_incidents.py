@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Query, Request, status
 from fastapi.responses import HTMLResponse
 
+from radar_equipo.jira.client import LastComment
 from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import (
     IncidentService,
@@ -116,6 +117,17 @@ def links_summary(ticket: IncidentTicket) -> str:
     )
 
 
+def comment_text(comment: LastComment) -> str:
+    """Write the author and the Santiago date of the last comment of a ticket.
+
+    The author falls back to a fixed text when Jira gave no display name.
+    """
+    return ui_messages.COMMENT_CELL_TEXT.format(
+        author=comment.author_name or ui_messages.COMMENT_UNKNOWN_AUTHOR_TEXT,
+        date=format_ticket_date(comment.created),
+    )
+
+
 def _render(
     request: Request,
     *,
@@ -148,6 +160,7 @@ def _render(
         "refresh_path": REFRESH_PATH,
         "format_date": format_ticket_date,
         "links_summary": links_summary,
+        "comment_text": comment_text,
         "not_configured": view is not None and view.status is IncidentsStatus.NOT_CONFIGURED,
         "ui": ui_messages,
     }
