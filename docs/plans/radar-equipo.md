@@ -333,7 +333,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 - Documentación al día: sin cambios de documentación — lógica interna, ya cubierta por la estructura descrita en `AGENTS.md`.
 
 ### Etapa 7 — Dominio de registros
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 6
 
 **Qué vamos a hacer:** agregamos `domain/records.py` con `create_record`, `update_record`, `soft_delete_record`, `get_record` y `list_records` (filtros por rango de fechas, tipo, persona, área y clave de issue; páginas de 50; excluye los borrados). Un modelo Pydantic `RecordInput` concentra las validaciones:
@@ -876,3 +876,4 @@ Agregamos `GET /stats/summary.json?from=&to=&jira_filter=` (descarga `resumen_<d
 - Tanda 3 (E3): base `08362da` · E3 APROBADA (reviewer 0.90, test-reviewer 0.95; mutación 97,6 %) · cobertura global 100 % · tiempos en el reporte. Menores: cambiar en el 🔴 las pruebas existentes cuyo comportamiento se altera; mutmut fuera de las dependencias de desarrollo; futuras rutas WebSocket quedarían fuera del middleware.
 - Tanda 4 (E4): base `9bca951` · E4 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: `PROJECT_ROOT` asume ejecución desde el repo (no wheel); aclarar en AGENTS.md que `alembic` se corre desde la raíz; `engine.dispose()` sin `finally` en `migrations/env.py`.
 - Tanda 5 (E5, E6): base `5fbd5b8` · E5 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.95) · E6 APROBADA (reviewer 0.88, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. En la revisión de E5 se fijó: `description` NOT NULL, `JIRA_ACCOUNT_ID_MAX_LENGTH` y `utc_now()` en UTC sin zona. Menores: E5 prueba de la constante del jira id casi tautológica; E6 mensaje de duplicado dice "record", `create_person` hace dos commits, docstrings sin `Args/Returns` en activar/desactivar.
+- Tanda 6 (E7): base `ce39ab1` · E7 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. El campo de issue se llama `issue_key`. Menores: `NOT_FOUND_MESSAGE` dice "Catalog entry" también para registros; declarar `pydantic` explícito en `pyproject.toml`; `list_records` con `kind: str` (tipar `RecordKind`) y sin validar `page >= 1` (validar en la web, etapa 10).
