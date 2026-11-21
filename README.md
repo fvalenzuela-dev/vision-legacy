@@ -47,6 +47,12 @@ uv run radar-equipo
 Abra `http://127.0.0.1:8000` (o el puerto configurado). La aplicación escucha siempre en
 `127.0.0.1`; no hay opción para cambiarlo.
 
+## Datos
+
+La base SQLite queda en `data/radar.db` (o en `RADAR_DB_PATH`) y se crea sola al arrancar, en modo
+WAL. Las migraciones se aplican solas al arrancar. No hay respaldos automáticos: se recomienda
+exportar periódicamente los datos en CSV o JSON.
+
 ## Pruebas
 
 ```bash

@@ -35,6 +35,17 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
 - Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
 
+## Base de datos
+
+- `db.py` crea el engine de SQLite (carpeta incluida; `journal_mode=WAL` y `foreign_keys=ON` en
+  cada conexión), la fábrica de sesiones y `upgrade_to_head(db_path)`; `main.run()` la llama antes
+  de levantar uvicorn.
+- Alembic se configura en `[tool.alembic]` de `pyproject.toml`; `migrations/env.py` toma la ruta de
+  `Settings.db_path`. Aplicar a mano: `uv run alembic upgrade head`.
+- Crear una migración: `uv run alembic revision -m "..."`.
+- Sin tipos exclusivos de SQLite; los datos JSON se guardan como texto.
+- Las pruebas usan bases temporales en `tmp_path`, nunca `data/radar.db`.
+
 ## Comandos
 
 - Pruebas con cobertura: `uv run python -m pytest --cov --cov-branch --cov-report=xml`

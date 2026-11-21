@@ -62,3 +62,6 @@ convention = "google"
 [tool.mypy]
 strict = true
 files = ["src"]
+
+[tool.alembic]
+script_location = "%(here)s/migrations"
