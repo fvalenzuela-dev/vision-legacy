@@ -826,7 +826,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Sincronizar personas" y la fila `JIRA_PROJECT`), `.env.example` y `AGENTS.md` ("Jira") describen la fuente nueva y los tres métodos.
 
 ### Etapa 17 — Sección Jira de Configuración sin estado ni "Probar conexión" (con revisión visual)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 13
 **Depende de:** etapa 16 aprobada (toca el mismo `routes_settings.py` y las mismas pruebas web).
 
@@ -1030,3 +1030,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 10 (E14) · base `baac74b` · 2 iteraciones · E14 APROBADA tras 1 rechazo (T-02/T-04; final reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E13 (`2edba11`, `d5f8d35`, `e0e517f`). Prueba manual del usuario: Sincronizar trajo casi todos los usuarios del sitio (hipótesis de la decisión 4 descartada); se agregaron E15 y E16 (`f637833`). Menor pendiente: `hx-push-url` + parcial con `HX-History-Restore-Request` (preexistente, a revisar en la prueba visual).
 - Tanda 11 (E15) · base `409d366` · E15 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: sin prueba de "primera aparición gana" ni de `maxResults` en `list_project_assignees`; `_search_pages` sin `Raises:`; el 90 repetido en AGENTS y arquitectura; línea 58 de AGENTS larga.
 - Tanda 12 (E16) · base `158d8bd` · E16 APROBADA por revisores (reviewer 0.90, test-reviewer 0.95); prueba manual contra LLT pendiente, junto con la revisión visual tras E17 · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E15 (`92f385c`, `2e174b1`). Menores: línea de 131 columnas en `.env.example`; el criterio "grep assignable vacío en tests" contradice las pruebas de ausencia que pide el mismo plan. Plan extendido con E17, E18 y E19 a pedido del usuario.
+- Tanda 13 (E17) · base `bc5a389` · E17 APROBADA por revisores (reviewer 0.92, test-reviewer 0.95); revisión visual del usuario pendiente (junto con la prueba de E16) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E16 (`7aa99a8`). Menor para E18: `docs/architecture/radar-equipo.md:89` aún dice que Configuración muestra el estado de la conexión.
