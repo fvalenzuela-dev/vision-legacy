@@ -60,6 +60,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `segmented` y `chips` son radios y checkboxes reales estilizados con `:has()`, sin JS.
   `button_group` usa el único `onclick` permitido: una constante que copia `data-value` al campo
   `data-target` del mismo formulario y no interpola datos.
+- `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
+  `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
+  `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
+  `<name>-<key>`, con claves seguras (constantes o enteros), y la barra de etiquetas se envuelve en
+  varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada.
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
