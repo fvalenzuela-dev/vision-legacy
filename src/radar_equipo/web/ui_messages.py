@@ -178,10 +178,7 @@ NO_TICKETS_TEXT = "Sin tickets."
 INVALID_INCIDENTS_FILTER_ERROR = "El filtro elegido no existe."
 
 JIRA_HEADING = "Jira"
-JIRA_STATE_UNCHECKED = "Sin verificar"
-JIRA_STATE_VALID = "JQL válida"
 JIRA_STATE_INVALID_JQL = "La JQL no es válida: {details}"
-TEST_CONNECTION_BUTTON = "Probar conexión"
 SYNC_BUTTON = "Sincronizar personas desde Jira"
 SYNC_RESULT_TEXT = (
     "Sincronización terminada: {created} {created_label}, {updated} {updated_label}, "

@@ -128,10 +128,8 @@ Jira es opcional. Para activarlo:
    `project = OPS AND issuetype = Incident`. La aplicación la usa siempre entre paréntesis y le suma
    el filtro elegido; ningún texto del navegador entra en la JQL.
 
-Al arrancar, la aplicación valida la JQL base con Jira. Si falla (credenciales, JQL o red), sigue
-funcionando y lo informa en **Configuración**, donde el estado puede ser *Jira no está
-configurado*, *Sin verificar*, *JQL válida* o el error. El botón **Probar conexión** repite la
-validación.
+Al arrancar, la aplicación valida la JQL base con Jira; si falla, sigue funcionando. Si faltan las
+variables de Jira, la sección **Jira** de **Configuración** lo indica.
 
 **Incidencias Jira** (`/incidents`) muestra los tickets en secciones: una por persona del
 catálogo con `accountId` (aunque tenga 0 tickets), **Sin asignar** y **Asignadas a personas fuera

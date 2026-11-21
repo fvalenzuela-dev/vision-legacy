@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog, people_sync
 from radar_equipo.jira.client import JiraClient, JiraError
-from radar_equipo.jira.connection import ConnectionState, check_connection, error_text
+from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import classify_error, failure_message
 from radar_equipo.messages import INVALID_ACTION_MESSAGE, INVALID_FILTER_MESSAGE
 from radar_equipo.web import ui_messages
@@ -181,7 +181,7 @@ def _render_settings(
     """Render the settings screen with the people grid, optionally with an error or a notice.
 
     Args:
-        request: Current request; its application state holds the Jira connection.
+        request: Current request; its application state holds the Jira client.
         session: Database session.
         error: Spanish error text; the response then has status 422.
         notice: Spanish text of a successful action, shown as a status message.
@@ -191,8 +191,7 @@ def _render_settings(
         **_grid_context(session, view),
         "error": error,
         "notice": notice,
-        "jira": request.app.state.jira_connection,
-        "states": ConnectionState,
+        "jira_configured": request.app.state.jira_client is not None,
     }
     code = status.HTTP_422_UNPROCESSABLE_CONTENT if error else status.HTTP_200_OK
     return templates.TemplateResponse(request, SETTINGS_TEMPLATE, context, status_code=code)
@@ -236,15 +235,6 @@ def set_person_status(
     if HTMX_REQUEST_HEADER in request.headers:
         return _render_grid(request, session, view)
     return _back_to_settings(view)
-
-
-@router.post("/settings/jira/test")
-def test_jira_connection(
-    request: Request, settings: SettingsDep, client: JiraClientDep
-) -> Response:
-    """Validate the base JQL again, keep the result and go back to the settings screen."""
-    request.app.state.jira_connection = check_connection(settings, client)
-    return _back_to_settings()
 
 
 @router.post("/settings/jira/sync")

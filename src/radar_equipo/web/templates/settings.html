@@ -9,19 +9,8 @@
 {% include "settings_people.html" %}
 
 <h2>{{ ui.JIRA_HEADING }}</h2>
-<p>
-  {% if jira.state == states.NOT_CONFIGURED %}{{ ui.JIRA_NOT_CONFIGURED_TEXT }}
-  {% elif jira.state == states.UNCHECKED %}{{ ui.JIRA_STATE_UNCHECKED }}
-  {% elif jira.state == states.VALID %}{{ ui.JIRA_STATE_VALID }}
-  {% elif jira.state == states.INVALID_JQL %}{{ ui.JIRA_STATE_INVALID_JQL.format(details=jira.detail) }}
-  {% else %}{{ jira.detail }}{% endif %}
-</p>
+{% if not jira_configured %}<p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>{% endif %}
 <form method="post" action="/settings/jira/sync">
   <button type="submit">{{ ui.SYNC_BUTTON }}</button>
 </form>
-{% if jira.state != states.NOT_CONFIGURED %}
-<form method="post" action="/settings/jira/test">
-  <button type="submit">{{ ui.TEST_CONNECTION_BUTTON }}</button>
-</form>
-{% endif %}
 {% endblock %}
