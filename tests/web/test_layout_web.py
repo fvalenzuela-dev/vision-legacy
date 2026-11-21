@@ -327,15 +327,16 @@ def test_records_filter_form_groups_its_labels_in_a_grid_and_keeps_htmx(new_clie
 
     response = client.get("/records")
 
-    form = next(
-        element for element in parse_elements(response.text, "form") if "hx-get" in element["attrs"]
-    )
+    filter_forms = [
+        form for form in parse_elements(response.text, "form") if "hx-get" in form["attrs"]
+    ]
+    assert len(filter_forms) == 1
     for attribute in FILTER_HX_ATTRIBUTES:
-        assert form["attrs"].get(attribute)
+        assert filter_forms[0]["attrs"].get(attribute)
     labels = [
         label
         for label in parse_elements(response.text, "label")
-        if any(tag == "form" and attrs is form["attrs"] for tag, attrs in label["ancestors"])
+        if any(tag == "form" and "hx-get" in attrs for tag, attrs in label["ancestors"])
     ]
     assert labels
     for label in labels:
