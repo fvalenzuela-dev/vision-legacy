@@ -16,6 +16,36 @@ uv python install 3.15
 uv sync
 ```
 
+## Configuración
+
+Copie `.env.example` a un archivo `.env` en la raíz y restrinja sus permisos con `chmod 600`
+(si están más abiertos, la aplicación registra una advertencia). Ese archivo no se versiona.
+Todas las variables son opcionales:
+
+| Variable | Descripción | Por defecto |
+|---|---|---|
+| `RADAR_PORT` | Puerto local | `8000` |
+| `RADAR_DB_PATH` | Ruta de la base SQLite | `data/radar.db` |
+| `JIRA_BASE_URL` | Sitio de Jira (debe empezar con `https://`) | sin definir |
+| `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
+| `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
+| `JIRA_JQL` | JQL base de las incidencias, sin `ORDER BY` | sin definir |
+| `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
+| `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
+| `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
+
+Jira es opcional: sin ninguna variable `JIRA_*` la aplicación arranca sin esa función, pero si
+define alguna deben estar definidas `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` y `JIRA_JQL`.
+
+## Uso
+
+```bash
+uv run radar-equipo
+```
+
+Abra `http://127.0.0.1:8000` (o el puerto configurado). La aplicación escucha siempre en
+`127.0.0.1`; no hay opción para cambiarlo.
+
 ## Pruebas
 
 ```bash

@@ -27,6 +27,14 @@ tests/  unit/ · integration/ · web/
 
 Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 
+## Configuración
+
+- `Settings` vive en `src/radar_equipo/config.py` (`load_settings()` lee el archivo de entorno y
+  avisa si sus permisos son más abiertos que `600`). Variables en `.env.example`; ver `README.md`.
+- Las credenciales (`JIRA_API_TOKEN` es `SecretStr`) nunca se registran en logs ni se muestran.
+- No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
+- Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
+
 ## Comandos
 
 - Pruebas con cobertura: `uv run python -m pytest --cov --cov-branch --cov-report=xml`

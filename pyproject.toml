@@ -15,6 +15,9 @@ dependencies = [
     "tzdata",
 ]
 
+[project.scripts]
+radar-equipo = "radar_equipo.main:run"
+
 [dependency-groups]
 dev = [
     "pytest",
