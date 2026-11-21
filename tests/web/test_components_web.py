@@ -471,7 +471,10 @@ def test_tabs_escape_legend_label_key_and_payload():
 
     assert "<script>" not in html
     assert "alert(1)</script>" not in html
-    assert html.count("&lt;script&gt;") >= 3
+    escaped = "&lt;script&gt;alert(1)&lt;/script&gt;"
+    assert f"<legend>{escaped}</legend>" in html
+    assert f">{escaped}</label>" in html
+    assert f"<i>{escaped}</i>" in html
     assert tags_of(html, "input")[0]["value"] == QUOTE_PAYLOAD
 
 
