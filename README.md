@@ -53,8 +53,8 @@ Abra `http://127.0.0.1:8000` (o el puerto configurado). La aplicación escucha s
 
 Primer paso: defina `JIRA_PROJECT`, abra **Configuración** (`/settings`) y pulse **Sincronizar
 personas desde Jira**. Las personas nuevas llegan inactivas: active las que forman parte del
-equipo. Quienes salen del proyecto no se borran. Las personas no se borran nunca: se desactivan, y
-los registros anteriores conservan su referencia.
+equipo. Las personas no se borran nunca: se desactivan, y los registros anteriores conservan su
+referencia.
 
 Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
 (`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
