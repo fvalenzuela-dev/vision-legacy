@@ -11,6 +11,11 @@ IMPORT_FORMS = '{% import "components/forms.html" as forms %}'
 SCRIPT_PAYLOAD = "<script>alert(1)</script>"
 QUOTE_PAYLOAD = '"><script>alert(1)</script>'
 FIXED_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
+FUNCTIONAL_COLOR_PATTERN = re.compile(r"rgba?\(|hsla?\(")
+HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+PALETTE_MARKER = "/* Palette"
+DECLARATION_PATTERN = re.compile(r"([\w-]+)\s*:\s*([^;{}]+);")
+PALETTE_VARIABLE_PREFIXES = ("--pico-", "--c-")
 CLASS_SELECTOR_PATTERN = re.compile(r"\.([A-Za-z_][\w-]*)")
 LEGACY_CLASSES = {"error", "notice", "inactive"}
 BUTTON_GROUP_ONCLICK = "this.form.elements[this.dataset.target].value = this.dataset.value"
@@ -228,7 +233,14 @@ def test_components_stylesheet_keeps_legacy_classes_and_has_no_fixed_colors(new_
 
     for name in LEGACY_CLASSES:
         assert f".{name} " in css
-    assert not FIXED_COLOR_PATTERN.findall(css)
+    assert PALETTE_MARKER in css
+    rules, palette = css.split(PALETTE_MARKER, 1)
+    assert not FIXED_COLOR_PATTERN.findall(rules)
+    assert HEX_PATTERN.findall(palette)
+    assert not FUNCTIONAL_COLOR_PATTERN.findall(palette)
+    for name, value in DECLARATION_PATTERN.findall(palette):
+        if HEX_PATTERN.search(value):
+            assert name.startswith(PALETTE_VARIABLE_PREFIXES)
 
 
 def test_components_stylesheet_prefixes_new_classes_with_c(new_client):
