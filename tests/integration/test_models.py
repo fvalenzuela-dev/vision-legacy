@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
+from issue_sql import insert_record_issue, read_record_issues
 from radar_equipo import db, models
 
 EXPECTED_TABLES = {
@@ -39,6 +40,7 @@ MISSING_PERSON_ID = 999
 RECORD_DESCRIPTION = "Production incident"
 OTHER_DESCRIPTION = "Edited description"
 LEGACY_AREA_COLUMN = "area_id"
+RECORD_ISSUE_COLUMNS = {"record_id", "issue_key", "relation"}
 
 
 def _table_names(engine: Engine) -> set[str]:
@@ -198,29 +200,62 @@ def test_record_rejects_unknown_kind(session: Session):
         session.commit()
 
 
-def test_record_issue_rejects_unknown_relation(session: Session):
+def test_record_issue_table_rejects_unknown_relation_with_raw_sql(session: Session):
     record_id = _commit_record(session, _make_record())
-    session.add(
-        models.RecordIssue(record_id=record_id, issue_key=ISSUE_KEY, relation=INVALID_RELATION)
-    )
 
     with pytest.raises(IntegrityError):
-        session.commit()
+        insert_record_issue(session, record_id, ISSUE_KEY, INVALID_RELATION)
 
 
-def test_record_issue_rejects_same_key_twice_in_a_record(session: Session):
+def test_record_issue_table_rejects_same_key_twice_in_a_record_with_raw_sql(session: Session):
     record_id = _commit_record(session, _make_record())
-    session.add(
-        models.RecordIssue(record_id=record_id, issue_key=ISSUE_KEY, relation=VALID_RELATION)
-    )
+    insert_record_issue(session, record_id, ISSUE_KEY, VALID_RELATION)
+
+    with pytest.raises(IntegrityError):
+        insert_record_issue(session, record_id, ISSUE_KEY, VALID_RELATION)
+
+
+@pytest.mark.parametrize("name", ["RecordIssue", "RELATION_VALUES", "ISSUE_KEY_MAX_LENGTH"])
+def test_model_no_longer_defines_record_issue_symbols(name: str):
+    assert not hasattr(models, name)
+
+
+def test_model_no_longer_maps_the_record_issue_table():
+    assert "record_issue" not in models.Base.metadata.tables
+
+
+def test_migrated_database_keeps_the_record_issue_table_and_columns(session: Session):
+    engine = session.get_bind()
+    assert isinstance(engine, Engine)
+
+    columns = {row[1] for row in session.execute(text("PRAGMA table_info(record_issue)"))}
+
+    assert "record_issue" in _table_names(engine)
+    assert columns == RECORD_ISSUE_COLUMNS
+
+
+def test_legacy_issue_link_survives_creating_another_record(session: Session):
+    record_id = _commit_record(session, _make_record())
+    insert_record_issue(session, record_id, ISSUE_KEY, VALID_RELATION)
+
+    _commit_record(session, _make_record())
+
+    assert read_record_issues(session, record_id) == [(ISSUE_KEY, VALID_RELATION)]
+
+
+def test_legacy_issue_link_survives_orm_edit_and_logical_delete(session: Session):
+    record_id = _commit_record(session, _make_record())
+    insert_record_issue(session, record_id, ISSUE_KEY, VALID_RELATION)
+    session.expire_all()
+
+    stored = session.get(models.Record, record_id)
+    assert stored is not None
+    stored.description = OTHER_DESCRIPTION
+    session.commit()
+    stored.deleted_at = models.utc_now()
     session.commit()
 
-    session.add(
-        models.RecordIssue(record_id=record_id, issue_key=ISSUE_KEY, relation=VALID_RELATION)
-    )
-
-    with pytest.raises(IntegrityError):
-        session.commit()
+    assert read_record_issues(session, record_id) == [(ISSUE_KEY, VALID_RELATION)]
 
 
 def test_record_person_rejects_missing_person(session: Session):
