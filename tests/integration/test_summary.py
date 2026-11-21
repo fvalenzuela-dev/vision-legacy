@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from area_sql import insert_area, set_record_area
 from jira_fakes import ANA_ACCOUNT, NOW, FakeJira, jira_settings
+from person_sql import set_account
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog, records, stats, summary
 from radar_equipo.domain.periods import PeriodOrderError
@@ -52,7 +53,7 @@ def fake_jira() -> FakeJira:
 @pytest.fixture
 def team(session: Session) -> dict[str, int]:
     ana = catalog.create_person(session, "Ana")
-    catalog.set_jira_account_id(session, ana.id, ANA_ACCOUNT)
+    set_account(session, ana.id, ANA_ACCOUNT)
     luis = catalog.create_person(session, "Luis")
     with_area = add_record(
         session,

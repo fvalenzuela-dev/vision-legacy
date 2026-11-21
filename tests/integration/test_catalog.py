@@ -1,6 +1,7 @@
 import pytest
 from sqlalchemy.orm import Session
 
+from person_sql import set_account
 from radar_equipo.domain import catalog
 
 PERSON_NAME = "Ana Pérez"
@@ -16,6 +17,7 @@ REMOVED_AREA_FUNCTIONS = [
     "deactivate_area",
     "list_areas",
 ]
+REMOVED_MANUAL_EDIT_NAMES = ["update_person", "set_jira_account_id", "DuplicateJiraAccountError"]
 ACCOUNT_ID = "5b10a2844c20165700ede21g"
 EMAIL = "ana@example.com"
 MAX_NAME_LENGTH = 100
@@ -80,88 +82,9 @@ def test_create_person_stores_email_and_turns_blank_email_into_none(session: Ses
     assert blank_email.email is None
 
 
-def test_update_person_changes_name_and_email(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-
-    updated = catalog.update_person(session, person.id, OTHER_PERSON_NAME, email=EMAIL)
-
-    assert updated.name == OTHER_PERSON_NAME
-    assert updated.email == EMAIL
-
-
-def test_update_person_allows_changing_only_the_case_of_its_own_name(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-
-    updated = catalog.update_person(session, person.id, PERSON_NAME_UPPER)
-
-    assert updated.name == PERSON_NAME_UPPER
-
-
-def test_update_person_rejects_name_of_another_person(session: Session):
-    catalog.create_person(session, PERSON_NAME)
-    other = catalog.create_person(session, OTHER_PERSON_NAME)
-
-    with pytest.raises(catalog.DuplicateNameError):
-        catalog.update_person(session, other.id, PERSON_NAME_LOWER)
-
-
-def test_update_person_raises_not_found_for_missing_person(session: Session):
-    with pytest.raises(catalog.NotFoundError):
-        catalog.update_person(session, MISSING_ID, PERSON_NAME)
-
-
-def test_set_jira_account_id_saves_it(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-
-    updated = catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
-
-    assert updated.jira_account_id == ACCOUNT_ID
-
-
-def test_set_jira_account_id_rejects_id_used_by_another_person(session: Session):
-    first = catalog.create_person(session, PERSON_NAME)
-    second = catalog.create_person(session, OTHER_PERSON_NAME)
-    catalog.set_jira_account_id(session, first.id, ACCOUNT_ID)
-
-    with pytest.raises(catalog.DuplicateJiraAccountError) as error:
-        catalog.set_jira_account_id(session, second.id, ACCOUNT_ID)
-
-    assert ACCOUNT_ID not in str(error.value)
-
-
-def test_set_jira_account_id_accepts_the_same_id_on_the_same_person(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-    catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
-
-    updated = catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
-
-    assert updated.jira_account_id == ACCOUNT_ID
-
-
-def test_set_jira_account_id_none_removes_it(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-    catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
-
-    updated = catalog.set_jira_account_id(session, person.id, None)
-
-    assert updated.jira_account_id is None
-
-
-def test_set_jira_account_id_rejects_blank_id(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-
-    with pytest.raises(catalog.ValidationError):
-        catalog.set_jira_account_id(session, person.id, "   ")
-
-
-def test_set_jira_account_id_raises_not_found_for_missing_person(session: Session):
-    with pytest.raises(catalog.NotFoundError):
-        catalog.set_jira_account_id(session, MISSING_ID, ACCOUNT_ID)
-
-
 def test_deactivate_person_keeps_data_and_hides_it_from_active_list(session: Session):
     person = catalog.create_person(session, PERSON_NAME, email=EMAIL)
-    catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
+    set_account(session, person.id, ACCOUNT_ID)
 
     deactivated = catalog.deactivate_person(session, person.id)
 
@@ -199,4 +122,9 @@ def test_list_people_is_ordered_by_name(session: Session):
 
 @pytest.mark.parametrize("name", REMOVED_AREA_FUNCTIONS)
 def test_catalog_no_longer_exposes_area_functions(name: str):
+    assert not hasattr(catalog, name)
+
+
+@pytest.mark.parametrize("name", REMOVED_MANUAL_EDIT_NAMES)
+def test_catalog_no_longer_exposes_the_manual_edit_api(name: str):
     assert not hasattr(catalog, name)

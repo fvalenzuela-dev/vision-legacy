@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from jira_fakes import FakeJira
+from person_sql import set_account
 from radar_equipo.domain import catalog
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -37,7 +38,7 @@ ENGLISH_REJECTION = "Jira rejected"
 
 def create_ana(session: Session) -> None:
     person = catalog.create_person(session, "Ana Gómez")
-    catalog.set_jira_account_id(session, person.id, ANA_ACCOUNT)
+    set_account(session, person.id, ANA_ACCOUNT)
 
 
 def post_form(

@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
+import jira_fakes as shared_fakes
 from radar_equipo.config import Settings
 from radar_equipo.jira import client as jira_client
 from radar_equipo.jira.client import JiraClient
@@ -39,7 +40,7 @@ RETRY_AFTER_CAP = 30
 ASSIGNABLE_PAGE_SIZE = 100
 MAX_USER_PAGES = 20
 EMAIL_MAX_LENGTH = 254
-PUBLIC_METHODS = {"search_issues", "validate_jql", "search_users", "list_assignable_users"}
+PUBLIC_METHODS = {"search_issues", "validate_jql", "list_assignable_users"}
 
 type Reply = httpx.Response | Exception
 
@@ -427,39 +428,6 @@ def test_validate_jql_malformed_response_raises_unavailable(reply: httpx.Respons
         make_client(FakeJira([reply])).validate_jql(JQL)
 
 
-def test_search_users_keeps_only_atlassian_accounts():
-    reply = httpx.Response(
-        200,
-        json=[
-            {"accountId": "a1", "displayName": "Ana", "accountType": "atlassian"},
-            {"accountId": "b1", "displayName": "Bot", "accountType": "app"},
-            {"accountId": "c1", "displayName": "Customer", "accountType": "customer"},
-            {"accountId": "d1", "displayName": "No type"},
-        ],
-    )
-    fake = FakeJira([reply])
-
-    users = make_client(fake).search_users("ana")
-
-    assert [(user.account_id, user.display_name) for user in users] == [("a1", "Ana")]
-    assert fake.requests[0].method == "GET"
-    assert fake.requests[0].url.params["query"] == "ana"
-    assert fake.requests[0].url.params["maxResults"] == "20"
-
-
-@pytest.mark.parametrize(
-    "reply",
-    [
-        httpx.Response(200, json={"a": 1}),
-        httpx.Response(200, json=[{"displayName": "x", "accountType": "atlassian"}]),
-        httpx.Response(200, json=["text"]),
-    ],
-)
-def test_search_users_malformed_response_raises_unavailable(reply: httpx.Response):
-    with pytest.raises(jira_client.JiraUnavailableError):
-        make_client(FakeJira([reply])).search_users("ana")
-
-
 def user_json(index: int, **overrides: Any) -> dict[str, Any]:
     raw: dict[str, Any] = {
         "accountId": f"acc-{index}",
@@ -698,3 +666,17 @@ def test_errors_share_a_common_base():
     assert issubclass(jira_client.JiraAuthError, jira_client.JiraError)
     assert issubclass(jira_client.JiraQueryError, jira_client.JiraError)
     assert issubclass(jira_client.JiraUnavailableError, jira_client.JiraError)
+
+
+def test_fake_jira_rejects_the_user_search_route():
+    fake = FakeJira([httpx.Response(200, json=[])])
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("GET", f"{BASE_URL}{USERS_PATH}"))
+
+
+def test_shared_fake_jira_rejects_the_user_search_route():
+    fake = shared_fakes.FakeJira()
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("GET", f"{BASE_URL}{USERS_PATH}"))
