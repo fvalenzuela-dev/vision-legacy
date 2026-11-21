@@ -451,7 +451,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `AGENTS.md` ("Estructura" y "Dominio") describe `people_sync.py` y sus reglas.
 
 ### Etapa 10 — Botón "Sincronizar" en Configuración
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 8
 
 **Qué vamos a hacer:** agregamos `POST /settings/jira/sync` y el botón en la sección Jira de Configuración, visible siempre en esa sección (decisión 6). El botón llama a `client.list_assignable_users(settings.jira_project)` y después a `people_sync.sync_people`, y muestra los conteos. Si la lista se truncó, lo avisa.
@@ -497,7 +497,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Uso" y sección Jira) explica cómo sincronizar y que las personas llegan inactivas.
 
 ### Etapa 11 — Fuera el alta y la edición manual de personas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 8
 
 **Qué vamos a hacer:** retiramos el formulario de alta, la edición de nombre, email y `accountId`, y la búsqueda y asignación de cuentas (decisión 7). Cada fila de personas queda con nombre, cuenta, estado y el botón Activar/Desactivar (la grilla completa llega en la etapa 14). `POST /settings/people/{id}` solo acepta `activate` o `deactivate`.
@@ -699,3 +699,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 5 (E5) · base `9a6ff3d` · E5 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E4 (`862417d`, `58c103f`). Menores: `CatalogEntry = Person` y helpers genéricos con una sola instancia (simplificar en E12); aserción `'Áreas' not in` sensible a mayúsculas; `GONE_ROUTE_STATUSES` podría reutilizar `NOT_FOUND_STATUS`.
 - Tanda 6 (E6, E7) · base `c0316ee` · E6 APROBADA (reviewer 0.92, test-reviewer 0.95) · E7 APROBADA (reviewer 0.93, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: E7 sin casos `OPs` ni `_OPS`; E8 debe reutilizar `PROJECT_KEY_PATTERN` de `config.py` (R-10).
 - Tanda 7 (E8, E9) · base `5efc5e4` · 2 iteraciones · E8 APROBADA tras 1 rechazo (R-07; final reviewer 0.93, test-reviewer 0.93) · E9 APROBADA tras 1 rechazo (T-01, T-02; final reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E7 (`28d4788`). Menores: líneas de AGENTS.md "Jira" de más de 100 columnas; un nombre liberado en la misma sincronización se usa recién en la siguiente.
+- Tanda 8 (E10, E11) · base `1dfb2d0` · E10 APROBADA (reviewer 0.88, test-reviewer 0.93) · E11 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E8 (`a1b3028`). Menores: `SYNC_RESULT_TEXT` sin concordancia con 1 ("1 nuevas"); frases repetidas en README "Uso"; las pruebas web no verifican el proyecto enviado ni los conteos `updated`/`skipped` en el texto; `jira_sync_ready` sin uso en `src`.
