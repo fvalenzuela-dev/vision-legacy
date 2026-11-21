@@ -2,8 +2,6 @@ from html.parser import HTMLParser
 
 import pytest
 
-from radar_equipo.web import ui_messages as ui
-
 PAGES = ["/records", "/records/new", "/incidents", "/stats", "/settings"]
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
 MAIN_CONTAINER = '<main class="container">'
