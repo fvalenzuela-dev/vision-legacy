@@ -9,7 +9,7 @@ STATIC_DIR = Path(routes_settings.__file__).parent / "static"
 COMPONENTS_CSS = STATIC_DIR / "components.css"
 PICO_CSS = STATIC_DIR / "pico.min.css"
 COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
-MEDIA_PATTERN = re.compile(r"@media\s*([^{]+)\{((?:[^{}]*\{[^{}]*\})*)\}")
+MEDIA_PATTERN = re.compile(r"@media\s*([^{]+)\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}")
 RULE_PATTERN = re.compile(r"([^{}]+)\{([^{}]*)\}")
 PICO_FONT_MEDIA_PATTERN = re.compile(
     r"@media\s*\(min-width:(\d+)px\)\s*\{[^{}]*\{[^{}]*--pico-font-size"
