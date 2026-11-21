@@ -17,9 +17,9 @@ from sqlalchemy.orm import Session
 from radar_equipo.domain import catalog, records
 from radar_equipo.domain.records import Clock
 from radar_equipo.messages import INVALID_FILTER_MESSAGE
-from radar_equipo.models import Area, Record, RecordIssue, RecordPerson
+from radar_equipo.models import Record, RecordIssue, RecordPerson
 from radar_equipo.web import csv_export, ui_messages
-from radar_equipo.web.deps import get_clock, get_session
+from radar_equipo.web.deps import HTMX_REQUEST_HEADER, get_clock, get_session
 from radar_equipo.web.routes_settings import TEMPLATES_DIR
 
 NEW_RECORD_PATH = "/records/new"
@@ -28,7 +28,6 @@ RECORD_FORM_TEMPLATE = "record_form.html"
 RECORDS_LIST_TEMPLATE = "records_list.html"
 RECORDS_TABLE_TEMPLATE = "records_table.html"
 EXPORT_PATH = f"{RECORDS_PATH}/export.csv"
-HTMX_REQUEST_HEADER = "HX-Request"
 UPDATED_DONE = "updated"
 DELETED_DONE = "deleted"
 DONE_NOTICES = {
@@ -66,7 +65,6 @@ class RecordForm(BaseModel):
     date: str = ""
     duration_min: str = ""
     person_ids: list[str] = Field(default_factory=list)
-    area: str = ""
     requester: str = ""
     impact: str = ""
     description: str = ""
@@ -109,7 +107,6 @@ def _render_form(
             for person in catalog.list_people(session)
             if person.active or (editing and str(person.id) in form.person_ids)
         ],
-        "areas": catalog.list_areas(session, active_only=True),
         "issue_rows": (pairs + blank_rows)[: records.MAX_ISSUES],
         "errors": errors or [],
         "notice": notice,
@@ -135,7 +132,6 @@ def _record_to_form(session: Session, record_id: int, form_date: str | None = No
         NotFoundError: If the record does not exist or was deleted.
     """
     record = records.get_record(session, record_id)
-    area = session.get(Area, record.area_id) if record.area_id is not None else None
     person_ids = session.scalars(
         select(RecordPerson.person_id).where(RecordPerson.record_id == record.id)
     )
@@ -146,7 +142,6 @@ def _record_to_form(session: Session, record_id: int, form_date: str | None = No
         date=form_date or record.date.isoformat(),
         duration_min=str(record.duration_min),
         person_ids=[str(person_id) for person_id in person_ids],
-        area=area.name if area else "",
         requester=record.requester or "",
         impact=record.impact or "",
         description=record.description,
@@ -204,50 +199,21 @@ def show_record_form(
     return _render_form(request, session, form, notice=" ".join(warnings) or None)
 
 
-def _resolve_area_id(
-    session: Session, area_name: str, keep_area_id: int | None = None
-) -> int | None:
-    """Return the id of the area called ``area_name``, ``None`` if it is blank.
-
-    Args:
-        session: Database session.
-        area_name: Name typed by the user.
-        keep_area_id: Area the edited record already has; it matches even if deactivated.
-
-    Raises:
-        InvalidAreaError: If the name does not match an active area (or the kept one).
-    """
-    wanted = area_name.strip().casefold()
-    if not wanted:
-        return None
-    for area in catalog.list_areas(session):
-        if (area.active or area.id == keep_area_id) and area.name.casefold() == wanted:
-            return area.id
-    raise records.InvalidAreaError(ui_messages.INVALID_AREA_ERROR)
-
-
-def _build_record_input(
-    session: Session, form: RecordForm, keep_area_id: int | None = None
-) -> records.RecordInput:
+def _build_record_input(form: RecordForm) -> records.RecordInput:
     """Turn the raw form into validated domain input, delegating every rule to the domain.
 
     Args:
-        session: Database session.
         form: Raw form values.
-        keep_area_id: Area the edited record already has, accepted even if deactivated.
 
     Raises:
-        InvalidAreaError: If the area name does not match an active area.
         ValidationError: If the domain rejects any value.
     """
-    area_id = _resolve_area_id(session, form.area, keep_area_id)
     return records.RecordInput.model_validate(
         {
             "kind": form.kind,
             "date": form.date or None,
             "duration_min": form.duration_min,
             "person_ids": form.person_ids,
-            "area_id": area_id,
             "requester": form.requester,
             "impact": form.impact,
             "description": form.description,
@@ -276,7 +242,6 @@ def _save_or_render(
     save: Callable[[records.RecordInput], object],
     *,
     record_id: int | None = None,
-    keep_area_id: int | None = None,
 ) -> HTMLResponse | None:
     """Validate the form and save it, or render the form again with the errors.
 
@@ -286,17 +251,14 @@ def _save_or_render(
         form: Raw form values.
         save: Persists the validated input (create or update).
         record_id: Id of the record being edited, ``None`` when creating.
-        keep_area_id: Area the edited record already has, accepted even if deactivated.
 
     Returns:
         The form with errors (status 422), or ``None`` when the record was saved.
     """
     try:
-        save(_build_record_input(session, form, keep_area_id))
+        save(_build_record_input(form))
     except ValidationError as error:
         errors = _validation_errors(error)
-    except records.InvalidAreaError:
-        errors = [ui_messages.INVALID_AREA_ERROR]
     except records.InvalidPersonError:
         errors = [ui_messages.INACTIVE_PERSON_ERROR]
     else:
@@ -350,14 +312,13 @@ def update_record(
 ) -> Response:
     """Save the changes of a record, or show the errors keeping the values."""
     with _not_found_as_404():
-        current_area_id = records.get_record(session, record_id).area_id
+        records.get_record(session, record_id)
     failure = _save_or_render(
         request,
         session,
         form,
         lambda data: records.update_record(session, record_id, data, clock),
         record_id=record_id,
-        keep_area_id=current_area_id,
     )
     return failure or _back_to_list(UPDATED_DONE)
 
@@ -378,7 +339,6 @@ class RecordFilters:
     date_to: dt.date | None = None
     kind: records.RecordKind | None = None
     person_id: int | None = None
-    area_id: int | None = None
     issue_key: str | None = None
     page: int = records.FIRST_PAGE
 
@@ -389,7 +349,6 @@ class RecordFilters:
             "date_to": self.date_to,
             "kind": self.kind,
             "person_id": self.person_id,
-            "area_id": self.area_id,
             "issue_key": self.issue_key,
             "page": page,
         }
@@ -435,7 +394,6 @@ def get_filters(
     date_to: FilterQuery = "",
     kind: FilterQuery = "",
     person_id: FilterQuery = "",
-    area_id: FilterQuery = "",
     issue_key: FilterQuery = "",
     page: FilterQuery = "",
 ) -> RecordFilters:
@@ -450,7 +408,6 @@ def get_filters(
             date_to=optional_date(date_to),
             kind=records.RecordKind(kind) if kind.strip() else None,
             person_id=optional_int(person_id),
-            area_id=optional_int(area_id),
             issue_key=issue_key.strip() or None,
             page=_page_number(page),
         )
@@ -470,7 +427,6 @@ class RecordRow:
     kind: str
     duration_min: int
     people: list[str]
-    area: str
     requester: str
     impact: str
     description: str
@@ -483,7 +439,6 @@ class RecordRow:
             ui_messages.KIND_LABELS[self.kind],
             self.duration_min,
             LIST_ITEM_SEPARATOR.join(self.people),
-            self.area,
             self.requester,
             self.impact,
             self.description,
@@ -492,11 +447,10 @@ class RecordRow:
 
 
 def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
-    """Add people, area and issue texts to the records, using one query per relation."""
+    """Add people and issue texts to the records, using one query per relation."""
     ids = [item.id for item in items]
     people = records.people_names_by_record(session, ids)
     issues = records.issue_links_by_record(session, ids)
-    area_names = records.area_names(session)
     return [
         RecordRow(
             record_id=item.id,
@@ -504,7 +458,6 @@ def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
             kind=item.kind,
             duration_min=item.duration_min,
             people=people[item.id],
-            area=area_names.get(item.area_id, "") if item.area_id is not None else "",
             requester=item.requester or "",
             impact=item.impact or "",
             description=item.description,
@@ -522,7 +475,6 @@ def _list_page(session: Session, filters: RecordFilters, page: int) -> list[Reco
         date_to=filters.date_to,
         kind=filters.kind,
         person_id=filters.person_id,
-        area_id=filters.area_id,
         issue_key=filters.issue_key,
         page=page,
     )
@@ -549,7 +501,6 @@ def show_records(
         "rows": _build_rows(session, items),
         "filters": filters,
         "people": catalog.list_people(session),
-        "areas": catalog.list_areas(session),
         "kinds": ui_messages.KIND_LABELS,
         "notice": DONE_NOTICES.get(done or ""),
         "previous_query": filters.query_string(previous_page) if previous_page else None,

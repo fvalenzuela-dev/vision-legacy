@@ -14,7 +14,6 @@ from radar_equipo.domain.records import (
     IssueRelation,
     RecordKind,
     active_in_period,
-    area_names,
     issue_links_by_record,
     people_names_by_record,
 )
@@ -23,7 +22,7 @@ from radar_equipo.jira.incidents import (
     IncidentService,
     IncidentsStatus,
     IncidentsView,
-    IncidentTicket,
+    all_tickets,
 )
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.models import (
@@ -40,13 +39,12 @@ class SummaryIssueLink(BaseModel):
 
 
 class SummaryRecord(BaseModel):
-    """A record of the period with its people, area and issues spelled out."""
+    """A record of the period with its people and issues spelled out."""
 
     kind: RecordKind
     date: dt.date
     duration_min: int
     people: list[str]
-    area: str | None
     impact: str | None
     description: str
     requester: str | None
@@ -108,14 +106,12 @@ def _summary_records(session: Session, date_from: dt.date, date_to: dt.date) -> 
     ids = [item.id for item in items]
     people = people_names_by_record(session, ids)
     issues = issue_links_by_record(session, ids)
-    areas = area_names(session)
     return [
         SummaryRecord(
             kind=RecordKind(item.kind),
             date=item.date,
             duration_min=item.duration_min,
             people=people[item.id],
-            area=areas.get(item.area_id) if item.area_id is not None else None,
             impact=item.impact,
             description=item.description,
             requester=item.requester,
@@ -130,11 +126,6 @@ def _summary_records(session: Session, date_from: dt.date, date_to: dt.date) -> 
 
 def _summary_tickets(view: IncidentsView) -> list[SummaryTicket]:
     """Flatten the tickets of every section of a view, ordered by key."""
-    tickets: list[IncidentTicket] = [
-        *view.unassigned,
-        *(ticket for section in view.people for ticket in section.tickets),
-        *(ticket for group in view.outside for ticket in group.tickets),
-    ]
     return [
         SummaryTicket(
             issue_key=ticket.issue_key,
@@ -146,7 +137,7 @@ def _summary_tickets(view: IncidentsView) -> list[SummaryTicket]:
             updated=ticket.updated,
             resolved=ticket.resolved,
         )
-        for ticket in sorted(tickets, key=lambda item: item.issue_key)
+        for ticket in sorted(all_tickets(view), key=lambda item: item.issue_key)
     ]
 
 

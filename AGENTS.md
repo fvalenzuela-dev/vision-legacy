@@ -19,9 +19,10 @@ src/radar_equipo/
   security.py       # Host/Origin middleware
   messages.py       # backend message constants (R-06, R-07)
   db.py · models.py
-  domain/  catalog.py · records.py · stats.py · summary.py
-  jira/    jql.py · client.py · incidents.py · connection.py (estado de la conexión)
-  web/     routes_*.py · csv_export.py · templates/ · static/htmx.min.js
+  domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
+  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
+  web/     routes_*.py · csv_export.py · templates/ (incl. `settings_people.html`, parcial de la grilla) · static/htmx.min.js · pico.min.css
+           navigation.py (menú y enlace activo)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
 migrations/         # Alembic
 tests/  unit/ · integration/ · web/
@@ -29,11 +30,35 @@ tests/  unit/ · integration/ · web/
 
 Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 
+## Interfaz
+
+- `web/static/pico.min.css` es Pico CSS 2.1.1 (MIT), copia exacta de `css/pico.min.css` del paquete
+  npm `@picocss/pico@2.1.1`, comprobada contra su `dist.integrity`. No se edita ni se reemplaza por
+  un CDN.
+- Para actualizarlo: cambiar el archivo, la versión en `README.md` y la prueba de versión en
+  `tests/web/test_layout_web.py`.
+- Los estilos propios viven en el `<style>` de `web/templates/base.html` y usan variables
+  `--pico-*` (el tema claro/oscuro sigue al sistema).
+- `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
+  al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
+- El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
+  `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
+  ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
+  prefijo de ruta por segmento completo.
+- La grilla de personas (`web/templates/settings_people.html`, dentro de `#people-grid`) usa HTMX
+  (`hx-get` en encabezados y filtro, `hx-post` en Activar/Desactivar), sin JavaScript propio ni
+  dependencias. `status`, `sort` y `order` se validan contra los `StrEnum` de `catalog` (otro valor
+  responde `400`); los botones llevan esos tres valores en campos ocultos y, sin HTMX, el `POST`
+  redirige con `303` a `/settings?status=…&sort=…&order=…`.
+
 ## Configuración
 
 - `Settings` vive en `src/radar_equipo/config.py` (`load_settings()` lee el archivo de entorno y
   avisa si sus permisos son más abiertos que `600`). Variables en `.env.example`; ver `README.md`.
 - Las credenciales (`JIRA_API_TOKEN` es `SecretStr`) nunca se registran en logs ni se muestran.
+- `JIRA_PROJECT` (opcional) se valida con `PROJECT_KEY_PATTERN`, solo lo usa Sincronizar y solo
+  entra en una JQL por `build_project_assignees_jql` (regla en "Jira"); sin él,
+  `POST /settings/jira/sync` avisa y no llama a Jira.
 - No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
 - Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
 
@@ -45,6 +70,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Alembic se configura en `[tool.alembic]` de `pyproject.toml`; `migrations/env.py` toma la ruta de
   `Settings.db_path`. Aplicar a mano: `uv run alembic upgrade head`.
 - Crear una migración: `uv run alembic revision -m "..."`.
+- La tabla `area` y la columna `record.area_id` quedan en la base como datos heredados: el modelo
+  no las mapea y ninguna migración las borra ni las modifica.
 - Sin tipos exclusivos de SQLite; los datos JSON se guardan como texto.
 - Las pruebas usan bases temporales en `tmp_path`, nunca `data/radar.db`.
 
@@ -56,23 +83,39 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Las semanas son semanas ISO, identificadas por su lunes (`date.weekday()`); la serie semanal
   incluye las semanas en 0 del rango.
 - `build_period_summary` (`domain/summary.py`) devuelve `PeriodSummary` (`stats`, `records`, `jira`,
-  `meta`): es el contrato de la fase 2 (`resumen_periodo` en la arquitectura). Cambiar sus campos
-  exige actualizar el plan de la fase 2. Reutiliza `compute_stats` (no recalcula cifras) y lee Jira
-  vía `IncidentService` sin forzar refresco.
+  `meta`), sin áreas: es el contrato de la fase 2 (`resumen_periodo` en la arquitectura, ya
+  actualizada). Cambiar sus campos exige actualizar esa arquitectura y el plan de la fase 2.
+  Reutiliza `compute_stats` (no recalcula cifras) y lee Jira vía `IncidentService` sin forzar
+  refresco.
+- Los totales de la pantalla salen de `period_totals` (`domain/stats.py`) y de `ticket_total`
+  (`jira/incidents.py`); la web y las plantillas no suman cifras. `period_totals` deriva de
+  `StatsReport` sin cambiar `PeriodSummary`.
+- `sync_people` (`domain/people_sync.py`) hace upsert de personas solo por `jira_account_id`, en una
+  transacción: las cuentas nuevas nacen inactivas y no se borra ni se desactiva a nadie. Un nombre
+  ocupado lleva el sufijo `(<últimos 6 del accountId>)` y luego `(<accountId>)`; si también choca,
+  se omite. No se vincula a personas manuales.
+- La grilla de personas filtra y ordena en `catalog.people_grid` con valores de `StrEnum` cerrados
+  (`PeopleStatus`, `PeopleSort`, `SortOrder`).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
 ## Jira
 
 - Ningún texto del navegador entra en la JQL: `jira/jql.py` solo interpola valores del enum
-  `JiraFilter`, fechas ya parseadas (`date`) y un campo de fecha de la lista cerrada. Al cambiar
-  esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el `ORDER BY` lo agrega
-  la app.
-- `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
-  `validate_jql` y `search_users`. No se agregan métodos que escriban en Jira.
+  `JiraFilter`, fechas ya parseadas (`date`), un campo de fecha de la lista cerrada y la clave
+  `JIRA_PROJECT`, esta última solo en `build_project_assignees_jql`: la valida otra vez con
+  `PROJECT_KEY_PATTERN`, la pone siempre entre comillas dobles y lanza `ValueError` antes de armar
+  nada. Al cambiar esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el
+  `ORDER BY` lo agrega la app. La ventana de Sincronizar es `PROJECT_PEOPLE_WINDOW_DAYS`
+  (su valor vive en `jira/jql.py`).
+- `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`
+  y `list_project_assignees` (lectura, `POST` a la búsqueda con
+  `fields=["assignee"]`; comparte con `search_issues` la paginación). No se agregan métodos que
+  escriban en Jira.
 - `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
   configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
-  `tests/jira_fakes.py`). Al arrancar se valida la JQL base; un fallo no detiene la app.
+  `tests/jira_fakes.py`). El arranque no llama a Jira (sin `lifespan`); un error de la JQL base se
+  muestra al consultarla (`connection.error_text`).
 - Las pruebas del cliente usan `httpx.MockTransport` (con lista blanca de rutas) y un `sleep`
   inyectado; nunca llaman a Jira real ni esperan de verdad.
 

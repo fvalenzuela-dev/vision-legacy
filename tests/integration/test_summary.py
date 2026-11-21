@@ -4,7 +4,9 @@ import httpx
 import pytest
 from sqlalchemy.orm import Session
 
+from area_sql import insert_area, set_record_area
 from jira_fakes import ANA_ACCOUNT, NOW, FakeJira, jira_settings
+from person_sql import set_account
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog, records, stats, summary
 from radar_equipo.domain.periods import PeriodOrderError
@@ -51,19 +53,18 @@ def fake_jira() -> FakeJira:
 @pytest.fixture
 def team(session: Session) -> dict[str, int]:
     ana = catalog.create_person(session, "Ana")
-    catalog.set_jira_account_id(session, ana.id, ANA_ACCOUNT)
+    set_account(session, ana.id, ANA_ACCOUNT)
     luis = catalog.create_person(session, "Luis")
-    area = catalog.create_area(session, "Support")
-    add_record(
+    with_area = add_record(
         session,
         [ana.id, luis.id],
-        area_id=area.id,
         requester="Gerencia",
         impact="High",
         issues=[{"issue_key": "PROJ-1", "relation": "blocked"}],
     )
+    set_record_area(session, with_area.id, insert_area(session, "Support"))
     add_record(session, [luis.id], kind="emergency", duration_min=30, description="Outage")
-    return {"ana": ana.id, "luis": luis.id, "support": area.id}
+    return {"ana": ana.id, "luis": luis.id}
 
 
 def build(
@@ -106,13 +107,11 @@ def test_summary_record_carries_every_field(
     assert meeting.date == dt.date(2026, 11, 10)
     assert meeting.duration_min == 60
     assert meeting.people == ["Ana", "Luis"]
-    assert meeting.area == "Support"
     assert meeting.requester == "Gerencia"
     assert meeting.impact == "High"
     assert meeting.description == "Weekly sync"
     assert [(link.issue_key, link.relation) for link in meeting.issues] == [("PROJ-1", "blocked")]
     emergency = next(item for item in result.records if item.kind == "emergency")
-    assert emergency.area is None
     assert emergency.issues == []
 
 
@@ -235,3 +234,22 @@ def test_summary_rejects_an_invalid_period(
         summary.build_period_summary(
             session, DATE_TO, DATE_FROM, JiraFilter.OPEN, make_service(session, fake_jira)
         )
+
+
+def test_summary_record_has_no_area_field():
+    assert "area" not in summary.SummaryRecord.model_fields
+
+
+def test_summary_dump_has_no_areas_even_when_the_record_has_an_area_id(
+    session: Session, team: dict[str, int], fake_jira: FakeJira
+):
+    result = build(session, make_service(session, fake_jira))
+
+    dumped = result.model_dump()
+    assert "areas" not in dumped["stats"]
+    assert all("area" not in item for item in dumped["records"])
+    assert dumped["stats"]["team"]["person_minutes"] == 150
+    assert [item["name"] for item in dumped["stats"]["members"]] == ["Ana", "Luis"]
+    assert dumped["stats"]["requesters"][0]["requester"] == "gerencia"
+    assert dumped["stats"]["issues"][0]["issue_key"] == "PROJ-1"
+    assert len(dumped["stats"]["weekly"]) > 0

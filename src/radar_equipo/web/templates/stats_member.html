@@ -1,4 +1,5 @@
 {% if members %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -21,6 +22,7 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}
 <p>{{ ui.NO_DATA_TEXT }}</p>
 {% endif %}

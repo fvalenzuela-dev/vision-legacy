@@ -13,9 +13,8 @@ from sqlalchemy.orm import Session
 
 from radar_equipo.domain.periods import validate_period
 from radar_equipo.domain.records import RecordKind, active_in_period
-from radar_equipo.models import Area, Person, Record, RecordIssue, RecordPerson
+from radar_equipo.models import Person, Record, RecordIssue, RecordPerson
 
-TOP_AREAS = 5
 TOP_REQUESTERS = 5
 TOP_ISSUES = 10
 PERCENT_DECIMALS = 1
@@ -55,15 +54,6 @@ class MemberStats(BaseModel):
     by_kind: list[KindStats]
 
 
-class AreaStats(BaseModel):
-    """Person-minutes of an area; ``area_id`` and ``name`` are ``None`` for records without area."""
-
-    area_id: int | None
-    name: str | None
-    record_count: int
-    person_minutes: int
-
-
 class RequesterStats(BaseModel):
     """Figures of a requester, written in lowercase and without surrounding spaces."""
 
@@ -95,10 +85,18 @@ class StatsReport(BaseModel):
     date_to: dt.date
     team: TeamStats
     members: list[MemberStats]
-    areas: list[AreaStats]
     requesters: list[RequesterStats]
     issues: list[IssueStats]
     weekly: list[WeekStats]
+
+
+class PeriodTotals(BaseModel):
+    """Headline figures of a period for the screen cards."""
+
+    record_count: int
+    minutes: int
+    person_minutes: int
+    people_with_records: int
 
 
 def _percent(part: int, total: int) -> float:
@@ -196,23 +194,6 @@ def _members(session: Session, date_from: dt.date, date_to: dt.date) -> list[Mem
     ]
 
 
-def _areas(session: Session, date_from: dt.date, date_to: dt.date) -> list[AreaStats]:
-    """Compute the top areas by person-minutes."""
-    rows = session.execute(
-        select(Record.area_id, Area.name, func.count(Record.id), _PERSON_MINUTES)
-        .outerjoin(_PARTICIPANTS, _PARTICIPANTS.c.record_id == Record.id)
-        .outerjoin(Area, Area.id == Record.area_id)
-        .where(active_in_period(date_from, date_to))
-        .group_by(Record.area_id, Area.name)
-        .order_by(_PERSON_MINUTES.desc(), Area.name, Record.area_id)
-        .limit(TOP_AREAS)
-    ).all()
-    return [
-        AreaStats(area_id=area_id, name=name, record_count=count, person_minutes=pm)
-        for area_id, name, count, pm in rows
-    ]
-
-
 def _requesters(session: Session, date_from: dt.date, date_to: dt.date) -> list[RequesterStats]:
     """Compute the top requesters by record count and person-minutes, ignoring blank ones."""
     requester = func.lower(func.trim(Record.requester))
@@ -295,8 +276,24 @@ def compute_stats(session: Session, date_from: dt.date, date_to: dt.date) -> Sta
         date_to=date_to,
         team=_team(session, date_from, date_to),
         members=_members(session, date_from, date_to),
-        areas=_areas(session, date_from, date_to),
         requesters=_requesters(session, date_from, date_to),
         issues=_issues(session, date_from, date_to),
         weekly=_weekly(session, date_from, date_to),
+    )
+
+
+def period_totals(report: StatsReport) -> PeriodTotals:
+    """Derive the headline totals of a period from its report, without recomputing figures.
+
+    Args:
+        report: Statistics of the period.
+
+    Returns:
+        Team totals plus the number of people with at least one record in the period.
+    """
+    return PeriodTotals(
+        record_count=report.team.record_count,
+        minutes=report.team.minutes,
+        person_minutes=report.team.person_minutes,
+        people_with_records=sum(1 for member in report.members if member.record_count),
     )

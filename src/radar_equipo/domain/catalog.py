@@ -1,21 +1,42 @@
-"""Catalog of people and areas: validation, duplicate detection and (de)activation.
+"""Catalog of people: validation, duplicate detection and (de)activation.
 
-Entries are never deleted; they are deactivated so the history keeps its references.
+People are never deleted; they are deactivated so the history keeps its references.
 """
+
+from enum import StrEnum
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from radar_equipo.messages import (
-    DUPLICATE_JIRA_ACCOUNT_MESSAGE,
     DUPLICATE_NAME_MESSAGE,
-    INVALID_JIRA_ACCOUNT_MESSAGE,
     INVALID_NAME_MESSAGE,
     NOT_FOUND_MESSAGE,
 )
-from radar_equipo.models import NAME_MAX_LENGTH, Area, Person
+from radar_equipo.models import NAME_MAX_LENGTH, Person
 
-type CatalogEntry = Person | Area
+
+class PeopleStatus(StrEnum):
+    """Closed set of status filters of the people grid."""
+
+    ALL = "all"
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+
+
+class PeopleSort(StrEnum):
+    """Closed set of sort columns of the people grid."""
+
+    NAME = "name"
+    ACCOUNT = "account"
+    STATUS = "status"
+
+
+class SortOrder(StrEnum):
+    """Sort direction of the people grid."""
+
+    ASC = "asc"
+    DESC = "desc"
 
 
 class CatalogError(Exception):
@@ -23,19 +44,15 @@ class CatalogError(Exception):
 
 
 class ValidationError(CatalogError):
-    """Raised when a name or an account id is not valid."""
+    """Raised when a name is not valid."""
 
 
 class DuplicateNameError(CatalogError):
-    """Raised when another entry already uses the name, ignoring case."""
-
-
-class DuplicateJiraAccountError(CatalogError):
-    """Raised when another person already has the Jira account id."""
+    """Raised when another person already uses the name, ignoring case."""
 
 
 class NotFoundError(CatalogError):
-    """Raised when the requested entry does not exist."""
+    """Raised when the requested person does not exist."""
 
 
 def normalize_name(raw_name: str) -> str:
@@ -56,61 +73,29 @@ def normalize_name(raw_name: str) -> str:
     return name
 
 
-def _get_entry[T: CatalogEntry](session: Session, model: type[T], entry_id: int) -> T:
-    """Return the entry with ``entry_id`` or raise ``NotFoundError``."""
-    entry = session.get(model, entry_id)
-    if entry is None:
+def _get_person(session: Session, person_id: int) -> Person:
+    """Return the person with ``person_id`` or raise ``NotFoundError``."""
+    person = session.get(Person, person_id)
+    if person is None:
         raise NotFoundError(NOT_FOUND_MESSAGE)
-    return entry
+    return person
 
 
-def _ensure_name_is_free[T: CatalogEntry](
-    session: Session, model: type[T], name: str, own_id: int | None = None
-) -> None:
-    """Raise ``DuplicateNameError`` if another entry uses ``name``, ignoring case."""
+def name_is_taken(session: Session, name: str, own_id: int | None = None) -> bool:
+    """Return whether another person (not ``own_id``) uses ``name``, ignoring case."""
     wanted = name.casefold()
-    for entry_id, existing_name in session.execute(select(model.id, model.name)):
-        if entry_id != own_id and existing_name.casefold() == wanted:
-            raise DuplicateNameError(DUPLICATE_NAME_MESSAGE)
+    return any(
+        person_id != own_id and existing_name.casefold() == wanted
+        for person_id, existing_name in session.execute(select(Person.id, Person.name))
+    )
 
 
-def _list_entries[T: CatalogEntry](session: Session, model: type[T], active_only: bool) -> list[T]:
-    """Return the entries of ``model`` ordered by name."""
-    query = select(model).order_by(model.name)
-    if active_only:
-        query = query.where(model.active.is_(True))
-    return list(session.scalars(query))
-
-
-def _set_active[T: CatalogEntry](
-    session: Session, model: type[T], entry_id: int, active: bool
-) -> T:
-    """Set the ``active`` flag of an entry without touching any other data."""
-    entry = _get_entry(session, model, entry_id)
-    entry.active = active
+def _set_active(session: Session, person_id: int, active: bool) -> Person:
+    """Set the ``active`` flag of a person without touching any other data."""
+    person = _get_person(session, person_id)
+    person.active = active
     session.commit()
-    return entry
-
-
-def _create_entry[T: CatalogEntry](session: Session, model: type[T], raw_name: str) -> T:
-    """Validate the name, check duplicates and persist a new active entry."""
-    name = normalize_name(raw_name)
-    _ensure_name_is_free(session, model, name)
-    entry = model(name=name)
-    session.add(entry)
-    session.commit()
-    return entry
-
-
-def _rename_entry[T: CatalogEntry](
-    session: Session, model: type[T], entry_id: int, raw_name: str
-) -> T:
-    """Validate the new name and apply it to an existing entry (not yet committed)."""
-    entry = _get_entry(session, model, entry_id)
-    name = normalize_name(raw_name)
-    _ensure_name_is_free(session, model, name, own_id=entry.id)
-    entry.name = name
-    return entry
+    return person
 
 
 def _normalize_optional(value: str | None) -> str | None:
@@ -118,6 +103,37 @@ def _normalize_optional(value: str | None) -> str | None:
     if value is None:
         return None
     return value.strip() or None
+
+
+def new_person(
+    session: Session,
+    raw_name: str,
+    email: str | None,
+    jira_account_id: str | None,
+    active: bool,
+) -> Person:
+    """Validate the name, check duplicates and add a new person without committing.
+
+    Args:
+        session: Database session.
+        raw_name: Person name; trimmed and unique ignoring case.
+        email: Email stored as given.
+        jira_account_id: Jira account id stored as given.
+        active: Whether the person starts active.
+
+    Returns:
+        The person added to the session.
+
+    Raises:
+        ValidationError: If the name is empty or longer than 100 characters.
+        DuplicateNameError: If another person has the same name, ignoring case.
+    """
+    name = normalize_name(raw_name)
+    if name_is_taken(session, name):
+        raise DuplicateNameError(DUPLICATE_NAME_MESSAGE)
+    person = Person(name=name, email=email, jira_account_id=jira_account_id, active=active)
+    session.add(person)
+    return person
 
 
 def create_person(session: Session, name: str, email: str | None = None) -> Person:
@@ -135,60 +151,7 @@ def create_person(session: Session, name: str, email: str | None = None) -> Pers
         ValidationError: If the name is empty or longer than 100 characters.
         DuplicateNameError: If another person has the same name, ignoring case.
     """
-    person = _create_entry(session, Person, name)
-    person.email = _normalize_optional(email)
-    session.commit()
-    return person
-
-
-def update_person(session: Session, person_id: int, name: str, email: str | None = None) -> Person:
-    """Change the name and email of a person.
-
-    Args:
-        session: Database session.
-        person_id: Id of the person to edit.
-        name: New name; trimmed and unique ignoring case.
-        email: New email; blank text or ``None`` clears it.
-
-    Returns:
-        The updated person.
-
-    Raises:
-        NotFoundError: If the person does not exist.
-        ValidationError: If the name is empty or longer than 100 characters.
-        DuplicateNameError: If another person has the same name, ignoring case.
-    """
-    person = _rename_entry(session, Person, person_id, name)
-    person.email = _normalize_optional(email)
-    session.commit()
-    return person
-
-
-def set_jira_account_id(session: Session, person_id: int, account_id: str | None) -> Person:
-    """Assign or remove the Jira account id of a person.
-
-    Args:
-        session: Database session.
-        person_id: Id of the person.
-        account_id: Jira account id; ``None`` removes it.
-
-    Returns:
-        The updated person.
-
-    Raises:
-        NotFoundError: If the person does not exist.
-        ValidationError: If ``account_id`` is blank text.
-        DuplicateJiraAccountError: If another person already has that account id.
-    """
-    person = _get_entry(session, Person, person_id)
-    if account_id is not None:
-        account_id = account_id.strip()
-        if not account_id:
-            raise ValidationError(INVALID_JIRA_ACCOUNT_MESSAGE)
-        owner_id = session.scalar(select(Person.id).where(Person.jira_account_id == account_id))
-        if owner_id is not None and owner_id != person.id:
-            raise DuplicateJiraAccountError(DUPLICATE_JIRA_ACCOUNT_MESSAGE)
-    person.jira_account_id = account_id
+    person = new_person(session, name, _normalize_optional(email), None, active=True)
     session.commit()
     return person
 
@@ -199,7 +162,7 @@ def deactivate_person(session: Session, person_id: int) -> Person:
     Raises:
         NotFoundError: If the person does not exist.
     """
-    return _set_active(session, Person, person_id, active=False)
+    return _set_active(session, person_id, active=False)
 
 
 def activate_person(session: Session, person_id: int) -> Person:
@@ -208,7 +171,7 @@ def activate_person(session: Session, person_id: int) -> Person:
     Raises:
         NotFoundError: If the person does not exist.
     """
-    return _set_active(session, Person, person_id, active=True)
+    return _set_active(session, person_id, active=True)
 
 
 def list_people(session: Session, active_only: bool = False) -> list[Person]:
@@ -221,73 +184,60 @@ def list_people(session: Session, active_only: bool = False) -> list[Person]:
     Returns:
         The matching people.
     """
-    return _list_entries(session, Person, active_only)
+    query = select(Person).order_by(Person.name)
+    if active_only:
+        query = query.where(Person.active.is_(True))
+    return list(session.scalars(query))
 
 
-def create_area(session: Session, name: str) -> Area:
-    """Create an active area.
-
-    Args:
-        session: Database session.
-        name: Area name; trimmed and unique ignoring case.
-
-    Returns:
-        The persisted area.
-
-    Raises:
-        ValidationError: If the name is empty or longer than 100 characters.
-        DuplicateNameError: If another area has the same name, ignoring case.
-    """
-    return _create_entry(session, Area, name)
+def _name_key(person: Person) -> tuple[str, int]:
+    """Sort key by name ignoring case, then by id."""
+    return person.name.casefold(), person.id
 
 
-def update_area(session: Session, area_id: int, name: str) -> Area:
-    """Rename an area.
-
-    Args:
-        session: Database session.
-        area_id: Id of the area to edit.
-        name: New name; trimmed and unique ignoring case.
-
-    Returns:
-        The updated area.
-
-    Raises:
-        NotFoundError: If the area does not exist.
-        ValidationError: If the name is empty or longer than 100 characters.
-        DuplicateNameError: If another area has the same name, ignoring case.
-    """
-    area = _rename_entry(session, Area, area_id, name)
-    session.commit()
-    return area
+def _has_account(person: Person) -> bool:
+    """Whether the person has an email or a Jira account id to show and sort by."""
+    return bool(person.email or person.jira_account_id)
 
 
-def deactivate_area(session: Session, area_id: int) -> Area:
-    """Deactivate an area, keeping all its data.
-
-    Raises:
-        NotFoundError: If the area does not exist.
-    """
-    return _set_active(session, Area, area_id, active=False)
+def _account_key(person: Person) -> str:
+    """Sort key by email or, when missing, by Jira account id; only for ``_has_account``."""
+    return (person.email or person.jira_account_id or "").casefold()
 
 
-def activate_area(session: Session, area_id: int) -> Area:
-    """Activate an area again.
+def people_grid(
+    session: Session, status: PeopleStatus, sort: PeopleSort, order: SortOrder
+) -> list[Person]:
+    """List people for the settings grid, filtered by status and sorted in Python.
 
-    Raises:
-        NotFoundError: If the area does not exist.
-    """
-    return _set_active(session, Area, area_id, active=True)
-
-
-def list_areas(session: Session, active_only: bool = False) -> list[Area]:
-    """List areas ordered by name.
+    Names, emails and account ids are compared ignoring case. Ties are broken by name and then by
+    id, always ascending: the ascending name order is applied first and the stable sort keeps it
+    for equal keys, also when ``order`` is descending. With ``PeopleSort.ACCOUNT`` the people
+    without an email and without a Jira account id always come last. With ``PeopleSort.STATUS``
+    and ascending order the active people come first.
 
     Args:
         session: Database session.
-        active_only: When true, inactive areas are left out.
+        status: Which people to keep.
+        sort: Column to sort by.
+        order: Sort direction.
 
     Returns:
-        The matching areas.
+        The matching people in the requested order.
     """
-    return _list_entries(session, Area, active_only)
+    people = list_people(session)
+    if status is not PeopleStatus.ALL:
+        wanted = status is PeopleStatus.ACTIVE
+        people = [person for person in people if person.active is wanted]
+    people.sort(key=_name_key)
+    descending = order is SortOrder.DESC
+    if sort is PeopleSort.NAME:
+        people.sort(key=_name_key, reverse=descending)
+    elif sort is PeopleSort.ACCOUNT:
+        with_account = [person for person in people if _has_account(person)]
+        without_account = [person for person in people if not _has_account(person)]
+        with_account.sort(key=_account_key, reverse=descending)
+        people = with_account + without_account
+    else:
+        people.sort(key=lambda person: not person.active, reverse=descending)
+    return people

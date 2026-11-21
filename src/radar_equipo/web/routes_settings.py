@@ -1,30 +1,53 @@
-"""Settings screen: create, edit and deactivate people and areas."""
+"""Settings screen: people grid (filter, order, activate) and sync from Jira."""
 
-from collections.abc import Callable
-from functools import partial
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from radar_equipo.config import Settings
-from radar_equipo.domain import catalog
-from radar_equipo.jira.client import JiraClient, JiraError, JiraUser
-from radar_equipo.jira.connection import ConnectionState, check_connection, error_text
+from radar_equipo.domain import catalog, people_sync
+from radar_equipo.jira.client import JiraClient, JiraError
+from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import classify_error, failure_message
-from radar_equipo.messages import NOT_FOUND_MESSAGE
-from radar_equipo.models import Person
+from radar_equipo.messages import INVALID_ACTION_MESSAGE, INVALID_FILTER_MESSAGE
 from radar_equipo.web import ui_messages
-from radar_equipo.web.deps import get_jira_client, get_session, get_settings
+from radar_equipo.web.deps import (
+    HTMX_REQUEST_HEADER,
+    get_jira_client,
+    get_session,
+    get_settings,
+)
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 SETTINGS_PATH = "/settings"
 SETTINGS_TEMPLATE = "settings.html"
+PEOPLE_GRID_TEMPLATE = "settings_people.html"
 DEACTIVATE_ACTION = "deactivate"
 ACTIVATE_ACTION = "activate"
+PERSON_ACTIONS = {
+    ACTIVATE_ACTION: catalog.activate_person,
+    DEACTIVATE_ACTION: catalog.deactivate_person,
+}
+GRID_COLUMNS = (
+    (catalog.PeopleSort.NAME, ui_messages.NAME_COLUMN),
+    (catalog.PeopleSort.ACCOUNT, ui_messages.JIRA_ACCOUNT_COLUMN),
+    (catalog.PeopleSort.STATUS, ui_messages.STATUS_COLUMN),
+)
+STATUS_OPTIONS = (
+    (catalog.PeopleStatus.ALL, ui_messages.ALL_PEOPLE_OPTION),
+    (catalog.PeopleStatus.ACTIVE, ui_messages.ACTIVE_PEOPLE_OPTION),
+    (catalog.PeopleStatus.INACTIVE, ui_messages.INACTIVE_PEOPLE_OPTION),
+)
+ARIA_SORT_BY_ORDER = {
+    catalog.SortOrder.ASC: "ascending",
+    catalog.SortOrder.DESC: "descending",
+}
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 router = APIRouter()
@@ -32,254 +55,209 @@ router = APIRouter()
 SessionDep = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 JiraClientDep = Annotated[JiraClient | None, Depends(get_jira_client)]
-NameForm = Annotated[str, Form()]
-OptionalForm = Annotated[str, Form()]
+ActionForm = Annotated[str, Form()]
+StatusQuery = Annotated[str, Query(alias="status")]
+SortQuery = Annotated[str, Query()]
+OrderQuery = Annotated[str, Query()]
+StatusForm = Annotated[str, Form(alias="status")]
+SortForm = Annotated[str, Form()]
+OrderForm = Annotated[str, Form()]
 
 
-def _back_to_settings() -> RedirectResponse:
-    """Redirect to the settings screen after a successful change (POST/redirect/GET)."""
-    return RedirectResponse(SETTINGS_PATH, status_code=status.HTTP_303_SEE_OTHER)
+@dataclass(frozen=True)
+class GridHeader:
+    """A sortable column header: its link, its label and its ``aria-sort`` value."""
+
+    title: str
+    url: str
+    label: str
+    aria_sort: str | None
 
 
-def _error_text(error: catalog.CatalogError, duplicate_name_text: str) -> str:
-    """Translate a catalog domain error into the Spanish text shown on screen."""
-    if isinstance(error, catalog.DuplicateNameError):
-        return duplicate_name_text
-    if isinstance(error, catalog.DuplicateJiraAccountError):
-        return ui_messages.DUPLICATE_JIRA_ACCOUNT_ERROR
-    return ui_messages.INVALID_NAME_ERROR
+@dataclass(frozen=True)
+class GridView:
+    """Validated filter and order of the people grid."""
+
+    status: catalog.PeopleStatus = catalog.PeopleStatus.ALL
+    sort: catalog.PeopleSort = catalog.PeopleSort.NAME
+    order: catalog.SortOrder = catalog.SortOrder.ASC
+
+    def url(
+        self, sort: catalog.PeopleSort | None = None, order: catalog.SortOrder | None = None
+    ) -> str:
+        """Settings URL with this view's filter and the given (or current) sort and order."""
+        values = {
+            "status": self.status,
+            "sort": sort or self.sort,
+            "order": order or self.order,
+        }
+        return f"{SETTINGS_PATH}?{urlencode({key: str(value) for key, value in values.items()})}"
+
+    def headers(self) -> list[GridHeader]:
+        """Sortable headers; the current column links to the opposite order."""
+        headers = []
+        for sort, title in GRID_COLUMNS:
+            is_current = sort is self.sort
+            ascending = is_current and self.order is catalog.SortOrder.ASC
+            next_order = catalog.SortOrder.DESC if ascending else catalog.SortOrder.ASC
+            label_text = (
+                ui_messages.SORT_DESCENDING_LABEL
+                if next_order is catalog.SortOrder.DESC
+                else ui_messages.SORT_ASCENDING_LABEL
+            )
+            headers.append(
+                GridHeader(
+                    title=title,
+                    url=self.url(sort, next_order),
+                    label=label_text.format(column=title),
+                    aria_sort=ARIA_SORT_BY_ORDER[self.order] if is_current else None,
+                )
+            )
+        return headers
+
+
+def parse_grid_view(status_value: str, sort: str, order: str) -> GridView:
+    """Validate the three grid parameters against the closed enums of ``catalog``.
+
+    Raises:
+        HTTPException: With status 400 if any value is not allowed.
+    """
+    try:
+        return GridView(
+            catalog.PeopleStatus(status_value), catalog.PeopleSort(sort), catalog.SortOrder(order)
+        )
+    except ValueError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=INVALID_FILTER_MESSAGE) from error
+
+
+def get_grid_view(
+    status_value: StatusQuery = catalog.PeopleStatus.ALL,
+    sort: SortQuery = catalog.PeopleSort.NAME,
+    order: OrderQuery = catalog.SortOrder.ASC,
+) -> GridView:
+    """Read the grid view from the query string (400 if a value is not allowed)."""
+    return parse_grid_view(status_value, sort, order)
+
+
+GridViewDep = Annotated[GridView, Depends(get_grid_view)]
+
+
+def _back_to_settings(view: GridView | None = None) -> RedirectResponse:
+    """Redirect to the settings screen after a successful change (POST/redirect/GET).
+
+    Args:
+        view: Grid filter and order to keep in the URL; none means the plain screen.
+    """
+    path = SETTINGS_PATH if view is None else view.url()
+    return RedirectResponse(path, status_code=status.HTTP_303_SEE_OTHER)
+
+
+def _grid_context(session: Session, view: GridView) -> dict[str, object]:
+    """Template context shared by the full screen and the grid partial."""
+    return {
+        "people": catalog.people_grid(session, view.status, view.sort, view.order),
+        "view": view,
+        "headers": view.headers(),
+        "status_options": STATUS_OPTIONS,
+        "all_status": catalog.PeopleStatus.ALL,
+        "activate_action": ACTIVATE_ACTION,
+        "deactivate_action": DEACTIVATE_ACTION,
+        "ui": ui_messages,
+    }
+
+
+def _render_grid(request: Request, session: Session, view: GridView) -> HTMLResponse:
+    """Render only the people grid partial."""
+    return templates.TemplateResponse(request, PEOPLE_GRID_TEMPLATE, _grid_context(session, view))
 
 
 def _render_settings(
     request: Request,
     session: Session,
     error: str | None = None,
-    jira_users: list[JiraUser] | None = None,
-    search_person_id: int | None = None,
+    notice: str | None = None,
+    view: GridView = GridView(),
 ) -> HTMLResponse:
-    """Render the settings screen with every person and area, optionally with an error.
+    """Render the settings screen with the people grid, optionally with an error or a notice.
 
     Args:
-        request: Current request; its application state holds the Jira connection.
+        request: Current request; its application state holds the Jira client.
         session: Database session.
         error: Spanish error text; the response then has status 422.
-        jira_users: Candidates of a Jira user search, or ``None`` if none was made.
-        search_person_id: Person the candidates are meant for.
+        notice: Spanish text of a successful action, shown as a status message.
+        view: Filter and order of the people grid.
     """
     context = {
-        "people": catalog.list_people(session),
-        "areas": catalog.list_areas(session),
+        **_grid_context(session, view),
         "error": error,
-        "jira": request.app.state.jira_connection,
-        "states": ConnectionState,
-        "user_query_max_length": ui_messages.USER_QUERY_MAX_LENGTH,
-        "jira_users": jira_users,
-        "search_person_id": search_person_id,
-        "ui": ui_messages,
+        "notice": notice,
+        "jira_configured": request.app.state.jira_client is not None,
     }
     code = status.HTTP_422_UNPROCESSABLE_CONTENT if error else status.HTTP_200_OK
     return templates.TemplateResponse(request, SETTINGS_TEMPLATE, context, status_code=code)
 
 
-def _blank_to_none(value: str) -> str | None:
-    """Turn blank form text into ``None``."""
-    return value.strip() or None
-
-
-def _create_person_with_account(
-    session: Session, name: str, email: str, jira_account_id: str
-) -> None:
-    """Create a person and assign the Jira account, leaving no person behind on failure."""
-    person = catalog.create_person(session, name, _blank_to_none(email))
-    try:
-        catalog.set_jira_account_id(session, person.id, _blank_to_none(jira_account_id))
-    except catalog.CatalogError:
-        session.delete(person)
-        session.commit()
-        raise
-
-
-def _update_person_with_account(
-    session: Session, person_id: int, name: str, email: str, jira_account_id: str
-) -> None:
-    """Update a person and their Jira account, restoring the old data on failure."""
-    person = session.get(Person, person_id)
-    if person is None:
-        raise catalog.NotFoundError(NOT_FOUND_MESSAGE)
-    previous = (person.name, person.email)
-    catalog.update_person(session, person_id, name, _blank_to_none(email))
-    try:
-        catalog.set_jira_account_id(session, person_id, _blank_to_none(jira_account_id))
-    except catalog.CatalogError:
-        catalog.update_person(session, person_id, *previous)
-        raise
-
-
-def _apply_change(
-    request: Request,
-    session: Session,
-    change: Callable[[], object],
-    duplicate_name_text: str,
-) -> Response:
-    """Run a catalog change and answer with a redirect, a 404 or the error on screen.
-
-    Args:
-        request: Current request, used to render the error.
-        session: Database session.
-        change: Function that performs the change and may raise catalog errors.
-        duplicate_name_text: Spanish text for a duplicate name of this kind of entry.
-
-    Returns:
-        A redirect to the settings screen on success, or the screen with the error.
-
-    Raises:
-        HTTPException: With status 404 if the entry does not exist.
-    """
-    try:
-        change()
-    except catalog.NotFoundError as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
-    except catalog.CatalogError as error:
-        return _render_settings(request, session, _error_text(error, duplicate_name_text))
-    return _back_to_settings()
-
-
 @router.get(SETTINGS_PATH, response_class=HTMLResponse)
-def show_settings(request: Request, session: SessionDep) -> HTMLResponse:
-    """Show the people and areas catalogs."""
-    return _render_settings(request, session)
-
-
-@router.post("/settings/people")
-def create_person(
-    request: Request,
-    session: SessionDep,
-    name: NameForm,
-    email: OptionalForm = "",
-    jira_account_id: OptionalForm = "",
-) -> Response:
-    """Create a person, or show the validation error in Spanish."""
-    return _apply_change(
-        request,
-        session,
-        partial(_create_person_with_account, session, name, email, jira_account_id),
-        ui_messages.PERSON_DUPLICATE_NAME_ERROR,
-    )
+def show_settings(request: Request, session: SessionDep, view: GridViewDep) -> HTMLResponse:
+    """Show the people grid; an HTMX request gets only the grid."""
+    if HTMX_REQUEST_HEADER in request.headers:
+        return _render_grid(request, session, view)
+    return _render_settings(request, session, view=view)
 
 
 @router.post("/settings/people/{person_id}")
-def edit_person(
+def set_person_status(
     person_id: int,
     request: Request,
     session: SessionDep,
-    name: OptionalForm = "",
-    email: OptionalForm = "",
-    jira_account_id: OptionalForm = "",
-    action: OptionalForm = "",
+    action: ActionForm = "",
+    status_value: StatusForm = catalog.PeopleStatus.ALL,
+    sort: SortForm = catalog.PeopleSort.NAME,
+    order: OrderForm = catalog.SortOrder.ASC,
 ) -> Response:
-    """Edit a person or, with ``action``, activate or deactivate them."""
-    change: Callable[[], object]
-    if action == DEACTIVATE_ACTION:
-        change = partial(catalog.deactivate_person, session, person_id)
-    elif action == ACTIVATE_ACTION:
-        change = partial(catalog.activate_person, session, person_id)
-    else:
-        change = partial(
-            _update_person_with_account, session, person_id, name, email, jira_account_id
-        )
-    return _apply_change(request, session, change, ui_messages.PERSON_DUPLICATE_NAME_ERROR)
+    """Activate or deactivate a person and answer with the grid in the same filter and order.
 
+    An HTMX request gets the grid partial; any other request is redirected to the settings
+    screen with the same filter and order.
 
-@router.post("/settings/areas")
-def create_area(request: Request, session: SessionDep, name: NameForm) -> Response:
-    """Create an area, or show the validation error in Spanish."""
-    return _apply_change(
-        request,
-        session,
-        partial(catalog.create_area, session, name),
-        ui_messages.AREA_DUPLICATE_NAME_ERROR,
-    )
-
-
-@router.post("/settings/areas/{area_id}")
-def edit_area(
-    area_id: int,
-    request: Request,
-    session: SessionDep,
-    name: OptionalForm = "",
-    action: OptionalForm = "",
-) -> Response:
-    """Rename an area or, with ``action``, activate or deactivate it."""
-    change: Callable[[], object]
-    if action == DEACTIVATE_ACTION:
-        change = partial(catalog.deactivate_area, session, area_id)
-    elif action == ACTIVATE_ACTION:
-        change = partial(catalog.activate_area, session, area_id)
-    else:
-        change = partial(catalog.update_area, session, area_id, name)
-    return _apply_change(request, session, change, ui_messages.AREA_DUPLICATE_NAME_ERROR)
-
-
-def _parse_person_id(raw: str) -> int | None:
-    """Return the person id in a form value, ``None`` if it is not a number."""
+    Raises:
+        HTTPException: With status 400 if ``action`` or a grid field is not allowed, or 404 if
+            the person does not exist.
+    """
+    view = parse_grid_view(status_value, sort, order)
+    change = PERSON_ACTIONS.get(action)
+    if change is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=INVALID_ACTION_MESSAGE)
     try:
-        return int(raw)
-    except ValueError:
-        return None
+        change(session, person_id)
+    except catalog.NotFoundError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    if HTMX_REQUEST_HEADER in request.headers:
+        return _render_grid(request, session, view)
+    return _back_to_settings(view)
 
 
-@router.post("/settings/jira/test")
-def test_jira_connection(
-    request: Request, settings: SettingsDep, client: JiraClientDep
+@router.post("/settings/jira/sync")
+def sync_jira_people(
+    request: Request, session: SessionDep, settings: SettingsDep, client: JiraClientDep
 ) -> Response:
-    """Validate the base JQL again, keep the result and go back to the settings screen."""
-    request.app.state.jira_connection = check_connection(settings, client)
-    return _back_to_settings()
+    """Create or update people from those assigned to recent tickets of the Jira project.
 
-
-@router.post("/settings/jira/user-search")
-def search_jira_users(
-    request: Request,
-    session: SessionDep,
-    client: JiraClientDep,
-    query: OptionalForm = "",
-    person_id: OptionalForm = "",
-) -> Response:
-    """Search Jira accounts by name or email to complete a person's ``accountId``."""
-    text = query.strip()
-    chosen = _parse_person_id(person_id)
+    Jira is not called when it is not configured or ``JIRA_PROJECT`` is missing.
+    """
     if client is None:
         return _render_settings(request, session, ui_messages.JIRA_NOT_CONFIGURED_TEXT)
-    if not text:
-        return _render_settings(request, session, ui_messages.BLANK_USER_QUERY_ERROR)
-    if len(text) > ui_messages.USER_QUERY_MAX_LENGTH:
-        return _render_settings(request, session, ui_messages.USER_QUERY_TOO_LONG_ERROR)
-    if chosen is None:
-        return _render_settings(request, session, ui_messages.SELECT_PERSON_ERROR)
+    if settings.jira_project is None:
+        return _render_settings(request, session, ui_messages.SYNC_NO_PROJECT_TEXT)
     try:
-        users = client.search_users(text)
+        assignees = client.list_project_assignees(settings.jira_project)
     except JiraError as error:
         message = error_text(classify_error(error), failure_message(error))
         return _render_settings(request, session, message)
-    return _render_settings(request, session, jira_users=users, search_person_id=chosen)
-
-
-@router.post("/settings/jira/assign")
-def assign_jira_account(
-    request: Request,
-    session: SessionDep,
-    person_id: OptionalForm = "",
-    account_id: OptionalForm = "",
-) -> Response:
-    """Save the chosen Jira account on a person."""
-    chosen = _parse_person_id(person_id)
-    if chosen is None:
-        return _render_settings(request, session, ui_messages.SELECT_PERSON_ERROR)
-    if not account_id.strip():
-        return _render_settings(request, session, ui_messages.BLANK_JIRA_ACCOUNT_ERROR)
-    return _apply_change(
-        request,
-        session,
-        partial(catalog.set_jira_account_id, session, chosen, account_id),
-        ui_messages.PERSON_DUPLICATE_NAME_ERROR,
+    result = people_sync.sync_people(session, assignees.users)
+    notice = ui_messages.sync_result_text(
+        result.created, result.updated, result.unchanged, result.skipped
     )
+    if assignees.truncated:
+        notice = f"{notice} {ui_messages.SYNC_TRUNCATED_TEXT}"
+    return _render_settings(request, session, notice=notice)

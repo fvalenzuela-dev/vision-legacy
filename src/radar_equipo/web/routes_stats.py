@@ -1,4 +1,4 @@
-"""Statistics screen: team, member, area, requester and issue figures, with CSV export."""
+"""Statistics screen: team, member, requester and issue figures, with CSV export."""
 
 import datetime as dt
 from collections.abc import Callable
@@ -13,17 +13,27 @@ from sqlalchemy.orm import Session
 
 from radar_equipo.domain import periods, records, stats, summary
 from radar_equipo.jira.connection import error_text
-from radar_equipo.jira.incidents import IncidentService, IncidentsStatus, IncidentsView
+from radar_equipo.jira.incidents import (
+    IncidentService,
+    IncidentsStatus,
+    IncidentsView,
+    ticket_total,
+)
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.web import csv_export, ui_messages
-from radar_equipo.web.deps import get_clock, get_incident_service, get_session
+from radar_equipo.web.deps import (
+    HTMX_REQUEST_HEADER,
+    get_clock,
+    get_incident_service,
+    get_session,
+)
 from radar_equipo.web.routes_incidents import (
     DEFAULT_FILTER,
     FILTER_OPTION_LABELS,
     JiraRequestError,
     parse_selection,
 )
-from radar_equipo.web.routes_records import HTMX_REQUEST_HEADER, optional_date, optional_int
+from radar_equipo.web.routes_records import optional_date, optional_int
 from radar_equipo.web.routes_settings import templates
 
 STATS_PATH = "/stats"
@@ -51,7 +61,6 @@ class StatsSection(StrEnum):
 
     BY_KIND = "by_kind"
     BY_MEMBER = "by_member"
-    AREAS = "areas"
     REQUESTERS = "requesters"
     ISSUES = "issues"
     WEEKLY = "weekly"
@@ -255,21 +264,6 @@ def _by_member_table(report: stats.StatsReport) -> CsvTable:
     return CsvTable(headers, rows)
 
 
-def _areas_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV of the top areas."""
-    return CsvTable(
-        [
-            ui_messages.AREA_LABEL,
-            ui_messages.RECORDS_HEADING,
-            ui_messages.PERSON_MINUTES_HEADING,
-        ],
-        [
-            [item.name or ui_messages.NO_AREA_LABEL, item.record_count, item.person_minutes]
-            for item in report.areas
-        ],
-    )
-
-
 def _requesters_table(report: stats.StatsReport) -> CsvTable:
     """Build the CSV of the top requesters."""
     return CsvTable(
@@ -319,7 +313,6 @@ def _weekly_table(report: stats.StatsReport) -> CsvTable:
 SECTION_BUILDERS: dict[StatsSection, Callable[[stats.StatsReport], CsvTable]] = {
     StatsSection.BY_KIND: _by_kind_table,
     StatsSection.BY_MEMBER: _by_member_table,
-    StatsSection.AREAS: _areas_table,
     StatsSection.REQUESTERS: _requesters_table,
     StatsSection.ISSUES: _issues_table,
     StatsSection.WEEKLY: _weekly_table,
@@ -336,6 +329,7 @@ def _context(
     error: str | None = None,
     jira_filter: str = DEFAULT_FILTER,
     jira_counts: JiraCounts | None = None,
+    jira_view: IncidentsView | None = None,
 ) -> dict[str, object]:
     """Build the template context shared by the full page and the member partial."""
     return {
@@ -343,6 +337,10 @@ def _context(
         "jira_filters": list(JiraFilter),
         "filter_labels": FILTER_OPTION_LABELS,
         "jira_counts": jira_counts,
+        "totals": stats.period_totals(report) if report else None,
+        "ticket_total": ticket_total(jira_view) if jira_view else None,
+        "ticket_truncated": jira_view.truncated if jira_view else False,
+        "ticket_label": jira_view.label if jira_view else "",
         "summary_url": _summary_url(report, jira_filter) if report else "",
         "report": report,
         "members": members,
@@ -389,6 +387,7 @@ def show_stats(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
     is_partial = HTMX_REQUEST_HEADER in request.headers and person_id is not None
+    view = None
     counts = None
     if not is_partial:
         view = service.get_incidents(chosen_filter, report.date_from, report.date_to)
@@ -401,6 +400,7 @@ def show_stats(
         selected_person_id=selected,
         jira_filter=chosen_filter.value,
         jira_counts=counts,
+        jira_view=view,
     )
     return templates.TemplateResponse(
         request, MEMBER_TEMPLATE if is_partial else STATS_TEMPLATE, context

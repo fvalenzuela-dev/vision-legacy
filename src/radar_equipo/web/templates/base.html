@@ -3,30 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"historyRestoreAsHxRequest":false}'>
   <title>{% block title %}{{ ui.APP_TITLE }}{% endblock %}</title>
   <script src="/static/htmx.min.js" defer></script>
+  <link rel="stylesheet" href="/static/pico.min.css">
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; color: #1f2933; }
-    nav { background: #1f2933; padding: .75rem 1.5rem; }
-    nav a { color: #fff; margin-right: 1.25rem; text-decoration: none; }
-    main { padding: 1.5rem; max-width: 60rem; margin: 0 auto; }
-    table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; }
-    td, th { padding: .35rem; text-align: left; border-bottom: 1px solid #d9e2ec; }
-    .error { background: #fde8e8; border: 1px solid #c53030; padding: .75rem; margin-bottom: 1rem; }
-    .notice { background: #e6f4ea; border: 1px solid #2f855a; padding: .75rem; margin-bottom: 1rem; }
-    fieldset { margin-bottom: 1rem; }
-    .inactive { color: #7b8794; }
+    .error { background: var(--pico-del-color); color: var(--pico-contrast-inverse); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
+    .notice { background: var(--pico-ins-color); color: var(--pico-contrast-inverse); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
+    .inactive { color: var(--pico-muted-color); }
+    @media (max-width: 576px) {
+      body > header > nav { flex-direction: column; align-items: flex-start; }
+      body > header > nav ul { flex-wrap: wrap; }
+    }
   </style>
 </head>
 <body>
-  <nav>
-    <a href="/records">{{ ui.MENU_RECORDS }}</a>
-    <a href="/records/new">{{ ui.MENU_RECORD_FORM }}</a>
-    <a href="/incidents">{{ ui.MENU_INCIDENTS }}</a>
-    <a href="/stats">{{ ui.MENU_STATS }}</a>
-    <a href="/settings">{{ ui.MENU_SETTINGS }}</a>
-  </nav>
-  <main>
+  {% set current_path = current_menu_path(request.url.path) %}
+  <header class="container">
+    <nav>
+      <ul>
+        <li><strong>{{ ui.APP_TITLE }}</strong></li>
+      </ul>
+      <ul>
+        {% for item in menu_items %}
+        <li><a href="{{ item.path }}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </header>
+  <main class="container">
     {% block content %}{% endblock %}
   </main>
 </body>

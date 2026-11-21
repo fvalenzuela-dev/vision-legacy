@@ -12,6 +12,8 @@ from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.models import utc_now
 
+HTMX_REQUEST_HEADER = "HX-Request"
+
 
 def get_session(request: Request) -> Iterator[Session]:
     """Yield a database session from the factory stored in the application state.

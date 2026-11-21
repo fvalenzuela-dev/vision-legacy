@@ -1,6 +1,7 @@
 import pytest
 from sqlalchemy.orm import Session
 
+from person_sql import set_account
 from radar_equipo.domain import catalog
 
 PERSON_NAME = "Ana Pérez"
@@ -9,9 +10,14 @@ PERSON_NAME_PADDED = "  Ana Pérez "
 PERSON_NAME_LOWER = "ana pérez"
 OTHER_PERSON_NAME = "Luis Soto"
 THIRD_PERSON_NAME = "Beto Vega"
-AREA_NAME = "Soporte"
-OTHER_AREA_NAME = "Ventas"
-THIRD_AREA_NAME = "Finanzas"
+REMOVED_AREA_FUNCTIONS = [
+    "create_area",
+    "update_area",
+    "activate_area",
+    "deactivate_area",
+    "list_areas",
+]
+REMOVED_MANUAL_EDIT_NAMES = ["update_person", "set_jira_account_id", "DuplicateJiraAccountError"]
 ACCOUNT_ID = "5b10a2844c20165700ede21g"
 EMAIL = "ana@example.com"
 MAX_NAME_LENGTH = 100
@@ -76,88 +82,9 @@ def test_create_person_stores_email_and_turns_blank_email_into_none(session: Ses
     assert blank_email.email is None
 
 
-def test_update_person_changes_name_and_email(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-
-    updated = catalog.update_person(session, person.id, OTHER_PERSON_NAME, email=EMAIL)
-
-    assert updated.name == OTHER_PERSON_NAME
-    assert updated.email == EMAIL
-
-
-def test_update_person_allows_changing_only_the_case_of_its_own_name(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-
-    updated = catalog.update_person(session, person.id, PERSON_NAME_UPPER)
-
-    assert updated.name == PERSON_NAME_UPPER
-
-
-def test_update_person_rejects_name_of_another_person(session: Session):
-    catalog.create_person(session, PERSON_NAME)
-    other = catalog.create_person(session, OTHER_PERSON_NAME)
-
-    with pytest.raises(catalog.DuplicateNameError):
-        catalog.update_person(session, other.id, PERSON_NAME_LOWER)
-
-
-def test_update_person_raises_not_found_for_missing_person(session: Session):
-    with pytest.raises(catalog.NotFoundError):
-        catalog.update_person(session, MISSING_ID, PERSON_NAME)
-
-
-def test_set_jira_account_id_saves_it(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-
-    updated = catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
-
-    assert updated.jira_account_id == ACCOUNT_ID
-
-
-def test_set_jira_account_id_rejects_id_used_by_another_person(session: Session):
-    first = catalog.create_person(session, PERSON_NAME)
-    second = catalog.create_person(session, OTHER_PERSON_NAME)
-    catalog.set_jira_account_id(session, first.id, ACCOUNT_ID)
-
-    with pytest.raises(catalog.DuplicateJiraAccountError) as error:
-        catalog.set_jira_account_id(session, second.id, ACCOUNT_ID)
-
-    assert ACCOUNT_ID not in str(error.value)
-
-
-def test_set_jira_account_id_accepts_the_same_id_on_the_same_person(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-    catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
-
-    updated = catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
-
-    assert updated.jira_account_id == ACCOUNT_ID
-
-
-def test_set_jira_account_id_none_removes_it(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-    catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
-
-    updated = catalog.set_jira_account_id(session, person.id, None)
-
-    assert updated.jira_account_id is None
-
-
-def test_set_jira_account_id_rejects_blank_id(session: Session):
-    person = catalog.create_person(session, PERSON_NAME)
-
-    with pytest.raises(catalog.ValidationError):
-        catalog.set_jira_account_id(session, person.id, "   ")
-
-
-def test_set_jira_account_id_raises_not_found_for_missing_person(session: Session):
-    with pytest.raises(catalog.NotFoundError):
-        catalog.set_jira_account_id(session, MISSING_ID, ACCOUNT_ID)
-
-
 def test_deactivate_person_keeps_data_and_hides_it_from_active_list(session: Session):
     person = catalog.create_person(session, PERSON_NAME, email=EMAIL)
-    catalog.set_jira_account_id(session, person.id, ACCOUNT_ID)
+    set_account(session, person.id, ACCOUNT_ID)
 
     deactivated = catalog.deactivate_person(session, person.id)
 
@@ -193,72 +120,140 @@ def test_list_people_is_ordered_by_name(session: Session):
     assert names == [PERSON_NAME, THIRD_PERSON_NAME, OTHER_PERSON_NAME]
 
 
-def test_create_area_strips_name_and_activates(session: Session):
-    area = catalog.create_area(session, f"  {AREA_NAME} ")
-
-    assert area.name == AREA_NAME
-    assert area.active is True
+@pytest.mark.parametrize("name", REMOVED_AREA_FUNCTIONS)
+def test_catalog_no_longer_exposes_area_functions(name: str):
+    assert not hasattr(catalog, name)
 
 
-def test_create_area_rejects_duplicate_ignoring_case(session: Session):
-    catalog.create_area(session, AREA_NAME)
-
-    with pytest.raises(catalog.DuplicateNameError):
-        catalog.create_area(session, AREA_NAME.upper())
+@pytest.mark.parametrize("name", REMOVED_MANUAL_EDIT_NAMES)
+def test_catalog_no_longer_exposes_the_manual_edit_api(name: str):
+    assert not hasattr(catalog, name)
 
 
-@pytest.mark.parametrize("raw_name", ["", TOO_LONG_NAME])
-def test_create_area_rejects_invalid_name(session: Session, raw_name: str):
-    with pytest.raises(catalog.ValidationError):
-        catalog.create_area(session, raw_name)
+def make_grid_people(session: Session) -> None:
+    """Ana (active, email), beto (inactive, account id only) and Ca (active, no account)."""
+    catalog.create_person(session, "Ana", email="ana@x.cl")
+    beto = catalog.create_person(session, "beto")
+    set_account(session, beto.id, "zeta-beto")
+    catalog.deactivate_person(session, beto.id)
+    catalog.create_person(session, "Ca")
 
 
-def test_update_area_renames_it(session: Session):
-    area = catalog.create_area(session, AREA_NAME)
-
-    updated = catalog.update_area(session, area.id, OTHER_AREA_NAME)
-
-    assert updated.name == OTHER_AREA_NAME
-
-
-def test_update_area_rejects_name_of_another_area(session: Session):
-    catalog.create_area(session, AREA_NAME)
-    other = catalog.create_area(session, OTHER_AREA_NAME)
-
-    with pytest.raises(catalog.DuplicateNameError):
-        catalog.update_area(session, other.id, AREA_NAME.upper())
+def grid_names(
+    session: Session, status: str = "all", sort: str = "name", order: str = "asc"
+) -> list[str]:
+    """Names of the grid for the given enum values, resolved at call time."""
+    people = catalog.people_grid(
+        session, catalog.PeopleStatus(status), catalog.PeopleSort(sort), catalog.SortOrder(order)
+    )
+    return [person.name for person in people]
 
 
-def test_update_area_raises_not_found_for_missing_area(session: Session):
-    with pytest.raises(catalog.NotFoundError):
-        catalog.update_area(session, MISSING_ID, AREA_NAME)
+def test_people_grid_defaults_sort_by_name_ignoring_case(session: Session):
+    make_grid_people(session)
+
+    assert grid_names(session) == ["Ana", "beto", "Ca"]
 
 
-def test_deactivate_and_activate_area(session: Session):
-    area = catalog.create_area(session, AREA_NAME)
+def test_people_grid_sorts_by_name_descending(session: Session):
+    make_grid_people(session)
 
-    catalog.deactivate_area(session, area.id)
-    active_after_deactivation = area.active
-    hidden = catalog.list_areas(session, active_only=True)
-    all_areas = catalog.list_areas(session)
-    catalog.activate_area(session, area.id)
-
-    assert active_after_deactivation is False
-    assert hidden == []
-    assert [item.id for item in all_areas] == [area.id]
-    assert area.active is True
+    assert grid_names(session, order="desc") == ["Ca", "beto", "Ana"]
 
 
-def test_deactivate_area_raises_not_found_for_missing_area(session: Session):
-    with pytest.raises(catalog.NotFoundError):
-        catalog.deactivate_area(session, MISSING_ID)
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ("all", ["Ana", "beto", "Ca"]),
+        ("active", ["Ana", "Ca"]),
+        ("inactive", ["beto"]),
+    ],
+)
+def test_people_grid_filters_by_status(session: Session, status: str, expected: list[str]):
+    make_grid_people(session)
+
+    assert grid_names(session, status=status) == expected
 
 
-def test_list_areas_is_ordered_by_name(session: Session):
-    catalog.create_area(session, OTHER_AREA_NAME)
-    catalog.create_area(session, AREA_NAME)
-    catalog.create_area(session, THIRD_AREA_NAME)
+def test_people_grid_sorts_by_account_with_people_without_account_last(session: Session):
+    make_grid_people(session)
 
-    names = [area.name for area in catalog.list_areas(session)]
+    names = grid_names(session, sort="account")
 
-    assert names == [THIRD_AREA_NAME, AREA_NAME, OTHER_AREA_NAME]
+    assert names == ["Ana", "beto", "Ca"]
+
+
+def test_people_grid_account_descending_still_puts_people_without_account_last(session: Session):
+    make_grid_people(session)
+
+    names = grid_names(session, sort="account", order="desc")
+
+    assert names == ["beto", "Ana", "Ca"]
+
+
+def test_people_grid_account_prefers_email_over_account_id(session: Session):
+    zed = catalog.create_person(session, "Zed", email="a@x.cl")
+    set_account(session, zed.id, "acc-zzz")
+    ben = catalog.create_person(session, "Ben")
+    set_account(session, ben.id, "acc-bbb")
+
+    names = grid_names(session, sort="account")
+
+    assert names == ["Zed", "Ben"]
+
+
+def test_people_grid_status_ascending_puts_active_people_first(session: Session):
+    make_grid_people(session)
+
+    names = grid_names(session, sort="status")
+
+    assert names == ["Ana", "Ca", "beto"]
+
+
+def test_people_grid_status_descending_puts_inactive_people_first(session: Session):
+    make_grid_people(session)
+
+    names = grid_names(session, sort="status", order="desc")
+
+    assert names == ["beto", "Ana", "Ca"]
+
+
+def test_people_grid_is_empty_without_people(session: Session):
+    assert grid_names(session) == []
+
+
+@pytest.mark.parametrize("order", ["asc", "desc"])
+def test_people_grid_breaks_account_ties_by_name(session: Session, order: str):
+    for name in ("Carla", "Berta"):
+        person = catalog.create_person(session, name, email="shared@x.cl")
+        set_account(session, person.id, f"acc-{name}")
+
+    names = grid_names(session, sort="account", order=order)
+
+    assert names == ["Berta", "Carla"]
+
+
+def test_people_grid_enum_values_are_closed():
+    assert [member.value for member in catalog.PeopleStatus] == ["all", "active", "inactive"]
+    assert [member.value for member in catalog.PeopleSort] == ["name", "account", "status"]
+    assert [member.value for member in catalog.SortOrder] == ["asc", "desc"]
+
+
+def test_people_grid_compares_accounts_ignoring_case(session: Session):
+    catalog.create_person(session, "Zed", email="B@x.cl")
+    catalog.create_person(session, "Amy", email="a@x.cl")
+
+    names = grid_names(session, sort="account")
+
+    assert names == ["Amy", "Zed"]
+
+
+@pytest.mark.parametrize("order", ["asc", "desc"])
+def test_people_grid_breaks_account_ties_by_name_ignoring_case(session: Session, order: str):
+    for name in ("Ca", "beto"):
+        person = catalog.create_person(session, name, email="shared@x.cl")
+        set_account(session, person.id, f"acc-{name}")
+
+    names = grid_names(session, sort="account", order=order)
+
+    assert names == ["beto", "Ca"]

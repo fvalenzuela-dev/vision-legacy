@@ -5,6 +5,7 @@
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
 <form method="get" action="{{ stats_path }}">
+  <div class="grid">
   <label>{{ ui.DATE_FROM_LABEL }} <input type="date" name="from" value="{{ from_value }}"></label>
   <label>{{ ui.DATE_TO_LABEL }} <input type="date" name="to" value="{{ to_value }}"></label>
   {% if report %}
@@ -25,15 +26,41 @@
       {% endfor %}
     </select>
   </label>
+  </div>
   <button type="submit">{{ ui.FILTER_BUTTON }}</button>
 </form>
 
 {% if report %}
 <p><a href="{{ summary_url }}">{{ ui.EXPORT_SUMMARY_LINK }}</a></p>
-<p>{{ ui.TOTALS_TEXT.format(records=report.team.record_count, minutes=report.team.minutes, person_minutes=report.team.person_minutes) }}</p>
+<div class="grid">
+  <article>
+    <header>{{ ui.PERSON_HOURS_HEADING }}</header>
+    <strong>{{ format_hours(totals.person_minutes) }}</strong>
+    <footer>{{ ui.PERSON_MINUTES_CARD_FOOTER.format(person_minutes=totals.person_minutes) }}</footer>
+  </article>
+  <article>
+    <header>{{ ui.RECORDS_HEADING }}</header>
+    <strong>{{ totals.record_count }}</strong>
+    <footer>{{ ui.CLOCK_MINUTES_CARD_FOOTER.format(minutes=totals.minutes) }}</footer>
+  </article>
+  <article>
+    <header>{{ ui.PEOPLE_WITH_RECORDS_HEADING }}</header>
+    <strong>{{ totals.people_with_records }}</strong>
+  </article>
+  <article>
+    <header>{{ ui.JIRA_TICKETS_CARD_TITLE }}</header>
+    {% if ticket_total is none %}
+    <p>{{ jira_counts.problem }}</p>
+    {% else %}
+    <strong>{{ ticket_total }}</strong>
+    <footer>{{ ticket_label }}{% if ticket_truncated %} · {{ ui.TICKETS_TRUNCATED_NOTICE }}{% endif %}</footer>
+    {% endif %}
+  </article>
+</div>
 
 <h2>{{ ui.TEAM_HEADING }}</h2>
 <p><a href="{{ export_urls.by_kind }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -56,6 +83,7 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 
 <h2>{{ ui.MEMBERS_HEADING }}</h2>
 <p><a href="{{ export_urls.by_member }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
@@ -63,32 +91,10 @@
   {% include "stats_member.html" %}
 </section>
 
-<h2>{{ ui.AREAS_HEADING_STATS }}</h2>
-<p><a href="{{ export_urls.areas }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
-{% if report.areas %}
-<table>
-  <thead>
-    <tr>
-      <th>{{ ui.AREA_LABEL }}</th>
-      <th>{{ ui.RECORDS_HEADING }}</th>
-      <th>{{ ui.PERSON_MINUTES_HEADING }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for item in report.areas %}
-    <tr>
-      <td>{{ item.name or ui.NO_AREA_LABEL }}</td>
-      <td>{{ item.record_count }}</td>
-      <td>{{ item.person_minutes }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
-
 <h2>{{ ui.REQUESTERS_HEADING }}</h2>
 <p><a href="{{ export_urls.requesters }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if report.requesters %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -107,11 +113,13 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
 
 <h2>{{ ui.ISSUES_HEADING }}</h2>
 <p><a href="{{ export_urls.issues }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if report.issues %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -132,10 +140,12 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
 
 <h2>{{ ui.WEEKLY_HEADING }}</h2>
 <p><a href="{{ export_urls.weekly }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -154,11 +164,13 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 <h2>{{ ui.JIRA_TICKETS_HEADING }}</h2>
 {% if jira_counts.problem %}
 <p>{{ jira_counts.problem }}</p>
 {% else %}
 {% for warning in jira_counts.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -175,6 +187,7 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% endif %}
 {% endif %}
 {% endblock %}

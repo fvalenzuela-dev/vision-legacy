@@ -17,15 +17,17 @@
     <label>{{ ui.DATE_LABEL }} <input type="date" name="date" value="{{ form.date }}"></label>
   </p>
 
-  <p>
+  <div>
     <label>{{ ui.DURATION_LABEL }}
       <input type="number" name="duration_min" value="{{ form.duration_min }}" required>
     </label>
-    {% for minutes, label in ui.DURATION_SHORTCUTS %}
-    <button type="button" data-minutes="{{ minutes }}"
-            onclick="this.form.duration_min.value = this.dataset.minutes">{{ label }}</button>
-    {% endfor %}
-  </p>
+    <div role="group" class="secondary" aria-label="{{ ui.DURATION_SHORTCUTS_LABEL }}">
+      {% for minutes, label in ui.DURATION_SHORTCUTS %}
+      <button type="button" class="secondary" data-minutes="{{ minutes }}"
+              onclick="this.form.duration_min.value = this.dataset.minutes">{{ label }}</button>
+      {% endfor %}
+    </div>
+  </div>
 
   <fieldset>
     <legend>{{ ui.PEOPLE_LEGEND }}</legend>
@@ -34,15 +36,6 @@
     <label><input type="checkbox" name="person_ids" value="{{ person.id }}" {{ 'checked' if person.id | string in form.person_ids else '' }}> {{ person.name }}</label>
     {% endfor %}
   </fieldset>
-
-  <p>
-    <label>{{ ui.AREA_LABEL }}
-      <input name="area" value="{{ form.area }}" list="areas-list" autocomplete="off">
-    </label>
-    <datalist id="areas-list">
-      {% for area in areas %}<option value="{{ area.name }}">{% endfor %}
-    </datalist>
-  </p>
 
   <p>
     <label>{{ ui.REQUESTER_LABEL }}

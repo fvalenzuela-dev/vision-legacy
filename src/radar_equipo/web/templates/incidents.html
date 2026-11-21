@@ -2,6 +2,7 @@
 {% block title %}{{ ui.INCIDENTS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% macro ticket_rows(tickets) %}
 {% if not tickets %}<p>{{ ui.NO_TICKETS_TEXT }}</p>{% else %}
+<div class="overflow-auto">
 <table>
   <thead>
     <tr>
@@ -28,6 +29,7 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% endif %}
 {% endmacro %}
 {% block content %}
@@ -35,6 +37,7 @@
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
 <form method="get" action="{{ incidents_path }}">
+  <div class="grid">
   <label>{{ ui.FILTER_FIELD_LABEL }}
     <select name="filter">
       {% for item in filters %}
@@ -44,6 +47,7 @@
   </label>
   <label>{{ ui.DATE_FROM_LABEL }} <input type="date" name="from" value="{{ from_value }}"></label>
   <label>{{ ui.DATE_TO_LABEL }} <input type="date" name="to" value="{{ to_value }}"></label>
+  </div>
   <button type="submit">{{ ui.FILTER_BUTTON }}</button>
 </form>
 

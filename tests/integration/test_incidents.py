@@ -8,9 +8,11 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from person_sql import set_account
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.periods import InvalidPeriodError
+from radar_equipo.jira import incidents
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.incidents import IncidentErrorKind, IncidentService, IncidentsStatus
 from radar_equipo.jira.jql import JiraFilter
@@ -365,11 +367,11 @@ def test_retention_never_drops_the_key_just_written_even_with_equal_timestamps(s
 
 def test_distribution_splits_tickets_into_the_three_sections(session: Session):
     ana = catalog.create_person(session, "Ana Pérez")
-    catalog.set_jira_account_id(session, ana.id, "acc-ana")
+    set_account(session, ana.id, "acc-ana")
     luis = catalog.create_person(session, "Luis Soto")
-    catalog.set_jira_account_id(session, luis.id, "acc-luis")
+    set_account(session, luis.id, "acc-luis")
     inactive = catalog.create_person(session, "Beto Vega")
-    catalog.set_jira_account_id(session, inactive.id, "acc-beto")
+    set_account(session, inactive.id, "acc-beto")
     catalog.deactivate_person(session, inactive.id)
     unmapped = catalog.create_person(session, "Sin Cuenta")
     fake = FakeJira(
@@ -407,7 +409,7 @@ def test_distribution_splits_tickets_into_the_three_sections(session: Session):
 
 def test_inactive_mapped_person_without_tickets_does_not_appear(session: Session):
     person = catalog.create_person(session, "Beto Vega")
-    catalog.set_jira_account_id(session, person.id, "acc-beto")
+    set_account(session, person.id, "acc-beto")
     catalog.deactivate_person(session, person.id)
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 
@@ -543,3 +545,62 @@ def test_default_clock_is_the_utc_clock(session: Session):
     assert abs(only_snapshot(session).fetched_at - dt.datetime.now(dt.UTC).replace(tzinfo=None)) < (
         dt.timedelta(minutes=1)
     )
+
+
+def make_ticket(issue_key: str) -> incidents.IncidentTicket:
+    return incidents.IncidentTicket(
+        issue_key=issue_key,
+        summary="Summary",
+        status="Open",
+        assignee_account_id=None,
+        assignee_name=None,
+        priority=None,
+        created=None,
+        updated=None,
+        resolved=None,
+        url=f"{BASE_URL}/browse/{issue_key}",
+    )
+
+
+def make_view(status: IncidentsStatus = IncidentsStatus.OK) -> incidents.IncidentsView:
+    return incidents.IncidentsView(
+        status=status,
+        unassigned=[make_ticket("OPS-1"), make_ticket("OPS-2")],
+        people=[
+            incidents.PersonIncidents(
+                person_id=1,
+                name="Ana",
+                active=True,
+                tickets=[make_ticket("OPS-3"), make_ticket("OPS-4")],
+            ),
+            incidents.PersonIncidents(
+                person_id=2, name="Luis", active=True, tickets=[make_ticket("OPS-5")]
+            ),
+        ],
+        outside=[incidents.OutsideAssignee(name="Zoe", tickets=[make_ticket("OPS-6")])],
+    )
+
+
+def test_all_tickets_flattens_every_section_of_the_view():
+    view = make_view()
+
+    keys = [ticket.issue_key for ticket in incidents.all_tickets(view)]
+
+    assert sorted(keys) == ["OPS-1", "OPS-2", "OPS-3", "OPS-4", "OPS-5", "OPS-6"]
+
+
+def test_ticket_total_counts_every_ticket_of_an_ok_view():
+    assert incidents.ticket_total(make_view()) == 6
+
+
+def test_ticket_total_is_zero_for_an_ok_view_without_tickets():
+    view = incidents.IncidentsView(status=IncidentsStatus.OK)
+
+    assert incidents.ticket_total(view) == 0
+
+
+@pytest.mark.parametrize("status", [IncidentsStatus.NOT_CONFIGURED, IncidentsStatus.ERROR])
+def test_ticket_total_is_none_without_a_usable_snapshot(status: IncidentsStatus):
+    view = incidents.IncidentsView(status=status)
+
+    assert incidents.ticket_total(view) is None

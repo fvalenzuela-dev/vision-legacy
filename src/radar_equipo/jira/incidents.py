@@ -91,6 +91,22 @@ class IncidentsView(BaseModel):
     outside: list[OutsideAssignee] = []
 
 
+def all_tickets(view: IncidentsView) -> list[IncidentTicket]:
+    """Flatten the tickets of every section of a view: unassigned, people and outside."""
+    return [
+        *view.unassigned,
+        *(ticket for section in view.people for ticket in section.tickets),
+        *(ticket for group in view.outside for ticket in group.tickets),
+    ]
+
+
+def ticket_total(view: IncidentsView) -> int | None:
+    """Return the number of tickets of a view, or ``None`` if it has no usable snapshot."""
+    if view.status is not IncidentsStatus.OK:
+        return None
+    return len(all_tickets(view))
+
+
 class _Payload(BaseModel):
     """Content stored in ``JiraSnapshot.issues_json``."""
 

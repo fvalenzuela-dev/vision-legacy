@@ -4,9 +4,9 @@ from collections.abc import Callable
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from jira_fakes import NOW, FakeJira, jira_settings
 from sqlalchemy.orm import Session, sessionmaker
 
+from jira_fakes import NOW, FakeJira, jira_settings
 from radar_equipo import app as app_module
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.web import deps
@@ -52,8 +52,11 @@ def new_jira_client(session: Session, fake_jira: FakeJira) -> JiraClientFactory:
     """
     factory = sessionmaker(bind=session.get_bind())
 
-    def build(configured: bool = True, now: dt.datetime = NOW) -> TestClient:
-        settings = jira_settings(configured)
+    def build(
+        configured: bool = True, now: dt.datetime = NOW, project: str | None = "OPS"
+    ) -> TestClient:
+        overrides = {} if project is None else {"JIRA_PROJECT": project}
+        settings = jira_settings(configured, **overrides)
         jira_client = (
             JiraClient(settings, transport=httpx.MockTransport(fake_jira), sleep=lambda s: None)
             if configured

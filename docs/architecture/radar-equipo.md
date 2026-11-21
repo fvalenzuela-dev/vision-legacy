@@ -2,6 +2,7 @@
 
 **Estado:** ✅ Aprobada (2026-11-20)
 **Fecha:** 2026-11-20
+**Actualización 2026-11-21 (plan `configuracion-jira`, etapa 2):** el contrato `resumen_periodo` (`PeriodSummary`) ya no trae áreas: salen `stats.areas` y `records[].area`. Un JSON del resumen descargado antes de 2026-11-21 incluye `stats.areas` y `records[].area` y ya no coincide con el contrato actual. La fase 2 se diseña sobre este contrato.
 
 ## Contexto y requisitos
 
@@ -76,7 +77,7 @@ flowchart LR
 
 ### Pantallas del MVP
 
-1. **Registrar actividad.** Formulario rápido: fecha de hoy por defecto, tipo con botones, atajos de duración (15 min, 30 min, 1 h, 2 h), personas, área con autocompletado, issue de Jira validado (`PROJ-123`) y "duplicar registro".
+1. **Registrar actividad.** Formulario rápido: fecha de hoy por defecto, tipo con botones, atajos de duración (15 min, 30 min, 1 h, 2 h), personas, issue de Jira validado (`PROJ-123`) y "duplicar registro".
 2. **Registros.** Listado con filtros, edición, borrado lógico y exportación CSV.
 3. **Incidencias Jira.**
    - Un selector de filtro (abiertas / última semana / último mes / último año / rango).
@@ -84,15 +85,15 @@ flowchart LR
    - Cada fila muestra clave con enlace, resumen, estado, prioridad, fecha de creación y última actualización.
    - Botón "Registrar tiempo" que abre el formulario con el issue ya puesto.
    - Indicador "Actualizado a las HH:MM" y botón "Refrescar".
-4. **Estadísticas** (rango de fechas; del equipo y por miembro): % de tiempo por tipo, horas-persona, top de áreas y solicitantes, issues más impactados, serie semanal y conteo de tickets de Jira por persona según el filtro elegido. Todo en tablas, con exportación CSV.
-5. **Configuración.** Personas (con `accountId` de Jira), áreas y estado de la conexión con Jira.
+4. **Estadísticas** (rango de fechas; del equipo y por miembro): % de tiempo por tipo, horas-persona, top de solicitantes, issues más impactados, serie semanal y conteo de tickets de Jira por persona según el filtro elegido. Todo en tablas, con exportación CSV.
+5. **Configuración.** Personas (con `accountId` de Jira) y sincronización desde Jira.
 
 ### Servicio "resumen del período" (MVP, preparado para la fase 2)
 
 El núcleo de dominio expone una sola función, `resumen_periodo(desde, hasta, filtro_jira)`, que devuelve un objeto tipado (Pydantic) con:
 
 - Las estadísticas agregadas del equipo y por miembro.
-- La lista de registros del período: tipo, fecha, duración, personas, área, impacto, descripción y claves de issues.
+- La lista de registros del período: tipo, fecha, duración, personas, impacto, descripción y claves de issues.
 - Los tickets del snapshot de Jira para ese filtro: clave, resumen, estado, prioridad, persona asignada y fechas.
 - Metadatos: período, filtro, fecha del snapshot y conteos.
 
@@ -121,7 +122,7 @@ La JQL final es siempre:
 
 - **La JQL base** viene de la configuración (la controla el líder, no la UI) y va siempre entre paréntesis, para que un `OR` dentro de ella no "escape" del filtro.
   - Al arrancar, la app rechaza una JQL base que contenga `ORDER BY`, porque rompería los paréntesis. El orden lo pone la app.
-  - Además, la valida contra Jira con el endpoint de análisis de JQL o, en su defecto, con una búsqueda de un solo resultado. Si no es válida, la pantalla de incidencias muestra el error de Jira y el resto de la app sigue funcionando.
+  - No se valida contra Jira al arrancar: un error de la JQL base aparece al consultarla, con el detalle de Jira, en Incidencias y Estadísticas, y el resto de la app sigue funcionando.
 - **La cláusula de filtro** la genera la app a partir de **valores cerrados**; ningún texto libre del navegador llega a la JQL (`<campo_fecha>` = `created` por defecto):
 
 | Filtro (enum en la UI) | Cláusula generada |
@@ -139,9 +140,10 @@ La JQL final es siempre:
 - **Consulta:**
   - `POST /rest/api/3/search/jql`, paginada con `nextPageToken`, pidiendo solo `summary`, `status`, `assignee`, `priority`, `created`, `updated` y `resolutiondate`.
   - Tope de páginas (p. ej., 20 × 100 tickets) para cortar si un token se repite o el filtro es demasiado amplio. Si se alcanza el tope, se muestra un aviso.
+- **JQL de Sincronizar (la única otra que arma la app).** Para traer las personas del proyecto, `build_project_assignees_jql` compone `project = "<JIRA_PROJECT>" AND assignee IS NOT EMPTY AND updated >= -<N>d`, sin `ORDER BY` ni la JQL base. La ventana de `<N>` días es `PROJECT_PEOPLE_WINDOW_DAYS`, cuyo valor vive en `jira/jql.py`. La clave sale de la configuración, nunca del navegador; se valida otra vez con `PROJECT_KEY_PATTERN` (`ValueError` antes de componer) y va siempre entre comillas dobles, así no puede cerrar la cadena ni confundirse con una palabra reservada (`OR`, `IN`, `IS`, `NOT`).
 - **Reparto:** `assignee` nulo → "Sin asignar"; `accountId` mapeado → la sección de la persona; sin mapeo → "Asignadas a personas fuera del catálogo".
 
-**Mapeo persona ↔ Jira.** La columna `persona.jira_account_id` se completa buscando con `GET /rest/api/3/user/search?query=…` o pegando el `accountId` a mano (Jira puede ocultar el correo por privacidad).
+**Mapeo persona ↔ Jira.** La columna `persona.jira_account_id` se completa sincronizando por proyecto (`JIRA_PROJECT`): se leen las personas asignadas a tickets del proyecto actualizados en los últimos 90 días, con `POST /rest/api/3/search/jql` pidiendo solo `assignee` (solo cuentas `atlassian`, sin duplicados). Las personas nuevas nacen inactivas y se actualizan por `accountId` (Jira puede ocultar el correo por privacidad).
 
 **Caché por filtro.**
 
@@ -158,17 +160,17 @@ La JQL final es siempre:
 - Se muestra el último snapshot válido de esa clave con un aviso de antigüedad.
 - El registro de actividades y las estadísticas propias nunca dependen de Jira.
 
-**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()`, `validar_jql()` y `buscar_usuarios()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
+**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()` y `listar_asignados_del_proyecto()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
 
 ### Modelo de datos (MVP)
 
 ```text
 persona            id · nombre (único) · email? · jira_account_id? (único) · activo · creado_en
-area               id · nombre (único) · activo
+area               id · nombre (único) · activo   -- dato heredado, sin uso en la app
 
 registro
   id · tipo ('reunion'|'emergencia'|'extraoficial') · fecha (America/Santiago)
-  duracion_min (1..1440) · solicitante? · area_id? · impacto? · descripcion
+  duracion_min (1..1440) · solicitante? · area_id? (heredado) · impacto? · descripcion
   creado_en · actualizado_en · eliminado_en? (borrado lógico)
 
 registro_persona   registro_id · persona_id                         PK compuesta
@@ -182,7 +184,7 @@ jira_snapshot      -- caché por filtro
 Decisiones del modelo:
 
 - La **duración se guarda por registro**. Las horas-persona son `duracion_min × participantes`, y las horas de cada miembro, la suma de los registros donde participa.
-- `solicitante` (texto libre) va separado de `area_id` (catálogo), para no frenar el registro y a la vez poder medir "qué área interrumpe más".
+- `area` y `record.area_id` quedan en la base como datos heredados, sin uso en la app y sin migración que los borre.
 - Los tickets no se copian a tablas propias: se usan desde el snapshot.
 - La tabla `informe` de la fase 2 se agregará con una migración de Alembic, sin cambiar las tablas existentes.
 - Sin tipos exclusivos de SQLite (el JSON va como texto), para una futura migración a PostgreSQL.
@@ -222,7 +224,7 @@ Decisiones del modelo:
 **Caso de uso: "Generar informe del período".**
 
 - **Entrada:** el `resumen_periodo` del MVP, con descripciones recortadas y tickets limitados.
-- **Salida estructurada:** resumen ejecutivo, hallazgos (con las cifras que los sostienen), focos de interrupción por área y por persona, tickets que merecen atención y recomendaciones. Además, el informe completo en Markdown.
+- **Salida estructurada:** resumen ejecutivo, hallazgos (con las cifras que los sostienen), focos de interrupción por solicitante y por persona, tickets que merecen atención y recomendaciones. Además, el informe completo en Markdown.
 
 **Invocación (subproceso, sin shell; sesión de suscripción del líder, sin `--bare`):**
 
@@ -306,7 +308,7 @@ El stack del MVP es Python puro, sin dependencias de IA. La fase 2 no lo cambia:
 ## Riesgos y mitigación
 
 - **El token personal de Jira tiene todos los permisos del líder** (incluida la escritura) → El código solo usa endpoints de lectura. El token nunca aparece en logs ni pantallas. Va en `.env` con permisos `600` y se revoca de inmediato ante sospecha. Si la organización ofrece tokens con alcance limitado, se usa uno de solo lectura.
-- **JQL base mal escrita o demasiado amplia** → Validación al arrancar, rechazo de `ORDER BY` y tope de páginas con aviso.
+- **JQL base mal escrita o demasiado amplia** → Rechazo de `ORDER BY` al arrancar, error de Jira visible al consultar y tope de páginas con aviso.
 - **Jira no responde, limita las peticiones o cambia su API** → Timeout, un reintento y último snapshot con aviso; el cliente está aislado en un módulo; el registro de actividades no depende de Jira.
 - **Sin respaldos (riesgo aceptado por el usuario)** → Exportación CSV y JSON; respaldos como ítem de "Después".
 - **Sin HTTPS local ni login (riesgo aceptado por el usuario)** → Solo `127.0.0.1`, verificación de `Host`/`Origin`, disco cifrado (FileVault) y bloqueo de pantalla.
@@ -342,7 +344,7 @@ No quedan decisiones bloqueantes para el MVP. Lo que falta confirmar es técnico
 - Que `--settings '{"disableAllHooks": true}'` desactive en una ejecución los hooks definidos en `~/.claude/settings.json`, y cómo interactúa con la configuración administrada (prueba de arranque en la fase 2).
 - Que `--json-schema` funcione con `--tools ""`. Plan B: pedir el JSON en `result` y validarlo con Pydantic.
 - Que `--strict-mcp-config` sin `--mcp-config` deje la sesión sin servidores MCP (por las dudas, también se usa `--disallowedTools "mcp__*"`).
-- Endpoint de validación de JQL de Jira Cloud (`/rest/api/3/jql/parse`) y su comportamiento actual.
-- Comportamiento de `nextPageToken` en `POST /rest/api/3/search/jql` (hay reportes comunitarios de tokens repetidos) y parámetros de `GET /rest/api/3/user/search`.
+- Comportamiento de `nextPageToken` en `POST /rest/api/3/search/jql` (hay reportes comunitarios de tokens repetidos).
+- ~~Que `GET /rest/api/3/user/assignable/search` acepte `project`, `startAt` y `maxResults` y devuelva una lista JSON sin total.~~ Descartada el 2026-11-21: el endpoint responde como se supuso, pero devuelve a quien *puede* recibir tickets, que en el sitio del usuario es casi todo el sitio. La fuente pasó a ser las personas asignadas a tickets recientes del proyecto (búsqueda JQL, ventana de 90 días).
 - Disponibilidad de API tokens con alcance limitado en la organización de Jira Cloud.
 - Wheels de todas las dependencias para Python 3.15; versiones vigentes de `uv`, Jinja2, HTMX y `uvicorn`.

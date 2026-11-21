@@ -16,24 +16,24 @@ MENU_RECORD_FORM = "Registrar"
 MENU_RECORDS = "Registros"
 SETTINGS_TITLE = "Configuración"
 PEOPLE_HEADING = "Personas"
-AREAS_HEADING = "Áreas"
-NAME_LABEL = "Nombre"
-EMAIL_LABEL = "Correo"
-JIRA_ACCOUNT_LABEL = "accountId de Jira"
-ADD_PERSON_BUTTON = "Agregar persona"
-ADD_AREA_BUTTON = "Agregar área"
-SAVE_BUTTON = "Guardar"
 DEACTIVATE_BUTTON = "Desactivar"
 ACTIVATE_BUTTON = "Activar"
 ACTIVE_STATUS = "Activa"
 INACTIVE_STATUS = "Inactiva"
 NO_PEOPLE_TEXT = "Aún no hay personas registradas."
-NO_AREAS_TEXT = "Aún no hay áreas registradas."
+NO_PEOPLE_MATCH_TEXT = "No hay personas con el estado elegido."
+NAME_COLUMN = "Nombre"
+JIRA_ACCOUNT_COLUMN = "Cuenta Jira"
+STATUS_COLUMN = "Estado"
+ACTION_COLUMN = "Acción"
+NO_JIRA_ACCOUNT_TEXT = "Sin cuenta de Jira"
+STATUS_FILTER_LABEL = "Estado"
+ALL_PEOPLE_OPTION = "Todas"
+ACTIVE_PEOPLE_OPTION = "Solo activas"
+INACTIVE_PEOPLE_OPTION = "Solo inactivas"
+SORT_ASCENDING_LABEL = "Ordenar por {column} de menor a mayor"
+SORT_DESCENDING_LABEL = "Ordenar por {column} de mayor a menor"
 
-PERSON_DUPLICATE_NAME_ERROR = "Ya existe una persona con ese nombre."
-AREA_DUPLICATE_NAME_ERROR = "Ya existe un área con ese nombre."
-INVALID_NAME_ERROR = "El nombre debe tener entre 1 y 100 caracteres."
-DUPLICATE_JIRA_ACCOUNT_ERROR = "Esa cuenta de Jira ya está asignada a otra persona."
 
 RECORD_FORM_TITLE = "Registrar actividad"
 KIND_LEGEND = "Tipo"
@@ -45,9 +45,9 @@ KIND_LABELS = {
 DATE_LABEL = "Fecha"
 DURATION_LABEL = "Duración (minutos)"
 DURATION_SHORTCUTS = ((15, "15 min"), (30, "30 min"), (60, "1 h"), (120, "2 h"))
+DURATION_SHORTCUTS_LABEL = "Duraciones frecuentes"
 PEOPLE_LEGEND = "Personas"
 NO_ACTIVE_PEOPLE_TEXT = "No hay personas activas: agréguelas en Configuración."
-AREA_LABEL = "Área"
 REQUESTER_LABEL = "Solicitante"
 IMPACT_LABEL = "Impacto"
 DESCRIPTION_LABEL = "Descripción"
@@ -70,7 +70,6 @@ INVALID_DURATION_ERROR = (
 )
 NO_PERSON_ERROR = "Seleccione al menos una persona."
 INACTIVE_PERSON_ERROR = "Seleccione solo personas activas."
-INVALID_AREA_ERROR = "El área no existe o está inactiva. Elija una de la lista."
 INVALID_REQUESTER_ERROR = f"El solicitante puede tener hasta {REQUESTER_MAX_LENGTH} caracteres."
 INVALID_IMPACT_ERROR = f"El impacto puede tener hasta {IMPACT_MAX_LENGTH} caracteres."
 INVALID_DESCRIPTION_ERROR = (
@@ -104,7 +103,6 @@ CSV_HEADERS = (
     "Tipo",
     "Duración (min)",
     "Personas",
-    "Área",
     "Solicitante",
     "Impacto",
     "Descripción",
@@ -124,21 +122,23 @@ INVALID_STATS_PERSON_ERROR = "La persona elegida no es válida."
 INVALID_SECTION_ERROR = "La sección elegida no existe."
 TEAM_HEADING = "Equipo por tipo"
 MEMBERS_HEADING = "Por persona"
-AREAS_HEADING_STATS = "Áreas con más horas-persona"
 REQUESTERS_HEADING = "Solicitantes principales"
 ISSUES_HEADING = "Issues más frecuentes"
 WEEKLY_HEADING = "Serie semanal (minutos-persona)"
-TOTALS_TEXT = "Registros: {records} · Minutos: {minutes} · Minutos-persona: {person_minutes}"
 RECORDS_HEADING = "Registros"
 PERSON_MINUTES_HEADING = "Minutos-persona"
 PERSON_HOURS_HEADING = "Horas-persona"
+PERSON_MINUTES_CARD_FOOTER = "{person_minutes} minutos-persona"
+CLOCK_MINUTES_CARD_FOOTER = "{minutes} minutos de reloj"
+PEOPLE_WITH_RECORDS_HEADING = "Personas con registros"
+JIRA_TICKETS_CARD_TITLE = "Tickets de Jira"
+TICKETS_TRUNCATED_NOTICE = "Puede haber más tickets"
 PERCENT_HEADING = "Porcentaje (%)"
 STATE_HEADING = "Estado"
 BLOCKED_HEADING = "Bloqueados"
 ISSUE_HEADING = "Issue"
 WEEK_HEADING = "Semana (lunes)"
 TOTAL_HEADING = "Total"
-NO_AREA_LABEL = "Sin área"
 NO_DATA_TEXT = "Sin datos en el período."
 DECIMAL_SEPARATOR = ","
 PERCENT_FORMAT = "{value} %"
@@ -178,20 +178,19 @@ NO_TICKETS_TEXT = "Sin tickets."
 INVALID_INCIDENTS_FILTER_ERROR = "El filtro elegido no existe."
 
 JIRA_HEADING = "Jira"
-JIRA_STATE_UNCHECKED = "Sin verificar"
-JIRA_STATE_VALID = "JQL válida"
 JIRA_STATE_INVALID_JQL = "La JQL no es válida: {details}"
-TEST_CONNECTION_BUTTON = "Probar conexión"
-USER_SEARCH_LABEL = "Buscar usuario de Jira"
-USER_SEARCH_BUTTON = "Buscar"
-USE_ACCOUNT_BUTTON = "Usar"
-NO_USERS_TEXT = "No se encontraron usuarios."
-USER_QUERY_MAX_LENGTH = 100
-BLANK_USER_QUERY_ERROR = "Escriba un nombre o correo para buscar."
-USER_QUERY_TOO_LONG_ERROR = f"La búsqueda puede tener hasta {USER_QUERY_MAX_LENGTH} caracteres."
-BLANK_JIRA_ACCOUNT_ERROR = "Seleccione un usuario de Jira."
+SYNC_BUTTON = "Sincronizar personas desde Jira"
+SYNC_RESULT_TEXT = (
+    "Sincronización terminada: {created} {created_label}, {updated} {updated_label}, "
+    "{unchanged} sin cambios, {skipped} {skipped_label}."
+)
+SYNC_CREATED_LABELS = ("nueva", "nuevas")
+SYNC_UPDATED_LABELS = ("actualizada", "actualizadas")
+SYNC_SKIPPED_LABELS = ("omitida", "omitidas")
+SINGULAR_COUNT = 1
+SYNC_TRUNCATED_TEXT = "Se alcanzó el tope de páginas; es posible que falten personas."
+SYNC_NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
 JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
-SELECT_PERSON_ERROR = "Seleccione una persona."
 
 JIRA_TICKETS_HEADING = "Tickets de Jira por persona"
 JIRA_FILTER_LABEL = "Filtro de Jira"
@@ -199,3 +198,22 @@ TICKETS_COUNT_HEADING = "Tickets"
 OUTSIDE_COUNT_LABEL = "Fuera del catálogo"
 EXPORT_SUMMARY_LINK = "Exportar resumen (JSON)"
 SUMMARY_FILENAME = "resumen_{date_from}_{date_to}.json"
+
+
+def pluralize(count: int, labels: tuple[str, str]) -> str:
+    """Pick the singular (only for a count of 1) or plural form of a label."""
+    singular, plural = labels
+    return singular if count == SINGULAR_COUNT else plural
+
+
+def sync_result_text(created: int, updated: int, unchanged: int, skipped: int) -> str:
+    """Return the sentence that reports the counts of a people synchronization."""
+    return SYNC_RESULT_TEXT.format(
+        created=created,
+        created_label=pluralize(created, SYNC_CREATED_LABELS),
+        updated=updated,
+        updated_label=pluralize(updated, SYNC_UPDATED_LABELS),
+        unchanged=unchanged,
+        skipped=skipped,
+        skipped_label=pluralize(skipped, SYNC_SKIPPED_LABELS),
+    )

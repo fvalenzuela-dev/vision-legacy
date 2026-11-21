@@ -3,111 +3,14 @@
 {% block content %}
 <h1>{{ ui.SETTINGS_TITLE }}</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if notice %}<p role="status">{{ notice }}</p>{% endif %}
 
 <h2>{{ ui.PEOPLE_HEADING }}</h2>
-{% if not people %}<p>{{ ui.NO_PEOPLE_TEXT }}</p>{% endif %}
-<table>
-  {% for person in people %}
-  <tr class="{{ '' if person.active else 'inactive' }}">
-    <td colspan="3">
-      <form method="post" action="/settings/people/{{ person.id }}">
-        <input name="name" value="{{ person.name }}" aria-label="{{ ui.NAME_LABEL }}" required>
-        <input name="email" value="{{ person.email or '' }}" aria-label="{{ ui.EMAIL_LABEL }}">
-        <input name="jira_account_id" value="{{ person.jira_account_id or '' }}"
-               aria-label="{{ ui.JIRA_ACCOUNT_LABEL }}">
-        <button type="submit">{{ ui.SAVE_BUTTON }}</button>
-      </form>
-    </td>
-    <td>{{ ui.ACTIVE_STATUS if person.active else ui.INACTIVE_STATUS }}</td>
-    <td>
-      <form method="post" action="/settings/people/{{ person.id }}">
-        {% if person.active %}
-        <input type="hidden" name="action" value="deactivate">
-        <button type="submit">{{ ui.DEACTIVATE_BUTTON }}</button>
-        {% else %}
-        <input type="hidden" name="action" value="activate">
-        <button type="submit">{{ ui.ACTIVATE_BUTTON }}</button>
-        {% endif %}
-      </form>
-    </td>
-  </tr>
-  {% endfor %}
-</table>
-<form method="post" action="/settings/people">
-  <input name="name" placeholder="{{ ui.NAME_LABEL }}" aria-label="{{ ui.NAME_LABEL }}" required>
-  <input name="email" placeholder="{{ ui.EMAIL_LABEL }}" aria-label="{{ ui.EMAIL_LABEL }}">
-  <input name="jira_account_id" placeholder="{{ ui.JIRA_ACCOUNT_LABEL }}"
-         aria-label="{{ ui.JIRA_ACCOUNT_LABEL }}">
-  <button type="submit">{{ ui.ADD_PERSON_BUTTON }}</button>
-</form>
+{% include "settings_people.html" %}
 
-<h2>{{ ui.AREAS_HEADING }}</h2>
-{% if not areas %}<p>{{ ui.NO_AREAS_TEXT }}</p>{% endif %}
-<table>
-  {% for area in areas %}
-  <tr class="{{ '' if area.active else 'inactive' }}">
-    <td>
-      <form method="post" action="/settings/areas/{{ area.id }}">
-        <input name="name" value="{{ area.name }}" aria-label="{{ ui.NAME_LABEL }}" required>
-        <button type="submit">{{ ui.SAVE_BUTTON }}</button>
-      </form>
-    </td>
-    <td>{{ ui.ACTIVE_STATUS if area.active else ui.INACTIVE_STATUS }}</td>
-    <td>
-      <form method="post" action="/settings/areas/{{ area.id }}">
-        {% if area.active %}
-        <input type="hidden" name="action" value="deactivate">
-        <button type="submit">{{ ui.DEACTIVATE_BUTTON }}</button>
-        {% else %}
-        <input type="hidden" name="action" value="activate">
-        <button type="submit">{{ ui.ACTIVATE_BUTTON }}</button>
-        {% endif %}
-      </form>
-    </td>
-  </tr>
-  {% endfor %}
-</table>
-<form method="post" action="/settings/areas">
-  <input name="name" placeholder="{{ ui.NAME_LABEL }}" aria-label="{{ ui.NAME_LABEL }}" required>
-  <button type="submit">{{ ui.ADD_AREA_BUTTON }}</button>
-</form>
 <h2>{{ ui.JIRA_HEADING }}</h2>
-<p>
-  {% if jira.state == states.NOT_CONFIGURED %}{{ ui.JIRA_NOT_CONFIGURED_TEXT }}
-  {% elif jira.state == states.UNCHECKED %}{{ ui.JIRA_STATE_UNCHECKED }}
-  {% elif jira.state == states.VALID %}{{ ui.JIRA_STATE_VALID }}
-  {% elif jira.state == states.INVALID_JQL %}{{ ui.JIRA_STATE_INVALID_JQL.format(details=jira.detail) }}
-  {% else %}{{ jira.detail }}{% endif %}
-</p>
-{% if jira.state != states.NOT_CONFIGURED %}
-<form method="post" action="/settings/jira/test">
-  <button type="submit">{{ ui.TEST_CONNECTION_BUTTON }}</button>
+{% if not jira_configured %}<p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>{% endif %}
+<form method="post" action="/settings/jira/sync">
+  <button type="submit">{{ ui.SYNC_BUTTON }}</button>
 </form>
-<form method="post" action="/settings/jira/user-search">
-  <label>{{ ui.PERSON_FILTER_LABEL }}
-    <select name="person_id">
-      {% for person in people if person.active %}
-      <option value="{{ person.id }}"{{ ' selected' if person.id == search_person_id else '' }}>{{ person.name }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <input name="query" placeholder="{{ ui.USER_SEARCH_LABEL }}" aria-label="{{ ui.USER_SEARCH_LABEL }}" maxlength="{{ user_query_max_length }}" required>
-  <button type="submit">{{ ui.USER_SEARCH_BUTTON }}</button>
-</form>
-{% if jira_users is not none %}
-{% if not jira_users %}<p>{{ ui.NO_USERS_TEXT }}</p>{% endif %}
-<ul>
-  {% for user in jira_users %}
-  <li>
-    <form method="post" action="/settings/jira/assign">
-      {{ user.display_name }} ({{ user.account_id }})
-      <input type="hidden" name="person_id" value="{{ search_person_id }}">
-      <input type="hidden" name="account_id" value="{{ user.account_id }}">
-      <button type="submit">{{ ui.USE_ACCOUNT_BUTTON }}</button>
-    </form>
-  </li>
-  {% endfor %}
-</ul>
-{% endif %}
-{% endif %}
 {% endblock %}

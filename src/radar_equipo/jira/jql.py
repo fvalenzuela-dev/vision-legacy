@@ -1,13 +1,16 @@
 """Safe composition of the final JQL.
 
 No free text from the browser ever reaches the JQL: only ``JiraFilter`` members, parsed dates and
-a date field from a closed list are interpolated.
+a date field from a closed list are interpolated. The one configuration value that also enters a
+JQL, besides the base JQL, is the ``JIRA_PROJECT`` key, and only through
+``build_project_assignees_jql``, which validates it again and wraps it in double quotes.
 """
 
 import datetime as dt
 import hashlib
 from enum import StrEnum
 
+from radar_equipo.config import INVALID_PROJECT_KEY_MESSAGE, PROJECT_KEY_PATTERN
 from radar_equipo.domain.periods import InvalidPeriodError, validate_period
 from radar_equipo.messages import (
     INVALID_DATE_FIELD_MESSAGE,
@@ -21,6 +24,9 @@ OPEN_CLAUSE = "statusCategory != Done"
 RELATIVE_CLAUSE = "{field} >= -{days}d"
 RANGE_CLAUSE = '{field} >= "{date_from}" AND {field} < "{date_to}"'
 FINAL_JQL = "({base}) AND {clause} ORDER BY priority DESC, {field} DESC"
+PROJECT_PEOPLE_WINDOW_DAYS = 90
+PROJECT_ASSIGNEES_JQL = 'project = "{project_key}" AND assignee IS NOT EMPTY AND {clause}'
+PEOPLE_DATE_FIELD = "updated"
 WEEK_DAYS = 7
 MONTH_DAYS = 30
 YEAR_DAYS = 365
@@ -127,6 +133,27 @@ def build_final_jql(base_jql: str, clause: str, date_field: str) -> str:
     """
     _check_date_field(date_field)
     return FINAL_JQL.format(base=base_jql, clause=clause, field=date_field)
+
+
+def build_project_assignees_jql(project_key: str) -> str:
+    """Build the JQL that finds the issues of a project updated in the people window.
+
+    The key is validated again with ``PROJECT_KEY_PATTERN`` and always placed between double
+    quotes, so it can neither close the string nor be read as a JQL reserved word.
+
+    Args:
+        project_key: Jira project key from the configuration, never from the browser.
+
+    Returns:
+        The JQL of the assigned issues updated in the last ``PROJECT_PEOPLE_WINDOW_DAYS`` days.
+
+    Raises:
+        ValueError: If ``project_key`` does not match ``PROJECT_KEY_PATTERN``.
+    """
+    if not PROJECT_KEY_PATTERN.fullmatch(project_key):
+        raise ValueError(INVALID_PROJECT_KEY_MESSAGE)
+    clause = RELATIVE_CLAUSE.format(field=PEOPLE_DATE_FIELD, days=PROJECT_PEOPLE_WINDOW_DAYS)
+    return PROJECT_ASSIGNEES_JQL.format(project_key=project_key, clause=clause)
 
 
 def cache_key(final_jql: str) -> str:
