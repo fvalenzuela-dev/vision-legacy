@@ -9,6 +9,7 @@ Corre solo en su equipo, en `127.0.0.1`.
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.15
 - HTMX 2.0.11 incluido en `web/static/`; no se descarga nada de internet.
+- Pico CSS 2.1.1 (licencia MIT) incluido en `web/static/pico.min.css`; no se descarga nada de internet.
 
 ## Instalación
 

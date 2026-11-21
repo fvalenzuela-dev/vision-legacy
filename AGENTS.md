@@ -21,13 +21,23 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (estado de la conexión)
-  web/     routes_*.py · csv_export.py · templates/ · static/htmx.min.js
+  web/     routes_*.py · csv_export.py · templates/ · static/htmx.min.js · pico.min.css
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
 migrations/         # Alembic
 tests/  unit/ · integration/ · web/
 ```
 
 Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
+
+## Interfaz
+
+- `web/static/pico.min.css` es Pico CSS 2.1.1 (MIT), copia exacta de `css/pico.min.css` del paquete
+  npm `@picocss/pico@2.1.1`, comprobada contra su `dist.integrity`. No se edita ni se reemplaza por
+  un CDN.
+- Para actualizarlo: cambiar el archivo, la versión en `README.md` y la prueba de versión en
+  `tests/web/test_layout_web.py`.
+- Los estilos propios viven en el `<style>` de `web/templates/base.html` y usan variables
+  `--pico-*` (el tema claro/oscuro sigue al sistema).
 
 ## Configuración
 
