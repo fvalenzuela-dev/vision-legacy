@@ -270,11 +270,11 @@ def _weekly(session: Session, date_from: dt.date, date_to: dt.date) -> list[Week
         .where(_in_period(date_from, date_to))
         .group_by(Record.date, Record.kind)
     ).all()
-    weeks: dict[dt.date, dict[RecordKind, int]] = {}
-    week = _monday(date_from)
-    while week <= date_to:
-        weeks[week] = dict.fromkeys(RecordKind, 0)
-        week += dt.timedelta(days=DAYS_PER_WEEK)
+    first_week = _monday(date_from)
+    weeks: dict[dt.date, dict[RecordKind, int]] = {
+        first_week + dt.timedelta(days=offset): dict.fromkeys(RecordKind, 0)
+        for offset in range(0, (date_to - first_week).days + 1, DAYS_PER_WEEK)
+    }
     for day, kind, pm in rows:
         weeks[_monday(day)][RecordKind(kind)] += pm
     return [WeekStats(week_start=start, by_kind=by_kind) for start, by_kind in weeks.items()]
