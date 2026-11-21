@@ -125,7 +125,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 - Documentación al día: `README.md` explica la instalación y cómo correr las pruebas, y `AGENTS.md` describe el stack, la estructura, los comandos y las convenciones.
 
 ### Etapa 2 — Configuración y arranque en 127.0.0.1
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** agregamos `Settings` (pydantic-settings, lee `.env`) con `RADAR_PORT` (por defecto 8000), `RADAR_DB_PATH` (por defecto `data/radar.db`) y todas las `JIRA_*` de la arquitectura. Aplicamos la decisión 6: Jira es opcional, pero si está definido debe ser válido. `JIRA_API_TOKEN` es `SecretStr`, para que nunca aparezca en `repr` ni en logs. Si `.env` existe con permisos más abiertos que `600`, se registra una advertencia. Agregamos el entry point `radar-equipo` (`main.py`), que levanta uvicorn **siempre** en `127.0.0.1` (constante, sin opción para cambiarla).
@@ -872,3 +872,4 @@ Agregamos `GET /stats/summary.json?from=&to=&jira_filter=` (descarga `resumen_<d
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261120_radar-equipo.md`.
 - Tanda 1 (E1): base `33109ab` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: agregar `python-multipart` en la primera etapa con formularios; aviso de deprecación httpx/TestClient; dependencias sin cotas (las fija `uv.lock`).
+- Tanda 2 (E2): base `f7040be` · E2 APROBADA tras 1 rechazo (reviewer REVISIÓN MANUAL 0.88 por credenciales → aprobada por el usuario; test-reviewer 0.94) · cobertura global 100 % · tiempos en el reporte. Decisión del usuario: con permisos abiertos en el archivo de entorno la app avisa y arranca igual. Menores: pruebas de límites de puerto, `JIRA_TIMEOUT_S=0` y permisos 0o640/0o604; `jira_configured` revisa solo 2 de 4 variables; `le=65535` sin constante.
