@@ -91,31 +91,6 @@
   {% include "stats_member.html" %}
 </section>
 
-<h2>{{ ui.AREAS_HEADING_STATS }}</h2>
-<p><a href="{{ export_urls.areas }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
-{% if report.areas %}
-<div class="overflow-auto">
-<table>
-  <thead>
-    <tr>
-      <th>{{ ui.AREA_LABEL }}</th>
-      <th>{{ ui.RECORDS_HEADING }}</th>
-      <th>{{ ui.PERSON_MINUTES_HEADING }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for item in report.areas %}
-    <tr>
-      <td>{{ item.name or ui.NO_AREA_LABEL }}</td>
-      <td>{{ item.record_count }}</td>
-      <td>{{ item.person_minutes }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
-{% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
-
 <h2>{{ ui.REQUESTERS_HEADING }}</h2>
 <p><a href="{{ export_urls.requesters }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if report.requesters %}
