@@ -136,6 +136,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Los totales de la pantalla salen de `period_totals` (`domain/stats.py`) y de `ticket_total`
   (`jira/incidents.py`); la web y las plantillas no suman cifras. `period_totals` deriva de
   `StatsReport` sin cambiar `PeriodSummary`.
+- Las pestañas de Incidencias salen de `incident_tabs(view)` (`jira/incidents.py`): una por persona
+  (en el orden de `view.people`), `unassigned` siempre y `outside` solo si hay tickets fuera del
+  catálogo; `[]` si la vista no está en `OK`. Las claves son `person-<person_id>`, `unassigned` y
+  `outside` (nunca texto libre) y `count` es la cifra de cada pestaña. No cambia `IncidentsView` ni
+  `ticket_total`.
 - `sync_people` (`domain/people_sync.py`) hace upsert de personas solo por `jira_account_id`, en una
   transacción: las cuentas nuevas nacen inactivas y no se borra ni se desactiva a nadie. Un nombre
   ocupado lleva el sufijo `(<últimos 6 del accountId>)` y luego `(<accountId>)`; si también choca,

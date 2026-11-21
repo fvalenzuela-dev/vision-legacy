@@ -35,6 +35,9 @@ MAX_CACHED_KEYS = 20
 BROWSE_URL = "{base_url}/browse/{issue_key}"
 WARNING_TIME_FORMAT = "%d-%m-%Y %H:%M"
 MAX_TICKETS = MAX_PAGES * PAGE_SIZE
+PERSON_TAB_KEY = "person-{person_id}"
+UNASSIGNED_TAB_KEY = "unassigned"
+OUTSIDE_TAB_KEY = "outside"
 
 
 class IncidentsStatus(StrEnum):
@@ -89,6 +92,69 @@ class IncidentsView(BaseModel):
     unassigned: list[IncidentTicket] = []
     people: list[PersonIncidents] = []
     outside: list[OutsideAssignee] = []
+
+
+class IncidentTabKind(StrEnum):
+    """Kind of tab shown on the incidents screen."""
+
+    PERSON = "person"
+    UNASSIGNED = "unassigned"
+    OUTSIDE = "outside"
+
+
+class IncidentTab(BaseModel):
+    """One tab of the incidents screen: its safe key, kind, ticket count and content."""
+
+    key: str
+    kind: IncidentTabKind
+    name: str
+    count: int
+    tickets: list[IncidentTicket]
+    groups: list[OutsideAssignee]
+
+
+def incident_tabs(view: IncidentsView) -> list[IncidentTab]:
+    """Build the tabs of a view: one per person, then unassigned, then outside the catalog.
+
+    The outside tab only exists when the view has tickets outside the catalog. Keys are made of
+    constants and integer person ids only, so they are safe to use as HTML ids. A view that is not
+    ``OK`` has no tabs.
+    """
+    if view.status is not IncidentsStatus.OK:
+        return []
+    tabs = [
+        IncidentTab(
+            key=PERSON_TAB_KEY.format(person_id=person.person_id),
+            kind=IncidentTabKind.PERSON,
+            name=person.name,
+            count=len(person.tickets),
+            tickets=person.tickets,
+            groups=[],
+        )
+        for person in view.people
+    ]
+    tabs.append(
+        IncidentTab(
+            key=UNASSIGNED_TAB_KEY,
+            kind=IncidentTabKind.UNASSIGNED,
+            name="",
+            count=len(view.unassigned),
+            tickets=view.unassigned,
+            groups=[],
+        )
+    )
+    if view.outside:
+        tabs.append(
+            IncidentTab(
+                key=OUTSIDE_TAB_KEY,
+                kind=IncidentTabKind.OUTSIDE,
+                name="",
+                count=sum(len(group.tickets) for group in view.outside),
+                tickets=[],
+                groups=view.outside,
+            )
+        )
+    return tabs
 
 
 def all_tickets(view: IncidentsView) -> list[IncidentTicket]:
