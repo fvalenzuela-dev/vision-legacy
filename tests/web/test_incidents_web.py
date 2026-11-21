@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from html_tree import has_class, parse_elements, without_theme_form
-from jira_fakes import FakeJira, issue_json
+from jira_fakes import LEAD_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
 from radar_equipo.jira.incidents import IncidentLink, IncidentTab, IncidentTabKind, IncidentTicket
@@ -41,9 +41,9 @@ RAW_SUMMARY = "<img src=x onerror=alert(1)>"
 ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
-EXPECTED_COLUMNS = 7
+EXPECTED_COLUMNS = 8
 SUMMARY_COLUMN = 1
-LINKED_COLUMN = 6
+LINKED_COLUMN = 7
 EXPECTED_TAB_COUNT = 3
 NOT_FOUND = -1
 TABS_LEGEND = "Responsable"
@@ -1025,6 +1025,8 @@ def test_incidents_without_filter_still_uses_open(
     assert "statusCategory != Done" in fake_jira.jqls()[-1]
 
 
+UPDATED_HEADING = "Actualización"
+COMMENT_HEADING = "Comentario"
 LINKED_HEADING = "Enlazados"
 EMPTY_CELL = "—"
 SCRIPT_PAYLOAD = "<script>alert(7)</script>"
@@ -1129,7 +1131,7 @@ def test_incidents_linked_heading_is_the_last_header_of_every_table(
             re.sub(r"<[^>]+>", "", match).strip()
             for match in re.findall(r"<th[^>]*>(.*?)</th>", table, re.DOTALL)
         ]
-        assert headings[-1] == LINKED_HEADING
+        assert headings[-3:] == [UPDATED_HEADING, COMMENT_HEADING, LINKED_HEADING]
         assert len(headings) == EXPECTED_COLUMNS
 
 
@@ -1266,3 +1268,175 @@ def test_a_stale_snapshot_without_links_shows_dashes_and_the_warning(
     cells = linked_cells(html)
     assert cells
     assert all(cell.strip() == EMPTY_CELL for cell in cells)
+
+
+NEW_BADGE = '<strong class="c-badge">Nuevo</strong>'
+UNKNOWN_COMMENT_TEXT = "Sin datos"
+UNKNOWN_AUTHOR_TEXT = "Autor desconocido"
+ZOE_COMMENT_TEXT = "Zoe · 19-11-2026 12:21"
+LEAD_COMMENT_TEXT = "Lead · 19-11-2026 12:21"
+OFFSET_COMMENT_DATE = "2026-11-19T10:21:54.473-0500"
+CELL_PATTERN = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
+BADGE_RULE_PATTERN = re.compile(r"\.c-badge\s*\{([^}]*)\}")
+TEMPLATE_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/templates/incidents.html"
+COMMENT_CELL_FROM_END = -2
+
+
+def comment_json(
+    account_id: str | None,
+    name: str | None = None,
+    total: int | None = None,
+    account_type: str = "atlassian",
+) -> dict:
+    author: dict = {"accountType": account_type}
+    if account_id is not None:
+        author["accountId"] = account_id
+    if name is not None:
+        author["displayName"] = name
+    return {
+        "comments": [{"author": author, "created": OFFSET_COMMENT_DATE}],
+        "total": 1 if total is None else total,
+        "startAt": 0,
+        "maxResults": 20,
+    }
+
+
+def serve_comment(fake_jira: FakeJira, comment: dict | None) -> None:
+    fake_jira.search_body = {"issues": [issue_json("OPS-1", comment=comment)]}
+
+
+def comment_cells(html: str) -> list[str]:
+    """Return the inner HTML of the Comentario cell (the one before the last) of every row."""
+    cells: list[str] = []
+    for table in TABLE_PATTERN.findall(html):
+        for row in re.findall(r"<tr>(.*?)</tr>", table, re.DOTALL):
+            tds = CELL_PATTERN.findall(row)
+            if tds:
+                cells.append(tds[COMMENT_CELL_FROM_END])
+    return cells
+
+
+def comment_cell_of_ticket(new_jira_client: JiraClientFactory, session: Session) -> str:
+    create_ana(session)
+    cells = comment_cells(new_jira_client().get(INCIDENTS_PATH).text)
+    assert len(cells) == 1
+    return cells[0]
+
+
+def test_a_comment_from_another_person_shows_the_new_badge_author_and_santiago_date(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe"))
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert NEW_BADGE in cell
+    assert ZOE_COMMENT_TEXT in cell
+
+
+def test_my_own_last_comment_shows_author_and_date_without_the_badge(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json(LEAD_ACCOUNT, "Lead"))
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert LEAD_COMMENT_TEXT in cell
+    assert "Nuevo" not in cell
+    assert "c-badge" not in cell
+
+
+def test_a_ticket_without_comments_shows_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, None)
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert cell.strip() == EMPTY_CELL
+
+
+def test_only_app_comments_show_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-bot", "Bot", account_type="app"))
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert cell.strip() == EMPTY_CELL
+
+
+def test_cut_comments_show_unknown_data_and_no_badge(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", total=25))
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert cell.strip() == UNKNOWN_COMMENT_TEXT
+
+
+def test_a_comment_without_author_name_says_the_author_is_unknown(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe"))
+
+    cell = comment_cell_of_ticket(new_jira_client, session)
+
+    assert f"{UNKNOWN_AUTHOR_TEXT} · 19-11-2026 12:21" in cell
+
+
+def test_the_comment_author_is_escaped(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", SCRIPT_PAYLOAD))
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert SCRIPT_PAYLOAD not in html
+    assert ESCAPED_SCRIPT_PAYLOAD in html
+
+
+def test_a_stale_snapshot_without_viewer_shows_the_author_but_no_badge(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe"))
+    assert new_jira_client(now=NOW).get(INCIDENTS_PATH).status_code == OK_STATUS
+    for snapshot in session.query(JiraSnapshot):
+        payload = json.loads(snapshot.issues_json or "")
+        payload.pop("viewer_account_id", None)
+        snapshot.issues_json = json.dumps(payload)
+    session.commit()
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    html = new_jira_client(now=LATER).get(INCIDENTS_PATH).text
+
+    assert STALE_TEXT in html
+    cells = comment_cells(html)
+    assert len(cells) == 1
+    assert ZOE_COMMENT_TEXT in cells[0]
+    assert "Nuevo" not in cells[0]
+
+
+def test_the_template_takes_the_badge_from_the_domain_flag_and_compares_no_accounts():
+    template = TEMPLATE_PATH.read_text()
+
+    assert "comment_unseen" in template
+    assert "author_account_id" not in template
+    assert "viewer" not in template
+    assert "|safe" not in template
+
+
+def test_the_badge_uses_the_tested_color_pair_and_no_fixed_colors():
+    css = CSS_PATH.read_text()
+
+    match = BADGE_RULE_PATTERN.search(css)
+    assert match
+    rule = match.group(1)
+    assert "var(--pico-primary-inverse)" in rule
+    assert "var(--pico-primary-background)" in rule
+    assert "var(--pico-border-radius)" in rule
+    assert "font-weight" in rule
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", rule)
