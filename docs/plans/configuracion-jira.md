@@ -114,7 +114,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Estadísticas") ya no menciona áreas ni la sección `areas` del CSV.
 
 ### Etapa 2 — Contrato `PeriodSummary` sin áreas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** quitamos las áreas del dominio de estadísticas y del resumen del período: `AreaStats`, `StatsReport.areas`, `_areas` y `TOP_AREAS` en `stats.py`, y `SummaryRecord.area` en `summary.py`. El JSON de `/stats/summary.json` deja de traer `stats.areas` y `records[].area`. Como `PeriodSummary` es el contrato de la fase 2, actualizamos en la misma etapa su diseño en la arquitectura y la nota de `AGENTS.md`. `records.area_names` se queda: lo usa la lista de Registros hasta la etapa 3.
@@ -693,3 +693,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261121_configuracion-jira.md`.
 - Tanda 1 (E1) · base `9658a0c` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: línea de 121 caracteres en README (Estadísticas); prueba de ausencia de "Support" depende de la fixture.
+- Tanda 2 (E2) · base `761a1f0` · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: la arquitectura no advierte que un JSON descargado antes ya no coincide; el problema de negocio aún menciona "qué área las origina".
