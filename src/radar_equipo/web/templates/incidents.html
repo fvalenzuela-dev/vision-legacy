@@ -40,8 +40,6 @@
 <form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar">
   {% call forms.field_row("toolbar") %}
   {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
-  {{ forms.field(ui.DATE_FROM_LABEL, "from", value=from_value, type="date") }}
-  {{ forms.field(ui.DATE_TO_LABEL, "to", value=to_value, type="date") }}
   {% call forms.actions() %}
   <button type="submit">{{ ui.FILTER_BUTTON }}</button>
   {% endcall %}
@@ -56,7 +54,7 @@
 <div class="c-status-bar">
   <p>{{ view.label }}{% if updated_at %} · {{ updated_at }}{% endif %}</p>
   <form method="post" action="{{ refresh_path }}" class="c-form c-form--toolbar">
-    {{ forms.hidden_fields([("filter", selected_filter), ("from", from_value), ("to", to_value)]) }}
+    {{ forms.hidden_fields([("filter", selected_filter)]) }}
     {% call forms.actions() %}
     <button type="submit" class="secondary outline">{{ ui.REFRESH_BUTTON }}</button>
     {% endcall %}

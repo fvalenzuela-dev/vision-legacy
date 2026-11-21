@@ -141,7 +141,9 @@ variables de Jira, la sección **Jira** de **Configuración** lo indica.
 **Incidencias Jira** (`/incidents`) muestra los tickets en pestañas con la cantidad de tickets de
 cada una: una por persona del catálogo con `accountId` (activas, aunque tengan 0 tickets, e
 inactivas solo si tienen tickets; en el orden de **Configuración**), **Sin asignar** y **Otros**
-(solo si hay tickets de personas fuera del catálogo, agrupados por responsable). La pestaña elegida
+(solo si hay tickets de personas fuera del catálogo, agrupados por responsable). Las pestañas de
+personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
+Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida
 no se guarda en la URL: al refrescar o filtrar vuelve a la primera. Cada fila trae la clave con su enlace a Jira, resumen, estado, prioridad, creación
 y última actualización (hora de Santiago). Filtros (`/incidents?filter=<valor>`):
 
@@ -149,9 +151,8 @@ y última actualización (hora de Santiago). Filtros (`/incidents?filter=<valor>
 |---|---|
 | `open` (por defecto) | Que no están en estado final |
 | `week`, `month`, `year` | Del campo de fecha (`JIRA_CAMPO_FECHA`) en los últimos 7, 30 o 365 días |
-| `range` | Del rango `from`/`to` (ambos inclusive, máximo 731 días) |
 
-Un filtro fuera de esa lista o un rango inválido responde `400`. Los resultados se guardan en
+Un filtro fuera de esa lista (incluido `range`, que Incidencias no ofrece) responde `400`. Los resultados se guardan en
 caché `JIRA_CACHE_TTL_MIN` minutos por filtro; **Refrescar** ignora la caché. La pantalla indica
 «Actualizado a las HH:MM». Si Jira falla, se muestran los últimos datos obtenidos con el aviso
 «Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,
