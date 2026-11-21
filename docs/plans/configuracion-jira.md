@@ -202,7 +202,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Registros") ya no menciona el filtro ni la columna de área.
 
 ### Etapa 4 — Formulario de registro sin área (alta, edición y duplicar), conservando el dato
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** quitamos el campo Área del formulario de alta, edición y duplicado. También quitamos `RecordInput.area_id`, `_ensure_area_is_valid`, `InvalidAreaError` y la escritura de `record.area_id` en `_apply` (decisión 1). Un registro que ya tenía área la **conserva** al editarse.
@@ -695,3 +695,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 1 (E1) · base `9658a0c` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: línea de 121 caracteres en README (Estadísticas); prueba de ausencia de "Support" depende de la fixture.
 - Tanda 2 (E2) · base `761a1f0` · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: la arquitectura no advierte que un JSON descargado antes ya no coincide; el problema de negocio aún menciona "qué área las origina".
 - Tanda 3 (E3) · base `4b50fd9` · E3 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E2 (`628b566`). Nota: el mensaje de `12f8257` dice "pasan antes y después", pero esas dos pruebas fallan hasta el 🟢. Menor: aserciones `"Área" not in` podrían ser más precisas (`<th>Área</th>`).
+- Tanda 4 (E4) · base `0574741` · E4 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: `tests/area_sql.py:30` devuelve `Any` (tipar `int | None`); línea de 111 caracteres en README (Registrar); sin prueba que combine registro inexistente con formulario inválido (404 antes de 422).
