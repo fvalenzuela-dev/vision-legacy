@@ -8,30 +8,32 @@
   body > header > nav ul { flex-wrap: wrap; }
 }
 
-/* Compact density: Pico raises --pico-font-size at five breakpoints, so each one is pinned again. */
+/* Compact density: 93.75% is 15px with the default browser font, and it keeps following the user's
+   font preference. Pico raises --pico-font-size at five breakpoints, so each one is pinned again. */
 :root {
-  --pico-font-size: 100%;
+  --pico-font-size: 93.75%;
   --pico-spacing: .75rem;
   --pico-form-element-spacing-vertical: .4rem;
   --pico-form-element-spacing-horizontal: .65rem;
   --pico-typography-spacing-vertical: .75rem;
 }
 
-@media (min-width: 576px) { :root { --pico-font-size: 100%; } }
-@media (min-width: 768px) { :root { --pico-font-size: 100%; } }
-@media (min-width: 1024px) { :root { --pico-font-size: 100%; } }
-@media (min-width: 1280px) { :root { --pico-font-size: 100%; } }
-@media (min-width: 1536px) { :root { --pico-font-size: 100%; } }
+@media (min-width: 576px) { :root { --pico-font-size: 93.75%; } }
+@media (min-width: 768px) { :root { --pico-font-size: 93.75%; } }
+@media (min-width: 1024px) { :root { --pico-font-size: 93.75%; } }
+@media (min-width: 1280px) { :root { --pico-font-size: 93.75%; } }
+@media (min-width: 1536px) { :root { --pico-font-size: 93.75%; } }
 
-html { font-size: 15px; }
 h1 { font-size: 1.6rem; margin-bottom: 1rem; }
+h2 { font-size: 1.3rem; }
+h3 { font-size: 1.15rem; }
 body > main { padding-block: 1rem; }
 
 /* Forms */
 .c-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: .9333rem;
 }
 
 .c-form > * { margin: 0; }
@@ -41,7 +43,7 @@ body > main { padding-block: 1rem; }
   flex-direction: column;
   gap: .25rem;
   margin-bottom: 0;
-  font-size: 13px;
+  font-size: .8667rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -50,14 +52,13 @@ body > main { padding-block: 1rem; }
 .c-field select,
 .c-field textarea {
   margin-bottom: 0;
-  font-size: 15px;
+  font-size: 1rem;
   font-weight: 400;
 }
 
 .c-field input:not([type=checkbox]):not([type=radio]),
 .c-field select,
 .c-segmented__option,
-.c-chip,
 .c-button-group > button {
   box-sizing: border-box;
   height: 2.4rem;
@@ -69,7 +70,7 @@ body > main { padding-block: 1rem; }
 .c-row { display: grid; gap: 1rem; }
 .c-row--auto { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
 .c-row--split { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
-.c-row--inline { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: .75rem; }
+.c-row--inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; }
 
 .c-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 .c-actions > * { margin-bottom: 0; }
@@ -87,7 +88,7 @@ body > main { padding-block: 1rem; }
 
 .c-segmented legend,
 .c-chips legend {
-  font-size: 13px;
+  font-size: .8667rem;
   font-weight: 600;
   white-space: nowrap;
   margin-bottom: .25rem;
@@ -111,7 +112,7 @@ body > main { padding-block: 1rem; }
   justify-content: center;
   margin: 0;
   padding: 0 var(--pico-form-element-spacing-horizontal);
-  font-size: 14px;
+  font-size: .9333rem;
   text-align: center;
   cursor: pointer;
 }
@@ -151,13 +152,15 @@ body > main { padding-block: 1rem; }
 .c-chips--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .c-chip {
+  box-sizing: border-box;
+  min-height: 2.4rem;
+  width: 100%;
   position: relative;
   display: flex;
   align-items: center;
-  justify-self: stretch;
   margin: 0;
   padding: 0 var(--pico-form-element-spacing-horizontal);
-  font-size: 14px;
+  font-size: .9333rem;
   border: var(--pico-border-width) solid var(--pico-form-element-border-color);
   border-radius: var(--pico-border-radius);
   cursor: pointer;
@@ -181,7 +184,7 @@ body > main { padding-block: 1rem; }
   flex: 0 0 auto;
   margin: 0;
   padding: 0 .75rem;
-  font-size: 14px;
+  font-size: .9333rem;
   white-space: nowrap;
 }
 
@@ -189,7 +192,9 @@ body > main { padding-block: 1rem; }
   .c-chips--3,
   .c-chips--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .c-segmented__options { flex-wrap: wrap; }
-  .c-row--inline { flex-wrap: wrap; }
+  .c-field,
+  .c-segmented legend,
+  .c-chips legend { white-space: normal; }
   .c-row--auto,
   .c-row--split { grid-template-columns: 1fr; }
 }

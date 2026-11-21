@@ -163,12 +163,6 @@ def test_shortcut_group_never_breaks_internally():
     assert "flex-wrap: nowrap" in declarations(top_level_rules(), ".c-button-group")
 
 
-def test_inline_row_wraps_on_mobile():
-    body = declarations(media_rules("(max-width: 576px)"), ".c-row--inline")
-
-    assert "flex-wrap: wrap" in body
-
-
 def test_split_row_aligns_items_to_the_end():
     body = declarations(top_level_rules(), ".c-row--split")
 

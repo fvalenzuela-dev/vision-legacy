@@ -40,9 +40,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Los estilos propios viven en `web/static/components.css` (sin `<style>` en `base.html`), se enlazan
   después de Pico, sus clases nuevas llevan el prefijo `c-` y solo usan variables `--pico-*` (el
   tema claro/oscuro sigue al sistema), sin colores fijos.
-- `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 100%` en `:root` y
-  en cada media query de Pico (576 a 1536 px), anulando su escalado de letra, y ajusta los espacios
-  `--pico-*`.
+- `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
+  la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
+  escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
+  la preferencia de letra del usuario; los títulos cumplen `h1 > h2 > h3`.
 - Las macros de formulario están en `web/templates/components/forms.html` y se importan con
   `{% import "components/forms.html" as forms %}`. No leen el contexto (los textos entran por
   parámetro, desde `ui_messages.py`), los atributos extra pasan por `attrs` con `|xmlattr` y está
