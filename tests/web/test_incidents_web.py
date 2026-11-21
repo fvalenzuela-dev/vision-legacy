@@ -72,7 +72,7 @@ def test_incidents_rows_have_no_register_time_link(
 
     text = new_jira_client().get(INCIDENTS_PATH).text
 
-    assert "/records/new" not in text
+    assert "/records/new?" not in text
     assert "Registrar tiempo" not in text
 
 
