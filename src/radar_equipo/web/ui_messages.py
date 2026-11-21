@@ -172,9 +172,13 @@ JIRA_STATE_INVALID_JQL = "La JQL no es válida: {details}"
 TEST_CONNECTION_BUTTON = "Probar conexión"
 SYNC_BUTTON = "Sincronizar personas desde Jira"
 SYNC_RESULT_TEXT = (
-    "Sincronización terminada: {created} nuevas, {updated} actualizadas, "
-    "{unchanged} sin cambios, {skipped} omitidas."
+    "Sincronización terminada: {created} {created_label}, {updated} {updated_label}, "
+    "{unchanged} sin cambios, {skipped} {skipped_label}."
 )
+SYNC_CREATED_LABELS = ("nueva", "nuevas")
+SYNC_UPDATED_LABELS = ("actualizada", "actualizadas")
+SYNC_SKIPPED_LABELS = ("omitida", "omitidas")
+SINGULAR_COUNT = 1
 SYNC_TRUNCATED_TEXT = "Se alcanzó el tope de páginas; es posible que falten personas."
 SYNC_NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
 JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
@@ -185,3 +189,22 @@ TICKETS_COUNT_HEADING = "Tickets"
 OUTSIDE_COUNT_LABEL = "Fuera del catálogo"
 EXPORT_SUMMARY_LINK = "Exportar resumen (JSON)"
 SUMMARY_FILENAME = "resumen_{date_from}_{date_to}.json"
+
+
+def pluralize(count: int, labels: tuple[str, str]) -> str:
+    """Pick the singular (only for a count of 1) or plural form of a label."""
+    singular, plural = labels
+    return singular if count == SINGULAR_COUNT else plural
+
+
+def sync_result_text(created: int, updated: int, unchanged: int, skipped: int) -> str:
+    """Return the sentence that reports the counts of a people synchronization."""
+    return SYNC_RESULT_TEXT.format(
+        created=created,
+        created_label=pluralize(created, SYNC_CREATED_LABELS),
+        updated=updated,
+        updated_label=pluralize(updated, SYNC_UPDATED_LABELS),
+        unchanged=unchanged,
+        skipped=skipped,
+        skipped_label=pluralize(skipped, SYNC_SKIPPED_LABELS),
+    )

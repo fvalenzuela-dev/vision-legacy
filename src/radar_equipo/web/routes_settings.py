@@ -118,11 +118,8 @@ def sync_jira_people(
         message = error_text(classify_error(error), failure_message(error))
         return _render_settings(request, session, message)
     result = people_sync.sync_people(session, assignable.users)
-    notice = ui_messages.SYNC_RESULT_TEXT.format(
-        created=result.created,
-        updated=result.updated,
-        unchanged=result.unchanged,
-        skipped=result.skipped,
+    notice = ui_messages.sync_result_text(
+        result.created, result.updated, result.unchanged, result.skipped
     )
     if assignable.truncated:
         notice = f"{notice} {ui_messages.SYNC_TRUNCATED_TEXT}"
