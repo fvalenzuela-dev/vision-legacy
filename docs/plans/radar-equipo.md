@@ -380,7 +380,7 @@ Todas las etapas las respetan. Así, las etapas que las aplican en archivos dist
 - Documentación al día: sin cambios de documentación — lógica interna.
 
 ### Etapa 8 — Layout base y pantalla de Configuración (personas y áreas)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 7
 
 **Qué vamos a hacer:** creamos el layout Jinja2 con un menú (Registrar, Registros, Incidencias, Estadísticas y Configuración; los enlaces a pantallas que aún no existen se agregan en su etapa) y servimos HTMX **vendorizado** en `static/` (sin CDN: la app debe funcionar sin depender de terceros). La pantalla de Configuración permite crear, editar y desactivar personas (con un campo de `accountId` de Jira pegado a mano) y áreas. Los errores del dominio se muestran en español formal. El autoescape de Jinja queda activo.
@@ -877,3 +877,4 @@ Agregamos `GET /stats/summary.json?from=&to=&jira_filter=` (descarga `resumen_<d
 - Tanda 4 (E4): base `9bca951` · E4 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: `PROJECT_ROOT` asume ejecución desde el repo (no wheel); aclarar en AGENTS.md que `alembic` se corre desde la raíz; `engine.dispose()` sin `finally` en `migrations/env.py`.
 - Tanda 5 (E5, E6): base `5fbd5b8` · E5 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.95) · E6 APROBADA (reviewer 0.88, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. En la revisión de E5 se fijó: `description` NOT NULL, `JIRA_ACCOUNT_ID_MAX_LENGTH` y `utc_now()` en UTC sin zona. Menores: E5 prueba de la constante del jira id casi tautológica; E6 mensaje de duplicado dice "record", `create_person` hace dos commits, docstrings sin `Args/Returns` en activar/desactivar.
 - Tanda 6 (E7): base `ce39ab1` · E7 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. El campo de issue se llama `issue_key`. Menores: `NOT_FOUND_MESSAGE` dice "Catalog entry" también para registros; declarar `pydantic` explícito en `pyproject.toml`; `list_records` con `kind: str` (tipar `RecordKind`) y sin validar `page >= 1` (validar en la web, etapa 10).
+- Tanda 7 (E8): base `1aefb8e` · E8 APROBADA (reviewer 0.86, test-reviewer 0.92) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E7 (`pydantic` explícito, commit `39978f0`). Menores: atomicidad persona + accountId compensada en la web (mover al dominio: `create_person`/`update_person` con `jira_account_id`); búsqueda 404 duplicada en la ruta; plantillas con literales de acciones y rutas; AGENTS.md sin `web/ui_messages.py` ni `web/deps.py` en "Estructura" y una línea > 100 caracteres.
