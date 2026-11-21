@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 import pytest
 
 from radar_equipo.domain import catalog, records
+from radar_equipo.web import ui_messages
 
 PAGES = ["/records", "/records/new", "/incidents", "/stats", "/settings"]
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
@@ -320,6 +321,52 @@ def test_duration_shortcuts_are_inside_a_button_group(new_client):
         group_tag, group_attrs = button["parent"]
         assert group_attrs.get("role") == "group"
         assert has_class(group_attrs, "secondary")
+
+
+def assert_button_group_is_valid_and_labelled(html: str) -> None:
+    """Check each group is outside any ``p``, labelled, and its shortcuts stay in the form."""
+    groups = [
+        element
+        for element in parse_elements(html, "div")
+        if element["attrs"].get("role") == "group"
+    ]
+    assert groups
+    for group in groups:
+        assert "p" not in [tag for tag, _ in group["ancestors"]]
+        assert group["attrs"].get("aria-label") == ui_messages.DURATION_SHORTCUTS_LABEL
+    for button in parse_elements(html, "button"):
+        if "data-minutes" in button["attrs"]:
+            assert "form" in [tag for tag, _ in button["ancestors"]]
+            assert button["attrs"]["type"] == "button"
+            assert has_class(button["attrs"], "secondary")
+            assert "onclick" in button["attrs"]
+
+
+def test_new_record_button_group_is_outside_paragraph_and_labelled(new_client):
+    client = new_client()
+
+    response = client.get("/records/new")
+
+    assert_button_group_is_valid_and_labelled(response.text)
+
+
+def test_edit_record_button_group_is_outside_paragraph_and_labelled(new_client, session):
+    client = new_client()
+    ana = catalog.create_person(session, "Ana Pérez")
+    record = records.create_record(
+        session,
+        records.RecordInput(
+            kind=records.RecordKind.MEETING,
+            date=SEEDED_DATE,
+            duration_min=45,
+            person_ids=[ana.id],
+            description="Edit me",
+        ),
+    )
+
+    response = client.get(f"/records/{record.id}/edit")
+
+    assert_button_group_is_valid_and_labelled(response.text)
 
 
 def test_records_filter_form_groups_its_labels_in_a_grid_and_keeps_htmx(new_client):
