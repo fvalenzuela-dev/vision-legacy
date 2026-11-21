@@ -1682,7 +1682,7 @@ def test_an_origin_shows_its_key_as_a_safe_link_and_its_status(
     assert anchors[0]["attrs"]["href"] == f"{JIRA_URL}/browse/{ORIGIN_KEY}"
     assert anchors[0]["attrs"]["target"] == "_blank"
     assert anchors[0]["attrs"]["rel"] == "noopener noreferrer"
-    assert re.sub(r"<[^>]+>|\s+", " ", cell).strip() == f"{ORIGIN_KEY} · {ORIGIN_STATUS}"
+    assert " ".join(re.sub(r"<[^>]+>", "", cell).split()) == f"{ORIGIN_KEY} · {ORIGIN_STATUS}"
     assert "<details" not in cell
 
 
