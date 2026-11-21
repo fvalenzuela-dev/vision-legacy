@@ -138,13 +138,30 @@ def test_jira_card_with_an_error_shows_the_text_of_the_table(
 def test_jira_card_of_a_truncated_snapshot_shows_the_count_and_the_notice(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
-    fake_jira.search_body = {"issues": [issue_json("OPS-1")], "nextPageToken": "same"}
+    fake_jira.search_pages = [
+        {"issues": [issue_json("OPS-1")], "nextPageToken": "same"},
+        {"issues": [issue_json("OPS-2")], "nextPageToken": "same"},
+    ]
 
     response = new_jira_client().get(STATS_PATH, params=PERIOD)
 
     card = jira_card(response.text)
     assert "<strong>2</strong>" in card
     assert TRUNCATED_NOTICE in card
+
+
+def test_jira_card_with_zero_tickets_shows_the_zero_and_no_error(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_body = {"issues": []}
+
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
+
+    card = jira_card(response.text)
+    assert "<strong>0</strong>" in card
+    assert NOT_CONFIGURED_TEXT not in card
+    assert "La JQL no es válida" not in card
+    assert TRUNCATED_NOTICE not in card
 
 
 def test_jira_is_queried_once_per_page_load(

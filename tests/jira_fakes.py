@@ -57,6 +57,7 @@ class FakeJira:
                 issue_json("OPS-3", ZOE_ACCOUNT, "Zoe"),
             ]
         }
+        self.search_pages: list[Any] = []
         self.parse_status = 200
         self.parse_body: Any = VALID_PARSE_BODY
         self.users_status = 200
@@ -69,6 +70,8 @@ class FakeJira:
         assert request.url.path in JIRA_ROUTES, request.url.path
         self.requests.append(request)
         if request.url.path == SEARCH_PATH:
+            if self.search_pages:
+                return httpx.Response(self.search_status, json=self.search_pages.pop(0))
             return httpx.Response(self.search_status, json=self.search_body)
         if request.url.path == PARSE_PATH:
             return httpx.Response(self.parse_status, json=self.parse_body)
