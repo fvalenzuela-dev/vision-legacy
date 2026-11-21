@@ -128,3 +128,113 @@ def test_catalog_no_longer_exposes_area_functions(name: str):
 @pytest.mark.parametrize("name", REMOVED_MANUAL_EDIT_NAMES)
 def test_catalog_no_longer_exposes_the_manual_edit_api(name: str):
     assert not hasattr(catalog, name)
+
+
+def make_grid_people(session: Session) -> None:
+    """Ana (active, email), beto (inactive, account id only) and Ca (active, no account)."""
+    ana = catalog.create_person(session, "Ana", email="ana@x.cl")
+    set_account(session, ana.id, "acc-zzz")
+    beto = catalog.create_person(session, "beto")
+    set_account(session, beto.id, "acc-beto")
+    catalog.deactivate_person(session, beto.id)
+    catalog.create_person(session, "Ca")
+
+
+def grid_names(
+    session: Session, status: str = "all", sort: str = "name", order: str = "asc"
+) -> list[str]:
+    """Names of the grid for the given enum values, resolved at call time."""
+    people = catalog.people_grid(
+        session, catalog.PeopleStatus(status), catalog.PeopleSort(sort), catalog.SortOrder(order)
+    )
+    return [person.name for person in people]
+
+
+def test_people_grid_defaults_sort_by_name_ignoring_case(session: Session):
+    make_grid_people(session)
+
+    assert grid_names(session) == ["Ana", "beto", "Ca"]
+
+
+def test_people_grid_sorts_by_name_descending(session: Session):
+    make_grid_people(session)
+
+    assert grid_names(session, order="desc") == ["Ca", "beto", "Ana"]
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ("all", ["Ana", "beto", "Ca"]),
+        ("active", ["Ana", "Ca"]),
+        ("inactive", ["beto"]),
+    ],
+)
+def test_people_grid_filters_by_status(session: Session, status: str, expected: list[str]):
+    make_grid_people(session)
+
+    assert grid_names(session, status=status) == expected
+
+
+def test_people_grid_sorts_by_account_with_people_without_account_last(session: Session):
+    make_grid_people(session)
+
+    names = grid_names(session, sort="account")
+
+    assert names == ["Ana", "beto", "Ca"]
+
+
+def test_people_grid_account_descending_still_puts_people_without_account_last(session: Session):
+    make_grid_people(session)
+
+    names = grid_names(session, sort="account", order="desc")
+
+    assert names == ["beto", "Ana", "Ca"]
+
+
+def test_people_grid_account_prefers_email_over_account_id(session: Session):
+    zed = catalog.create_person(session, "Zed", email="a@x.cl")
+    set_account(session, zed.id, "acc-zzz")
+    ben = catalog.create_person(session, "Ben")
+    set_account(session, ben.id, "acc-bbb")
+
+    names = grid_names(session, sort="account")
+
+    assert names == ["Zed", "Ben"]
+
+
+def test_people_grid_status_ascending_puts_active_people_first(session: Session):
+    make_grid_people(session)
+
+    names = grid_names(session, sort="status")
+
+    assert names == ["Ana", "Ca", "beto"]
+
+
+def test_people_grid_status_descending_puts_inactive_people_first(session: Session):
+    make_grid_people(session)
+
+    names = grid_names(session, sort="status", order="desc")
+
+    assert names == ["beto", "Ana", "Ca"]
+
+
+def test_people_grid_is_empty_without_people(session: Session):
+    assert grid_names(session) == []
+
+
+@pytest.mark.parametrize("order", ["asc", "desc"])
+def test_people_grid_breaks_account_ties_by_name(session: Session, order: str):
+    for name in ("Carla", "Berta"):
+        person = catalog.create_person(session, name, email="shared@x.cl")
+        set_account(session, person.id, f"acc-{name}")
+
+    names = grid_names(session, sort="account", order=order)
+
+    assert names == ["Berta", "Carla"]
+
+
+def test_people_grid_enum_values_are_closed():
+    assert [member.value for member in catalog.PeopleStatus] == ["all", "active", "inactive"]
+    assert [member.value for member in catalog.PeopleSort] == ["name", "account", "status"]
+    assert [member.value for member in catalog.SortOrder] == ["asc", "desc"]
