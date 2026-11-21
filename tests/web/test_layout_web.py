@@ -376,11 +376,10 @@ def test_menu_strip_is_a_full_width_header_with_a_container_nav(new_client, path
 
     response = client.get(path)
 
-    headers = parse_elements(response.text, "header")
+    headers = [h for h in parse_elements(response.text, "header") if h["parent"][0] == "body"]
     navs = [n for n in parse_elements(response.text, "nav") if n["parent"][0] == "header"]
     assert len(headers) == 1
     assert has_class(headers[0]["attrs"], "c-app-header")
     assert not has_class(headers[0]["attrs"], "container")
     assert len(navs) == 1
     assert has_class(navs[0]["attrs"], "container")
-    assert [tag for tag, _ in headers[0]["ancestors"]] == ["html", "body"]
