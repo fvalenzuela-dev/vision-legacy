@@ -64,14 +64,23 @@ def _get_entry[T: CatalogEntry](session: Session, model: type[T], entry_id: int)
     return entry
 
 
+def name_is_taken[T: CatalogEntry](
+    session: Session, model: type[T], name: str, own_id: int | None = None
+) -> bool:
+    """Return whether another entry (not ``own_id``) uses ``name``, ignoring case."""
+    wanted = name.casefold()
+    return any(
+        entry_id != own_id and existing_name.casefold() == wanted
+        for entry_id, existing_name in session.execute(select(model.id, model.name))
+    )
+
+
 def _ensure_name_is_free[T: CatalogEntry](
     session: Session, model: type[T], name: str, own_id: int | None = None
 ) -> None:
     """Raise ``DuplicateNameError`` if another entry uses ``name``, ignoring case."""
-    wanted = name.casefold()
-    for entry_id, existing_name in session.execute(select(model.id, model.name)):
-        if entry_id != own_id and existing_name.casefold() == wanted:
-            raise DuplicateNameError(DUPLICATE_NAME_MESSAGE)
+    if name_is_taken(session, model, name, own_id):
+        raise DuplicateNameError(DUPLICATE_NAME_MESSAGE)
 
 
 def _list_entries[T: CatalogEntry](session: Session, model: type[T], active_only: bool) -> list[T]:
@@ -88,16 +97,6 @@ def _set_active[T: CatalogEntry](
     """Set the ``active`` flag of an entry without touching any other data."""
     entry = _get_entry(session, model, entry_id)
     entry.active = active
-    session.commit()
-    return entry
-
-
-def _create_entry[T: CatalogEntry](session: Session, model: type[T], raw_name: str) -> T:
-    """Validate the name, check duplicates and persist a new active entry."""
-    name = normalize_name(raw_name)
-    _ensure_name_is_free(session, model, name)
-    entry = model(name=name)
-    session.add(entry)
     session.commit()
     return entry
 
@@ -120,6 +119,36 @@ def _normalize_optional(value: str | None) -> str | None:
     return value.strip() or None
 
 
+def new_person(
+    session: Session,
+    raw_name: str,
+    email: str | None,
+    jira_account_id: str | None,
+    active: bool,
+) -> Person:
+    """Validate the name, check duplicates and add a new person without committing.
+
+    Args:
+        session: Database session.
+        raw_name: Person name; trimmed and unique ignoring case.
+        email: Email stored as given.
+        jira_account_id: Jira account id stored as given.
+        active: Whether the person starts active.
+
+    Returns:
+        The person added to the session.
+
+    Raises:
+        ValidationError: If the name is empty or longer than 100 characters.
+        DuplicateNameError: If another person has the same name, ignoring case.
+    """
+    name = normalize_name(raw_name)
+    _ensure_name_is_free(session, Person, name)
+    person = Person(name=name, email=email, jira_account_id=jira_account_id, active=active)
+    session.add(person)
+    return person
+
+
 def create_person(session: Session, name: str, email: str | None = None) -> Person:
     """Create an active person.
 
@@ -135,8 +164,7 @@ def create_person(session: Session, name: str, email: str | None = None) -> Pers
         ValidationError: If the name is empty or longer than 100 characters.
         DuplicateNameError: If another person has the same name, ignoring case.
     """
-    person = _create_entry(session, Person, name)
-    person.email = _normalize_optional(email)
+    person = new_person(session, name, _normalize_optional(email), None, active=True)
     session.commit()
     return person
 
