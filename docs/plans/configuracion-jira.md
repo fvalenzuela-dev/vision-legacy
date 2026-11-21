@@ -246,7 +246,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Registrar") ya no menciona el área.
 
 ### Etapa 5 — Configuración y catálogo sin áreas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 5
 
 **Qué vamos a hacer:** retiramos la sección Áreas de Configuración, sus dos rutas `POST` y las funciones de áreas del catálogo. `CatalogEntry` deja de incluir `Area`: los helpers genéricos pueden quedar tipados solo con `Person`, sin cambiar su comportamiento.
@@ -696,3 +696,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 2 (E2) · base `761a1f0` · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: la arquitectura no advierte que un JSON descargado antes ya no coincide; el problema de negocio aún menciona "qué área las origina".
 - Tanda 3 (E3) · base `4b50fd9` · E3 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E2 (`628b566`). Nota: el mensaje de `12f8257` dice "pasan antes y después", pero esas dos pruebas fallan hasta el 🟢. Menor: aserciones `"Área" not in` podrían ser más precisas (`<th>Área</th>`).
 - Tanda 4 (E4) · base `0574741` · E4 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: `tests/area_sql.py:30` devuelve `Any` (tipar `int | None`); línea de 111 caracteres en README (Registrar); sin prueba que combine registro inexistente con formulario inválido (404 antes de 422).
+- Tanda 5 (E5) · base `9a6ff3d` · E5 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E4 (`862417d`, `58c103f`). Menores: `CatalogEntry = Person` y helpers genéricos con una sola instancia (simplificar en E12); aserción `'Áreas' not in` sensible a mayúsculas; `GONE_ROUTE_STATUSES` podría reutilizar `NOT_FOUND_STATUS`.
