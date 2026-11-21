@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from html_tree import has_class, parse_elements
 from person_sql import set_account
 from radar_equipo.domain import catalog
+from radar_equipo.web.routes_settings import ACTIVATE_ACTION, DEACTIVATE_ACTION
 
 type ClientFactory = Callable[[], TestClient]
 
@@ -427,8 +428,8 @@ def test_filter_form_uses_the_compact_form_classes_keeping_the_htmx_attributes(
     page = new_client().get(SETTINGS_PATH).text
 
     form = filter_form(page)
-    assert has_class(form["attrs"], "c-form")
-    assert has_class(form["attrs"], "c-form--toolbar")
+    assert has_class(form["attrs"], "c-form"), "filter form lacks class c-form"
+    assert has_class(form["attrs"], "c-form--toolbar"), "filter form lacks class c-form--toolbar"
     assert form["attrs"]["action"] == SETTINGS_PATH
     for name, value in FILTER_HX.items():
         assert form["attrs"][name] == value
@@ -447,7 +448,7 @@ def test_filter_select_is_wrapped_by_a_field_label_bound_to_its_id(
         if item["attrs"].get("for") == "status-filter"
     ]
     assert len(labels) == 1
-    assert has_class(labels[0]["attrs"], "c-field")
+    assert has_class(labels[0]["attrs"], "c-field"), "status label lacks class c-field"
     selects = parse_elements(page, "select")
     assert len(selects) == 1
     assert selects[0]["attrs"]["name"] == "status"
@@ -488,13 +489,34 @@ def test_row_forms_are_inline_forms_with_the_four_hidden_fields_of_the_view(
     for form in forms:
         attrs = form["attrs"]
         person_id = attrs["action"].rsplit("/", 1)[1]
-        assert has_class(attrs, "c-inline-form")
+        assert has_class(attrs, "c-inline-form"), "row form lacks class c-inline-form"
         assert attrs["hx-post"] == f"/settings/people/{person_id}"
         assert attrs["hx-target"] == "#people-grid"
         assert attrs["hx-swap"] == "outerHTML"
         pairs = hidden_pairs(page, form)
         assert [name for name, _ in pairs] == ["action", "status", "sort", "order"]
         assert pairs[1:] == [("status", "all"), ("sort", "account"), ("order", "desc")]
+
+
+@pytest.mark.parametrize("headers", [{}, HTMX_HEADER], ids=["full-page", "htmx-partial"])
+def test_row_action_value_matches_the_person_state(
+    new_client: ClientFactory, session: Session, headers: dict[str, str]
+):
+    """Characterization: an active row posts ``deactivate`` and an inactive row ``activate``."""
+    active = catalog.create_person(session, "Ana")
+    inactive = catalog.create_person(session, "beto")
+    catalog.deactivate_person(session, inactive.id)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS, headers=headers).text
+
+    actions = {
+        form["attrs"]["action"]: dict(hidden_pairs(page, form))["action"]
+        for form in person_forms(page)
+    }
+    assert actions == {
+        PERSON_PATH.format(person_id=active.id): DEACTIVATE_ACTION,
+        PERSON_PATH.format(person_id=inactive.id): ACTIVATE_ACTION,
+    }
 
 
 def test_row_buttons_keep_secondary_outline_and_the_action_text(
@@ -528,18 +550,15 @@ def test_htmx_partial_uses_the_same_classes_and_hidden_fields(
     page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS, headers=HTMX_HEADER).text
 
     assert "<html" not in page
-    assert has_class(filter_form(page)["attrs"], "c-form")
+    assert has_class(filter_form(page)["attrs"], "c-form"), "filter form lacks class c-form"
     assert hidden_pairs(page, filter_form(page)) == [("sort", "account"), ("order", "desc")]
     forms = person_forms(page)
     assert len(forms) == 3
     for form in forms:
-        assert has_class(form["attrs"], "c-inline-form")
-        assert [name for name, _ in hidden_pairs(page, form)] == [
-            "action",
-            "status",
-            "sort",
-            "order",
-        ]
+        assert has_class(form["attrs"], "c-inline-form"), "row form lacks class c-inline-form"
+        pairs = hidden_pairs(page, form)
+        assert [name for name, _ in pairs] == ["action", "status", "sort", "order"]
+        assert pairs[1:] == [("status", "all"), ("sort", "account"), ("order", "desc")]
 
 
 def test_htmx_post_response_uses_the_same_classes(
@@ -555,5 +574,7 @@ def test_htmx_post_response_uses_the_same_classes(
         htmx=True,
     )
 
-    assert has_class(filter_form(response.text)["attrs"], "c-form")
-    assert all(has_class(f["attrs"], "c-inline-form") for f in person_forms(response.text))
+    assert has_class(filter_form(response.text)["attrs"], "c-form"), "filter form lacks c-form"
+    assert all(has_class(f["attrs"], "c-inline-form") for f in person_forms(response.text)), (
+        "a row form lacks class c-inline-form"
+    )

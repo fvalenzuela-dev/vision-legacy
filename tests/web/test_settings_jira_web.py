@@ -397,7 +397,7 @@ def test_sync_button_sits_inside_the_actions_container_of_a_compact_form(
     forms = [f for f in parse_elements(text, "form") if f["attrs"].get("action") == SYNC_PATH]
     assert len(forms) == 1
     assert forms[0]["attrs"]["method"] == "post"
-    assert has_class(forms[0]["attrs"], "c-form")
+    assert has_class(forms[0]["attrs"], "c-form"), "sync form lacks class c-form"
     buttons = [b for b in parse_elements(text, "button") if b["parent"][0] == "div"]
     sync = [b for b in buttons if has_class(b["parent"][1], "c-actions")]
     assert len(sync) == 1
