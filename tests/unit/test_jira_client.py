@@ -39,7 +39,14 @@ RETRY_AFTER_CAP = 30
 ASSIGNABLE_PAGE_SIZE = 100
 MAX_USER_PAGES = 20
 EMAIL_MAX_LENGTH = 254
-PUBLIC_METHODS = {"search_issues", "validate_jql", "list_assignable_users"}
+PUBLIC_METHODS = {
+    "search_issues",
+    "validate_jql",
+    "list_assignable_users",
+    "list_project_assignees",
+}
+PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
+PEOPLE_FIELDS = ["assignee"]
 
 type Reply = httpx.Response | Exception
 
@@ -609,6 +616,184 @@ def test_token_never_leaks_from_list_assignable_users_errors(caplog: pytest.LogC
 
     with pytest.raises(jira_client.JiraUnavailableError) as caught:
         client.list_assignable_users("OPS")
+
+    assert TOKEN_VALUE not in str(caught.value)
+    assert TOKEN_VALUE not in repr(caught.value)
+    assert TOKEN_VALUE not in caplog.text
+
+
+def assignee_json(account_id: str, name: str, **overrides: Any) -> dict[str, Any]:
+    raw: dict[str, Any] = {
+        "accountId": account_id,
+        "displayName": name,
+        "accountType": "atlassian",
+    }
+    raw.update(overrides)
+    return raw
+
+
+def assigned_issue(assignee: dict[str, Any] | None, key: str = "LLT-1") -> dict[str, Any]:
+    return {"key": key, "fields": {"assignee": assignee}}
+
+
+def people_page(issues: list[dict[str, Any]], token: str | None = None) -> httpx.Response:
+    body: dict[str, Any] = {"issues": issues}
+    if token is not None:
+        body["nextPageToken"] = token
+    return httpx.Response(200, json=body)
+
+
+def test_list_project_assignees_returns_distinct_people_and_posts_the_people_search():
+    ana = assignee_json("acc-ana", "Ana", emailAddress="ana@acme.com")
+    bea = assignee_json("acc-bea", "Bea")
+    fake = FakeJira(
+        [people_page([assigned_issue(ana), assigned_issue(bea, "LLT-2"), assigned_issue(None)])]
+    )
+
+    result = make_client(fake).list_project_assignees("LLT")
+
+    assert [(user.account_id, user.email) for user in result.users] == [
+        ("acc-ana", "ana@acme.com"),
+        ("acc-bea", None),
+    ]
+    assert result.truncated is False
+    assert len(fake.requests) == 1
+    assert fake.requests[0].method == "POST"
+    assert fake.requests[0].url.path == SEARCH_PATH
+    assert fake.body(0)["jql"] == PEOPLE_JQL
+    assert fake.body(0)["fields"] == PEOPLE_FIELDS
+
+
+def test_list_project_assignees_keeps_one_entry_per_person_across_pages():
+    ana = assignee_json("acc-ana", "Ana")
+    bea = assignee_json("acc-bea", "Bea")
+    fake = FakeJira(
+        [
+            people_page([assigned_issue(ana), assigned_issue(bea)], token="t1"),
+            people_page([assigned_issue(ana, "LLT-3")]),
+        ]
+    )
+
+    result = make_client(fake).list_project_assignees("LLT")
+
+    assert [user.account_id for user in result.users] == ["acc-ana", "acc-bea"]
+    assert result.truncated is False
+    assert fake.body(1)["nextPageToken"] == "t1"
+
+
+@pytest.mark.parametrize("account_type", ["app", "customer"])
+def test_list_project_assignees_ignores_non_atlassian_accounts(account_type: str):
+    bot = assignee_json("acc-bot", "Bot", accountType=account_type)
+    fake = FakeJira([people_page([assigned_issue(bot)])])
+
+    result = make_client(fake).list_project_assignees("LLT")
+
+    assert result.users == []
+
+
+def test_list_project_assignees_ignores_an_assignee_without_account_type():
+    raw = {"accountId": "acc-x", "displayName": "X"}
+    fake = FakeJira([people_page([assigned_issue(raw)])])
+
+    result = make_client(fake).list_project_assignees("LLT")
+
+    assert result.users == []
+
+
+def test_list_project_assignees_without_issues_is_empty():
+    fake = FakeJira([people_page([])])
+
+    result = make_client(fake).list_project_assignees("LLT")
+
+    assert result.users == []
+    assert result.truncated is False
+
+
+def test_list_project_assignees_stops_at_the_page_cap_and_flags_truncation():
+    ana = assignee_json("acc-ana", "Ana")
+    fake = FakeJira(
+        [people_page([assigned_issue(ana)], token=f"t{number}") for number in range(MAX_PAGES)]
+    )
+
+    result = make_client(fake).list_project_assignees("LLT")
+
+    assert len(fake.requests) == MAX_PAGES
+    assert result.truncated is True
+    assert [user.account_id for user in result.users] == ["acc-ana"]
+
+
+def test_list_project_assignees_flags_truncation_on_a_repeated_token():
+    ana = assignee_json("acc-ana", "Ana")
+    fake = FakeJira(
+        [people_page([assigned_issue(ana)], token="same"), people_page([], token="same")]
+    )
+
+    result = make_client(fake).list_project_assignees("LLT")
+
+    assert result.truncated is True
+    assert len(fake.requests) == 2
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        {"key": "LLT-1"},
+        assigned_issue(assignee_json("acc-x", "X", accountId=None)),
+        assigned_issue({"accountType": "atlassian", "displayName": "No id"}),
+    ],
+)
+def test_list_project_assignees_malformed_issue_raises_unavailable(issue: dict[str, Any]):
+    fake = FakeJira([people_page([issue])])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(fake).list_project_assignees("LLT")
+
+
+def test_list_project_assignees_bad_request_raises_query_error_with_jira_messages():
+    body = {"errorMessages": ["The value 'LLT' does not exist for the field 'project'."]}
+    fake = FakeJira([httpx.Response(400, json=body)])
+
+    with pytest.raises(jira_client.JiraQueryError) as caught:
+        make_client(fake).list_project_assignees("LLT")
+
+    assert caught.value.messages == tuple(body["errorMessages"])
+
+
+def test_list_project_assignees_auth_failure_raises_without_retry():
+    fake = FakeJira([httpx.Response(401)])
+
+    with pytest.raises(jira_client.JiraAuthError):
+        make_client(fake).list_project_assignees("LLT")
+
+    assert len(fake.requests) == 1
+
+
+def test_list_project_assignees_two_server_errors_raise_unavailable_with_one_wait():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(503), httpx.Response(503)])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(fake, waits).list_project_assignees("LLT")
+
+    assert waits == [DEFAULT_WAIT]
+
+
+@pytest.mark.parametrize("key", ["llt", 'LLT" OR "1"="1'])
+def test_list_project_assignees_rejects_an_invalid_key_without_requests(key: str):
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError):
+        make_client(fake).list_project_assignees(key)
+
+    assert fake.requests == []
+
+
+def test_token_never_leaks_from_list_project_assignees_errors(caplog: pytest.LogCaptureFixture):
+    caplog.set_level(logging.DEBUG)
+    client = make_client(FakeJira([httpx.Response(503), httpx.Response(503)]))
+
+    with pytest.raises(jira_client.JiraUnavailableError) as caught:
+        client.list_project_assignees("LLT")
 
     assert TOKEN_VALUE not in str(caught.value)
     assert TOKEN_VALUE not in repr(caught.value)
