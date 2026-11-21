@@ -812,3 +812,63 @@ def test_htmx_partial_has_no_page_chrome_nor_filter_form(new_client: ClientFacto
 
     assert "<html" not in response.text
     assert "<nav" not in response.text
+
+
+NOWRAP_COLUMNS = 3
+
+
+def test_date_kind_and_minutes_cells_do_not_wrap(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id])
+
+    response = new_client().get(LIST_PATH)
+
+    cells = parse_elements(response.text, "td")
+    assert len(cells) == 7
+    for cell in cells[:NOWRAP_COLUMNS]:
+        assert has_class(cell["attrs"], "c-nowrap")
+    for cell in cells[NOWRAP_COLUMNS:]:
+        assert not has_class(cell["attrs"], "c-nowrap")
+
+
+def test_edit_link_and_delete_form_share_one_row_actions_container(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id])
+
+    response = new_client().get(LIST_PATH)
+
+    containers = [
+        div
+        for div in parse_elements(response.text, "div")
+        if has_class(div["attrs"], "c-row-actions")
+    ]
+    assert len(containers) == 1
+    link = next(
+        a for a in parse_elements(response.text, "a") if a["attrs"]["href"].endswith("/edit")
+    )
+    delete = next(
+        f
+        for f in parse_elements(response.text, "form")
+        if f["attrs"].get("action", "").endswith("/delete")
+    )
+    assert has_class(link["parent"][1], "c-row-actions")
+    assert has_class(delete["parent"][1], "c-row-actions")
+    assert delete["attrs"]["method"] == "post"
+    assert CONFIRM_TEXT in delete["attrs"]["onsubmit"]
+
+
+def test_filter_button_shares_the_row_of_the_filter_fields(new_client: ClientFactory):
+    response = new_client().get(LIST_PATH)
+
+    button = next(
+        b
+        for b in parse_elements(response.text, "button")
+        if inside_filter(b) and b["attrs"].get("type") == "submit"
+    )
+    label = next(label for label in parse_elements(response.text, "label") if inside_filter(label))
+    actions_parent_attrs = button["ancestors"][-2][1]
+    assert has_class(actions_parent_attrs, "c-row")
+    assert has_class(actions_parent_attrs, "c-row--toolbar")
+    assert label["parent"][1] == actions_parent_attrs

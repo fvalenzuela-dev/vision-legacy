@@ -239,3 +239,36 @@ def test_labels_and_legends_may_wrap_on_mobile(selector):
     body = declarations(media_rules("(max-width: 576px)"), selector)
 
     assert "white-space: normal" in body
+
+
+def test_nowrap_class_keeps_table_cells_on_one_line():
+    body = declarations(top_level_rules(), ".c-nowrap")
+
+    assert "white-space: nowrap" in body
+
+
+def test_row_actions_sit_side_by_side_with_small_buttons_of_their_text_width():
+    rules = top_level_rules()
+
+    container = declarations(rules, ".c-row-actions")
+    buttons = declarations(rules, ".c-row-actions button")
+
+    assert "display: flex" in container
+    assert "align-items: center" in container
+    assert "gap:" in container
+    assert "flex-wrap: nowrap" in container
+    assert "width: auto" in buttons
+    assert "margin: 0" in buttons
+
+
+def test_toolbar_row_puts_the_actions_at_the_bottom_of_the_same_line_and_stacks_on_mobile():
+    rules = top_level_rules()
+
+    row = declarations(rules, ".c-row--toolbar")
+    actions = declarations(rules, ".c-row--toolbar > .c-actions")
+    mobile = declarations(media_rules("(max-width: 576px)"), ".c-row--toolbar")
+
+    assert "display: flex" in row
+    assert "align-items: flex-end" in row
+    assert "flex: 0 0 auto" in actions
+    assert "flex-direction: column" in mobile
