@@ -64,7 +64,7 @@ Todas las etapas las respetan. Por eso las etapas que las aplican en archivos di
    - Solo variables `--pico-*`: ningún `#hex`, `rgb(` ni `hsl(`.
    - El seleccionado del segmentado y la ficha marcada se resuelven con `:has(:checked)`. El foco de teclado se ve con `:has(:focus-visible)`, porque el radio queda oculto visualmente pero sigue siendo focusable.
    - Bajo 576 px: `c-row` apila sus hijos, `c-chips` pasa a 2 columnas y `c-row--inline` se envuelve.
-   - `c-form` compacta los formularios: gap vertical de unos 18 px y `--pico-form-element-spacing-vertical` reducido (controles de unos 40 px). Además, el `margin-bottom` de Pico en los controles de `c-field` vale 0 y las etiquetas `c-field` usan 14 px y peso 600.
+   - `c-form` compacta los formularios: gap vertical de unos 14 px y `--pico-form-element-spacing-vertical` reducido (controles de unos 36 px). Además, el `margin-bottom` de Pico en los controles de `c-field` vale 0 y las etiquetas `c-field` usan unos 13 px (en `rem`) y peso 600. *(Ajustado el 2026-11-21 tras la revisión visual del usuario: densidad compacta global en `components.css`.)*
 5. **El `<style>` de `base.html` se muda entero a `components.css`** (`.error`, `.notice`, `.inactive` y la regla del menú en móvil, sin cambios). Queda un solo lugar para los estilos propios y `base.html` sin `<style>`. `pico.min.css` no se toca.
 6. **La clase `c-form` va al final de los atributos del `<form>`** (`<form method=… action=… hx-…= class="c-form">`), para no alterar las cadenas que afirman las pruebas.
 
@@ -178,7 +178,7 @@ Todas las etapas las respetan. Por eso las etapas que las aplican en archivos di
 - Documentación al día: `AGENTS.md` ("Interfaz") describe el segmentado, las fichas y la regla del `onclick`.
 
 ### Etapa 3 — Registrar con el diseño aprobado
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** reescribimos `record_form.html` con las macros y sin tocar las rutas. La estructura:
@@ -406,3 +406,4 @@ En `settings.html`, Sincronizar va dentro de `actions()` y el `<form>` recibe `c
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261121_componentes-formulario.md`.
 - Tanda 1 (base `ec2d5ca`): E1 APROBADA (reviewer 0.90, test-reviewer 0.90) · E2 APROBADA (reviewer 0.90, test-reviewer 0.90) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: faltan pruebas de escape de `textarea`, `placeholder` e `id` en `field` (mutantes `|safe` sobreviven); el `onclick` de `button_group` se prueba solo por subcadena; dos `@media (max-width: 576px)` seguidos en `components.css`; `legend { grid-column }` de `.c-chips` posiblemente sin efecto (confirmar en la revisión visual).
+- Tanda 2 (base `331ca1f`): E3 APROBADA tras 2 rechazos (revisión visual del usuario: demasiado grande; reviewer: letra fija en px, `h1` < `h2`, atajos desbordados) · revisión final reviewer 0.88, test-reviewer 0.93 · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Se agregó una densidad compacta global en `components.css` (`--pico-font-size: 93.75%`). El usuario aprobó la revisión visual final. Menores: en anchos medios "Tipo" queda más abajo que "Fecha" (`align-items: end`); `.c-chip` sigue en `HEIGHT_SELECTORS` solo por subcadena; `tests/html_tree.py` sin type hints; `_impact_control` sin Args/Returns y con literales `"input"`/`"textarea"`; `README.md:68` largo.
