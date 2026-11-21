@@ -4,8 +4,6 @@ from radar_equipo.domain.periods import MAX_RANGE_DAYS
 from radar_equipo.domain.records import (
     DESCRIPTION_MAX_LENGTH,
     IMPACT_MAX_LENGTH,
-    MAX_ISSUES,
-    IssueRelation,
     RecordKind,
 )
 from radar_equipo.models import MAX_DURATION_MIN, MIN_DURATION_MIN, REQUESTER_MAX_LENGTH
@@ -51,18 +49,10 @@ NO_ACTIVE_PEOPLE_TEXT = "No hay personas activas: agréguelas en Configuración.
 REQUESTER_LABEL = "Solicitante"
 IMPACT_LABEL = "Impacto"
 DESCRIPTION_LABEL = "Descripción"
-ISSUES_LEGEND = "Issues de Jira"
-ISSUE_KEY_LABEL = "Issue (por ejemplo PROJ-123)"
-ISSUE_RELATION_LABEL = "Relación"
-RELATION_LABELS = {
-    IssueRelation.RELATED.value: "Relacionado",
-    IssueRelation.BLOCKED.value: "Bloqueado",
-}
 SAVE_RECORD_BUTTON = "Guardar registro"
 
 RECORD_SAVED_NOTICE = "El registro se guardó correctamente."
 RECORD_NOT_FOUND_NOTICE = "No se encontró el registro."
-INVALID_ISSUE_KEY_NOTICE = "El issue «{issue_key}» no es válido y se ignoró."
 INVALID_KIND_ERROR = "Seleccione el tipo de actividad."
 INVALID_DATE_ERROR = "La fecha no es válida."
 INVALID_DURATION_ERROR = (
@@ -74,9 +64,6 @@ INVALID_REQUESTER_ERROR = f"El solicitante puede tener hasta {REQUESTER_MAX_LENG
 INVALID_IMPACT_ERROR = f"El impacto puede tener hasta {IMPACT_MAX_LENGTH} caracteres."
 INVALID_DESCRIPTION_ERROR = (
     f"La descripción es obligatoria y puede tener hasta {DESCRIPTION_MAX_LENGTH} caracteres."
-)
-INVALID_ISSUES_ERROR = (
-    f"Revise los issues: use el formato PROJ-123, sin repetir y hasta {MAX_ISSUES}."
 )
 INVALID_FORM_ERROR = "Revise los datos ingresados."
 

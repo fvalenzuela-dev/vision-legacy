@@ -53,20 +53,6 @@
     </label>
   </p>
 
-  <fieldset>
-    <legend>{{ ui.ISSUES_LEGEND }}</legend>
-    {% for issue_key, relation in issue_rows %}
-    <p>
-      <input name="issue_key" value="{{ issue_key }}" aria-label="{{ ui.ISSUE_KEY_LABEL }}">
-      <select name="issue_relation" aria-label="{{ ui.ISSUE_RELATION_LABEL }}">
-        {% for value, label in ui.RELATION_LABELS.items() %}
-        <option value="{{ value }}" {{ 'selected' if relation == value else '' }}>{{ label }}</option>
-        {% endfor %}
-      </select>
-    </p>
-    {% endfor %}
-  </fieldset>
-
   <button type="submit">{{ ui.SAVE_RECORD_BUTTON }}</button>
 </form>
 {% endblock %}

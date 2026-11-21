@@ -4,33 +4,28 @@ Every operation that writes is atomic: it validates first and commits once at th
 """
 
 import datetime as dt
-import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from enum import StrEnum
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator
 from sqlalchemy import ColumnElement, and_, delete, exists, select
 from sqlalchemy.orm import Session
 
 from radar_equipo.domain.catalog import CatalogError, NotFoundError
 from radar_equipo.messages import (
-    DUPLICATE_ISSUE_KEY_MESSAGE,
-    INVALID_ISSUE_KEY_MESSAGE,
     INVALID_PAGE_MESSAGE,
     INVALID_PERSON_MESSAGE,
     NOT_FOUND_MESSAGE,
 )
 from radar_equipo.models import (
-    ISSUE_KEY_MAX_LENGTH,
     MAX_DURATION_MIN,
     MIN_DURATION_MIN,
     REQUESTER_MAX_LENGTH,
     Person,
     Record,
-    RecordIssue,
     RecordPerson,
     utc_now,
 )
@@ -42,8 +37,6 @@ PAGE_SIZE = 50
 FIRST_PAGE = 1
 IMPACT_MAX_LENGTH = 500
 DESCRIPTION_MAX_LENGTH = 2000
-MAX_ISSUES = 10
-ISSUE_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]+-[1-9][0-9]*")
 
 
 class InvalidPersonError(CatalogError):
@@ -58,13 +51,6 @@ class RecordKind(StrEnum):
     UNOFFICIAL = "unofficial"
 
 
-class IssueRelation(StrEnum):
-    """How an issue relates to a record."""
-
-    RELATED = "related"
-    BLOCKED = "blocked"
-
-
 def _strip(value: object) -> object:
     """Trim surrounding spaces of text values, leaving any other value untouched."""
     return value.strip() if isinstance(value, str) else value
@@ -74,32 +60,6 @@ def _blank_to_none(value: object) -> object:
     """Trim text values, turning blank text into ``None``."""
     stripped = _strip(value)
     return stripped or None
-
-
-class IssueLink(BaseModel):
-    """Jira issue linked to a record."""
-
-    issue_key: str
-    relation: IssueRelation
-
-    @field_validator("issue_key")
-    @classmethod
-    def check_issue_key(cls, value: str) -> str:
-        """Uppercase the issue key and check its format and length.
-
-        Args:
-            value: Issue key as typed by the user.
-
-        Returns:
-            The normalized key.
-
-        Raises:
-            ValueError: If the key does not match ``PROJ-123`` or is too long.
-        """
-        issue_key = normalize_issue_key(value)
-        if len(issue_key) > ISSUE_KEY_MAX_LENGTH or not ISSUE_KEY_PATTERN.fullmatch(issue_key):
-            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
-        return issue_key
 
 
 class RecordInput(BaseModel):
@@ -124,26 +84,12 @@ class RecordInput(BaseModel):
     description: Annotated[
         str, BeforeValidator(_strip), Field(min_length=1, max_length=DESCRIPTION_MAX_LENGTH)
     ]
-    issues: Annotated[list[IssueLink], Field(max_length=MAX_ISSUES)] = []
 
     @field_validator("person_ids")
     @classmethod
     def drop_repeated_people(cls, value: list[int]) -> list[int]:
         """Remove repeated person ids, keeping the first occurrence order."""
         return list(dict.fromkeys(value))
-
-    @model_validator(mode="after")
-    def reject_repeated_issue_keys(self) -> RecordInput:
-        """Raise ``ValueError`` if two issue links share the same key."""
-        keys = [link.issue_key for link in self.issues]
-        if len(set(keys)) != len(keys):
-            raise ValueError(DUPLICATE_ISSUE_KEY_MESSAGE)
-        return self
-
-
-def normalize_issue_key(raw_key: str) -> str:
-    """Trim an issue key and uppercase it (also used to normalize filters)."""
-    return raw_key.strip().upper()
 
 
 def santiago_today(clock: Clock = utc_now) -> dt.date:
@@ -172,15 +118,10 @@ def _ensure_people_are_valid(
             raise InvalidPersonError(INVALID_PERSON_MESSAGE)
 
 
-def _replace_links(session: Session, record: Record, data: RecordInput) -> None:
-    """Replace the people and issue links of a record with those of ``data``."""
+def _replace_people(session: Session, record: Record, data: RecordInput) -> None:
+    """Replace the people of a record with those of ``data``."""
     session.execute(delete(RecordPerson).where(RecordPerson.record_id == record.id))
-    session.execute(delete(RecordIssue).where(RecordIssue.record_id == record.id))
     session.add_all(RecordPerson(record_id=record.id, person_id=pid) for pid in data.person_ids)
-    session.add_all(
-        RecordIssue(record_id=record.id, issue_key=link.issue_key, relation=link.relation.value)
-        for link in data.issues
-    )
 
 
 def _apply_fields(record: Record, data: RecordInput) -> None:
@@ -193,7 +134,7 @@ def _apply_fields(record: Record, data: RecordInput) -> None:
 
 
 def create_record(session: Session, data: RecordInput, clock: Clock = utc_now) -> Record:
-    """Create a record with its people and issue links.
+    """Create a record with its people.
 
     Args:
         session: Database session.
@@ -212,7 +153,7 @@ def create_record(session: Session, data: RecordInput, clock: Clock = utc_now) -
     _apply_fields(record, data)
     session.add(record)
     session.flush()
-    _replace_links(session, record, data)
+    _replace_people(session, record, data)
     session.commit()
     return record
 
@@ -247,7 +188,7 @@ def update_record(
     _apply_fields(record, data)
     record.date = data.date or record.date
     record.updated_at = clock()
-    _replace_links(session, record, data)
+    _replace_people(session, record, data)
     session.commit()
     return record
 
