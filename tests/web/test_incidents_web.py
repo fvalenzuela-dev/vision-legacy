@@ -449,7 +449,16 @@ def test_incidents_filter_offers_only_the_three_filters_and_no_date_fields(
     assert "Hasta" not in html
 
 
-def test_incidents_filter_button_sits_inside_the_actions_of_the_same_row(
+RESULTS_ID = "incident-results"
+RESULTS_SELECTOR = "#incident-results"
+
+
+def inside_tag(element: dict, tag_name: str) -> bool:
+    """Whether ``element`` has an ancestor with the tag ``tag_name``."""
+    return any(tag == tag_name for tag, _ in element["ancestors"])
+
+
+def test_incidents_filter_button_sits_inside_noscript_in_the_actions_of_the_same_row(
     new_jira_client: JiraClientFactory,
 ):
     response = new_jira_client().get(INCIDENTS_PATH)
@@ -457,9 +466,81 @@ def test_incidents_filter_button_sits_inside_the_actions_of_the_same_row(
     form = page_forms(response.text, "get")[0]
     buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
     assert len(buttons) == 1
-    assert buttons[0]["parent"][0] == "div"
-    assert has_class(buttons[0]["parent"][1], "c-actions")
-    assert has_class(buttons[0]["ancestors"][-2][1], "c-row--toolbar")
+    assert buttons[0]["parent"][0] == "noscript"
+    assert any(
+        tag == "div" and has_class(attrs, "c-actions") for tag, attrs in buttons[0]["ancestors"]
+    )
+    assert any(
+        tag == "div" and has_class(attrs, "c-row--toolbar")
+        for tag, attrs in buttons[0]["ancestors"]
+    )
+
+
+def test_incidents_filter_has_no_visible_filter_button(new_jira_client: JiraClientFactory):
+    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
+
+    visible = [
+        button
+        for button in parse_elements(without_theme_form(html), "button")
+        if not inside_tag(button, "noscript")
+    ]
+    assert [b for b in visible if inside_form(b, page_forms(html, "get")[0])] == []
+    assert html.count("Filtrar") == 1
+
+
+def test_incidents_filter_form_applies_with_htmx_to_the_results_container(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
+
+    attrs = page_forms(html, "get")[0]["attrs"]
+    assert attrs["hx-get"] == INCIDENTS_PATH
+    assert attrs["hx-trigger"] == "change"
+    assert attrs["hx-push-url"] == "true"
+    assert attrs["hx-target"] == RESULTS_SELECTOR
+    assert attrs["hx-select"] == RESULTS_SELECTOR
+    assert attrs["hx-swap"] == "outerHTML"
+    containers = [d for d in parse_elements(html, "div") if d["attrs"].get("id") == RESULTS_ID]
+    assert len(containers) == 1
+
+
+def test_incidents_results_container_holds_status_bar_and_tabs_but_not_the_selector(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
+
+    def in_results(element: dict) -> bool:
+        return any(attrs.get("id") == RESULTS_ID for _, attrs in element["ancestors"])
+
+    bars = [d for d in parse_elements(html, "div") if has_class(d["attrs"], "c-status-bar")]
+    tabs = [f for f in parse_elements(html, "fieldset") if has_class(f["attrs"], "c-tabs")]
+    selects = parse_elements(html, "select")
+    assert len(bars) == 1 and in_results(bars[0])
+    assert len(tabs) == 1 and in_results(tabs[0])
+    assert len(selects) == 1 and not in_results(selects[0])
+
+
+def test_incidents_results_container_starts_after_the_selector(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    before, after = html.split(f'id="{RESULTS_ID}"', 1)
+    assert "</select>" in before
+    assert "</select>" not in after
+
+
+def test_incidents_htmx_request_gets_the_same_full_page(new_jira_client: JiraClientFactory):
+    client = new_jira_client()
+
+    plain = client.get(INCIDENTS_PATH, params=MONTH_PARAMS)
+    htmx = client.get(INCIDENTS_PATH, params=MONTH_PARAMS, headers={"HX-Request": "true"})
+
+    assert htmx.status_code == OK_STATUS
+    assert f'id="{RESULTS_ID}"' in htmx.text
+    assert "<html" in htmx.text
+    assert "</select>" in htmx.text
+    assert htmx.text == plain.text
 
 
 def test_refresh_form_carries_only_the_filter_as_hidden_field(
