@@ -98,7 +98,7 @@ class _Payload(BaseModel):
     issues: list[JiraIssue]
 
 
-def _error_kind(error: JiraError) -> IncidentErrorKind:
+def classify_error(error: JiraError) -> IncidentErrorKind:
     """Classify a Jira error."""
     if isinstance(error, JiraAuthError):
         return IncidentErrorKind.AUTH
@@ -117,10 +117,18 @@ def _load_payload(snapshot: JiraSnapshot | None) -> _Payload | None:
         return None
 
 
-def _local_time_text(moment: dt.datetime) -> str:
-    """Format a naive UTC datetime in Santiago time."""
+def local_time_text(moment: dt.datetime, time_format: str = WARNING_TIME_FORMAT) -> str:
+    """Format a naive UTC datetime in Santiago time.
+
+    Args:
+        moment: Naive datetime in UTC.
+        time_format: ``strftime`` format of the result.
+
+    Returns:
+        The text of the moment in ``America/Santiago``.
+    """
     local = moment.replace(tzinfo=dt.UTC).astimezone(LOCAL_TIME_ZONE)
-    return local.strftime(WARNING_TIME_FORMAT)
+    return local.strftime(time_format)
 
 
 class IncidentService:
@@ -213,13 +221,13 @@ class IncidentService:
         payload: _Payload | None,
     ) -> IncidentsView:
         """Serve the last good snapshot as stale, or store and report the error."""
-        kind = _error_kind(error)
+        kind = classify_error(error)
         if snapshot is not None and payload is not None:
             snapshot.used_at = now
             self._session.commit()
             view = self._build_view(label, snapshot.fetched_at, payload)
             stale_warning = ui_messages.STALE_WARNING.format(
-                fetched_at=_local_time_text(snapshot.fetched_at)
+                fetched_at=local_time_text(snapshot.fetched_at)
             )
             view.stale = True
             view.error_kind = kind

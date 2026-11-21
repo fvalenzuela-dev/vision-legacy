@@ -71,4 +71,43 @@
   <input name="name" placeholder="{{ ui.NAME_LABEL }}" aria-label="{{ ui.NAME_LABEL }}" required>
   <button type="submit">{{ ui.ADD_AREA_BUTTON }}</button>
 </form>
+<h2>{{ ui.JIRA_HEADING }}</h2>
+<p>
+  {% if jira.state.value == 'not_configured' %}{{ ui.JIRA_NOT_CONFIGURED_TEXT }}
+  {% elif jira.state.value == 'unchecked' %}{{ ui.JIRA_STATE_UNCHECKED }}
+  {% elif jira.state.value == 'valid' %}{{ ui.JIRA_STATE_VALID }}
+  {% elif jira.state.value == 'invalid_jql' %}{{ ui.JIRA_STATE_INVALID_JQL.format(details=jira.detail) }}
+  {% else %}{{ jira.detail }}{% endif %}
+</p>
+{% if jira.state.value != 'not_configured' %}
+<form method="post" action="/settings/jira/test">
+  <button type="submit">{{ ui.TEST_CONNECTION_BUTTON }}</button>
+</form>
+<form method="post" action="/settings/jira/user-search">
+  <label>{{ ui.PERSON_FILTER_LABEL }}
+    <select name="person_id">
+      {% for person in people if person.active %}
+      <option value="{{ person.id }}"{{ ' selected' if person.id == search_person_id else '' }}>{{ person.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <input name="query" placeholder="{{ ui.USER_SEARCH_LABEL }}" aria-label="{{ ui.USER_SEARCH_LABEL }}" maxlength="100" required>
+  <button type="submit">{{ ui.USER_SEARCH_BUTTON }}</button>
+</form>
+{% if jira_users is not none %}
+{% if not jira_users %}<p>{{ ui.NO_USERS_TEXT }}</p>{% endif %}
+<ul>
+  {% for user in jira_users %}
+  <li>
+    <form method="post" action="/settings/jira/assign">
+      {{ user.display_name }} ({{ user.account_id }})
+      <input type="hidden" name="person_id" value="{{ search_person_id }}">
+      <input type="hidden" name="account_id" value="{{ user.account_id }}">
+      <button type="submit">{{ ui.USE_ACCOUNT_BUTTON }}</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endif %}
 {% endblock %}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ ui.INCIDENTS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
+{% macro ticket_rows(tickets) %}
+{% if not tickets %}<p>{{ ui.NO_TICKETS_TEXT }}</p>{% else %}
+<table>
+  <thead>
+    <tr>
+      <th>{{ ui.KEY_HEADING }}</th>
+      <th>{{ ui.SUMMARY_HEADING }}</th>
+      <th>{{ ui.STATE_HEADING }}</th>
+      <th>{{ ui.PRIORITY_HEADING }}</th>
+      <th>{{ ui.CREATED_HEADING }}</th>
+      <th>{{ ui.UPDATED_HEADING }}</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for ticket in tickets %}
+    <tr>
+      <td><a href="{{ ticket.url }}">{{ ticket.issue_key }}</a></td>
+      <td>{{ ticket.summary }}</td>
+      <td>{{ ticket.status }}</td>
+      <td>{{ ticket.priority or '' }}</td>
+      <td>{{ format_date(ticket.created) }}</td>
+      <td>{{ format_date(ticket.updated) }}</td>
+      <td><a href="/records/new?issue_key={{ ticket.issue_key | urlencode }}">{{ ui.REGISTER_TIME_LINK }}</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<h1>{{ ui.INCIDENTS_TITLE }}</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+<form method="get" action="{{ incidents_path }}">
+  <label>{{ ui.FILTER_FIELD_LABEL }}
+    <select name="filter">
+      {% for item in filters %}
+      <option value="{{ item.value }}"{{ ' selected' if item.value == selected_filter else '' }}>{{ ui.FILTER_LABELS[item.value] }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>{{ ui.DATE_FROM_LABEL }} <input type="date" name="from" value="{{ from_value }}"></label>
+  <label>{{ ui.DATE_TO_LABEL }} <input type="date" name="to" value="{{ to_value }}"></label>
+  <button type="submit">{{ ui.FILTER_BUTTON }}</button>
+</form>
+
+{% if not_configured %}
+<p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>
+{% elif view %}
+{% for warning in view.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
+{% if view.status.value == 'ok' %}
+<p>{{ view.label }}{% if updated_at %} · {{ updated_at }}{% endif %}</p>
+<form method="post" action="{{ refresh_path }}">
+  <input type="hidden" name="filter" value="{{ selected_filter }}">
+  <input type="hidden" name="from" value="{{ from_value }}">
+  <input type="hidden" name="to" value="{{ to_value }}">
+  <button type="submit">{{ ui.REFRESH_BUTTON }}</button>
+</form>
+
+{% for section in view.people %}
+<h2>{{ section.name }}</h2>
+{{ ticket_rows(section.tickets) }}
+{% endfor %}
+<h2>{{ ui.UNASSIGNED_HEADING }}</h2>
+{{ ticket_rows(view.unassigned) }}
+<h2>{{ ui.OUTSIDE_HEADING }}</h2>
+{% for group in view.outside %}
+<h3>{{ group.name }}</h3>
+{{ ticket_rows(group.tickets) }}
+{% else %}
+<p>{{ ui.NO_TICKETS_TEXT }}</p>
+{% endfor %}
+{% endif %}
+{% endif %}
+{% endblock %}

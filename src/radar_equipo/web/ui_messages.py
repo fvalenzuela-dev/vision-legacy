@@ -116,6 +116,7 @@ CSV_OPEN_END = "fin"
 
 STATS_TITLE = "Estadísticas"
 MENU_STATS = "Estadísticas"
+MENU_INCIDENTS = "Incidencias Jira"
 INVALID_STATS_DATE_ERROR = "Las fechas no son válidas. Use el formato AAAA-MM-DD."
 PERIOD_ORDER_ERROR = "La fecha «Desde» no puede ser posterior a «Hasta»."
 PERIOD_TOO_LONG_ERROR = f"El período no puede superar {MAX_RANGE_DAYS} días."
@@ -150,6 +151,46 @@ FILTER_LABEL_WEEK = "Últimos 7 días"
 FILTER_LABEL_MONTH = "Últimos 30 días"
 FILTER_LABEL_YEAR = "Últimos 365 días"
 FILTER_LABEL_RANGE = "Del {date_from} al {date_to}"
+FILTER_LABELS = {
+    "open": FILTER_LABEL_OPEN,
+    "week": FILTER_LABEL_WEEK,
+    "month": FILTER_LABEL_MONTH,
+    "year": FILTER_LABEL_YEAR,
+    "range": "Rango de fechas",
+}
 
-STALE_WARNING = "No se pudo actualizar desde Jira; se muestran los datos obtenidos el {fetched_at}."
+STALE_WARNING = "Datos del {fetched_at}; Jira no respondió."
 TRUNCATED_WARNING = "Se alcanzó el tope de {max_tickets} tickets; es posible que falten resultados."
+
+INCIDENTS_TITLE = "Incidencias Jira"
+JIRA_NOT_CONFIGURED_TEXT = "Jira no está configurado."
+JIRA_AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
+JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
+UPDATED_AT_TEXT = "Actualizado a las {time}"
+UPDATED_TIME_FORMAT = "%H:%M"
+TICKET_DATE_FORMAT = "%d-%m-%Y %H:%M"
+JIRA_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S.%f%z"
+REGISTER_TIME_LINK = "Registrar tiempo"
+REFRESH_BUTTON = "Refrescar"
+FILTER_FIELD_LABEL = "Filtro"
+UNASSIGNED_HEADING = "Sin asignar"
+OUTSIDE_HEADING = "Asignadas a personas fuera del catálogo"
+KEY_HEADING = "Clave"
+SUMMARY_HEADING = "Resumen"
+PRIORITY_HEADING = "Prioridad"
+CREATED_HEADING = "Creación"
+UPDATED_HEADING = "Actualización"
+NO_TICKETS_TEXT = "Sin tickets."
+INVALID_INCIDENTS_FILTER_ERROR = "El filtro elegido no existe."
+
+JIRA_HEADING = "Jira"
+JIRA_STATE_UNCHECKED = "Sin verificar"
+JIRA_STATE_VALID = "JQL válida"
+JIRA_STATE_INVALID_JQL = "La JQL no es válida: {details}"
+TEST_CONNECTION_BUTTON = "Probar conexión"
+USER_SEARCH_LABEL = "Buscar usuario de Jira"
+USER_SEARCH_BUTTON = "Buscar"
+USE_ACCOUNT_BUTTON = "Usar"
+NO_USERS_TEXT = "No se encontraron usuarios."
+BLANK_USER_QUERY_ERROR = "Escriba un nombre o correo para buscar."
+SELECT_PERSON_ERROR = "Seleccione una persona."

@@ -84,6 +84,49 @@ con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla t
 `by_member`, `areas`, `requesters`, `issues` o `weekly`), con el mismo formato que Registros. Una
 fecha o sección inválida responde `400` con un mensaje claro.
 
+## Jira
+
+Jira es opcional. Para activarlo:
+
+1. En Jira Cloud, cree un **API token** personal (Cuenta de Atlassian → Seguridad → *Create API
+   token*; si su organización lo permite, use uno de alcance limitado: la aplicación solo lee).
+2. Copie el archivo de ejemplo (`.env.example`) a su archivo de configuración privado (con
+   `chmod 600`, como se explica en Configuración) y defina `JIRA_BASE_URL`, `JIRA_EMAIL`,
+   `JIRA_API_TOKEN` y `JIRA_JQL`. El token nunca se muestra en pantalla ni se registra.
+3. `JIRA_JQL` es la JQL base del equipo, **sin `ORDER BY`** (la aplicación agrega
+   `ORDER BY priority DESC, <campo de fecha> DESC`). Por ejemplo:
+   `project = OPS AND issuetype = Incident`. La aplicación la usa siempre entre paréntesis y le suma
+   el filtro elegido; ningún texto del navegador entra en la JQL.
+
+Al arrancar, la aplicación valida la JQL base con Jira. Si falla (credenciales, JQL o red), sigue
+funcionando y lo informa en **Configuración**, donde el estado puede ser *Jira no está
+configurado*, *Sin verificar*, *JQL válida* o el error. El botón **Probar conexión** repite la
+validación.
+
+**Incidencias Jira** (`/incidents`) muestra los tickets en secciones: una por persona del
+catálogo con `accountId` (aunque tenga 0 tickets), **Sin asignar** y **Asignadas a personas fuera
+del catálogo**. Cada fila trae la clave con su enlace a Jira, resumen, estado, prioridad, creación
+y última actualización (hora de Santiago), y **Registrar tiempo**, que abre el formulario con el
+issue precargado. Filtros (`/incidents?filter=<valor>`):
+
+| Filtro | Tickets |
+|---|---|
+| `open` (por defecto) | Que no están en estado final |
+| `week`, `month`, `year` | Del campo de fecha (`JIRA_CAMPO_FECHA`) en los últimos 7, 30 o 365 días |
+| `range` | Del rango `from`/`to` (ambos inclusive, máximo 731 días) |
+
+Un filtro fuera de esa lista o un rango inválido responde `400`. Los resultados se guardan en
+caché `JIRA_CACHE_TTL_MIN` minutos por filtro; **Refrescar** ignora la caché. La pantalla indica
+«Actualizado a las HH:MM». Si Jira falla, se muestran los últimos datos obtenidos con el aviso
+«Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,
+JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
+actividades y las estadísticas funcionan igual con Jira caído o sin configurar.
+
+**Mapear el `accountId` de cada persona:** en **Configuración**, sección Jira, elija a la persona,
+escriba parte del nombre o correo de su cuenta en **Buscar usuario de Jira** y pulse **Usar** en
+el candidato correcto (solo aparecen cuentas de personas). También puede pegar el `accountId` a
+mano en la fila de la persona.
+
 ## Datos
 
 La base SQLite queda en `data/radar.db` (o en `RADAR_DB_PATH`) y se crea sola al arrancar, en modo
