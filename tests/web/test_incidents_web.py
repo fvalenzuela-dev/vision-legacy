@@ -1,4 +1,5 @@
 import datetime as dt
+import re
 from collections.abc import Callable
 
 import httpx
@@ -6,10 +7,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from html_tree import has_class, parse_elements, without_theme_form
-from jira_fakes import FakeJira
+from jira_fakes import FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
-from radar_equipo.web import ui_messages
+from radar_equipo.jira.incidents import IncidentTab, IncidentTabKind
+from radar_equipo.web import routes_incidents, ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -36,11 +38,42 @@ ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
 EXPECTED_COLUMNS = 6
+EXPECTED_TAB_COUNT = 3
+NOT_FOUND = -1
+TABS_LEGEND = "Responsable"
+INACTIVE_ACCOUNT = "acc-old"
+PANEL_PATTERN = re.compile(
+    r'<div class="c-tabs__panel"[^>]*>(.*?)(?=<input type="radio"|</fieldset>)', re.DOTALL
+)
+LABEL_PATTERN = re.compile(r'<label class="c-tabs__tab"[^>]*>(.*?)</label>', re.DOTALL)
 
 
 def create_ana(session: Session) -> None:
     person = catalog.create_person(session, "Ana Gómez")
     set_account(session, person.id, ANA_ACCOUNT)
+
+
+def panels_of(html: str) -> list[str]:
+    """Return the HTML inside each tab panel, in document order."""
+    return PANEL_PATTERN.findall(html)
+
+
+def labels_of(html: str) -> list[str]:
+    """Return the text of each tab label, in document order."""
+    return [label.strip() for label in LABEL_PATTERN.findall(html)]
+
+
+def radios_of(html: str) -> list[dict]:
+    """Return the attributes of each tab radio, in document order."""
+    return [
+        element["attrs"]
+        for element in parse_elements(html, "input")
+        if has_class(element["attrs"], "c-tabs__radio")
+    ]
+
+
+def make_tab(kind: IncidentTabKind, name: str, count: int) -> IncidentTab:
+    return IncidentTab(key="k", kind=kind, name=name, count=count, tickets=[], groups=[])
 
 
 def post_form(
@@ -50,7 +83,7 @@ def post_form(
     return client.post(path, data=data, headers=headers, follow_redirects=False)
 
 
-def test_incidents_default_shows_the_three_sections_with_links(
+def test_incidents_default_shows_one_tab_per_group_with_links_in_their_panels(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
     create_ana(session)
@@ -58,11 +91,12 @@ def test_incidents_default_shows_the_three_sections_with_links(
     response = new_jira_client().get(INCIDENTS_PATH)
 
     assert response.status_code == OK_STATUS
-    text = response.text
-    for expected in ("Ana Gómez", UNASSIGNED_HEADING, OUTSIDE_HEADING, "Zoe", UPDATED_TEXT):
-        assert expected in text
-    for key in ("OPS-1", "OPS-2", "OPS-3"):
-        assert f'href="{JIRA_URL}/browse/{key}"' in text
+    assert UPDATED_TEXT in response.text
+    panels = panels_of(response.text)
+    assert len(panels) == EXPECTED_TAB_COUNT
+    for panel, key in zip(panels, ("OPS-1", "OPS-2", "OPS-3"), strict=True):
+        assert f'href="{JIRA_URL}/browse/{key}"' in panel
+        assert panel.count("/browse/") == 1
     assert "statusCategory != Done" in fake_jira.jqls()[0]
 
 
@@ -504,3 +538,185 @@ def test_refresh_button_is_secondary_outline_and_keeps_its_form_attributes(
     assert buttons[0]["attrs"].get("class") == "secondary outline"
     assert form["attrs"]["method"] == "post"
     assert form["attrs"]["action"] == REFRESH_PATH
+
+
+def test_incidents_shows_a_tab_fieldset_with_legend_and_counted_labels(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    fieldsets = [e for e in parse_elements(html, "fieldset") if has_class(e["attrs"], "c-tabs")]
+    assert len(fieldsets) == 1
+    assert f"<legend>{TABS_LEGEND}</legend>" in html
+    assert labels_of(html) == ["Ana Gómez (1)", "Sin asignar (1)", "Otros (1)"]
+
+
+def test_incidents_marks_only_the_first_radio_as_checked(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    radios = radios_of(new_jira_client().get(INCIDENTS_PATH).text)
+
+    assert ["checked" in radio for radio in radios] == [True, False, False]
+
+
+def test_incidents_radio_ids_and_names_use_only_constants_and_person_ids(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+    person_id = catalog.list_people(session)[0].id
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    radios = radios_of(html)
+    assert [radio["id"] for radio in radios] == [
+        f"incidents-tab-person-{person_id}",
+        "incidents-tab-unassigned",
+        "incidents-tab-outside",
+    ]
+    assert {radio["name"] for radio in radios} == {"incidents-tab"}
+    assert all("Ana" not in str(radio) for radio in radios)
+
+
+def test_incidents_outside_panel_has_an_h2_per_group_and_no_old_heading(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    outside = "".join(panels_of(html)[-1:])
+    assert "<h2>Zoe</h2>" in outside
+    assert "<table>" in outside
+    assert "<h3>" not in html
+    assert OUTSIDE_HEADING not in html
+
+
+def test_incidents_without_outside_tickets_has_no_outside_tab_and_empty_unassigned(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    fake_jira.search_body = {"issues": [issue_json("OPS-1")]}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert labels_of(html) == ["Ana Gómez (1)", "Sin asignar (0)"]
+    assert "Sin tickets." in "".join(panels_of(html)[-1:])
+
+
+def test_incidents_active_person_without_tickets_has_a_zero_tab(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    fake_jira.search_body = {"issues": [issue_json("OPS-2", account_id=None)]}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert labels_of(html)[:1] == ["Ana Gómez (0)"]
+    assert "Sin tickets." in "".join(panels_of(html)[:1])
+
+
+def test_incidents_inactive_person_has_a_tab_only_with_tickets(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    person = catalog.create_person(session, "Viejo")
+    set_account(session, person.id, INACTIVE_ACCOUNT)
+    catalog.deactivate_person(session, person.id)
+    fake_jira.search_body = {"issues": [issue_json("OPS-9", INACTIVE_ACCOUNT, "Viejo")]}
+    with_tickets = new_jira_client().get(INCIDENTS_PATH).text
+    fake_jira.search_body = {"issues": []}
+
+    without_tickets = new_jira_client().get(INCIDENTS_PATH, params={"filter": "week"}).text
+
+    assert "Viejo (1)" in labels_of(with_tickets)
+    assert not any("Viejo" in label for label in labels_of(without_tickets))
+
+
+def test_incidents_tabs_follow_the_name_order_ignoring_case(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    other = catalog.create_person(session, "alberto")
+    set_account(session, other.id, "acc-alberto")
+    fake_jira.search_body = {"issues": [issue_json("OPS-1"), issue_json("OPS-4", "acc-alberto")]}
+
+    labels = labels_of(new_jira_client().get(INCIDENTS_PATH).text)
+
+    assert labels[:2] == ["alberto (1)", "Ana Gómez (1)"]
+
+
+def test_incidents_tab_label_escapes_the_person_name(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    person = catalog.create_person(session, "<script>x</script>")
+    set_account(session, person.id, ANA_ACCOUNT)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert labels_of(html)[:1] == ["&lt;script&gt;x&lt;/script&gt; (1)"]
+    assert "<script>x" not in html
+
+
+def test_incidents_stale_snapshot_keeps_the_warning_and_the_tabs(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    new_jira_client(now=NOW).get(INCIDENTS_PATH)
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    html = new_jira_client(now=LATER).get(INCIDENTS_PATH).text
+
+    assert STALE_TEXT in html
+    assert len(labels_of(html)) == EXPECTED_TAB_COUNT
+
+
+def test_incidents_without_data_draw_no_tabs(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = 401
+    fake_jira.search_body = {}
+
+    assert "c-tabs" not in new_jira_client().get(INCIDENTS_PATH).text
+    assert "c-tabs" not in new_jira_client(configured=False).get(INCIDENTS_PATH).text
+
+
+def test_refresh_answers_with_tabs_and_the_first_one_checked(
+    new_jira_client: JiraClientFactory, session: Session, app_url: str
+):
+    create_ana(session)
+
+    html = post_form(new_jira_client(), app_url, REFRESH_PATH, {}).text
+
+    assert labels_of(html)[:1] == ["Ana Gómez (1)"]
+    assert ["checked" in radio for radio in radios_of(html)] == [True, False, False]
+
+
+def test_incidents_status_bar_comes_before_the_tabs(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    tabs_position = html.find("c-tabs")
+    assert tabs_position != NOT_FOUND
+    assert 0 <= html.find("c-status-bar") < tabs_position
+    assert 0 <= html.find(ui_messages.REFRESH_BUTTON) < tabs_position
+
+
+def test_tab_label_writes_name_and_count_for_each_kind():
+    person = make_tab(IncidentTabKind.PERSON, "Ana Gómez", 2)
+    unassigned = make_tab(IncidentTabKind.UNASSIGNED, "", 0)
+    outside = make_tab(IncidentTabKind.OUTSIDE, "", 3)
+
+    assert routes_incidents.tab_label(person) == "Ana Gómez (2)"
+    assert routes_incidents.tab_label(unassigned) == "Sin asignar (0)"
+    assert routes_incidents.tab_label(outside) == "Otros (3)"
+
+
+def test_outside_heading_text_was_removed():
+    assert not hasattr(ui_messages, "OUTSIDE_HEADING")
