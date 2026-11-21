@@ -1,6 +1,7 @@
 import logging
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -17,9 +18,9 @@ VALID_JIRA = {
 }
 
 
-def build(**overrides: object) -> config.Settings:
-    values: dict[str, object] = {**VALID_JIRA, **overrides}
-    return config.Settings(_env_file=None, **values)  # type: ignore[arg-type]
+def build(**overrides: Any) -> config.Settings:
+    values: dict[str, Any] = {**VALID_JIRA, **overrides}
+    return config.Settings(_env_file=None, **values)
 
 
 def test_defaults_without_any_jira_variable():
@@ -40,7 +41,7 @@ def test_all_jira_variables_valid_marks_configured():
 
 
 @pytest.mark.parametrize("field", ["updated", "resolutiondate"])
-def test_accepts_allowed_date_fields(field):
+def test_accepts_allowed_date_fields(field: str):
     settings = build(JIRA_CAMPO_FECHA=field)
 
     assert settings.jira_date_field == field
@@ -52,28 +53,30 @@ def test_rejects_unknown_date_field():
 
 
 @pytest.mark.parametrize("jql", ["project = X ORDER BY created", "a order by b", "a Order  By b"])
-def test_rejects_jql_with_order_by(jql):
+def test_rejects_jql_with_order_by(jql: str):
     with pytest.raises(ValidationError, match="ORDER BY"):
         build(JIRA_JQL=jql)
 
 
 @pytest.mark.parametrize("jql", ["", "   "])
-def test_rejects_blank_jql(jql):
+def test_rejects_blank_jql(jql: str):
     with pytest.raises(ValidationError):
         build(JIRA_JQL=jql)
 
 
 def test_rejects_partial_jira_configuration_naming_missing_variable():
-    values = {key: value for key, value in VALID_JIRA.items() if key != "JIRA_API_TOKEN"}
+    values: dict[str, Any] = {
+        key: value for key, value in VALID_JIRA.items() if key != "JIRA_API_TOKEN"
+    }
 
     with pytest.raises(ValidationError, match="JIRA_API_TOKEN"):
-        config.Settings(_env_file=None, **values)  # type: ignore[arg-type]
+        config.Settings(_env_file=None, **values)
 
 
 @pytest.mark.parametrize(
     "overrides", [{"JIRA_CACHE_TTL_MIN": 0}, {"JIRA_TIMEOUT_S": -1}], ids=["ttl", "timeout"]
 )
-def test_rejects_non_positive_numbers(overrides):
+def test_rejects_non_positive_numbers(overrides: dict[str, int]):
     with pytest.raises(ValidationError):
         build(**overrides)
 
@@ -92,7 +95,7 @@ def test_token_is_not_exposed_in_repr_or_json():
     assert settings.jira_api_token.get_secret_value() == TOKEN_VALUE
 
 
-def test_settings_read_values_from_dotenv_file(tmp_path):
+def test_settings_read_values_from_dotenv_file(tmp_path: Path):
     dotenv_file = tmp_path / ENV_FILE_NAME
     dotenv_file.write_text("RADAR_PORT=9123\n")
 
@@ -101,7 +104,9 @@ def test_settings_read_values_from_dotenv_file(tmp_path):
     assert settings.port == 9123
 
 
-def test_load_settings_warns_when_file_is_too_open(tmp_path, caplog):
+def test_load_settings_warns_when_file_is_too_open(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
     dotenv_file = tmp_path / ENV_FILE_NAME
     dotenv_file.write_text(f"JIRA_API_TOKEN={TOKEN_VALUE}\n")
     os.chmod(dotenv_file, 0o644)
@@ -114,7 +119,9 @@ def test_load_settings_warns_when_file_is_too_open(tmp_path, caplog):
     assert TOKEN_VALUE not in caplog.text
 
 
-def test_load_settings_does_not_warn_with_mode_600(tmp_path, caplog):
+def test_load_settings_does_not_warn_with_mode_600(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
     dotenv_file = tmp_path / ENV_FILE_NAME
     dotenv_file.write_text("RADAR_PORT=9000\n")
     os.chmod(dotenv_file, 0o600)
@@ -126,7 +133,7 @@ def test_load_settings_does_not_warn_with_mode_600(tmp_path, caplog):
     assert settings.port == 9000
 
 
-def test_load_settings_without_file_uses_defaults(tmp_path, caplog):
+def test_load_settings_without_file_uses_defaults(tmp_path: Path, caplog: pytest.LogCaptureFixture):
     with caplog.at_level(logging.WARNING):
         settings = config.load_settings(tmp_path / "missing.env")
 
@@ -136,6 +143,6 @@ def test_load_settings_without_file_uses_defaults(tmp_path, caplog):
 
 def test_validation_error_does_not_leak_token_value():
     with pytest.raises(ValidationError) as error_info:
-        config.Settings(_env_file=None, JIRA_API_TOKEN=TOKEN_VALUE)  # type: ignore[call-arg]
+        config.Settings(_env_file=None, JIRA_API_TOKEN=TOKEN_VALUE)
 
     assert TOKEN_VALUE not in str(error_info.value)
