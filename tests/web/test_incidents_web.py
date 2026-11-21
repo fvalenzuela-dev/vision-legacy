@@ -129,7 +129,7 @@ def test_incidents_tables_have_no_empty_header(
     text = new_jira_client().get(INCIDENTS_PATH).text
 
     assert "<th></th>" not in text
-    assert text.count("<th>") == text.count("<table>") * EXPECTED_COLUMNS
+    assert len(parse_elements(text, "th")) == text.count("<table>") * EXPECTED_COLUMNS
 
 
 def test_register_time_link_text_was_removed():
