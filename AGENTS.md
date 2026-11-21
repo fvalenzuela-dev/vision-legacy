@@ -43,7 +43,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - La paleta "Grafito y ámbar" vive en el bloque "Palette" al final de `components.css`, con los
   selectores de tema de Pico (`:root:not([data-theme=dark]), [data-theme=light]`, la media query
   `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`). Es el único
-  lugar con colores fijos: hex de 6 u 8 dígitos y solo en variables `--pico-*` o `--c-*`. Ninguna
+  lugar con colores fijos: hex de 6 u 8 dígitos y solo en variables `--pico-*` o `--c-*`. La sombra
+  de las tarjetas (`--pico-card-box-shadow`) es corta y graduada, con capas de hex de 8 dígitos. Ninguna
   regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
   cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`.
 - `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con

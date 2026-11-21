@@ -286,6 +286,7 @@ label.c-chip { width: 100%; }
   --c-notice-color: #ffffff;
   --c-error-background: #b91c1c;
   --c-error-color: #ffffff;
+  --pico-card-box-shadow: 0 1px 2px #1f1d1a1f, 0 1px 3px #1f1d1a14;
 }
 
 @media only screen and (prefers-color-scheme: dark) {
@@ -341,6 +342,7 @@ label.c-chip { width: 100%; }
     --c-notice-color: #dcfce7;
     --c-error-background: #7f1d1d;
     --c-error-color: #fee2e2;
+    --pico-card-box-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
   }
 }
 
@@ -396,4 +398,5 @@ label.c-chip { width: 100%; }
   --c-notice-color: #dcfce7;
   --c-error-background: #7f1d1d;
   --c-error-color: #fee2e2;
+  --pico-card-box-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
 }
