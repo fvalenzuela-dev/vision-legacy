@@ -250,9 +250,8 @@ def assert_tables_are_wrapped(html: str) -> None:
 
 
 def seed_catalog_and_record(session) -> int:
-    """Create a person, an area and a record; return the person id."""
+    """Create a person and a record; return the person id."""
     ana = catalog.create_person(session, "Ana Pérez")
-    area = catalog.create_area(session, "Soporte")
     records.create_record(
         session,
         records.RecordInput(
@@ -260,7 +259,6 @@ def seed_catalog_and_record(session) -> int:
             date=SEEDED_DATE,
             duration_min=45,
             person_ids=[ana.id],
-            area_id=area.id,
             description="Sync",
         ),
     )

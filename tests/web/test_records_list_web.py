@@ -32,7 +32,6 @@ CSV_HEADERS = [
     "Tipo",
     "Duración (min)",
     "Personas",
-    "Área",
     "Solicitante",
     "Impacto",
     "Descripción",
@@ -136,33 +135,45 @@ def test_list_filters_by_kind_and_person(new_client: ClientFactory, session: Ses
     assert "Other kind" not in response.text
 
 
-def test_list_filters_by_dates_area_and_issue(new_client: ClientFactory, session: Session):
+def test_list_filters_by_dates_and_issue(new_client: ClientFactory, session: Session):
     ana = catalog.create_person(session, "Ana Activa")
-    area = catalog.create_area(session, "Soporte")
+    issues = [{"issue_key": "PROJ-9", "relation": "related"}]
     add_record(
-        session,
-        [ana.id],
-        date=dt.date(2026, 3, 10),
-        area_id=area.id,
-        issues=[{"issue_key": "PROJ-9", "relation": "related"}],
-        description="Match record",
+        session, [ana.id], date=dt.date(2026, 3, 10), issues=issues, description="Match record"
     )
-    add_record(session, [ana.id], date=dt.date(2026, 3, 10), description="No area")
-    add_record(session, [ana.id], date=dt.date(2026, 2, 1), area_id=area.id, description="Too old")
+    add_record(session, [ana.id], date=dt.date(2026, 3, 10), description="No issue")
+    add_record(session, [ana.id], date=dt.date(2026, 2, 1), issues=issues, description="Too old")
 
     response = new_client().get(
         LIST_PATH,
-        params={
-            "date_from": "2026-03-01",
-            "date_to": "2026-03-31",
-            "area_id": area.id,
-            "issue_key": "proj-9",
-        },
+        params={"date_from": "2026-03-01", "date_to": "2026-03-31", "issue_key": "proj-9"},
     )
 
     assert "Match record" in response.text
-    assert "No area" not in response.text
+    assert "No issue" not in response.text
     assert "Too old" not in response.text
+
+
+def test_list_has_no_area_filter_nor_column(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="Visible record")
+
+    response = new_client().get(LIST_PATH)
+
+    assert 'name="area_id"' not in response.text
+    assert "Área" not in response.text
+
+
+def test_area_id_query_parameter_is_ignored(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_record(session, [ana.id], description="First record")
+    add_record(session, [ana.id], description="Second record")
+
+    response = new_client().get(LIST_PATH, params={"area_id": "3"})
+
+    assert response.status_code == OK_STATUS
+    assert "First record" in response.text
+    assert "Second record" in response.text
 
 
 def test_blank_filters_from_the_form_are_ignored(new_client: ClientFactory, session: Session):
@@ -176,7 +187,6 @@ def test_blank_filters_from_the_form_are_ignored(new_client: ClientFactory, sess
             "date_to": "",
             "kind": "",
             "person_id": "",
-            "area_id": "",
             "issue_key": "",
         },
     )
@@ -195,6 +205,7 @@ def test_htmx_request_returns_only_the_table_fragment(new_client: ClientFactory,
     assert "Visible record" in response.text
     assert "<html" not in response.text
     assert "<nav" not in response.text
+    assert "Área" not in response.text
 
 
 def test_list_shows_an_empty_message_without_records(new_client: ClientFactory):
@@ -210,7 +221,6 @@ def test_invalid_filters_return_bad_request(new_client: ClientFactory):
         {"date_from": "not-a-date"},
         {"date_to": "2026-13-45"},
         {"person_id": "abc"},
-        {"area_id": "-1"},
         {"page": "0"},
         {"page": "abc"},
     ]
@@ -484,12 +494,10 @@ def test_export_returns_the_filtered_rows_as_csv_with_a_dated_filename(
 ):
     ana = catalog.create_person(session, "Ana Activa")
     luis = catalog.create_person(session, "Luis Lopez")
-    area = catalog.create_area(session, "Soporte")
     add_record(
         session,
         [ana.id, luis.id],
         kind="emergency",
-        area_id=area.id,
         requester="Marta",
         impact="High",
         description="Filtered record",
@@ -518,7 +526,6 @@ def test_export_returns_the_filtered_rows_as_csv_with_a_dated_filename(
             "Emergencia",
             "30",
             "Ana Activa, Luis Lopez",
-            "Soporte",
             "Marta",
             "High",
             "Filtered record",

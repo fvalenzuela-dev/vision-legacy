@@ -343,19 +343,24 @@ def test_list_records_combines_filters_and_includes_both_range_ends(
     assert [record.id for record in found] == [end, start]
 
 
-def test_list_records_filters_by_area_and_issue_key(session: Session, ana: int, support: int):
-    with_area = records.create_record(
-        session, build_input([ana], area_id=support), clock=fixed_clock(NOW)
-    ).id
+def test_list_records_filters_by_issue_key(session: Session, ana: int):
+    records.create_record(session, build_input([ana]), clock=fixed_clock(NOW))
     with_issue = records.create_record(
         session, build_input([ana], issues=[issue("PROJ-9")]), clock=fixed_clock(NOW)
     ).id
 
-    by_area = records.list_records(session, area_id=support)
     by_issue = records.list_records(session, issue_key="proj-9")
 
-    assert [record.id for record in by_area] == [with_area]
     assert [record.id for record in by_issue] == [with_issue]
+
+
+def test_list_records_rejects_the_removed_area_filter(session: Session):
+    with pytest.raises(TypeError, match="area_id"):
+        records.list_records(session, area_id=1)  # type: ignore[call-arg]
+
+
+def test_area_names_helper_was_removed():
+    assert not hasattr(records, "area_names")
 
 
 def test_list_records_pages_of_fifty(session: Session, ana: int):
