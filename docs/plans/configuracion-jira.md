@@ -25,6 +25,11 @@ Las personas del equipo dejan de cargarse a mano. Se traen desde Jira con un bot
 - **Resultado de la prueba manual de la etapa 14 (2026-11-21).** Sincronizar contra el proyecto `LLT` trajo prácticamente todos los usuarios del sitio Jira. `user/assignable/search` devuelve a quien *puede* recibir tickets, y en ese sitio el permiso lo tiene casi todo el mundo. En `LLT` trabajan hoy unas 5 personas. Lo corrigen las etapas 15 y 16 (decisión 9).
 - **Búsqueda de tickets reutilizable.** `JiraClient.search_issues` (`jira/client.py:323-356`) hace `POST /rest/api/3/search/jql`, pagina con `nextPageToken` hasta `MAX_PAGES` (20) páginas de `PAGE_SIZE` (100) y marca `truncated`. Pide `SEARCH_FIELDS`, que ya incluye `assignee`. `_parse_issue` (`:180-198`) guarda solo `accountId` y `displayName` del asignado; `_parse_user` (`:208-219`) sí lee `accountType` y `emailAddress`. `jira/jql.py` ya tiene `RELATIVE_CLAUSE = "{field} >= -{days}d"` y `DATE_FIELDS` (incluye `updated`).
 - **Errores de búsqueda en Sincronizar.** La ruta (`routes_settings.py:250-275`) atrapa `JiraError` y muestra `error_text(classify_error(...))`. Un `400` de Jira (por ejemplo, un proyecto inexistente en la JQL) sale como `JIRA_STATE_INVALID_JQL` ("La JQL no es válida: <detalle de Jira>").
+- **Estado de la conexión en Configuración (pedido del usuario del 2026-11-21: "Borra eso de JQL válida y probar conexión, no tiene sentido").** La sección Jira de `settings.html:11-25` muestra un párrafo con el estado (`JIRA_NOT_CONFIGURED_TEXT`, `JIRA_STATE_UNCHECKED`, `JIRA_STATE_VALID`, `JIRA_STATE_INVALID_JQL` o el detalle del error) y el botón **Probar conexión** (`TEST_CONNECTION_BUTTON`, `POST /settings/jira/test`, `test_jira_connection` en `routes_settings.py:241-247`). El estado sale de `app.state.jira_connection`: `app.py:57-68` lo inicia con `initial_connection` y el `lifespan` lo recalcula con `check_connection` (valida la JQL base con `client.validate_jql`). Según `grep`, el **único** consumidor de ese estado es `_render_settings` (`routes_settings.py:194-195`).
+  - Del módulo `jira/connection.py` solo `error_text` lo usan otras pantallas (Incidencias, Estadísticas y Sincronizar). `ConnectionState`, `JiraConnection`, `initial_connection`, `check_connection` y `ERROR_SEPARATOR` solo sirven al estado.
+  - `JIRA_STATE_INVALID_JQL` y `JIRA_QUERY_UNKNOWN_TEXT` los usa `error_text`, así que se quedan. `JIRA_STATE_UNCHECKED`, `JIRA_STATE_VALID` y `TEST_CONNECTION_BUTTON` solo los usa `settings.html`.
+  - `JiraClient.validate_jql` (`jira/client.py:389-425`, con `JqlValidation` y `PARSE_PATH`) solo lo llama `check_connection`. Al retirar el chequeo queda sin uso en `src`; también `FALLBACK_PARSE_STATUSES`, `VALIDATION_MODE`, `PROBE_FIELDS`, `PROBE_PAGE_SIZE` y el parámetro `accepted` de `_request` (`:285-314`), que solo usa `validate_jql`. Lo retira la etapa 19 (decisión 10).
+  - Contrato documentado: `AGENTS.md` "Jira" ("Al arrancar se valida la JQL base; un fallo no detiene la app") y "Estructura" (`connection.py (estado de la conexión)`), `README.md:131-134` y `docs/architecture/radar-equipo.md:125, 311`.
 - **Cobertura actual:** 100 % global.
 - **Lenguaje:** Python (skill `lang-python`). Comandos comunes de todas las etapas:
   - `uv run python -m pytest --cov --cov-branch --cov-report=xml`
@@ -77,6 +82,13 @@ Todas las etapas las respetan. Por eso, las etapas que las aplican en archivos d
      - lee `fields.assignee` de cada ticket con `_parse_user`: sin asignado se ignora; cuenta distinta de `atlassian` (o sin `accountType`) se ignora; `emailAddress` es opcional. Quita duplicados por `accountId` (se queda el primero que aparece).
    - **Por qué `_parse_user` estricto** aunque el encargo diga "si viene": Jira Cloud siempre envía `accountType` en el objeto de usuario, y reutilizar `_parse_user` evita una segunda regla de filtrado. Si en la prueba manual llegaran 0 personas, es lo primero que se revisa (ver Riesgos).
    - **`sync_people` no cambia** (decisión 5): recibe la misma `list[JiraUser]`. Solo cambia la fuente.
+10. **Sección Jira sin estado de conexión** (pedido del usuario del 2026-11-21; retiro del chequeo al arrancar decidido por el orquestador). Etapas 17 y 18.
+    - **Qué queda en pantalla:** el título "Jira", el formulario de **Sincronizar** (siempre visible, como hoy) y sus avisos (`role="alert"` / `role="status"`).
+    - **"Jira no está configurado." se queda**, solo cuando no hay cliente de Jira (`request.app.state.jira_client is None`, el mismo criterio que usa `sync_jira_people`). Por qué: explica de antemano por qué Sincronizar va a fallar y evita un clic inútil. No habla de la JQL ni de una verificación, que es lo que el usuario pidió quitar. Con Jira configurado no se muestra ningún texto de estado.
+    - **Fuera:** el párrafo de estado, "Sin verificar", "JQL válida", el error de la JQL base en Configuración, el botón **Probar conexión** y `POST /settings/jira/test`. La ruta no se reemplaza: un `POST` ahí responde `404`, como cualquier ruta inexistente. El middleware sigue antes del ruteo, así que sin `Origin` sigue siendo `403`.
+    - **Chequeo al arrancar fuera** (etapa 18): `create_app` ya no tiene `lifespan` ni `app.state.jira_connection` y **no hace ninguna petición a Jira al arrancar**. Un error de la JQL base se ve al usarla: Incidencias y Estadísticas ya muestran el detalle de Jira (`error_text`). El rechazo de `ORDER BY` en `config.py` sigue igual, porque no llama a Jira.
+    - **Se quedan:** `connection.error_text` (con su módulo, para no tocar tres importadores), `JIRA_STATE_INVALID_JQL`, `JIRA_QUERY_UNKNOWN_TEXT` y `JIRA_NOT_CONFIGURED_TEXT`. No se renombran (`JIRA_STATE_INVALID_JQL` ya no describe un "estado", pero renombrarlo toca más archivos sin cambiar nada visible).
+    - **`JiraClient.validate_jql` fuera (resuelta por el orquestador el 2026-11-21).** Tras la etapa 18 nadie la llama en `src` (`grep`), y no se deja código muerto. La etapa 19 retira `validate_jql`, `_validate_by_search`, `JqlValidation`, `PARSE_PATH`, `FALLBACK_PARSE_STATUSES`, `VALIDATION_MODE`, `PROBE_FIELDS`, `PROBE_PAGE_SIZE` y el parámetro `accepted` de `_request`. `JiraClient` queda con **dos** métodos públicos, los dos de lectura: `search_issues` y `list_project_assignees`. `tests/jira_fakes.py` saca `jql/parse` de la lista blanca, así que cualquier llamada futura a ese endpoint rompe las pruebas. `JiraQueryError` se queda (la usan la búsqueda, Sincronizar y `error_text`).
 
 ## Tandas
 
@@ -94,6 +106,9 @@ Todas las etapas las respetan. Por eso, las etapas que las aplican en archivos d
 | 10 | 14 | Va sola: pide una revisión visual manual de la grilla y una prueba manual de Sincronizar contra el Jira real del usuario. |
 | 11 | 15 | Va sola por el tope de tamaño: con la etapa 16 suma 11 archivos. Además cambia una regla de seguridad (JQL), que conviene revisar aislada. |
 | 12 | 16 | Va sola: pide la prueba manual del usuario contra `LLT` (y cierra la revisión visual pendiente de la etapa 14). |
+| 13 | 17 | Va sola: pide revisión visual manual (la final de la grilla y la sección Jira, junto con la de la etapa 16, en la misma sesión del usuario). Además, con la etapa 18 suma 10 archivos. |
+| 14 | 18 | Va sola: retira lo que la etapa 17 deja sin consumidor, así que su revisión depende de que la 17 esté aprobada. |
+| 15 | 19 | Va sola: retira lo que la etapa 18 deja sin uso, así que su revisión depende de que la 18 esté aprobada. Son 7 archivos. |
 
 Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pruebas, `README.md` y `AGENTS.md` incluidos) y unas 600 líneas cambiadas.
 
@@ -753,7 +768,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `AGENTS.md` ("Jira" y "Configuración") describe la regla nueva de la clave en la JQL y el método. La arquitectura describe la fuente nueva y marca como descartada la hipótesis de asignables.
 
 ### Etapa 16 — Sincronizar usa las personas asignadas y se retira la fuente vieja (con prueba manual)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 12
 **Depende de:** etapa 15 aprobada (usa `list_project_assignees`).
 
@@ -810,6 +825,153 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - El usuario aprueba la prueba manual contra `LLT` (unas 5 personas) y la revisión visual de la grilla. Con eso se cierran las pruebas manuales de la etapa 14.
 - Documentación al día: `README.md` ("Sincronizar personas" y la fila `JIRA_PROJECT`), `.env.example` y `AGENTS.md` ("Jira") describen la fuente nueva y los tres métodos.
 
+### Etapa 17 — Sección Jira de Configuración sin estado ni "Probar conexión" (con revisión visual)
+**Estado:** ⬜ Pendiente
+**Tanda:** 13
+**Depende de:** etapa 16 aprobada (toca el mismo `routes_settings.py` y las mismas pruebas web).
+
+**Qué vamos a hacer:** dejamos la sección Jira de Configuración con el título, el botón **Sincronizar** y sus avisos (decisión 10). Quitamos el párrafo de estado y el botón **Probar conexión**, y borramos la ruta `POST /settings/jira/test`. "Jira no está configurado." se queda solo cuando no hay cliente de Jira. El chequeo al arrancar sigue corriendo en esta etapa, pero ya no se muestra en ningún lado: lo retira la etapa 18.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/templates/settings.html` — la sección Jira queda con `<h2>`, `{% if not jira_configured %}<p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>{% endif %}` y el formulario de Sincronizar. Fuera el párrafo de estado y el formulario de `/settings/jira/test`.
+- `src/radar_equipo/web/routes_settings.py` — fuera `test_jira_connection` y el import de `check_connection` y `ConnectionState`. `_render_settings` pasa `jira_configured` (`request.app.state.jira_client is not None`) en vez de `jira` y `states`; docstring al día.
+- `src/radar_equipo/web/ui_messages.py` — fuera `JIRA_STATE_UNCHECKED`, `JIRA_STATE_VALID` y `TEST_CONNECTION_BUTTON` (cada una se confirma sin uso con `grep`). `JIRA_STATE_INVALID_JQL` se queda (la usa `error_text`).
+- `tests/web/test_settings_jira_web.py` — se borran las pruebas que miran el estado en Configuración (`..._shows_unchecked`, los `test_lifespan_with_...` que buscan textos en `/settings` y los dos `test_test_connection_*` que esperan `303`); casos nuevos.
+- `tests/web/test_incidents_web.py` — `test_lifespan_with_an_invalid_jql_still_serves_the_app` ya no espera el error en `/settings`: espera que no aparezca.
+- `README.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `README.md` — sección de Jira (`:131-134`): fuera los estados (*Sin verificar*, *JQL válida*, el error) y el botón **Probar conexión**. Queda: "Al arrancar, la aplicación valida la JQL base con Jira; si falla, sigue funcionando. Si faltan las variables de Jira, la sección **Jira** de **Configuración** lo indica." (la primera frase la quita la etapa 18).
+- `AGENTS.md` — sin cambios de documentación: no menciona el estado, el botón ni la ruta; "Al arrancar se valida la JQL base" y `connection.py (estado de la conexión)` siguen siendo ciertos hasta la etapa 18.
+- `docs/architecture/radar-equipo.md` — sin cambios: no describe la pantalla de estado ni el botón (`grep "Probar\|Sin verificar"` vacío).
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: funcionales web (`TestClient` + `FakeJira` sobre `httpx.MockTransport`). Revisión visual manual del usuario.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `GET /settings` con Jira configurado → `200`, contiene `<h2>Jira</h2>` y el formulario `SYNC_FORM`; **no** contiene "Sin verificar", "JQL válida", "Probar conexión", `action="/settings/jira/test"` ni "Jira no está configurado.".
+  - `GET /settings` dentro del `lifespan` (`with new_jira_client() as client`), parametrizada por la respuesta de `jql/parse`: válida, con errores (`JQL_ERROR_TEXT`), `401` y `503` → `200` y la página no contiene "JQL válida", "La JQL no es válida", `JQL_ERROR_TEXT`, `AUTH_TEXT`, `UNAVAILABLE_TEXT` ni el token.
+  - `GET /settings` sin Jira configurado → `200`, "Jira no está configurado." aparece **una vez** y el formulario de Sincronizar sigue ahí.
+  - `POST /settings/jira/test` con `Origin` válido → `404`, `fake_jira.requests == []` y la tabla `person` sin cambios (mismo `catalog.list_people` antes y después).
+  - `POST /settings/jira/test` sin `Origin` → `403` y ninguna petición (la prueba existente `test_test_connection_without_origin_is_forbidden` se conserva tal cual: es de caracterización del middleware y pasa desde el inicio).
+  - `GET /settings/jira/test` → `404` (no queda ninguna ruta en ese camino).
+  - Sincronizar sigue igual: todas las pruebas `test_sync_*` existentes pasan sin cambios. Caso nuevo: tras un `POST /settings/jira/sync` correcto, la respuesta tiene el aviso `role="status"` y no contiene "JQL válida" ni "Sin verificar".
+  - Incidencias: con `jql/parse` devolviendo errores, dentro del `lifespan`, `/settings` y `/records/new` responden `200` y `/settings` **no** contiene `JQL_ERROR_TEXT`.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `grep -rn "JIRA_STATE_UNCHECKED\|JIRA_STATE_VALID\|TEST_CONNECTION_BUTTON\|jira/test\|test_jira_connection" src` no devuelve nada.
+- **Revisión visual manual del usuario (final).** Se hace al aprobarse esta etapa, **en la misma sesión** que la prueba manual de la etapa 16 (Sincronizar contra `LLT` y revisión visual de la grilla), para no pedirle dos sesiones. `uv run radar-equipo`, abrir `/settings` en escritorio y a 375 px, en tema claro y oscuro: la sección Jira muestra solo el título y **Sincronizar personas desde Jira**; al pulsarlo aparece el aviso de resultado. Con las variables de Jira vacías, aparece "Jira no está configurado." sobre el botón.
+
+**Lista para aprobar cuando:**
+- `/settings` no muestra el estado de la conexión ni el botón **Probar conexión** en ningún caso (configurado, no configurado, JQL válida o con error al arrancar).
+- "Jira no está configurado." aparece solo sin cliente de Jira y una sola vez en un `GET`.
+- `POST /settings/jira/test` responde `404` sin peticiones a Jira ni cambios en la base; sin `Origin`, `403`. `HostOriginMiddleware` y `security.py` no aparecen en el diff.
+- Las pruebas de Sincronizar existentes pasan sin cambios.
+- No quedan `JIRA_STATE_UNCHECKED`, `JIRA_STATE_VALID`, `TEST_CONNECTION_BUTTON` ni `test_jira_connection` en `src`.
+- El usuario aprueba la revisión visual (sección Jira y grilla), junto con la prueba manual de la etapa 16.
+- Documentación al día: `README.md` ya no menciona *Sin verificar*, *JQL válida* ni **Probar conexión**; `AGENTS.md` y la arquitectura, sin cambios de documentación (no describían esa pantalla).
+
+### Etapa 18 — Fuera el chequeo de Jira al arrancar
+**Estado:** ⬜ Pendiente
+**Tanda:** 14
+**Depende de:** etapa 17 aprobada (retira lo que la 17 deja sin consumidor).
+
+**Qué vamos a hacer:** quitamos el chequeo de la JQL base al arrancar, que tras la etapa 17 ya no se ve en ningún lado (decisión 10). `create_app` deja de tener `lifespan` y `app.state.jira_connection`, y al arrancar no hace ninguna petición a Jira. De `jira/connection.py` queda solo `error_text`, que usan Incidencias, Estadísticas y Sincronizar. `JiraClient.validate_jql` no se toca: la retira la etapa 19.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/app.py` — fuera `lifespan`, `asynccontextmanager`, `AsyncIterator`, `run_in_threadpool`, el import de `jira.connection` y `app.state.jira_connection`. Docstring de `create_app` sin "On startup… the base JQL is validated".
+- `src/radar_equipo/jira/connection.py` — fuera `ConnectionState`, `JiraConnection`, `initial_connection`, `check_connection`, `ERROR_SEPARATOR` y los imports que quedan sin uso (`StrEnum`, `BaseModel`, `Settings`, `JiraClient`, `JiraError`, `JiraQueryError`, `classify_error`, `failure_message`), cada uno confirmado con `grep`. Docstring del módulo: "Spanish texts shown for Jira failures."
+- `tests/web/test_settings_jira_web.py` — la prueba parametrizada de la etapa 17 sobre el `lifespan` pasa a comprobar cero peticiones; fuera las constantes que quedan sin uso (`PARSE_PATH`, `VALID_TEXT`, `UNCHECKED_TEXT`, etc.).
+- `tests/web/test_incidents_web.py` — `test_lifespan_with_an_invalid_jql_still_serves_the_app` pasa a "el arranque no llama a Jira": `fake_jira.count(PARSE_PATH) == 0`.
+- `README.md`, `AGENTS.md`, `docs/architecture/radar-equipo.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `README.md` — sección de Jira (`:131`): se cambia "Al arrancar, la aplicación valida la JQL base con Jira…" por "La aplicación no consulta Jira al arrancar. Si la JQL base tiene un error, **Incidencias Jira** y **Estadísticas** muestran el detalle de Jira; el resto sigue funcionando."
+- `AGENTS.md`:
+  - "Estructura": `connection.py (estado de la conexión)` → `connection.py (texto de los fallos de Jira)`.
+  - "Jira": "Al arrancar se valida la JQL base; un fallo no detiene la app." → "El arranque no llama a Jira (sin `lifespan`); un error de la JQL base se muestra al consultarla (`connection.error_text`)." Líneas de 100 columnas como máximo.
+- `docs/architecture/radar-equipo.md`:
+  - `:125`: "Además, la valida contra Jira…" → no se valida contra Jira al arrancar; un error de la JQL base aparece al consultarla, con el detalle de Jira, en Incidencias y Estadísticas, y el resto de la app sigue funcionando.
+  - `:311` (Riesgos): "Validación al arrancar, rechazo de `ORDER BY`…" → "Rechazo de `ORDER BY` al arrancar, error de Jira visible al consultar y tope de páginas con aviso."
+  - `:163` (`validar_jql()`) y `:347` (endpoint `jql/parse`) los cambia la etapa 19.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: funcionales web y unitarias (atributos del módulo y de `app.state`).
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - Con Jira configurado, `with new_jira_client() as client: client.get("/settings")` → `fake_jira.requests == []` (cero peticiones al crear la app y al correr el arranque). Parametrizada con `jql/parse` válida, con errores, `401` y `503`: en los cuatro casos, cero peticiones y `200`.
+  - Incidencias: con `jql/parse` devolviendo errores, dentro del arranque, `/settings` y `/records/new` responden `200` y `fake_jira.count(PARSE_PATH) == 0`.
+  - `create_app(...)` con Jira configurado → `not hasattr(app.state, "jira_connection")`.
+  - `jira.connection` no tiene `ConnectionState`, `JiraConnection`, `initial_connection`, `check_connection` ni `ERROR_SEPARATOR` (parametrizada con `hasattr`); `error_text` sigue existiendo.
+  - `error_text` sin cambios: las pruebas existentes de Incidencias (`La JQL no es válida: …`, "Jira rechazó la consulta sin dar detalles."), Estadísticas y Sincronizar (`401`, `400`, `503`) siguen pasando y cubren sus tres ramas.
+  - Sin Jira configurado: el arranque no hace peticiones (prueba existente `test_lifespan_without_jira_makes_no_request`, se conserva).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas; `connection.py` sigue al 100 % solo con las pruebas de Incidencias, Estadísticas y Sincronizar.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `grep -rn "check_connection\|initial_connection\|ConnectionState\|JiraConnection\|jira_connection\|lifespan" src` no devuelve nada.
+- `grep -rn "validate_jql" src` muestra solo la definición en `jira/client.py` (la retira la etapa 19).
+
+**Lista para aprobar cuando:**
+- Crear la app y correr su arranque con Jira configurado no hace ninguna petición a Jira (`fake_jira.requests == []`).
+- `jira/connection.py` contiene solo `error_text` (y sus imports); Incidencias, Estadísticas y Sincronizar muestran los mismos textos de error que antes.
+- `app.py` no tiene `lifespan` ni `app.state.jira_connection`; el resto de `create_app` (middleware, routers, cliente real si Jira está configurado) no cambia. `security.py` no aparece en el diff.
+- `JiraClient` no cambia en esta etapa (`jira/client.py` no aparece en el diff).
+- Documentación al día: `README.md` (Jira), `AGENTS.md` ("Estructura" y "Jira") y la arquitectura (`:125`, `:311`) dicen que el arranque no llama a Jira y que el error de la JQL base se ve al consultarla.
+
+### Etapa 19 — Fuera `JiraClient.validate_jql` y lo que solo usaba ella
+**Estado:** ⬜ Pendiente
+**Tanda:** 15
+**Depende de:** etapa 18 aprobada (es la que deja `validate_jql` sin llamadas en `src`).
+
+**Qué vamos a hacer:** retiramos del cliente de Jira la validación de JQL, que tras la etapa 18 ya nadie usa (decisión 10). Sale `validate_jql` con todo lo que solo existía para ella. `JiraClient` queda con dos métodos públicos de lectura, `search_issues` y `list_project_assignees`. Los dobles de prueba dejan de aceptar `jql/parse`.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/client.py` — fuera `validate_jql`, `_validate_by_search`, `JqlValidation`, `PARSE_PATH`, `FALLBACK_PARSE_STATUSES`, `VALIDATION_MODE`, `PROBE_FIELDS` y `PROBE_PAGE_SIZE`. `_request` pierde el parámetro `accepted` (solo lo pasaba `validate_jql`): la condición queda en `response.is_success` y el docstring se actualiza. Antes de borrar cada símbolo se confirma con `grep -rn <símbolo> src` que su único uso es el que se retira. Docstring del módulo/clase al día si nombra la validación.
+- `tests/unit/test_jira_client.py` — fuera las 6 pruebas `test_validate_jql_*`, `PARSE_PATH` y `("POST", PARSE_PATH)` de `ALLOWED`; `PUBLIC_METHODS = {"search_issues", "list_project_assignees"}`; casos nuevos.
+- `tests/jira_fakes.py` — fuera `PARSE_PATH` de `JIRA_ROUTES` (queda solo `SEARCH_PATH`), `VALID_PARSE_BODY`, `parse_status` y `parse_body`. `FakeJira.__call__` responde solo a la búsqueda.
+- `tests/web/test_settings_jira_web.py` — la prueba de arranque sin peticiones de la etapa 18 deja de parametrizarse por respuestas de `jql/parse`; fuera las constantes que quedan sin uso.
+- `tests/web/test_incidents_web.py` — fuera `PARSE_PATH` y los `parse_*`; la prueba de arranque comprueba `fake_jira.requests == []` y `test_screens_work_when_jira_is_down` solo configura `search_status`.
+- `AGENTS.md`, `docs/architecture/radar-equipo.md` — ver Documentación.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Jira": "`JiraClient` expone únicamente `search_issues`, `validate_jql` y `list_project_assignees`" → "expone únicamente `search_issues` y `list_project_assignees`" (líneas de 100 columnas como máximo).
+- `docs/architecture/radar-equipo.md`:
+  - `:163` ("Solo lectura por diseño"): "El cliente expone solo `buscar_tickets()` y `listar_asignados_del_proyecto()`".
+  - `:347` (preguntas abiertas): fuera "Endpoint de validación de JQL de Jira Cloud (`/rest/api/3/jql/parse`)…", porque la app ya no lo usa.
+- `README.md` — sin cambios de documentación: no menciona `validate_jql` ni `jql/parse` (`grep -n "parse\|validate" README.md` vacío); lo que dice del arranque ya lo dejó al día la etapa 18.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias del cliente y funcionales web (`TestClient` + `FakeJira`).
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `PUBLIC_METHODS == {"search_issues", "list_project_assignees"}`, comparado con los métodos públicos reales de `JiraClient` (prueba existente, con el conjunto nuevo; falla en el rojo porque `validate_jql` existe).
+  - `not hasattr(JiraClient, name)` para `validate_jql` y `_validate_by_search`, y `not hasattr(client_module, name)` para `JqlValidation`, `PARSE_PATH`, `FALLBACK_PARSE_STATUSES`, `VALIDATION_MODE`, `PROBE_FIELDS` y `PROBE_PAGE_SIZE` (parametrizada; un id por símbolo).
+  - `"accepted" not in inspect.signature(JiraClient._request).parameters`.
+  - `FakeJira` (de `tests/jira_fakes.py`) ante una petición a `/rest/api/3/jql/parse` → `AssertionError` por la lista blanca (`pytest.raises`).
+  - El `FakeJira` de `test_jira_client.py` ante `POST /rest/api/3/jql/parse` → falla por la lista `ALLOWED` (mismo patrón que la prueba existente de rutas no permitidas).
+  - Sin cambio de comportamiento en la búsqueda: las pruebas existentes de `search_issues` y `list_project_assignees` (`404` → `JiraUnavailableError`, `400` → `JiraQueryError`, `401`, `429`, `5xx`, paginación) pasan sin tocarse. Sirven de caracterización del `_request` sin `accepted`.
+  - Arranque con Jira configurado → `fake_jira.requests == []` (sin configurar `parse_*`); Incidencias, Estadísticas y Sincronizar siguen pasando.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas; la global se mantiene en 100 %.
+
+**Cómo lo comprobamos:**
+- Comandos comunes.
+- `grep -rn "validate_jql\|_validate_by_search\|JqlValidation\|PARSE_PATH\|jql/parse\|FALLBACK_PARSE\|VALIDATION_MODE\|PROBE_\|parse_status\|parse_body\|accepted" src tests` no devuelve nada.
+- `grep -n "validate_jql\|validar_jql\|jql/parse" AGENTS.md README.md docs/architecture/radar-equipo.md` no devuelve nada.
+
+**Lista para aprobar cuando:**
+- `JiraClient` tiene exactamente dos métodos públicos, `search_issues` y `list_project_assignees`, los dos de lectura; no se agregó ningún método.
+- No quedan en `src` ni en `tests` `validate_jql`, `_validate_by_search`, `JqlValidation`, `PARSE_PATH`, `FALLBACK_PARSE_STATUSES`, `VALIDATION_MODE`, `PROBE_FIELDS`, `PROBE_PAGE_SIZE`, el parámetro `accepted` de `_request` ni la ruta `jql/parse` en `JIRA_ROUTES` o `ALLOWED`.
+- Las pruebas de `search_issues` y `list_project_assignees` pasan sin modificarse (`git diff` no las toca), así que la búsqueda, los reintentos y los errores no cambian.
+- `JiraQueryError`, `error_text` y los textos de error de Incidencias, Estadísticas y Sincronizar no cambian.
+- `security.py`, `app.py` y `routes_*.py` no aparecen en el diff.
+- Documentación al día: `AGENTS.md` ("Jira") y la arquitectura ("Solo lectura por diseño" y preguntas abiertas) nombran solo los dos métodos y ya no mencionan `jql/parse`; `README.md`, sin cambios de documentación (no lo mencionaba).
+
 ## Riesgos y cosas a vigilar
 
 - **Cambio del contrato de la fase 2** (`PeriodSummary` sin `stats.areas` ni `records[].area`) → la etapa 2 actualiza la arquitectura, `AGENTS.md` y el README en la misma revisión. Hoy no hay consumidores en el código (la fase 2 no existe), pero un JSON descargado antes ya no coincide con el nuevo. Lo dejamos dicho en la arquitectura.
@@ -829,8 +991,12 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - **Personas que salen del proyecto** → no se tocan y pueden seguir activas; el usuario las desactiva en la grilla. Es lo pedido: no se borra por la FK con registros.
 - **Regla de choques de nombre** → produce nombres con sufijo como `"Ana Gómez (abc123)"`. Es estable entre sincronizaciones, pero si el nombre base se libera, la siguiente sincronización quita el sufijo. Lo aceptamos: el `accountId` es la identidad y el nombre es solo una etiqueta.
 - **Clave de proyecto de más de 10 caracteres** → Jira Cloud limita la clave a 10. Si el sitio del usuario tuviera una más larga, se amplía `PROJECT_KEY_PATTERN` en un solo lugar.
+- **Un error de la JQL base ya no avisa al arrancar** (etapas 17 y 18) → se ve recién al abrir Incidencias o Estadísticas, que ya muestran el detalle de Jira en español. Es lo que pidió el usuario: el aviso en Configuración no le servía. El rechazo de `ORDER BY` al arrancar no cambia.
+- **`_request` sin `accepted`** (etapa 19) → es un cambio en el camino común de todas las peticiones. Lo cubren sin cambios las pruebas existentes de la búsqueda (`404`, `400`, `401`, `429`, `5xx`); el revisor comprueba que esas pruebas no aparecen en el diff.
+- **Cobertura de `error_text` al borrar las pruebas del arranque** (etapa 18) → sus tres ramas (credenciales, consulta con y sin detalle, Jira caído) ya las cubren las pruebas de Incidencias, Estadísticas y Sincronizar. El `test-reviewer` lo confirma con el reporte de cobertura de `connection.py`.
+- **"Jira no está configurado." dos veces tras un Sincronizar sin Jira** (el aviso `role="alert"` y la nota de la sección) → pasa también hoy. Lo aceptamos: es la misma frase y el `422` la explica. Si molesta en la revisión visual, la nota se oculta cuando hay `error`.
 - **Rama sobre un PR sin merge** (`feature/mejoras-visuales`, PR #2) → si el PR #2 cambia antes del merge, se trae con `git merge` (sin `rebase`, para no reescribir los commits 🔴/🟢). Recomendamos hacer el merge del PR #2 a `main` antes de abrir el PR de esta rama y apuntarlo a `main`.
-- **Tamaño del trabajo** (14 etapas, 10 tandas; desde el 2026-11-21, 16 etapas y 12 tandas) → el orden permite cortar después de la tanda 5 (áreas fuera) o de la 8 (sincronización funcionando) con la app sana. Tras la prueba manual de la etapa 14, la sincronización solo queda útil al aprobarse la tanda 12.
+- **Tamaño del trabajo** (14 etapas, 10 tandas; desde el 2026-11-21, 16 etapas y 12 tandas) → el orden permite cortar después de la tanda 5 (áreas fuera) o de la 8 (sincronización funcionando) con la app sana. Tras la prueba manual de la etapa 14, la sincronización solo queda útil al aprobarse la tanda 12. Desde el pedido de la etapa 17: 19 etapas y 15 tandas.
 
 ## Fuera de alcance
 
@@ -845,6 +1011,9 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Hacer configurable la ventana de 90 días por variable de entorno (es una constante; se cambia en el código si hace falta).
 - Borrar o limpiar las personas que creó la sincronización con la fuente vieja (ver la decisión pendiente en Riesgos).
 - Filtrar por cuentas desactivadas en Jira o sumar a quienes solo comentan o reportan tickets.
+- Reemplazar "Probar conexión" por otra verificación de Jira en Configuración.
+- Renombrar `jira/connection.py` o `JIRA_STATE_INVALID_JQL` (etapas 17 y 18): solo cambiaría nombres.
+- Validar la JQL base contra Jira por otro camino (al arrancar o con un botón); tras la etapa 19 no hay código que lo haga.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
@@ -860,3 +1029,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 9 (E12, E13) · base `7ba8458` · E12 APROBADA (reviewer 0.88, test-reviewer 0.93) · E13 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E10 (`f4fe5fc`, `40f211a`, `9676258`, `17916c1`). Desvíos aceptados respecto del plan: E12 borró `Settings.jira_sync_ready` (descrita en la etapa 7; quedó sin uso porque la ruta da dos avisos distintos) y quitó los helpers genéricos de `catalog.py` (`_get_entry` → `_get_person`, sin `_list_entries` ni `_ensure_name_is_free`). Menores: mutantes sobrevivientes en `people_grid` (sin `casefold` en `_account_key`; sin el orden previo por nombre); docstring de desempate por id en `desc`.
 - Tanda 10 (E14) · base `baac74b` · 2 iteraciones · E14 APROBADA tras 1 rechazo (T-02/T-04; final reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E13 (`2edba11`, `d5f8d35`, `e0e517f`). Prueba manual del usuario: Sincronizar trajo casi todos los usuarios del sitio (hipótesis de la decisión 4 descartada); se agregaron E15 y E16 (`f637833`). Menor pendiente: `hx-push-url` + parcial con `HX-History-Restore-Request` (preexistente, a revisar en la prueba visual).
 - Tanda 11 (E15) · base `409d366` · E15 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: sin prueba de "primera aparición gana" ni de `maxResults` en `list_project_assignees`; `_search_pages` sin `Raises:`; el 90 repetido en AGENTS y arquitectura; línea 58 de AGENTS larga.
+- Tanda 12 (E16) · base `158d8bd` · E16 APROBADA por revisores (reviewer 0.90, test-reviewer 0.95); prueba manual contra LLT pendiente, junto con la revisión visual tras E17 · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E15 (`92f385c`, `2e174b1`). Menores: línea de 131 columnas en `.env.example`; el criterio "grep assignable vacío en tests" contradice las pruebas de ausencia que pide el mismo plan. Plan extendido con E17, E18 y E19 a pedido del usuario.
