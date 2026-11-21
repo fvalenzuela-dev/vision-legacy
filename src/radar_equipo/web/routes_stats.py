@@ -19,6 +19,7 @@ from radar_equipo.web import csv_export, ui_messages
 from radar_equipo.web.deps import get_clock, get_incident_service, get_session
 from radar_equipo.web.routes_incidents import (
     DEFAULT_FILTER,
+    FILTER_OPTION_LABELS,
     JiraRequestError,
     parse_selection,
 )
@@ -340,6 +341,7 @@ def _context(
     return {
         "jira_filter": jira_filter,
         "jira_filters": list(JiraFilter),
+        "filter_labels": FILTER_OPTION_LABELS,
         "jira_counts": jira_counts,
         "summary_url": _summary_url(report, jira_filter) if report else "",
         "report": report,

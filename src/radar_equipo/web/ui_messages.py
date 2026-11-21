@@ -151,13 +151,6 @@ FILTER_LABEL_WEEK = "Últimos 7 días"
 FILTER_LABEL_MONTH = "Últimos 30 días"
 FILTER_LABEL_YEAR = "Últimos 365 días"
 FILTER_LABEL_RANGE = "Del {date_from} al {date_to}"
-FILTER_LABELS = {
-    "open": FILTER_LABEL_OPEN,
-    "week": FILTER_LABEL_WEEK,
-    "month": FILTER_LABEL_MONTH,
-    "year": FILTER_LABEL_YEAR,
-    "range": "Rango de fechas",
-}
 
 STALE_WARNING = "Datos del {fetched_at}; Jira no respondió."
 TRUNCATED_WARNING = "Se alcanzó el tope de {max_tickets} tickets; es posible que falten resultados."
@@ -173,6 +166,7 @@ JIRA_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S.%f%z"
 REGISTER_TIME_LINK = "Registrar tiempo"
 REFRESH_BUTTON = "Refrescar"
 FILTER_FIELD_LABEL = "Filtro"
+FILTER_OPTION_RANGE = "Rango de fechas"
 UNASSIGNED_HEADING = "Sin asignar"
 OUTSIDE_HEADING = "Asignadas a personas fuera del catálogo"
 KEY_HEADING = "Clave"
@@ -192,7 +186,11 @@ USER_SEARCH_LABEL = "Buscar usuario de Jira"
 USER_SEARCH_BUTTON = "Buscar"
 USE_ACCOUNT_BUTTON = "Usar"
 NO_USERS_TEXT = "No se encontraron usuarios."
+USER_QUERY_MAX_LENGTH = 100
 BLANK_USER_QUERY_ERROR = "Escriba un nombre o correo para buscar."
+USER_QUERY_TOO_LONG_ERROR = f"La búsqueda puede tener hasta {USER_QUERY_MAX_LENGTH} caracteres."
+BLANK_JIRA_ACCOUNT_ERROR = "Seleccione un usuario de Jira."
+JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
 SELECT_PERSON_ERROR = "Seleccione una persona."
 
 JIRA_TICKETS_HEADING = "Tickets de Jira por persona"

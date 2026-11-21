@@ -73,13 +73,13 @@
 </form>
 <h2>{{ ui.JIRA_HEADING }}</h2>
 <p>
-  {% if jira.state.value == 'not_configured' %}{{ ui.JIRA_NOT_CONFIGURED_TEXT }}
-  {% elif jira.state.value == 'unchecked' %}{{ ui.JIRA_STATE_UNCHECKED }}
-  {% elif jira.state.value == 'valid' %}{{ ui.JIRA_STATE_VALID }}
-  {% elif jira.state.value == 'invalid_jql' %}{{ ui.JIRA_STATE_INVALID_JQL.format(details=jira.detail) }}
+  {% if jira.state == states.NOT_CONFIGURED %}{{ ui.JIRA_NOT_CONFIGURED_TEXT }}
+  {% elif jira.state == states.UNCHECKED %}{{ ui.JIRA_STATE_UNCHECKED }}
+  {% elif jira.state == states.VALID %}{{ ui.JIRA_STATE_VALID }}
+  {% elif jira.state == states.INVALID_JQL %}{{ ui.JIRA_STATE_INVALID_JQL.format(details=jira.detail) }}
   {% else %}{{ jira.detail }}{% endif %}
 </p>
-{% if jira.state.value != 'not_configured' %}
+{% if jira.state != states.NOT_CONFIGURED %}
 <form method="post" action="/settings/jira/test">
   <button type="submit">{{ ui.TEST_CONNECTION_BUTTON }}</button>
 </form>
@@ -91,7 +91,7 @@
       {% endfor %}
     </select>
   </label>
-  <input name="query" placeholder="{{ ui.USER_SEARCH_LABEL }}" aria-label="{{ ui.USER_SEARCH_LABEL }}" maxlength="100" required>
+  <input name="query" placeholder="{{ ui.USER_SEARCH_LABEL }}" aria-label="{{ ui.USER_SEARCH_LABEL }}" maxlength="{{ user_query_max_length }}" required>
   <button type="submit">{{ ui.USER_SEARCH_BUTTON }}</button>
 </form>
 {% if jira_users is not none %}

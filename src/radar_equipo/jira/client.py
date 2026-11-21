@@ -68,7 +68,10 @@ class JiraAuthError(JiraError):
 
 
 class JiraQueryError(JiraError):
-    """Raised when Jira rejects the query (``400``); ``messages`` carries Jira's explanations."""
+    """Raised when Jira rejects the query (``400``).
+
+    ``messages`` carries Jira's explanations and ``details`` joins them into one text.
+    """
 
     def __init__(self, messages: tuple[str, ...]) -> None:
         """Build the error from the messages reported by Jira.
@@ -82,6 +85,7 @@ class JiraQueryError(JiraError):
         )
         super().__init__(text)
         self.messages = messages
+        self.details = details
 
 
 class JiraUnavailableError(JiraError):

@@ -14,7 +14,7 @@ from radar_equipo.jira.incidents import (
     IncidentsView,
     local_time_text,
 )
-from radar_equipo.jira.jql import JiraFilter
+from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import ui_messages
 from radar_equipo.web.deps import get_incident_service
 from radar_equipo.web.routes_records import optional_date
@@ -25,6 +25,7 @@ REFRESH_PATH = f"{INCIDENTS_PATH}/refresh"
 INCIDENTS_TEMPLATE = "incidents.html"
 DEFAULT_FILTER = JiraFilter.OPEN.value
 MISSING_VALUE = ""
+FILTER_OPTION_LABELS = {**LABELS, JiraFilter.RANGE: ui_messages.FILTER_OPTION_RANGE}
 
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
@@ -129,6 +130,8 @@ def _render(
         "from_value": raw_from,
         "to_value": raw_to,
         "filters": list(JiraFilter),
+        "filter_labels": FILTER_OPTION_LABELS,
+        "has_data": view is not None and view.status is IncidentsStatus.OK,
         "range_value": JiraFilter.RANGE.value,
         "incidents_path": INCIDENTS_PATH,
         "refresh_path": REFRESH_PATH,

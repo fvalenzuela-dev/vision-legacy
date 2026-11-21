@@ -38,7 +38,7 @@
   <label>{{ ui.FILTER_FIELD_LABEL }}
     <select name="filter">
       {% for item in filters %}
-      <option value="{{ item.value }}"{{ ' selected' if item.value == selected_filter else '' }}>{{ ui.FILTER_LABELS[item.value] }}</option>
+      <option value="{{ item.value }}"{{ ' selected' if item.value == selected_filter else '' }}>{{ filter_labels[item] }}</option>
       {% endfor %}
     </select>
   </label>
@@ -51,7 +51,7 @@
 <p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>
 {% elif view %}
 {% for warning in view.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
-{% if view.status.value == 'ok' %}
+{% if has_data %}
 <p>{{ view.label }}{% if updated_at %} · {{ updated_at }}{% endif %}</p>
 <form method="post" action="{{ refresh_path }}">
   <input type="hidden" name="filter" value="{{ selected_filter }}">

@@ -6,10 +6,10 @@ from pydantic import BaseModel
 
 from radar_equipo.config import Settings
 from radar_equipo.jira.client import JiraClient, JiraError, JiraQueryError
-from radar_equipo.jira.incidents import IncidentErrorKind, classify_error
+from radar_equipo.jira.incidents import IncidentErrorKind, classify_error, failure_message
 from radar_equipo.web import ui_messages
 
-DETAIL_SEPARATOR = "; "
+ERROR_SEPARATOR = "; "
 
 
 class ConnectionState(StrEnum):
@@ -42,15 +42,16 @@ def error_text(kind: IncidentErrorKind, message: str | None) -> str:
 
     Args:
         kind: Kind of failure.
-        message: Message of the failure; for query errors it carries Jira's explanation.
+        message: Message of the failure; for query errors it holds only Jira's explanations.
 
     Returns:
         A text safe to show: it never includes credentials.
     """
     if kind is IncidentErrorKind.AUTH:
         return ui_messages.JIRA_AUTH_TEXT
-    if kind is IncidentErrorKind.QUERY and message:
-        return message
+    if kind is IncidentErrorKind.QUERY:
+        details = message or ui_messages.JIRA_QUERY_UNKNOWN_TEXT
+        return ui_messages.JIRA_STATE_INVALID_JQL.format(details=details)
     return ui_messages.JIRA_UNAVAILABLE_TEXT
 
 
@@ -70,12 +71,12 @@ def check_connection(settings: Settings, client: JiraClient | None) -> JiraConne
     try:
         validation = client.validate_jql(base_jql)
     except JiraQueryError as error:
-        details = DETAIL_SEPARATOR.join(error.messages) or str(error)
+        details = error.details or ui_messages.JIRA_QUERY_UNKNOWN_TEXT
         return JiraConnection(state=ConnectionState.INVALID_JQL, detail=details)
     except JiraError as error:
-        detail = error_text(classify_error(error), str(error))
+        detail = error_text(classify_error(error), failure_message(error))
         return JiraConnection(state=ConnectionState.ERROR, detail=detail)
     if validation.valid:
         return JiraConnection(state=ConnectionState.VALID)
-    details = DETAIL_SEPARATOR.join(validation.errors)
+    details = ERROR_SEPARATOR.join(validation.errors)
     return JiraConnection(state=ConnectionState.INVALID_JQL, detail=details)

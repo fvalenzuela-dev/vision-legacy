@@ -21,7 +21,7 @@
   <label>{{ ui.JIRA_FILTER_LABEL }}
     <select name="jira_filter">
       {% for item in jira_filters %}
-      <option value="{{ item.value }}"{{ ' selected' if item.value == jira_filter else '' }}>{{ ui.FILTER_LABELS[item.value] }}</option>
+      <option value="{{ item.value }}"{{ ' selected' if item.value == jira_filter else '' }}>{{ filter_labels[item] }}</option>
       {% endfor %}
     </select>
   </label>

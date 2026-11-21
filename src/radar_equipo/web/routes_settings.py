@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog
 from radar_equipo.jira.client import JiraClient, JiraError, JiraUser
-from radar_equipo.jira.connection import check_connection, error_text
-from radar_equipo.jira.incidents import classify_error
+from radar_equipo.jira.connection import ConnectionState, check_connection, error_text
+from radar_equipo.jira.incidents import classify_error, failure_message
 from radar_equipo.messages import NOT_FOUND_MESSAGE
 from radar_equipo.models import Person
 from radar_equipo.web import ui_messages
@@ -25,7 +25,6 @@ SETTINGS_PATH = "/settings"
 SETTINGS_TEMPLATE = "settings.html"
 DEACTIVATE_ACTION = "deactivate"
 ACTIVATE_ACTION = "activate"
-USER_QUERY_MAX_LENGTH = 100
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 router = APIRouter()
@@ -72,6 +71,8 @@ def _render_settings(
         "areas": catalog.list_areas(session),
         "error": error,
         "jira": request.app.state.jira_connection,
+        "states": ConnectionState,
+        "user_query_max_length": ui_messages.USER_QUERY_MAX_LENGTH,
         "jira_users": jira_users,
         "search_person_id": search_person_id,
         "ui": ui_messages,
@@ -249,14 +250,16 @@ def search_jira_users(
     chosen = _parse_person_id(person_id)
     if client is None:
         return _render_settings(request, session, ui_messages.JIRA_NOT_CONFIGURED_TEXT)
-    if not text or len(text) > USER_QUERY_MAX_LENGTH:
+    if not text:
         return _render_settings(request, session, ui_messages.BLANK_USER_QUERY_ERROR)
+    if len(text) > ui_messages.USER_QUERY_MAX_LENGTH:
+        return _render_settings(request, session, ui_messages.USER_QUERY_TOO_LONG_ERROR)
     if chosen is None:
         return _render_settings(request, session, ui_messages.SELECT_PERSON_ERROR)
     try:
         users = client.search_users(text)
     except JiraError as error:
-        message = error_text(classify_error(error), str(error))
+        message = error_text(classify_error(error), failure_message(error))
         return _render_settings(request, session, message)
     return _render_settings(request, session, jira_users=users, search_person_id=chosen)
 
@@ -272,6 +275,8 @@ def assign_jira_account(
     chosen = _parse_person_id(person_id)
     if chosen is None:
         return _render_settings(request, session, ui_messages.SELECT_PERSON_ERROR)
+    if not account_id.strip():
+        return _render_settings(request, session, ui_messages.BLANK_JIRA_ACCOUNT_ERROR)
     return _apply_change(
         request,
         session,

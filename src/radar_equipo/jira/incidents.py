@@ -107,6 +107,15 @@ def classify_error(error: JiraError) -> IncidentErrorKind:
     return IncidentErrorKind.UNAVAILABLE
 
 
+def failure_message(error: JiraError) -> str:
+    """Return the message to keep and show for a Jira failure.
+
+    For a rejected query it is only Jira's explanation, so the screen can wrap it in Spanish; for
+    other failures it is the backend message.
+    """
+    return error.details if isinstance(error, JiraQueryError) else str(error)
+
+
 def _load_payload(snapshot: JiraSnapshot | None) -> _Payload | None:
     """Return the issues of a successful snapshot, or ``None`` if there is no usable one."""
     if snapshot is None or not snapshot.success or snapshot.issues_json is None:
@@ -233,7 +242,7 @@ class IncidentService:
             view.error_kind = kind
             view.warnings.insert(0, stale_warning)
             return view
-        message = str(error)
+        message = failure_message(error)
         self._save(key, label, final_jql, now, None, message)
         return IncidentsView(
             status=IncidentsStatus.ERROR,
