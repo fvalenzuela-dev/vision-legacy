@@ -185,3 +185,158 @@ def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
         "/stats",
         "/settings",
     ]
+
+
+TABLE_WRAPPER_CLASS = "overflow-auto"
+HTMX_HEADERS = {"HX-Request": "true"}
+SEEDED_DATE = dt.date(2026, 11, 10)
+STATS_PERIOD = {"from": "2026-11-01", "to": "2026-11-30"}
+FILTER_HX_ATTRIBUTES = ("hx-get", "hx-target", "hx-trigger")
+SHORTCUT_COUNT_MIN = 1
+
+
+class ElementTree(HTMLParser):
+    """Record, for every start tag, its attributes and the tag and attributes of its parent."""
+
+    VOID_TAGS = frozenset({"input", "meta", "link", "br", "img", "hr"})
+
+    def __init__(self):
+        super().__init__()
+        self.stack: list[tuple[str, dict]] = []
+        self.elements: list[dict] = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        parent = self.stack[-1] if self.stack else (None, {})
+        self.elements.append(
+            {
+                "tag": tag,
+                "attrs": attributes,
+                "parent": parent,
+                "ancestors": [item for item in self.stack],
+            }
+        )
+        if tag not in self.VOID_TAGS:
+            self.stack.append((tag, attributes))
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                return
+
+
+def parse_elements(html: str, tag: str) -> list[dict]:
+    """Return every element named ``tag`` with its parent and ancestors."""
+    parser = ElementTree()
+    parser.feed(html)
+    return [element for element in parser.elements if element["tag"] == tag]
+
+
+def has_class(attributes: dict, name: str) -> bool:
+    """Whether the ``class`` attribute of an element contains ``name``."""
+    return name in (attributes.get("class") or "").split()
+
+
+def assert_tables_are_wrapped(html: str) -> None:
+    """Check that the page has tables and every one is a direct child of ``overflow-auto``."""
+    tables = parse_elements(html, "table")
+    assert tables
+    for table in tables:
+        parent_tag, parent_attrs = table["parent"]
+        assert parent_tag == "div"
+        assert has_class(parent_attrs, TABLE_WRAPPER_CLASS)
+
+
+def seed_catalog_and_record(session) -> int:
+    """Create a person, an area and a record; return the person id."""
+    ana = catalog.create_person(session, "Ana Pérez")
+    area = catalog.create_area(session, "Soporte")
+    records.create_record(
+        session,
+        records.RecordInput(
+            kind=records.RecordKind.MEETING,
+            date=SEEDED_DATE,
+            duration_min=45,
+            person_ids=[ana.id],
+            area_id=area.id,
+            description="Sync",
+        ),
+    )
+    return ana.id
+
+
+@pytest.mark.parametrize(
+    ("path", "params"),
+    [
+        ("/records", {}),
+        ("/stats", STATS_PERIOD),
+        ("/settings", {}),
+        ("/incidents", {}),
+    ],
+)
+def test_every_table_of_a_page_is_inside_overflow_auto(new_jira_client, session, path, params):
+    seed_catalog_and_record(session)
+
+    response = new_jira_client().get(path, params=params)
+
+    assert response.status_code == 200
+    assert_tables_are_wrapped(response.text)
+
+
+def test_records_htmx_partial_table_is_inside_overflow_auto(new_jira_client, session):
+    seed_catalog_and_record(session)
+
+    response = new_jira_client().get("/records", headers=HTMX_HEADERS)
+
+    assert response.status_code == 200
+    assert_tables_are_wrapped(response.text)
+
+
+def test_stats_member_partial_table_is_inside_overflow_auto(new_jira_client, session):
+    person_id = seed_catalog_and_record(session)
+
+    response = new_jira_client().get(
+        "/stats", params={**STATS_PERIOD, "person_id": str(person_id)}, headers=HTMX_HEADERS
+    )
+
+    assert response.status_code == 200
+    assert_tables_are_wrapped(response.text)
+
+
+def test_duration_shortcuts_are_inside_a_button_group(new_client):
+    client = new_client()
+
+    response = client.get("/records/new")
+
+    shortcuts = [
+        button
+        for button in parse_elements(response.text, "button")
+        if "data-minutes" in button["attrs"]
+    ]
+    assert len(shortcuts) >= SHORTCUT_COUNT_MIN
+    for button in shortcuts:
+        assert button["attrs"]["type"] == "button"
+        group_tag, group_attrs = button["parent"]
+        assert group_attrs.get("role") == "group"
+        assert has_class(group_attrs, "secondary")
+
+
+def test_records_filter_form_groups_its_labels_in_a_grid_and_keeps_htmx(new_client):
+    client = new_client()
+
+    response = client.get("/records")
+
+    form = next(
+        element for element in parse_elements(response.text, "form") if "hx-get" in element["attrs"]
+    )
+    for attribute in FILTER_HX_ATTRIBUTES:
+        assert form["attrs"].get(attribute)
+    labels = [
+        label
+        for label in parse_elements(response.text, "label")
+        if any(tag == "form" and attrs is form["attrs"] for tag, attrs in label["ancestors"])
+    ]
+    assert labels
+    for label in labels:
+        assert has_class(label["parent"][1], "grid")
