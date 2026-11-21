@@ -11,6 +11,8 @@ from radar_equipo.models import Person, RecordPerson
 
 NAME_MAX_LENGTH = 100
 SUFFIX_LENGTH = len(" (abc123)")
+SHORT_ID_LENGTH = 6
+FULL_SUFFIX_FITS_ID_LENGTH = NAME_MAX_LENGTH - len(" ()") - 1
 FAILING_ACCOUNT_ID = "zzz-fails"
 FAIL_TRIGGER_SQL = (
     "CREATE TRIGGER fail_person_insert BEFORE INSERT ON person "
@@ -170,6 +172,33 @@ def test_user_is_skipped_when_every_candidate_name_is_taken(session: Session) ->
     assert session.scalars(select(Person).where(Person.jira_account_id == "xyzabc123")).all() == []
 
 
+def test_full_account_id_suffix_that_just_fits_cuts_the_base_to_one_character(
+    session: Session,
+) -> None:
+    account_id = "k" * (FULL_SUFFIX_FITS_ID_LENGTH - SHORT_ID_LENGTH) + "abc123"
+    add_person(session, "Ana", "other-1")
+    add_person(session, "Ana (abc123)", "other-2")
+
+    people_sync.sync_people(session, [jira_user(account_id, "Ana")])
+
+    name = find(session, account_id).name
+    assert name == f"A ({account_id})"
+    assert len(name) == NAME_MAX_LENGTH
+
+
+def test_full_account_id_suffix_that_does_not_fit_is_discarded_and_the_user_skipped(
+    session: Session,
+) -> None:
+    account_id = "k" * (FULL_SUFFIX_FITS_ID_LENGTH + 1 - SHORT_ID_LENGTH) + "abc123"
+    add_person(session, "Ana", "other-1")
+    add_person(session, "Ana (abc123)", "other-2")
+
+    result = people_sync.sync_people(session, [jira_user(account_id, "Ana")])
+
+    assert result == people_sync.SyncResult(created=0, updated=0, unchanged=0, skipped=1)
+    assert session.scalars(select(Person).where(Person.jira_account_id == account_id)).all() == []
+
+
 def test_name_clash_ignores_case(session: Session) -> None:
     add_person(session, "ana gómez", "other-1")
 
@@ -178,10 +207,13 @@ def test_name_clash_ignores_case(session: Session) -> None:
     assert find(session, "xyzabc123").name == "ANA GÓMEZ (abc123)"
 
 
+@pytest.mark.parametrize("reverse_input", [False, True])
 def test_two_users_with_the_same_name_are_ordered_by_account_id_and_stable(
-    session: Session,
+    session: Session, reverse_input: bool
 ) -> None:
-    users = [jira_user("acc-b-123456", "Ana Gómez"), jira_user("acc-a-654321", "Ana Gómez")]
+    users = [jira_user("acc-a-654321", "Ana Gómez"), jira_user("acc-b-123456", "Ana Gómez")]
+    if reverse_input:
+        users.reverse()
 
     first = people_sync.sync_people(session, users)
     second = people_sync.sync_people(session, users)
@@ -239,7 +271,7 @@ def test_repeated_account_id_in_the_input_is_processed_once(session: Session) ->
     result = people_sync.sync_people(session, users)
 
     assert result == people_sync.SyncResult(created=1, updated=0, unchanged=0, skipped=0)
-    assert len(snapshot(session)) == 1
+    assert [name for name, *_ in snapshot(session)] == ["Ana"]
 
 
 def test_a_failure_in_the_middle_rolls_everything_back(session: Session) -> None:
