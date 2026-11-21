@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from jira_fakes import ASSIGNABLE_USERS_PATH, FakeJira
 from radar_equipo.domain import catalog
+from radar_equipo.models import Person
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -34,6 +35,7 @@ STATUS_ROLE = 'role="status"'
 INACTIVE_TEXT = "Inactiva"
 USER_PAGES = 20
 PAGE_SIZE = 100
+PROJECT = "OPS"
 
 
 def post_form(
@@ -177,6 +179,21 @@ def sync_page(index: int) -> list[dict[str, str]]:
     ]
 
 
+def jira_user(account_id: str, name: str) -> dict[str, str]:
+    return {"accountId": account_id, "displayName": name, "accountType": "atlassian"}
+
+
+def add_person(session: Session, name: str, account_id: str | None = None) -> None:
+    session.add(Person(name=name, jira_account_id=account_id, active=True))
+    session.commit()
+
+
+def block_every_candidate_name(session: Session, name: str, account_id: str) -> None:
+    """Take the plain name and both suffixed names the sync would try for ``account_id``."""
+    for taken in (name, f"{name} ({account_id[-6:]})", f"{name} ({account_id})"):
+        add_person(session, taken)
+
+
 def test_sync_creates_inactive_people_and_reports_the_counts(
     new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
 ):
@@ -193,6 +210,33 @@ def test_sync_creates_inactive_people_and_reports_the_counts(
     assert "Some Bot" not in page
     assert page.count(INACTIVE_TEXT) == 2
     assert fake_jira.count(ASSIGNABLE_USERS_PATH) == 1
+
+
+def test_sync_asks_jira_for_the_configured_project(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    (request,) = fake_jira.requests
+    assert request.url.params["project"] == PROJECT
+
+
+def test_sync_reports_the_updated_and_skipped_counts(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira, session: Session
+):
+    for number in range(3):
+        add_person(session, f"Old {number}", f"acc-old-{number}")
+    block_every_candidate_name(session, "Bea Ruiz", "acc-bea")
+    block_every_candidate_name(session, "Cy Lee", "acc-cyrus")
+    fake_jira.assignable_body = [
+        *(jira_user(f"acc-old-{number}", f"New {number}") for number in range(3)),
+        jira_user("acc-bea", "Bea Ruiz"),
+        jira_user("acc-cyrus", "Cy Lee"),
+    ]
+
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    assert "0 nuevas, 3 actualizadas, 0 sin cambios, 2 omitidas." in response.text
 
 
 def test_syncing_twice_leaves_everything_unchanged(
