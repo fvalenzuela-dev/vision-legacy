@@ -154,7 +154,7 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 - Documentación al día: `AGENTS.md`, "Interfaz", describe `tabs`.
 
 ### Etapa 3 — Incidencias en pestañas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** cambiamos las secciones apiladas de `incidents.html` por `forms.tabs`. La ruta pasa `tab_items` (decisión 2). El panel de persona y el de "Sin asignar" usan `ticket_rows(tab.tickets)`; el de "Otros" dibuja un `<h2>` y su tabla por grupo (decisión 5). La barra de estado, Refrescar, los avisos, "Jira no configurado" y los errores no cambian. Cerramos con una revisión visual del usuario.
@@ -211,6 +211,13 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 - El usuario aprueba la revisión visual (claro, oscuro, 375 px y teclado).
 - Documentación al día: `README.md` describe las pestañas de Incidencias y `AGENTS.md`, "Interfaz", dice de dónde salen.
 
+**Cambios pedidos en la revisión visual (2026-11-21, revisión 1):**
+- **Nombre corto en las pestañas de personas:** solo nombre y apellido. Regla: con 4 o más palabras, la primera y la penúltima; con 3, la primera y la segunda (nombre + dos apellidos); con 2 o menos, tal cual. Solo en las etiquetas de pestañas de personas; "Sin asignar", "Otros", los `<h2>` de "Otros" y el resto de la app no cambian. La regla es una función pura con pruebas unitarias, no lógica en la plantilla.
+- **Sin rango de fechas en Incidencias:** el filtro ofrece solo "Incidencias abiertas", "Últimos 7 días", "Últimos 30 días" y "Últimos 365 días". Se quitan de la pantalla los campos "Desde"/"Hasta", la opción de rango y los ocultos `from`/`to` de Refrescar. `filter=range` en `/incidents` o en Refrescar responde `400` (no se ofrece). `JiraFilter.RANGE` se queda en el dominio: lo usan Estadísticas y el resumen del período, que no cambian.
+
+**Cambio pedido en la segunda revisión visual (2026-11-21, revisión 3):**
+- **Solo personas activas con pestaña** (reemplaza la decisión 1 del usuario): una persona inactiva nunca tiene pestaña propia, aunque tenga tickets. Sus tickets no se pierden: van a la pestaña "Otros" como un grupo más, con su nombre, junto a los responsables fuera del catálogo y ordenados por nombre. "Otros" aparece si hay tickets fuera del catálogo **o** de personas inactivas, y su cifra los incluye. El cambio vive en `incident_tabs` (dominio); `IncidentsView`, `_distribute`, `all_tickets`, `ticket_total`, `PeriodSummary` y Estadísticas no cambian.
+
 ## Riesgos y cosas a vigilar
 
 - **Una tabla ancha estira la página dentro del `fieldset`** → `min-width: 0` en `.c-tabs` y `.c-tabs__panel`, y la tabla dentro de `.overflow-auto`; se mira en la revisión visual a 375 px.
@@ -230,3 +237,4 @@ Hoy, en **Incidencias Jira** (`/incidents`), los tickets se apilan en secciones 
 ## Bitácora
 - Reporte de telemetría: `<dir>/vision-legacy/20261121_pestanas-incidencias.md`.
 - Tanda 1 (base `4ca3621`): E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.88, test-reviewer 0.90) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: la aserción de escape `>= 3` de `tabs` es débil (mejor aserciones puntuales en `legend`, `label` y panel); `UNASSIGNED_TAB_KEY`/`OUTSIDE_TAB_KEY` repiten los valores de `IncidentTabKind`; `{% if items %}` es verdadero con un generador vacío; la prueba de las cuatro clases `c-tabs*` pasa por subcadena; sin pruebas de `:hover`, `order` ni `flex-basis` del panel.
+- Tanda 2 (base `a588eb5`): E3 APROBADA tras 1 rechazo de revisores (R-10 lectura del filtro duplicada y T-01 código muerto con cobertura 99,90 %, al quitar el rango) y 2 devoluciones por la revisión visual del usuario (nombre corto y sin rango de fechas; sin pestaña para inactivas) · revisión final reviewer 0.90, test-reviewer 0.95 · revisión visual aprobada por el usuario (2026-11-21) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. SHA base de la tanda 3: el de este commit. Menores: los grupos de "Otros" se ordenan distinguiendo mayúsculas (las pestañas usan `casefold`) y ninguna prueba fija la regla; dos grupos con el mismo nombre (inactiva y externo) quedan separados; `parse_jira_filter` vive en un módulo de rutas y lo importa Estadísticas; `tab.kind == outside_kind` en la plantilla; líneas largas en `README.md` y `AGENTS.md:154`; ausencia de pestañas probada por la subcadena `c-tabs` y helpers con regex frágiles.
