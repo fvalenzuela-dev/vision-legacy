@@ -8,6 +8,7 @@ from radar_equipo.web import ui_messages
 
 PAGES = ["/records", "/records/new", "/incidents", "/stats", "/settings"]
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
+COMPONENTS_LINK = '<link rel="stylesheet" href="/static/components.css">'
 MAIN_CONTAINER = '<main class="container">'
 HTMX_CONFIG_META = '<meta name="htmx-config" content=\'{"historyRestoreAsHxRequest":false}\'>'
 
@@ -51,6 +52,17 @@ def test_page_links_pico_and_wraps_content_in_container(new_client, path):
     assert response.status_code == 200
     assert STYLESHEET_LINK in response.text
     assert MAIN_CONTAINER in response.text
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_page_links_components_after_pico_and_has_no_style_block(new_client, path):
+    client = new_client()
+
+    html = client.get(path).text
+
+    assert COMPONENTS_LINK in html
+    assert html.index(COMPONENTS_LINK) > html.index(STYLESHEET_LINK)
+    assert "<style" not in html
 
 
 @pytest.mark.parametrize("path", PAGES)
