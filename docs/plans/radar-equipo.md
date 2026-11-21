@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/radar-equipo` (ya existe)
 **Fecha:** 2026-11-20
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -743,7 +743,7 @@ El rango reutiliza `validate_period()` de la etapa 11.
 - Documentación al día: sin cambios de documentación — lógica interna, ya cubierta por la configuración documentada.
 
 ### Etapa 16 — Pantalla "Incidencias Jira" y estado de la conexión
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 12
 
 **Qué vamos a hacer:** creamos `GET /incidents?filter=open|week|month|year|range&from=&to=` (un valor fuera del enum o un rango inválido → `400`), con secciones por miembro, "Sin asignar" y "Asignadas a personas fuera del catálogo". Cada fila muestra la clave con su enlace, resumen, estado, prioridad, creación y última actualización. Agregamos el botón "Registrar tiempo" (enlace a `/records/new?issue_key=KEY`), el texto "Actualizado a las HH:MM" (hora de Santiago), los avisos de datos antiguos, tope alcanzado y error (`401`/`403` → "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."; `400` → el error de JQL), y "Refrescar" con `POST /incidents/refresh`.
@@ -794,7 +794,7 @@ El rango reutiliza `validate_period()` de la etapa 11.
 - Documentación al día: `README.md` tiene la sección "Jira" completa.
 
 ### Etapa 17 — Resumen del período (JSON) y tickets por persona en Estadísticas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 12
 
 **Qué vamos a hacer:** agregamos `domain/summary.py` con `build_period_summary(session, date_from, date_to, jira_filter, incident_service) -> PeriodSummary` (Pydantic), que reúne:
@@ -878,3 +878,4 @@ Agregamos `GET /stats/summary.json?from=&to=&jira_filter=` (descarga `resumen_<d
 - Tanda 9 (E10): base `78bf855` · E10 APROBADA (reviewer 0.85, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E7 (`kind: RecordKind`, `page >= 1`; commits `129f145`, `e6241b2`). Pendiente: prueba manual del CSV en Excel por el usuario. Menores: separador `', '` repetido en la plantilla; README no menciona tab/CR en la neutralización; restauración de historial HTMX sin caché devuelve solo el fragmento; tras editar/borrar se pierden los filtros; página vacía si el total es múltiplo de 50.
 - Tanda 10 (E11, E12): base `7e55a16` · E11 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.94; mutación stats.py 94,6 %, periods.py 100 %) · E12 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.94) · cobertura global 100 % · tiempos en el reporte. Corregido: OverflowError con fechas extremas (nunca 500), errores de período por tipo. Pendiente: prueba manual de Estadísticas en el navegador por el usuario. Menores: mutante sobreviviente en el cálculo de semanas cuando `date_to` es domingo (falta prueba de claves exactas); `try` de `_load_report` abarca también `compute_stats`; `person_minutes` en `MemberStats.by_kind` guarda minutos simples; solicitante mostrado en minúsculas.
 - Tanda 11 (E13, E14, E15): base `545a9af` · E13 APROBADA (reviewer 0.85, test-reviewer 0.95; mutación jql.py 100 % efectiva) · E14 APROBADA (0.88 / 0.95) · E15 APROBADA (0.88 / 0.93) · cobertura global 100 % · tiempos en el reporte. Menores: E14 capturar `httpx.RequestError` (no solo `TransportError`) y validar que `nextPageToken` sea `str`; E13 `DATE_FIELDS` duplica `JiraDateField`; paréntesis desbalanceados en `JIRA_JQL` no se validan; E15 `JIRA_CACHE_TTL_MIN` sin tope superior; prueba del reloj por defecto usa el reloj real.
+- Tanda 12 (E16, E17): base `17ab499` · E16 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.92) · E17 APROBADA tras 1 rechazo (reviewer 0.92, test-reviewer 0.93) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E14 (commits `52987d2`, `cd41b57`). Corregido: textos en inglés en pantalla (R-02), literales en plantillas (R-05) y duplicación en el dominio (R-10). `74b42cc` quedó sin 🔴 previo; remediado con evidencia de mutación aceptada por el test-reviewer. Prueba manual con Jira real aprobada por el usuario. Menores: `/stats` puede tardar con Jira caído y sin snapshot.
