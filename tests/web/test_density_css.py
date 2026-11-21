@@ -14,7 +14,12 @@ RULE_PATTERN = re.compile(r"([^{}]+)\{([^{}]*)\}")
 PICO_FONT_MEDIA_PATTERN = re.compile(
     r"@media\s*\(min-width:(\d+)px\)\s*\{[^{}]*\{[^{}]*--pico-font-size"
 )
-FIXED_FONT_SIZE = "--pico-font-size: 100%"
+FIXED_FONT_SIZE = "--pico-font-size: 93.75%"
+LABEL_FONT_SIZE = "font-size: .8667rem"
+OPTION_FONT_SIZE = "font-size: .9333rem"
+CONTROL_FONT_SIZE = "font-size: 1rem"
+PIXEL_FONT_SIZE_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
+REM_FONT_SIZE_PATTERN = re.compile(r"font-size:\s*([\d.]+)rem")
 COMMON_HEIGHT = "2.4rem"
 HEIGHT_SELECTORS = {
     ".c-segmented__option",
@@ -25,6 +30,7 @@ HEIGHT_SELECTORS = {
 
 
 def strip_spaces(text: str) -> str:
+    """Collapse every whitespace run into one space."""
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -36,14 +42,17 @@ def parse_rules(css: str) -> list[tuple[str, str]]:
 
 
 def read_css() -> str:
+    """Return components.css without comments."""
     return COMMENT_PATTERN.sub("", COMPONENTS_CSS.read_text())
 
 
 def top_level_rules() -> list[tuple[str, str]]:
+    """Return the rules that sit outside any @media block."""
     return parse_rules(MEDIA_PATTERN.sub("", read_css()))
 
 
 def media_rules(query: str) -> list[tuple[str, str]]:
+    """Return the rules of every @media block with the given query."""
     rules: list[tuple[str, str]] = []
     for media_query, body in MEDIA_PATTERN.findall(read_css()):
         if strip_spaces(media_query).replace(" ", "") == query.replace(" ", ""):
@@ -62,6 +71,7 @@ def declarations(rules: list[tuple[str, str]], selector: str) -> str:
 
 
 def pico_font_breakpoints() -> list[str]:
+    """Return the widths at which Pico rescales --pico-font-size."""
     return PICO_FONT_MEDIA_PATTERN.findall(PICO_CSS.read_text())
 
 
@@ -69,7 +79,7 @@ def test_pico_scales_the_font_at_five_breakpoints():
     assert pico_font_breakpoints() == ["576", "768", "1024", "1280", "1536"]
 
 
-def test_root_pins_the_font_size_to_100_percent():
+def test_root_pins_the_font_size_to_93_75_percent():
     body = declarations(top_level_rules(), ":root")
 
     assert FIXED_FONT_SIZE in body
@@ -99,8 +109,23 @@ def test_root_sets_the_compact_spacing(variable, value):
     assert f"{variable}: {value}" in body
 
 
-def test_h1_is_smaller():
-    assert "font-size: 1.6rem" in declarations(top_level_rules(), "h1")
+def test_html_does_not_override_the_user_font_size():
+    assert "font-size" not in declarations(top_level_rules(), "html")
+
+
+def test_no_font_size_is_fixed_in_pixels():
+    assert not PIXEL_FONT_SIZE_PATTERN.findall(read_css())
+
+
+def heading_size(tag: str) -> float:
+    """Return the rem font size components.css gives to a heading tag."""
+    match = REM_FONT_SIZE_PATTERN.search(declarations(top_level_rules(), tag))
+    assert match, f"{tag} has no rem font-size"
+    return float(match.group(1))
+
+
+def test_headings_keep_a_descending_hierarchy():
+    assert heading_size("h1") > heading_size("h2") > heading_size("h3")
 
 
 def test_labels_and_legends_are_small_semibold_and_never_wrap():
@@ -108,15 +133,15 @@ def test_labels_and_legends_are_small_semibold_and_never_wrap():
 
     for selector in (".c-field", ".c-segmented legend"):
         body = declarations(rules, selector)
-        assert "font-size: 13px" in body
+        assert LABEL_FONT_SIZE in body
         assert "font-weight: 600" in body
         assert "white-space: nowrap" in body
 
 
-def test_controls_use_15px_regular_text():
+def test_controls_use_regular_text_at_the_root_size():
     body = declarations(top_level_rules(), ".c-field input")
 
-    assert "font-size: 15px" in body
+    assert CONTROL_FONT_SIZE in body
     assert "font-weight: 400" in body
 
 
@@ -126,11 +151,16 @@ def test_narrow_field_fits_the_duration_label():
     assert "width: 7rem" in body
 
 
-def test_inline_row_does_not_wrap_on_desktop():
+def test_inline_row_wraps_so_the_shortcuts_drop_a_line_only_when_they_do_not_fit():
     body = declarations(top_level_rules(), ".c-row--inline")
 
-    assert "flex-wrap: nowrap" in body
+    assert "flex-wrap: wrap" in body
+    assert "flex-wrap: nowrap" not in body
     assert "gap: .75rem" in body
+
+
+def test_shortcut_group_never_breaks_internally():
+    assert "flex-wrap: nowrap" in declarations(top_level_rules(), ".c-button-group")
 
 
 def test_inline_row_wraps_on_mobile():
@@ -150,13 +180,24 @@ def test_controls_share_one_height(selector):
     rules = top_level_rules()
 
     body = next(
-        body
-        for selectors, body in rules
-        if selector in {strip_spaces(part) for part in selectors.split(",")}
-        and f"height: {COMMON_HEIGHT}" in body
+        (
+            body
+            for selectors, body in rules
+            if selector in {strip_spaces(part) for part in selectors.split(",")}
+            and f"height: {COMMON_HEIGHT}" in body
+        ),
+        None,
     )
 
+    assert body is not None, f"{selector} has no {COMMON_HEIGHT} height rule"
     assert "box-sizing: border-box" in body
+
+
+def test_chip_grows_instead_of_clipping_a_long_name():
+    body = declarations(top_level_rules(), ".c-chip")
+
+    assert f"min-height: {COMMON_HEIGHT}" in body
+    assert not re.search(r"(?<!min-)height:", body)
 
 
 def test_text_inputs_share_the_common_height_but_not_checkbox_or_radio():
@@ -183,8 +224,24 @@ def test_action_buttons_keep_the_width_of_their_text():
     assert "width: auto" in body
 
 
-def test_chips_stretch_to_their_grid_cell():
+def test_chips_fill_their_grid_cell():
     body = declarations(top_level_rules(), ".c-chip")
 
-    assert "justify-self: stretch" in body
+    assert "width: 100%" in body
+    assert "display: flex" in body
     assert "align-items: center" in body
+
+
+def test_segmented_options_and_shortcut_buttons_use_the_smaller_text():
+    rules = top_level_rules()
+
+    assert OPTION_FONT_SIZE in declarations(rules, ".c-segmented__option")
+    assert OPTION_FONT_SIZE in declarations(rules, ".c-button-group > button")
+    assert OPTION_FONT_SIZE in declarations(rules, ".c-chip")
+
+
+@pytest.mark.parametrize("selector", [".c-field", ".c-segmented legend", ".c-chips legend"])
+def test_labels_and_legends_may_wrap_on_mobile(selector):
+    body = declarations(media_rules("(max-width: 576px)"), selector)
+
+    assert "white-space: normal" in body

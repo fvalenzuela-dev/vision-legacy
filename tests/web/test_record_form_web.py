@@ -493,7 +493,7 @@ def test_date_duration_and_shortcuts_share_an_inline_row_next_to_the_kind(
     for element in (date, duration, group):
         inline_rows.append(ancestor_with_class(element, "c-row--inline"))
     assert all(row is not None for row in inline_rows)
-    assert inline_rows[0] is inline_rows[1] is inline_rows[2]
+    assert inline_rows[0] == inline_rows[1] == inline_rows[2]
     segmented = next(
         e for e in parse_elements(html, "fieldset") if has_class(e["attrs"], "c-segmented")
     )
@@ -625,9 +625,10 @@ def test_new_form_impact_is_a_single_line_input(new_client: ClientFactory):
     html = client.get(FORM_PATH).text
 
     assert find_one(html, "input", name="impact")["attrs"]["type"] == "text"
-    assert not parse_elements(html, "textarea") or all(
-        e["attrs"].get("name") != "impact" for e in parse_elements(html, "textarea")
-    )
+    impact_textareas = [
+        e for e in parse_elements(html, "textarea") if e["attrs"].get("name") == "impact"
+    ]
+    assert not impact_textareas
 
 
 def test_impact_with_markup_is_escaped_in_the_value_attribute(

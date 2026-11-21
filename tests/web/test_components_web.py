@@ -153,6 +153,16 @@ def test_field_escapes_textarea_value_placeholder_and_id():
     assert html.count("&lt;script&gt;") >= 4
 
 
+def test_field_escapes_the_textarea_placeholder():
+    html = render(
+        "{{ forms.field(label='t', name='a', control='textarea', placeholder=payload) }}",
+        payload=QUOTE_PAYLOAD,
+    )
+
+    assert "<script>" not in html
+    assert 'placeholder="&#34;&gt;&lt;script&gt;' in html
+
+
 def test_field_attrs_value_with_quotes_round_trips_as_one_attribute():
     html = render(
         "{{ forms.field(label='x', name='a', attrs={'data-x': payload}) }}", payload=QUOTE_PAYLOAD
