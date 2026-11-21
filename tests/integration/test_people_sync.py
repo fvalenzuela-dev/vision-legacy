@@ -301,3 +301,21 @@ def test_manual_person_is_not_linked_and_the_user_gets_a_suffixed_name(session: 
     created = find(session, "xyzabc123")
     assert (created.name, created.active) == ("luis pérez (abc123)", False)
     assert result.created == 1
+
+
+def test_cut_display_name_does_not_keep_a_trailing_space(session: Session) -> None:
+    cut = "x" * (NAME_MAX_LENGTH - 1)
+    add_person(session, cut, "other-1")
+
+    people_sync.sync_people(session, [jira_user("acc-1", cut + " y")])
+
+    assert find(session, "acc-1").name == cut + " (acc-1)"
+
+
+def test_base_cut_to_fit_the_suffix_does_not_keep_a_trailing_space(session: Session) -> None:
+    prefix = "x" * (NAME_MAX_LENGTH - SUFFIX_LENGTH - 1)
+    add_person(session, prefix + " y", "other-1")
+
+    people_sync.sync_people(session, [jira_user("xyzabc123", prefix + " y")])
+
+    assert find(session, "xyzabc123").name == prefix + " (abc123)"
