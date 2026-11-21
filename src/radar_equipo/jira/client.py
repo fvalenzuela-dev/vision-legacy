@@ -51,6 +51,13 @@ DONE_CATEGORY_KEY = "done"
 OUTWARD_SIDE = "outward"
 INWARD_SIDE = "inward"
 LINKED_ISSUE_SIDES = (OUTWARD_SIDE, INWARD_SIDE)
+MAX_COMMENT_TEXT = 2000
+TEXT_NODE = "text"
+MENTION_NODE = "mention"
+HARD_BREAK_NODE = "hardBreak"
+LINE_BREAK = "\n"
+BLOCK_NODES = frozenset({"paragraph", "heading", "listItem"})
+OMITTED_NODES = frozenset({"table", "media", "mediaSingle", "mediaGroup", "mediaInline"})
 MAX_ATTEMPTS = 2
 DEFAULT_RETRY_WAIT_S = 2
 MAX_RETRY_WAIT_S = 30
@@ -110,13 +117,18 @@ class LinkedIssue(BaseModel):
 
 
 class LastComment(BaseModel):
-    """Author and date of the last comment of an issue; the text is never kept."""
+    """Author, date and plain text (cut at ``MAX_COMMENT_TEXT``) of the last comment of an issue.
+
+    ``text`` is empty when the comment has no readable text or the snapshot is from an older
+    version. The raw ADF body is never kept.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     author_account_id: str | None
     author_name: str | None
     created: str | None
+    text: str = ""
 
 
 class JiraIssue(BaseModel):
@@ -249,11 +261,56 @@ def _parse_links(raw: Any) -> tuple[LinkedIssue, ...]:
     return tuple(link for link in map(_parse_link, raw) if link is not None)
 
 
-def _parse_comment(raw: Any) -> LastComment | None:
-    """Convert a raw comment keeping only author and date.
+def _collect_adf_text(node: Any, parts: list[str]) -> None:
+    """Append the text of an ADF node and its children to ``parts``.
 
-    A comment that is not a JSON object or that comes from an ``app`` account is skipped. The body
-    is never read.
+    Text and mention nodes give their text, hard breaks and the end of paragraphs, headings and list
+    items give a line break; images, tables and nodes without text are omitted.
+    """
+    if not isinstance(node, dict):
+        return
+    node_type = node.get("type")
+    if node_type in OMITTED_NODES:
+        return
+    if node_type == TEXT_NODE:
+        parts.append(_text(node.get("text")))
+        return
+    if node_type == MENTION_NODE:
+        parts.append(_text(_mapping(node.get("attrs")).get("text")))
+        return
+    if node_type == HARD_BREAK_NODE:
+        parts.append(LINE_BREAK)
+        return
+    children = node.get("content")
+    if isinstance(children, list):
+        for child in children:
+            _collect_adf_text(child, parts)
+    if node_type in BLOCK_NODES:
+        parts.append(LINE_BREAK)
+
+
+def adf_to_text(body: Any) -> str:
+    """Convert an Atlassian Document Format body to plain text.
+
+    Spaces are collapsed, blank lines dropped and the result is cut at ``MAX_COMMENT_TEXT``.
+
+    Args:
+        body: The ``body`` of a comment; anything that is not an ADF object gives an empty text.
+
+    Returns:
+        The plain text, possibly empty.
+    """
+    parts: list[str] = []
+    _collect_adf_text(body, parts)
+    lines = (" ".join(line.split()) for line in "".join(parts).splitlines())
+    text = LINE_BREAK.join(line for line in lines if line)
+    return text[:MAX_COMMENT_TEXT].rstrip()
+
+
+def _parse_comment(raw: Any) -> LastComment | None:
+    """Convert a raw comment keeping author, date and the plain text of the body.
+
+    A comment that is not a JSON object or that comes from an ``app`` account is skipped.
     """
     if not isinstance(raw, dict):
         return None
@@ -268,6 +325,7 @@ def _parse_comment(raw: Any) -> LastComment | None:
         author_account_id=account_id if isinstance(account_id, str) else None,
         author_name=name if isinstance(name, str) else None,
         created=created if isinstance(created, str) else None,
+        text=adf_to_text(comment.get("body")),
     )
 
 

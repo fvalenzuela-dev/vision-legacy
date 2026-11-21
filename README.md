@@ -148,8 +148,11 @@ Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida no
 refrescar o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
 estado, prioridad, creación, última actualización (hora de Santiago), **Comentario** y **Enlazados**.
 **Comentario** muestra el autor y la fecha del último comentario, y **Nuevo** cuando lo escribió otra
-persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. No se
-guarda qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
+persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. Bajo
+el autor aparece un extracto del texto (unos 140 caracteres) y, si es más largo, **Ver completo** abre
+el texto entero. Ese texto, en versión simple y recortado a 2000 caracteres, se guarda en la caché local
+de Jira (la base `data/radar.db`) junto con el resto de la información del ticket; no se guardan los
+demás comentarios. No se guarda qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
 entregó todos los comentarios y «—», que no hay. **Enlazados** es el total de tickets
 enlazados y cuántos siguen abiertos (según la categoría de estado de Jira), por ejemplo «3 · 2 abiertos»,
 o «—» si no hay. Al abrirlo se ve, de cada uno, la relación, la clave (abre Jira en otra pestaña), el

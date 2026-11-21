@@ -26,7 +26,12 @@
       <td class="c-nowrap">{{ ticket.priority or '' }}</td>
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
       <td class="c-nowrap">{{ format_date(ticket.updated) }}</td>
-      <td class="c-nowrap">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.NEW_COMMENT_BADGE }}</strong> {% endif %}{{ comment_text(ticket.last_comment) }}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
+      <td class="c-comment-cell">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.NEW_COMMENT_BADGE }}</strong> {% endif %}{{ comment_text(ticket.last_comment) }}{% set excerpt = comment_excerpt(ticket.last_comment.text) %}{% if excerpt.text %}
+        <p class="c-comment-excerpt">{{ excerpt.text }}</p>{% if excerpt.has_more %}
+        <details class="c-comment-full">
+          <summary>{{ ui.COMMENT_FULL_SUMMARY }}</summary>
+          <p class="c-comment-full-text">{{ ticket.last_comment.text }}</p>
+        </details>{% endif %}{% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td>{% if ticket.links %}<details class="c-links">
         <summary>{{ links_summary(ticket) }}</summary>
         <ul>

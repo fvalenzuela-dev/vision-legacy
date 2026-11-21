@@ -1,7 +1,7 @@
 """Jira incidents screen: tickets per team member, unassigned and outside the catalog."""
 
 import datetime as dt
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, Depends, Form, Query, Request, status
 from fastapi.responses import HTMLResponse
@@ -37,6 +37,9 @@ INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURREN
 SHORT_NAME_MIN_WORDS = 3
 SINGLE_OPEN_LINK = 1
 PENULTIMATE_WORD = -2
+COMMENT_EXCERPT_LENGTH = 140
+ELLIPSIS = "…"
+WORD_SEPARATOR = " "
 
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
@@ -128,6 +131,28 @@ def comment_text(comment: LastComment) -> str:
     )
 
 
+class CommentExcerpt(NamedTuple):
+    """One-line excerpt of a comment text and whether the full text has more to show."""
+
+    text: str
+    has_more: bool
+
+
+def comment_excerpt(text: str) -> CommentExcerpt:
+    """Shorten a comment text to one line of at most ``COMMENT_EXCERPT_LENGTH`` characters.
+
+    Line breaks become spaces. A longer text is cut at a word boundary (or at the limit if the
+    first word is longer) and ends with an ellipsis.
+    """
+    flat = WORD_SEPARATOR.join(text.split())
+    if len(flat) <= COMMENT_EXCERPT_LENGTH:
+        return CommentExcerpt(flat, False)
+    head = flat[:COMMENT_EXCERPT_LENGTH]
+    if flat[COMMENT_EXCERPT_LENGTH] != WORD_SEPARATOR and WORD_SEPARATOR in head:
+        head = head.rsplit(WORD_SEPARATOR, 1)[0]
+    return CommentExcerpt(head.rstrip() + ELLIPSIS, True)
+
+
 def _render(
     request: Request,
     *,
@@ -161,6 +186,7 @@ def _render(
         "format_date": format_ticket_date,
         "links_summary": links_summary,
         "comment_text": comment_text,
+        "comment_excerpt": comment_excerpt,
         "not_configured": view is not None and view.status is IncidentsStatus.NOT_CONFIGURED,
         "ui": ui_messages,
     }

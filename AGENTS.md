@@ -110,7 +110,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `<strong class="c-badge">` solo depende de `comment_unseen` (la plantilla no compara cuentas ni
   fechas), el texto "autor · fecha" lo arma `routes_incidents.comment_text` (fecha con
   `format_ticket_date`), `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
-  `EMPTY_CELL_TEXT`. `.c-badge` usa `--pico-primary-inverse` sobre `--pico-primary-background` (par ya
+  `EMPTY_CELL_TEXT`. Bajo el autor, `routes_incidents.comment_excerpt` (largo `COMMENT_EXCERPT_LENGTH`,
+  corte en palabra y "…") da el extracto y `has_more`; la plantilla no recorta. Si hay más, un
+  `<details class="c-comment-full">` nativo ("Ver completo", `ui_messages`) lleva el texto entero con
+  `white-space: pre-line`; todo escapado, sin `|safe` ni JS. La celda es `.c-comment-cell` (ancho
+  mínimo y máximo en `rem`, ya no `c-nowrap`). `.c-badge` usa `--pico-primary-inverse` sobre `--pico-primary-background` (par ya
   probado AA) y dice "Nuevo" con texto, no solo con color.
   La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
   extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
@@ -191,7 +195,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
   `_Payload.viewer_account_id` (un autor sin cuenta cuenta como otra persona; sin comentario, con
   la lista incompleta o sin `viewer_account_id` es falso). El dominio lo calcula y nunca se guarda
-  estado de lectura. `PAYLOAD_VERSION` vale 3.
+  estado de lectura. `PAYLOAD_VERSION` vale 4 (la 4 agregó `LastComment.text`; un snapshot anterior se pide de nuevo
+  dentro del TTL y, servido como dato viejo, no trae texto).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
@@ -219,8 +224,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (misma autenticación, reintentos y errores que la búsqueda); se memoriza por instancia y un
   fallo no se memoriza. `IncidentService` lo llama justo antes de `search_issues`, solo al pedir
   datos frescos y dentro del mismo `try`, así que un fallo se trata como un fallo de la búsqueda.
-- La búsqueda también pide `comment`, pero solo se conservan autor y fecha del último comentario
-  que no sea de una cuenta `app` (`LastComment`); el cuerpo nunca se lee ni se guarda. Si la lista
+- La búsqueda también pide `comment`, pero solo se conservan autor, fecha y el texto plano del
+  último comentario que no sea de una cuenta `app` (`LastComment`). `adf_to_text` convierte el `body`
+  ADF (texto, menciones, saltos; omite imágenes, tablas y nodos sin texto), normaliza espacios y
+  recorta a `MAX_COMMENT_TEXT`; no se pide `renderedFields`, no se guarda el ADF ni HTML y los demás
+  comentarios no se leen. Un `body` que no es un objeto da texto vacío. Si la lista
   llegó cortada (`total` mayor que lo recibido) no hay "último" y `comments_incomplete` queda en
   verdadero. Los dobles de prueba responden `/myself` aparte de las búsquedas (`myself_calls`,
   `myself_requests`), así que `requests` sigue contando solo búsquedas.
