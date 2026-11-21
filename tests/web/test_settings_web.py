@@ -1,7 +1,9 @@
 from collections.abc import Callable
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from radar_equipo.domain import catalog
@@ -16,7 +18,9 @@ UNPROCESSABLE_STATUS = 422
 SETTINGS_PATH = "/settings"
 HTMX_PATH = "/static/htmx.min.js"
 DUPLICATE_PERSON_TEXT = "Ya existe una persona con ese nombre."
-DUPLICATE_AREA_TEXT = "Ya existe un área con ese nombre."
+AREAS_HEADING_TEXT = "Áreas"
+AREAS_FORM_ACTION = 'action="/settings/areas'
+GONE_ROUTE_STATUSES = (404, 405)
 DUPLICATE_JIRA_TEXT = "Esa cuenta de Jira ya está asignada a otra persona."
 INVALID_NAME_TEXT = "El nombre debe tener entre 1 y 100 caracteres."
 INACTIVE_TEXT = "Inactiva"
@@ -30,18 +34,16 @@ def post_form(client: TestClient, app_url: str, path: str, data: dict[str, str])
     return client.post(path, data=data, headers={"Origin": app_url}, follow_redirects=False)
 
 
-def test_get_settings_lists_people_areas_and_loads_local_htmx(
+def test_get_settings_lists_people_and_loads_local_htmx(
     new_client: ClientFactory, session: Session
 ):
     client = new_client()
     catalog.create_person(session, "Ana Pérez")
-    catalog.create_area(session, "Soporte")
 
     response = client.get(SETTINGS_PATH)
 
     assert response.status_code == OK_STATUS
     assert "Ana Pérez" in response.text
-    assert "Soporte" in response.text
     assert HTMX_PATH in response.text
 
 
@@ -246,54 +248,23 @@ def test_activate_person_marks_it_as_active_again(
     assert ACTIVE_TEXT in page
 
 
-def test_post_area_redirects_and_area_appears_after_reload(new_client: ClientFactory, app_url: str):
+def test_settings_page_has_no_areas_section(new_client: ClientFactory):
     client = new_client()
-    response = post_form(client, app_url, "/settings/areas", {"name": "Soporte"})
 
-    assert response.status_code == SEE_OTHER_STATUS
-    assert response.headers["location"] == SETTINGS_PATH
-    assert "Soporte" in client.get(SETTINGS_PATH).text
+    response = client.get(SETTINGS_PATH)
+
+    assert AREAS_HEADING_TEXT not in response.text
+    assert AREAS_FORM_ACTION not in response.text
 
 
-def test_duplicate_area_name_shows_spanish_message(
-    new_client: ClientFactory, app_url: str, session: Session
+@pytest.mark.parametrize("path", ["/settings/areas", "/settings/areas/1"])
+def test_area_routes_no_longer_exist_and_write_nothing(
+    new_client: ClientFactory, app_url: str, session: Session, path: str
 ):
     client = new_client()
-    catalog.create_area(session, "Soporte")
 
-    response = post_form(client, app_url, "/settings/areas", {"name": "SOPORTE"})
+    response = post_form(client, app_url, path, {"name": "Soporte"})
 
-    assert response.status_code == UNPROCESSABLE_STATUS
-    assert DUPLICATE_AREA_TEXT in response.text
-    assert len(catalog.list_areas(session)) == 1
-
-
-def test_edit_area_renames_it(new_client: ClientFactory, app_url: str, session: Session):
-    client = new_client()
-    area = catalog.create_area(session, "Soporte")
-
-    response = post_form(client, app_url, f"/settings/areas/{area.id}", {"name": "Plataforma"})
-
-    page = client.get(SETTINGS_PATH).text
-    assert response.status_code == SEE_OTHER_STATUS
-    assert "Plataforma" in page
-
-
-def test_edit_unknown_area_returns_404(new_client: ClientFactory, app_url: str):
-    client = new_client()
-    response = post_form(client, app_url, "/settings/areas/999", {"name": "Nada"})
-
-    assert response.status_code == NOT_FOUND_STATUS
-
-
-def test_deactivate_and_activate_area(new_client: ClientFactory, app_url: str, session: Session):
-    client = new_client()
-    area = catalog.create_area(session, "Soporte")
-
-    post_form(client, app_url, f"/settings/areas/{area.id}", {"action": "deactivate"})
-    deactivated_page = client.get(SETTINGS_PATH).text
-    post_form(client, app_url, f"/settings/areas/{area.id}", {"action": "activate"})
-    activated_page = client.get(SETTINGS_PATH).text
-
-    assert INACTIVE_TEXT in deactivated_page
-    assert INACTIVE_TEXT not in activated_page
+    area_count = session.scalar(text("SELECT count(*) FROM area"))
+    assert response.status_code in GONE_ROUTE_STATUSES
+    assert area_count == 0

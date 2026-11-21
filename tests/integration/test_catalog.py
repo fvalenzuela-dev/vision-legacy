@@ -9,9 +9,13 @@ PERSON_NAME_PADDED = "  Ana Pérez "
 PERSON_NAME_LOWER = "ana pérez"
 OTHER_PERSON_NAME = "Luis Soto"
 THIRD_PERSON_NAME = "Beto Vega"
-AREA_NAME = "Soporte"
-OTHER_AREA_NAME = "Ventas"
-THIRD_AREA_NAME = "Finanzas"
+REMOVED_AREA_FUNCTIONS = [
+    "create_area",
+    "update_area",
+    "activate_area",
+    "deactivate_area",
+    "list_areas",
+]
 ACCOUNT_ID = "5b10a2844c20165700ede21g"
 EMAIL = "ana@example.com"
 MAX_NAME_LENGTH = 100
@@ -193,72 +197,6 @@ def test_list_people_is_ordered_by_name(session: Session):
     assert names == [PERSON_NAME, THIRD_PERSON_NAME, OTHER_PERSON_NAME]
 
 
-def test_create_area_strips_name_and_activates(session: Session):
-    area = catalog.create_area(session, f"  {AREA_NAME} ")
-
-    assert area.name == AREA_NAME
-    assert area.active is True
-
-
-def test_create_area_rejects_duplicate_ignoring_case(session: Session):
-    catalog.create_area(session, AREA_NAME)
-
-    with pytest.raises(catalog.DuplicateNameError):
-        catalog.create_area(session, AREA_NAME.upper())
-
-
-@pytest.mark.parametrize("raw_name", ["", TOO_LONG_NAME])
-def test_create_area_rejects_invalid_name(session: Session, raw_name: str):
-    with pytest.raises(catalog.ValidationError):
-        catalog.create_area(session, raw_name)
-
-
-def test_update_area_renames_it(session: Session):
-    area = catalog.create_area(session, AREA_NAME)
-
-    updated = catalog.update_area(session, area.id, OTHER_AREA_NAME)
-
-    assert updated.name == OTHER_AREA_NAME
-
-
-def test_update_area_rejects_name_of_another_area(session: Session):
-    catalog.create_area(session, AREA_NAME)
-    other = catalog.create_area(session, OTHER_AREA_NAME)
-
-    with pytest.raises(catalog.DuplicateNameError):
-        catalog.update_area(session, other.id, AREA_NAME.upper())
-
-
-def test_update_area_raises_not_found_for_missing_area(session: Session):
-    with pytest.raises(catalog.NotFoundError):
-        catalog.update_area(session, MISSING_ID, AREA_NAME)
-
-
-def test_deactivate_and_activate_area(session: Session):
-    area = catalog.create_area(session, AREA_NAME)
-
-    catalog.deactivate_area(session, area.id)
-    active_after_deactivation = area.active
-    hidden = catalog.list_areas(session, active_only=True)
-    all_areas = catalog.list_areas(session)
-    catalog.activate_area(session, area.id)
-
-    assert active_after_deactivation is False
-    assert hidden == []
-    assert [item.id for item in all_areas] == [area.id]
-    assert area.active is True
-
-
-def test_deactivate_area_raises_not_found_for_missing_area(session: Session):
-    with pytest.raises(catalog.NotFoundError):
-        catalog.deactivate_area(session, MISSING_ID)
-
-
-def test_list_areas_is_ordered_by_name(session: Session):
-    catalog.create_area(session, OTHER_AREA_NAME)
-    catalog.create_area(session, AREA_NAME)
-    catalog.create_area(session, THIRD_AREA_NAME)
-
-    names = [area.name for area in catalog.list_areas(session)]
-
-    assert names == [THIRD_AREA_NAME, AREA_NAME, OTHER_AREA_NAME]
+@pytest.mark.parametrize("name", REMOVED_AREA_FUNCTIONS)
+def test_catalog_no_longer_exposes_area_functions(name: str):
+    assert not hasattr(catalog, name)
