@@ -118,13 +118,11 @@ body > main { padding-block: 1rem; }
 .c-comment-cell { min-width: 14rem; max-width: 24rem; }
 .c-comment-excerpt { margin: 0; }
 .c-comment-full { margin: 0; }
-.c-comment-full summary { cursor: pointer; white-space: nowrap; }
-.c-comment-full summary:focus-visible { outline: 2px solid var(--pico-primary); outline-offset: 2px; }
 .c-comment-full-text { margin: var(--pico-spacing) 0 0; white-space: pre-line; }
 
 .c-links { margin: 0; }
-.c-links summary { cursor: pointer; white-space: nowrap; }
-.c-links summary:focus-visible { outline: 2px solid var(--pico-primary); outline-offset: 2px; }
+.c-links summary, .c-comment-full summary { cursor: pointer; white-space: nowrap; }
+.c-links summary:focus-visible, .c-comment-full summary:focus-visible { outline: 2px solid var(--pico-primary); outline-offset: 2px; }
 .c-links[open] { min-width: 20rem; }
 .c-links ul { list-style: none; margin: var(--pico-spacing) 0 0; padding: 0; }
 .c-links li { margin: 0 0 var(--pico-spacing); padding: 0; }

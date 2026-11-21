@@ -52,6 +52,7 @@ OUTWARD_SIDE = "outward"
 INWARD_SIDE = "inward"
 LINKED_ISSUE_SIDES = (OUTWARD_SIDE, INWARD_SIDE)
 MAX_COMMENT_TEXT = 2000
+MAX_ADF_DEPTH = 32
 TEXT_NODE = "text"
 MENTION_NODE = "mention"
 HARD_BREAK_NODE = "hardBreak"
@@ -261,13 +262,16 @@ def _parse_links(raw: Any) -> tuple[LinkedIssue, ...]:
     return tuple(link for link in map(_parse_link, raw) if link is not None)
 
 
-def _collect_adf_text(node: Any, parts: list[str]) -> None:
+def _collect_adf_text(node: Any, parts: list[str], depth: int = 0) -> None:
     """Append the text of an ADF node and its children to ``parts``.
+
+    A node deeper than ``MAX_ADF_DEPTH`` is omitted without visiting its children, so a hostile
+    body cannot exhaust the recursion limit.
 
     Text and mention nodes give their text, hard breaks and the end of paragraphs, headings and list
     items give a line break; images, tables and nodes without text are omitted.
     """
-    if not isinstance(node, dict):
+    if not isinstance(node, dict) or depth > MAX_ADF_DEPTH:
         return
     node_type = node.get("type")
     if node_type in OMITTED_NODES:
@@ -284,7 +288,7 @@ def _collect_adf_text(node: Any, parts: list[str]) -> None:
     children = node.get("content")
     if isinstance(children, list):
         for child in children:
-            _collect_adf_text(child, parts)
+            _collect_adf_text(child, parts, depth + 1)
     if node_type in BLOCK_NODES:
         parts.append(LINE_BREAK)
 
@@ -293,6 +297,7 @@ def adf_to_text(body: Any) -> str:
     """Convert an Atlassian Document Format body to plain text.
 
     Spaces are collapsed, blank lines dropped and the result is cut at ``MAX_COMMENT_TEXT``.
+    Nodes nested deeper than ``MAX_ADF_DEPTH`` levels are omitted.
 
     Args:
         body: The ``body`` of a comment; anything that is not an ADF object gives an empty text.
