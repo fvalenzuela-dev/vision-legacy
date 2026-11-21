@@ -1,7 +1,7 @@
 """Jira incidents screen: tickets per team member, unassigned and outside the catalog."""
 
 import datetime as dt
-from typing import Annotated, NamedTuple
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Query, Request, status
 from fastapi.responses import HTMLResponse
@@ -19,7 +19,6 @@ from radar_equipo.jira.incidents import (
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import ui_messages
 from radar_equipo.web.deps import get_incident_service
-from radar_equipo.web.routes_records import optional_date
 from radar_equipo.web.routes_settings import templates
 
 INCIDENTS_PATH = "/incidents"
@@ -32,7 +31,6 @@ FIXED_TAB_NAMES = {
     IncidentTabKind.UNASSIGNED: ui_messages.UNASSIGNED_HEADING,
     IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
 }
-FILTER_OPTION_LABELS = {**LABELS, JiraFilter.RANGE: ui_messages.FILTER_OPTION_RANGE}
 INCIDENT_FILTERS = tuple(LABELS)
 SHORT_NAME_MIN_WORDS = 3
 PENULTIMATE_WORD = -2
@@ -45,37 +43,22 @@ class JiraRequestError(Exception):
     """Raised when the filter or the dates of a Jira request are not valid; the text is Spanish."""
 
 
-class JiraSelection(NamedTuple):
-    """Filter and range chosen on a screen that shows Jira data."""
-
-    jira_filter: JiraFilter
-    date_from: dt.date | None
-    date_to: dt.date | None
-
-
-def parse_selection(raw_filter: str, raw_from: str, raw_to: str) -> JiraSelection:
-    """Read the Jira filter and range of a request.
+def parse_jira_filter(raw_filter: str) -> JiraFilter:
+    """Read the Jira filter of a request.
 
     Args:
         raw_filter: Value of the filter parameter; blank means ``open``.
-        raw_from: First day of the range, ISO text or blank.
-        raw_to: Last day of the range, ISO text or blank.
 
     Returns:
-        The selection; the dates are only meaningful for the ``range`` filter.
+        The matching ``JiraFilter``.
 
     Raises:
-        JiraRequestError: With a Spanish text if the filter is not one of the closed set or a
-            date is not valid.
+        JiraRequestError: With a Spanish text if the value is not one of the closed set.
     """
     try:
-        jira_filter = JiraFilter(raw_filter or DEFAULT_FILTER)
+        return JiraFilter(raw_filter or DEFAULT_FILTER)
     except ValueError as error:
         raise JiraRequestError(ui_messages.INVALID_INCIDENTS_FILTER_ERROR) from error
-    try:
-        return JiraSelection(jira_filter, optional_date(raw_from), optional_date(raw_to))
-    except ValueError as error:
-        raise JiraRequestError(ui_messages.INVALID_STATS_DATE_ERROR) from error
 
 
 def parse_incidents_filter(raw_filter: str) -> JiraFilter:
@@ -90,10 +73,7 @@ def parse_incidents_filter(raw_filter: str) -> JiraFilter:
     Raises:
         JiraRequestError: With a Spanish text if the value is not offered on this screen.
     """
-    try:
-        jira_filter = JiraFilter(raw_filter or DEFAULT_FILTER)
-    except ValueError as error:
-        raise JiraRequestError(ui_messages.INVALID_INCIDENTS_FILTER_ERROR) from error
+    jira_filter = parse_jira_filter(raw_filter)
     if jira_filter not in INCIDENT_FILTERS:
         raise JiraRequestError(ui_messages.INVALID_INCIDENTS_FILTER_ERROR)
     return jira_filter

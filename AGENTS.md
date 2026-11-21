@@ -103,7 +103,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   los nombres de persona con `short_person_name` (3 o más palabras: la primera y la penúltima), y la
   plantilla no cuenta ni suma tickets. El filtro de Incidencias ofrece solo `INCIDENT_FILTERS`
   (`open`, `week`, `month`, `year`; sin fechas): `parse_incidents_filter` responde `400` ante
-  `range`, que sigue existiendo en `JiraFilter` y `parse_selection` para Estadísticas.
+  `range`, que sigue existiendo en `JiraFilter` para Estadísticas (ambas pantallas leen el filtro
+  con `parse_jira_filter`).
 
 ## Configuración
 

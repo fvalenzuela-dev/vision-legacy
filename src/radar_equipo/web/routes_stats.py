@@ -19,7 +19,7 @@ from radar_equipo.jira.incidents import (
     IncidentsView,
     ticket_total,
 )
-from radar_equipo.jira.jql import JiraFilter
+from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import csv_export, ui_messages
 from radar_equipo.web.deps import (
     HTMX_REQUEST_HEADER,
@@ -29,9 +29,8 @@ from radar_equipo.web.deps import (
 )
 from radar_equipo.web.routes_incidents import (
     DEFAULT_FILTER,
-    FILTER_OPTION_LABELS,
     JiraRequestError,
-    parse_selection,
+    parse_jira_filter,
 )
 from radar_equipo.web.routes_records import optional_date, optional_int
 from radar_equipo.web.routes_settings import templates
@@ -52,6 +51,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 ClockDep = Annotated[records.Clock, Depends(get_clock)]
 RawQuery = Annotated[str, Query()]
 RawFrom = Annotated[str, Query(alias="from")]
+FILTER_OPTION_LABELS = {**LABELS, JiraFilter.RANGE: ui_messages.FILTER_OPTION_RANGE}
 JiraFilterQuery = Annotated[str, Query()]
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 
@@ -152,7 +152,7 @@ def _jira_filter(raw_filter: str) -> JiraFilter:
         StatsRequestError: With a Spanish text if it is not one of the closed set.
     """
     try:
-        return parse_selection(raw_filter, "", "").jira_filter
+        return parse_jira_filter(raw_filter)
     except JiraRequestError as error:
         raise StatsRequestError(str(error)) from error
 
