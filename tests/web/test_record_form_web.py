@@ -431,11 +431,13 @@ def find_one(html: str, tag: str, **attrs: str) -> dict:
     return found[0]
 
 
-def ancestor_with_class(element: dict, name: str) -> tuple[str, dict] | None:
-    """Return the nearest ancestor (tag, attrs) of ``element`` that has the class ``name``."""
-    for tag, attributes in reversed(element["ancestors"]):
+def ancestor_with_class(element: dict, name: str) -> int | None:
+    """Return the document index of the nearest ancestor of ``element`` with the class ``name``."""
+    for (_, attributes), index in zip(
+        reversed(element["ancestors"]), reversed(element["ancestor_indexes"]), strict=True
+    ):
         if has_class(attributes, name):
-            return tag, attributes
+            return index
     return None
 
 

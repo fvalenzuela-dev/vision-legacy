@@ -4,13 +4,14 @@ from html.parser import HTMLParser
 
 
 class ElementTree(HTMLParser):
-    """Record, for every start tag, its attributes and the tag and attributes of its parent."""
+    """Record, for every start tag, its attributes, its parent and its ancestors (with document indexes)."""
 
     VOID_TAGS = frozenset({"input", "meta", "link", "br", "img", "hr"})
 
     def __init__(self):
         super().__init__()
         self.stack: list[tuple[str, dict]] = []
+        self.stack_indexes: list[int] = []
         self.elements: list[dict] = []
 
     def handle_starttag(self, tag, attrs):
@@ -21,16 +22,19 @@ class ElementTree(HTMLParser):
                 "tag": tag,
                 "attrs": attributes,
                 "parent": parent,
-                "ancestors": [item for item in self.stack],
+                "ancestors": list(self.stack),
+                "ancestor_indexes": list(self.stack_indexes),
             }
         )
         if tag not in self.VOID_TAGS:
             self.stack.append((tag, attributes))
+            self.stack_indexes.append(len(self.elements) - 1)
 
     def handle_endtag(self, tag):
         for index in range(len(self.stack) - 1, -1, -1):
             if self.stack[index][0] == tag:
                 del self.stack[index:]
+                del self.stack_indexes[index:]
                 return
 
 
