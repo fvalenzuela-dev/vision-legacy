@@ -13,7 +13,7 @@
   <tbody>
     {% for member in members %}
     <tr{% if not member.active %} class="inactive"{% endif %}>
-      <td>{{ member.name }}</td>
+      <td class="c-nowrap">{{ member.name }}</td>
       <td class="c-nowrap">{{ ui.ACTIVE_STATUS if member.active else ui.INACTIVE_STATUS }}</td>
       <td class="c-nowrap">{{ member.record_count }}</td>
       <td class="c-nowrap">{{ member.minutes }}</td>
