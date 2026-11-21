@@ -154,7 +154,6 @@ body > main { padding-block: 1rem; }
 .c-chip {
   box-sizing: border-box;
   min-height: 2.4rem;
-  width: 100%;
   position: relative;
   display: flex;
   align-items: center;
@@ -165,6 +164,9 @@ body > main { padding-block: 1rem; }
   border-radius: var(--pico-border-radius);
   cursor: pointer;
 }
+
+/* Pico sets `label:has(checkbox)` to fit-content; same specificity, later source wins. */
+label.c-chip { width: 100%; }
 
 .c-chip:has(:checked) {
   border-color: var(--pico-primary-border);
