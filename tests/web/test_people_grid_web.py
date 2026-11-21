@@ -23,7 +23,7 @@ GRID_ID = 'id="people-grid"'
 NO_MATCH_TEXT = "No hay personas con el estado elegido."
 NO_ACCOUNT_TEXT = "Sin cuenta de Jira"
 ALL_SELECTED = '<option value="all" selected>Todas</option>'
-INACTIVE_SELECTED = '<option value="inactive" selected>Inactivas</option>'
+INACTIVE_SELECTED = '<option value="inactive" selected>Solo inactivas</option>'
 SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT_NAME = "&lt;script&gt;alert(1)&lt;/script&gt;"
 PERSON_FORM = re.compile(r'<form[^>]*action="/settings/people/\d+"[^>]*>.*?</form>', re.DOTALL)
