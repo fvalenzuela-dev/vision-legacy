@@ -14,13 +14,9 @@ THEME_PATH = "/theme"
 SYNC_PATH = "/settings/jira/sync"
 COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
 COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
-MENU_LINKS_SELECTOR = r"body > header > nav > ul:nth-of-type\(2\)"
-DESKTOP_MENU_RULE = re.compile(MENU_LINKS_SELECTOR + r"\s*\{[^{}]*margin-inline-start:\s*auto")
-MOBILE_MENU_RULE = re.compile(
-    r"@media \(max-width: 576px\)\s*\{[^@]*"
-    + MENU_LINKS_SELECTOR
-    + r"\s*\{[^{}]*margin-inline-start:\s*0"
-)
+NAV = r"\.c-app-header > nav"
+LINKS = r"\.c-app-header nav ul:nth-of-type\(2\) a"
+MOBILE_MEDIA = re.compile(r"@media \(max-width: 576px\)\s*\{(.*?)\n\}", re.DOTALL)
 ORIGIN = {"Origin": "http://127.0.0.1:8000"}
 YEAR_SECONDS = "31536000"
 SCRIPT_PAYLOAD = '"><script>alert(1)</script>'
@@ -293,11 +289,74 @@ def test_theme_icon_is_chosen_with_theme_choice_globals():
         assert templates.env.globals["ThemeChoice"] is routes_theme.ThemeChoice
 
 
-def test_menu_links_are_pushed_to_the_right_on_desktop_and_reset_on_mobile():
-    css = COMMENT_PATTERN.sub("", COMPONENTS_CSS.read_text())
+def menu_css() -> str:
+    return COMMENT_PATTERN.sub("", COMPONENTS_CSS.read_text())
 
-    assert DESKTOP_MENU_RULE.search(css)
-    assert MOBILE_MENU_RULE.search(css)
+
+def rule_body(css: str, selector: str) -> str:
+    match = re.search(r"(?:^|\s)" + selector + r"\s*\{([^{}]*)\}", css)
+    assert match, selector
+    return match[1]
+
+
+def test_menu_nav_is_a_three_column_grid_on_desktop():
+    css = MOBILE_MEDIA.sub("", menu_css())
+
+    body = rule_body(css, NAV)
+
+    assert "display: grid" in body
+    assert "grid-template-columns: 1fr auto 1fr" in body
+    assert "align-items: center" in body
+
+
+def test_menu_title_is_at_the_start_and_theme_button_at_the_end():
+    css = menu_css()
+
+    assert "justify-self: start" in rule_body(css, r"\.c-app-header > nav > ul:nth-of-type\(1\)")
+    assert "justify-self: end" in rule_body(css, r"\.c-app-header > nav > ul:nth-of-type\(3\)")
+
+
+def test_menu_links_have_compact_padding_and_rounded_corners():
+    body = rule_body(menu_css(), LINKS)
+
+    assert re.search(r"padding:\s*[\d.]+rem [\d.]+rem", body)
+    assert "border-radius: var(--pico-border-radius)" in body
+
+
+def test_menu_link_hover_uses_the_selection_background_without_changing_weight():
+    body = rule_body(menu_css(), LINKS + r":hover")
+
+    assert "background: var(--c-selected-background)" in body
+    assert "font-weight" not in body
+
+
+def test_menu_current_link_is_highlighted_with_selection_tokens_and_a_bottom_bar():
+    body = rule_body(menu_css(), LINKS + r'\[aria-current="page"\]')
+
+    assert "background: var(--c-selected-background)" in body
+    assert "color: var(--c-selected-color)" in body
+    assert "font-weight: 600" in body
+    assert "inset 0 -2px 0 var(--pico-primary)" in body
+
+
+def test_menu_link_rules_use_no_fixed_colors():
+    css = menu_css()
+    bodies = [
+        rule_body(css, LINKS + suffix) for suffix in ("", ":hover", r'\[aria-current="page"\]')
+    ]
+
+    assert not any(re.search(r"#[0-9a-fA-F]{3,8}\b", body) for body in bodies)
+
+
+def test_menu_stacks_again_on_mobile():
+    media = MOBILE_MEDIA.search(menu_css())
+
+    assert media
+    body = rule_body(media[1], NAV)
+    assert "display: flex" in body
+    assert "flex-direction: column" in body
+    assert "align-items: flex-start" in body
+    assert "justify-self: auto" in rule_body(media[1], r"\.c-app-header > nav > ul")
 
 
 def test_post_with_referer_and_without_next_redirects_to_root(new_client):
