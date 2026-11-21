@@ -160,7 +160,7 @@ body > main { padding-block: 1rem; }
 
 .c-segmented__option:has(:focus-visible),
 .c-chip:has(:focus-visible) {
-  outline: 2px solid var(--pico-primary-focus);
+  outline: 2px solid var(--pico-primary);
   outline-offset: 2px;
 }
 
@@ -271,6 +271,8 @@ label.c-chip { width: 100%; }
   --pico-primary-hover-underline: #b4530980;
   --pico-primary-focus: #b4530966;
   --pico-form-element-focus-color: #b4530966;
+  --pico-secondary-focus: #625d5533;
+  --pico-text-selection-color: #b4530933;
   --pico-primary-inverse: #ffffff;
   --pico-secondary-hover-background: #dcd9d3;
   --pico-secondary-hover-border: #dcd9d3;
@@ -324,6 +326,8 @@ label.c-chip { width: 100%; }
     --pico-primary-hover-underline: #f59e0b80;
     --pico-primary-focus: #f59e0b66;
     --pico-form-element-focus-color: #f59e0b66;
+    --pico-secondary-focus: #a39d9333;
+    --pico-text-selection-color: #f59e0b40;
     --pico-primary-inverse: #121212;
     --pico-secondary-hover-background: #34312c;
     --pico-secondary-hover-border: #34312c;
@@ -377,6 +381,8 @@ label.c-chip { width: 100%; }
   --pico-primary-hover-underline: #f59e0b80;
   --pico-primary-focus: #f59e0b66;
   --pico-form-element-focus-color: #f59e0b66;
+  --pico-secondary-focus: #a39d9333;
+  --pico-text-selection-color: #f59e0b40;
   --pico-primary-inverse: #121212;
   --pico-secondary-hover-background: #34312c;
   --pico-secondary-hover-border: #34312c;
