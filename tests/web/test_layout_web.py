@@ -3,6 +3,7 @@ from html.parser import HTMLParser
 
 import pytest
 
+from html_tree import has_class, parse_elements
 from radar_equipo.domain import catalog, records
 from radar_equipo.web import ui_messages
 
@@ -209,49 +210,6 @@ FILTER_HX_ATTRIBUTES = ("hx-get", "hx-target", "hx-trigger")
 SHORTCUT_COUNT_MIN = 1
 
 
-class ElementTree(HTMLParser):
-    """Record, for every start tag, its attributes and the tag and attributes of its parent."""
-
-    VOID_TAGS = frozenset({"input", "meta", "link", "br", "img", "hr"})
-
-    def __init__(self):
-        super().__init__()
-        self.stack: list[tuple[str, dict]] = []
-        self.elements: list[dict] = []
-
-    def handle_starttag(self, tag, attrs):
-        attributes = dict(attrs)
-        parent = self.stack[-1] if self.stack else (None, {})
-        self.elements.append(
-            {
-                "tag": tag,
-                "attrs": attributes,
-                "parent": parent,
-                "ancestors": [item for item in self.stack],
-            }
-        )
-        if tag not in self.VOID_TAGS:
-            self.stack.append((tag, attributes))
-
-    def handle_endtag(self, tag):
-        for index in range(len(self.stack) - 1, -1, -1):
-            if self.stack[index][0] == tag:
-                del self.stack[index:]
-                return
-
-
-def parse_elements(html: str, tag: str) -> list[dict]:
-    """Return every element named ``tag`` with its parent and ancestors."""
-    parser = ElementTree()
-    parser.feed(html)
-    return [element for element in parser.elements if element["tag"] == tag]
-
-
-def has_class(attributes: dict, name: str) -> bool:
-    """Whether the ``class`` attribute of an element contains ``name``."""
-    return name in (attributes.get("class") or "").split()
-
-
 def assert_tables_are_wrapped(html: str) -> None:
     """Check that the page has tables and every one is a direct child of ``overflow-auto``."""
     tables = parse_elements(html, "table")
@@ -324,14 +282,14 @@ def test_duration_shortcuts_are_inside_a_button_group(new_client):
     shortcuts = [
         button
         for button in parse_elements(response.text, "button")
-        if "data-minutes" in button["attrs"]
+        if "data-value" in button["attrs"]
     ]
     assert len(shortcuts) >= SHORTCUT_COUNT_MIN
     for button in shortcuts:
         assert button["attrs"]["type"] == "button"
         group_tag, group_attrs = button["parent"]
         assert group_attrs.get("role") == "group"
-        assert has_class(group_attrs, "secondary")
+        assert has_class(group_attrs, "c-button-group")
 
 
 def assert_button_group_is_valid_and_labelled(html: str) -> None:
@@ -345,8 +303,10 @@ def assert_button_group_is_valid_and_labelled(html: str) -> None:
     for group in groups:
         assert "p" not in [tag for tag, _ in group["ancestors"]]
         assert group["attrs"].get("aria-label") == ui_messages.DURATION_SHORTCUTS_LABEL
+    shortcuts = [b for b in parse_elements(html, "button") if "data-value" in b["attrs"]]
+    assert shortcuts
     for button in parse_elements(html, "button"):
-        if "data-minutes" in button["attrs"]:
+        if "data-value" in button["attrs"]:
             assert "form" in [tag for tag, _ in button["ancestors"]]
             assert button["attrs"]["type"] == "button"
             assert has_class(button["attrs"], "secondary")
