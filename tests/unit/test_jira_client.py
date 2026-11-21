@@ -972,6 +972,22 @@ def test_a_list_made_only_of_app_comments_has_no_last_comment():
     assert issue.comments_incomplete is False
 
 
+def test_a_comment_that_is_not_an_object_is_skipped_like_an_app_comment():
+    comments = [comment_json("acc-ana", "Ana"), "not-an-object", None, 7]
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment is not None
+    assert issue.last_comment.author_account_id == "acc-ana"
+
+
+def test_a_list_made_only_of_non_object_comments_has_no_last_comment():
+    issue = issue_with_comment(comment_field(["not-an-object", None]))
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is False
+
+
 def test_a_customer_comment_counts_as_a_person():
     comments = [
         comment_json("acc-ana", "Ana"),
