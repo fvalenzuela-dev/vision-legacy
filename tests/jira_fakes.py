@@ -16,7 +16,8 @@ NOW = dt.datetime(2026, 11, 20, 15, 0)
 SEARCH_PATH = "/rest/api/3/search/jql"
 PARSE_PATH = "/rest/api/3/jql/parse"
 USERS_PATH = "/rest/api/3/user/search"
-JIRA_ROUTES = {SEARCH_PATH, PARSE_PATH, USERS_PATH}
+ASSIGNABLE_USERS_PATH = "/rest/api/3/user/assignable/search"
+JIRA_ROUTES = {SEARCH_PATH, PARSE_PATH, USERS_PATH, ASSIGNABLE_USERS_PATH}
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
 VALID_PARSE_BODY = {"queries": [{"errors": []}]}
@@ -45,7 +46,7 @@ def issue_json(
 
 
 class FakeJira:
-    """HTTP double of the three read endpoints; anything else fails the test."""
+    """HTTP double of the read endpoints; anything else fails the test."""
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
@@ -60,6 +61,13 @@ class FakeJira:
         self.search_pages: list[Any] = []
         self.parse_status = 200
         self.parse_body: Any = VALID_PARSE_BODY
+        self.assignable_status = 200
+        self.assignable_pages: list[Any] = []
+        self.assignable_body: Any = [
+            {"accountId": "acc-bea", "displayName": "Bea Ruiz", "accountType": "atlassian"},
+            {"accountId": ANA_ACCOUNT, "displayName": "Ana Gómez", "accountType": "atlassian"},
+            {"accountId": "app-1", "displayName": "Some Bot", "accountType": "app"},
+        ]
         self.users_status = 200
         self.users_body: Any = [
             {"accountId": ANA_ACCOUNT, "displayName": "Ana Gómez", "accountType": "atlassian"},
@@ -75,6 +83,10 @@ class FakeJira:
             return httpx.Response(self.search_status, json=self.search_body)
         if request.url.path == PARSE_PATH:
             return httpx.Response(self.parse_status, json=self.parse_body)
+        if request.url.path == ASSIGNABLE_USERS_PATH:
+            if self.assignable_pages:
+                return httpx.Response(self.assignable_status, json=self.assignable_pages.pop(0))
+            return httpx.Response(self.assignable_status, json=self.assignable_body)
         return httpx.Response(self.users_status, json=self.users_body)
 
     def count(self, path: str) -> int:

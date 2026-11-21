@@ -4,7 +4,7 @@ import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from jira_fakes import FakeJira
+from jira_fakes import ASSIGNABLE_USERS_PATH, FakeJira
 from radar_equipo.domain import catalog
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -33,6 +33,15 @@ MISSING_ID = "999"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
 QUERY_MAX_LENGTH = 100
+SYNC_PATH = "/settings/jira/sync"
+METHOD_NOT_ALLOWED_STATUS = 405
+NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
+TRUNCATED_TEXT = "Se alcanzó el tope de páginas; es posible que falten personas."
+SYNC_FORM = 'method="post" action="/settings/jira/sync"'
+STATUS_ROLE = 'role="status"'
+INACTIVE_TEXT = "Inactiva"
+USER_PAGES = 20
+PAGE_SIZE = 100
 
 
 def post_form(
@@ -358,3 +367,140 @@ def test_search_form_limits_the_query_length_with_the_same_constant(
     text = new_jira_client().get(SETTINGS_PATH).text
 
     assert f'maxlength="{QUERY_MAX_LENGTH}"' in text
+
+
+def sync_page(index: int) -> list[dict[str, str]]:
+    """A full page of Jira users, as long as the page size."""
+    return [
+        {
+            "accountId": f"acc-{index}-{position}",
+            "displayName": f"User {index}-{position}",
+            "accountType": "atlassian",
+        }
+        for position in range(PAGE_SIZE)
+    ]
+
+
+def test_sync_creates_inactive_people_and_reports_the_counts(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    response = post_form(client, app_url, SYNC_PATH, {})
+    page = client.get(SETTINGS_PATH).text
+
+    assert response.status_code == OK_STATUS
+    assert STATUS_ROLE in response.text
+    assert "2 nuevas" in response.text
+    assert "Bea Ruiz" in page
+    assert "Ana Gómez" in page
+    assert "Some Bot" not in page
+    assert page.count(INACTIVE_TEXT) == 2
+    assert fake_jira.count(ASSIGNABLE_USERS_PATH) == 1
+
+
+def test_syncing_twice_leaves_everything_unchanged(
+    new_jira_client: JiraClientFactory, app_url: str
+):
+    client = new_jira_client()
+    post_form(client, app_url, SYNC_PATH, {})
+
+    response = post_form(client, app_url, SYNC_PATH, {})
+
+    assert response.status_code == OK_STATUS
+    assert "0 nuevas" in response.text
+    assert "2 sin cambios" in response.text
+
+
+def test_sync_without_jira_shows_not_configured_and_makes_no_request(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    response = post_form(new_jira_client(configured=False), app_url, SYNC_PATH, {})
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert NOT_CONFIGURED_TEXT in response.text
+    assert 'role="alert"' in response.text
+    assert fake_jira.requests == []
+
+
+def test_sync_without_a_project_asks_for_it_and_makes_no_request(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    response = post_form(new_jira_client(project=None), app_url, SYNC_PATH, {})
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert NO_PROJECT_TEXT in response.text
+    assert fake_jira.requests == []
+
+
+def test_sync_with_auth_error_shows_the_hint_without_the_token_and_changes_nothing(
+    new_jira_client: JiraClientFactory, app_url: str, session: Session, fake_jira: FakeJira
+):
+    fake_jira.assignable_status = 401
+    fake_jira.assignable_body = {}
+
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert AUTH_TEXT in response.text
+    assert TOKEN_VALUE not in response.text
+    assert catalog.list_people(session) == []
+
+
+def test_sync_with_jira_down_shows_unavailable_and_changes_nothing(
+    new_jira_client: JiraClientFactory, app_url: str, session: Session, fake_jira: FakeJira
+):
+    fake_jira.assignable_status = SERVICE_UNAVAILABLE
+    fake_jira.assignable_body = {}
+
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    assert response.status_code == UNPROCESSABLE_STATUS
+    assert UNAVAILABLE_TEXT in response.text
+    assert catalog.list_people(session) == []
+
+
+def test_sync_warns_when_the_page_cap_cut_the_list(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    fake_jira.assignable_pages = [sync_page(index) for index in range(USER_PAGES)]
+
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    assert response.status_code == OK_STATUS
+    assert TRUNCATED_TEXT in response.text
+    assert f"{USER_PAGES * PAGE_SIZE} nuevas" in response.text
+
+
+def test_sync_without_truncation_does_not_warn(
+    new_jira_client: JiraClientFactory, app_url: str
+):
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    assert response.status_code == OK_STATUS
+    assert TRUNCATED_TEXT not in response.text
+
+
+def test_sync_without_origin_is_forbidden_and_makes_no_request(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {}, origin=False)
+
+    assert response.status_code == FORBIDDEN_STATUS
+    assert fake_jira.requests == []
+
+
+def test_syncing_with_get_is_not_allowed(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client().get(SYNC_PATH)
+
+    assert response.status_code == METHOD_NOT_ALLOWED_STATUS
+    assert fake_jira.requests == []
+
+
+def test_settings_with_jira_has_the_sync_form(new_jira_client: JiraClientFactory):
+    text = new_jira_client().get(SETTINGS_PATH).text
+
+    assert SYNC_FORM in text
+    assert "Sincronizar personas desde Jira" in text
