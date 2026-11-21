@@ -21,7 +21,7 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
-  web/     routes_*.py · csv_export.py · templates/ (incl. `settings_people.html`, parcial de la grilla) · static/htmx.min.js · pico.min.css
+  web/     routes_*.py · csv_export.py · templates/ (incl. `settings_people.html`, parcial de la grilla; `components/forms.html`, macros de formulario) · static/htmx.min.js · pico.min.css · components.css
            navigation.py (menú y enlace activo)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
 migrations/         # Alembic
@@ -37,8 +37,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   un CDN.
 - Para actualizarlo: cambiar el archivo, la versión en `README.md` y la prueba de versión en
   `tests/web/test_layout_web.py`.
-- Los estilos propios viven en el `<style>` de `web/templates/base.html` y usan variables
-  `--pico-*` (el tema claro/oscuro sigue al sistema).
+- Los estilos propios viven en `web/static/components.css` (sin `<style>` en `base.html`), se enlazan
+  después de Pico, sus clases nuevas llevan el prefijo `c-` y solo usan variables `--pico-*` (el
+  tema claro/oscuro sigue al sistema), sin colores fijos.
+- Las macros de formulario están en `web/templates/components/forms.html` y se importan con
+  `{% import "components/forms.html" as forms %}`. No leen el contexto (los textos entran por
+  parámetro, desde `ui_messages.py`), los atributos extra pasan por `attrs` con `|xmlattr` y está
+  prohibido usar `|safe` con datos.
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en

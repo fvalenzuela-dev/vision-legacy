@@ -1,0 +1,33 @@
+{#- Form components. Macros never read the template context: every text comes in as a parameter.
+    Extra attributes go through `attrs` and `|xmlattr`, which escapes them; never use `|safe` here. -#}
+
+{%- macro field(label, name, value="", type="text", control="input", options=(), rows=3, id=none, width=none, required=false, placeholder=none, attrs={}) -%}
+<label class="c-field{% if width %} c-field--{{ width }}{% endif %}"{% if id %} for="{{ id }}"{% endif %}>{{ label }}
+{% if control == "textarea" -%}
+<textarea name="{{ name }}"{% if id %} id="{{ id }}"{% endif %} rows="{{ rows }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{{ attrs|xmlattr }}>{{ value }}</textarea>
+{%- elif control == "select" -%}
+{%- set current = "" if value is none else value|string -%}
+<select name="{{ name }}"{% if id %} id="{{ id }}"{% endif %}{% if required %} required{% endif %}{{ attrs|xmlattr }}>
+{% for option_value, option_text in options -%}
+<option value="{{ option_value }}"{% if option_value|string == current %} selected{% endif %}>{{ option_text }}</option>
+{% endfor -%}
+</select>
+{%- else -%}
+<input type="{{ type }}" name="{{ name }}"{% if id %} id="{{ id }}"{% endif %} value="{{ value }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{{ attrs|xmlattr }}>
+{%- endif %}
+</label>
+{%- endmacro -%}
+
+{%- macro field_row(layout="auto") -%}
+<div class="c-row c-row--{{ layout }}">{{ caller() }}</div>
+{%- endmacro -%}
+
+{%- macro actions() -%}
+<div class="c-actions">{{ caller() }}</div>
+{%- endmacro -%}
+
+{%- macro hidden_fields(fields) -%}
+{% for field_name, field_value in fields -%}
+<input type="hidden" name="{{ field_name }}" value="{{ field_value }}">
+{% endfor -%}
+{%- endmacro -%}

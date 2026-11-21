@@ -1,0 +1,49 @@
+/* Own styles. Colors come only from Pico variables (--pico-*). */
+
+.error { background: var(--pico-del-color); color: var(--pico-contrast-inverse); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
+.notice { background: var(--pico-ins-color); color: var(--pico-contrast-inverse); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
+.inactive { color: var(--pico-muted-color); }
+@media (max-width: 576px) {
+  body > header > nav { flex-direction: column; align-items: flex-start; }
+  body > header > nav ul { flex-wrap: wrap; }
+}
+
+/* Forms */
+.c-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  --pico-form-element-spacing-vertical: .5rem;
+}
+
+.c-form > * { margin: 0; }
+
+.c-field {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.c-field input,
+.c-field select,
+.c-field textarea { margin-bottom: 0; }
+
+.c-field--narrow { width: 6rem; }
+.c-field--date { width: 10rem; }
+
+.c-row { display: grid; gap: 1rem; }
+.c-row--auto { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.c-row--split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.c-row--inline { display: flex; flex-wrap: wrap; align-items: flex-end; }
+
+.c-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.c-actions > * { margin-bottom: 0; }
+
+.c-inline-form { display: inline; }
+
+@media (max-width: 576px) {
+  .c-row--auto,
+  .c-row--split { grid-template-columns: 1fr; }
+}
