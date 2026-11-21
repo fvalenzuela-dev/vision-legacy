@@ -153,11 +153,6 @@ desde Jira** (`POST /settings/jira/sync`) lee los usuarios asignables del proyec
 (inactivas), actualizaron, quedaron sin cambios u omitidas. Sin Jira o sin `JIRA_PROJECT` avisa y
 no llama a Jira; si se alcanza el tope de páginas, lo indica.
 
-**Mapear el `accountId` de cada persona:** en **Configuración**, sección Jira, elija a la persona,
-escriba parte del nombre o correo de su cuenta en **Buscar usuario de Jira** y pulse **Usar** en
-el candidato correcto (solo aparecen cuentas de personas). También puede pegar el `accountId` a
-mano en la fila de la persona.
-
 ## Datos
 
 La base SQLite queda en `data/radar.db` (o en `RADAR_DB_PATH`) y se crea sola al arrancar, en modo

@@ -11,15 +11,8 @@
 <table>
   {% for person in people %}
   <tr class="{{ '' if person.active else 'inactive' }}">
-    <td colspan="3">
-      <form method="post" action="/settings/people/{{ person.id }}">
-        <input name="name" value="{{ person.name }}" aria-label="{{ ui.NAME_LABEL }}" required>
-        <input name="email" value="{{ person.email or '' }}" aria-label="{{ ui.EMAIL_LABEL }}">
-        <input name="jira_account_id" value="{{ person.jira_account_id or '' }}"
-               aria-label="{{ ui.JIRA_ACCOUNT_LABEL }}">
-        <button type="submit" class="secondary outline">{{ ui.SAVE_BUTTON }}</button>
-      </form>
-    </td>
+    <td>{{ person.name }}</td>
+    <td>{{ person.email or person.jira_account_id or '' }}</td>
     <td>{{ ui.ACTIVE_STATUS if person.active else ui.INACTIVE_STATUS }}</td>
     <td>
       <form method="post" action="/settings/people/{{ person.id }}">
@@ -36,13 +29,6 @@
   {% endfor %}
 </table>
 </div>
-<form method="post" action="/settings/people">
-  <input name="name" placeholder="{{ ui.NAME_LABEL }}" aria-label="{{ ui.NAME_LABEL }}" required>
-  <input name="email" placeholder="{{ ui.EMAIL_LABEL }}" aria-label="{{ ui.EMAIL_LABEL }}">
-  <input name="jira_account_id" placeholder="{{ ui.JIRA_ACCOUNT_LABEL }}"
-         aria-label="{{ ui.JIRA_ACCOUNT_LABEL }}">
-  <button type="submit">{{ ui.ADD_PERSON_BUTTON }}</button>
-</form>
 
 <h2>{{ ui.JIRA_HEADING }}</h2>
 <p>
@@ -59,31 +45,5 @@
 <form method="post" action="/settings/jira/test">
   <button type="submit">{{ ui.TEST_CONNECTION_BUTTON }}</button>
 </form>
-<form method="post" action="/settings/jira/user-search">
-  <label>{{ ui.PERSON_FILTER_LABEL }}
-    <select name="person_id">
-      {% for person in people if person.active %}
-      <option value="{{ person.id }}"{{ ' selected' if person.id == search_person_id else '' }}>{{ person.name }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <input name="query" placeholder="{{ ui.USER_SEARCH_LABEL }}" aria-label="{{ ui.USER_SEARCH_LABEL }}" maxlength="{{ user_query_max_length }}" required>
-  <button type="submit">{{ ui.USER_SEARCH_BUTTON }}</button>
-</form>
-{% if jira_users is not none %}
-{% if not jira_users %}<p>{{ ui.NO_USERS_TEXT }}</p>{% endif %}
-<ul>
-  {% for user in jira_users %}
-  <li>
-    <form method="post" action="/settings/jira/assign">
-      {{ user.display_name }} ({{ user.account_id }})
-      <input type="hidden" name="person_id" value="{{ search_person_id }}">
-      <input type="hidden" name="account_id" value="{{ user.account_id }}">
-      <button type="submit">{{ ui.USE_ACCOUNT_BUTTON }}</button>
-    </form>
-  </li>
-  {% endfor %}
-</ul>
-{% endif %}
 {% endif %}
 {% endblock %}
