@@ -21,7 +21,9 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
-  web/     routes_*.py · csv_export.py · templates/ (incl. `settings_people.html`, parcial de la grilla; `components/forms.html`, macros de formulario) · static/htmx.min.js · pico.min.css · components.css
+  web/     routes_*.py · csv_export.py · static/htmx.min.js · pico.min.css · components.css
+           templates/ (incl. `settings_people.html`, parcial de la grilla;
+           `components/forms.html`, macros de formulario)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
 migrations/         # Alembic
@@ -60,7 +62,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `data-target` del mismo formulario y no interpola datos.
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
-- La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border` del bloque "Palette" de `components.css`, en los cuatro contextos de tema.
+- La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
+  ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border`
+  del bloque "Palette" de `components.css`, en los cuatro contextos de tema.
+- El `nav` de la franja es una grilla `1fr auto 1fr` en escritorio: título a la izquierda, enlaces
+  (segundo `ul`) centrados en la ventana y botón de tema a la derecha; en móvil (≤ 576 px) vuelve a
+  apilarse. Los enlaces usan `--c-selected-background` en `:hover` y, en `aria-current="page"`,
+  además `--c-selected-color`, `font-weight: 600` y una barra inferior de 2 px en `--pico-primary`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
@@ -72,7 +80,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   omite en `system` (el sistema decide). El botón del menú es un `<form method="post"
   action="/theme">` sin `hx-*` ni JavaScript; el ícono (SVG inline sin colores fijos) y su
   `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El campo oculto `next` repite la
-  URL de la página al renderizarla solo si responde a un `GET` (en otro método vale `/`), así que las pruebas que miran el texto de toda la página usan
+  URL de la página al renderizarla solo si responde a un `GET` (en otro método vale `/`), así que
+  las pruebas que miran el texto de toda la página usan
   `without_theme_form` (`tests/html_tree.py`).
 - La grilla de personas (`web/templates/settings_people.html`, dentro de `#people-grid`) usa HTMX
   (`hx-get` en encabezados y filtro, `hx-post` en Activar/Desactivar), sin JavaScript propio ni
