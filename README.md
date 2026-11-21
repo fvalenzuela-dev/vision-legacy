@@ -70,7 +70,7 @@ vacío con el aviso de éxito; si hay errores, se conservan los valores ingresad
 (copia tipo, personas, issues y descripción, con la fecha de hoy).
 
 Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
-página por rango de fechas, tipo, persona e issue, y se pagina de a 50. Cada fila tiene
+página por rango de fechas, tipo y persona, y se pagina de a 50. Cada fila tiene
 **Editar** (el mismo formulario, con los datos del registro) y **Eliminar** (pide confirmación; el
 registro deja de mostrarse pero se conserva en la base). **Exportar CSV**
 (`/records/export.csv`, con los mismos filtros y todas las páginas) descarga

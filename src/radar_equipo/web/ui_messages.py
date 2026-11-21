@@ -106,7 +106,6 @@ CSV_HEADERS = (
     "Solicitante",
     "Impacto",
     "Descripción",
-    "Issues",
 )
 CSV_FILENAME = "registros_{date_from}_{date_to}.csv"
 CSV_OPEN_START = "inicio"

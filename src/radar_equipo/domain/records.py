@@ -295,7 +295,6 @@ def list_records(
     date_to: dt.date | None = None,
     kind: RecordKind | None = None,
     person_id: int | None = None,
-    issue_key: str | None = None,
     page: int = FIRST_PAGE,
 ) -> list[Record]:
     """List records that are not deleted, newest first, in pages of 50.
@@ -306,7 +305,6 @@ def list_records(
         date_to: Last day to include.
         kind: Only records of this kind.
         person_id: Only records in which this person took part.
-        issue_key: Only records linked to this issue (case-insensitive).
         page: Page number, starting at 1.
 
     Returns:
@@ -327,13 +325,6 @@ def list_records(
     if person_id is not None:
         query = query.where(
             exists().where(RecordPerson.record_id == Record.id, RecordPerson.person_id == person_id)
-        )
-    if issue_key is not None:
-        query = query.where(
-            exists().where(
-                RecordIssue.record_id == Record.id,
-                RecordIssue.issue_key == normalize_issue_key(issue_key),
-            )
         )
     query = query.order_by(Record.date.desc(), Record.id.desc())
     query = query.limit(PAGE_SIZE).offset((page - FIRST_PAGE) * PAGE_SIZE)
@@ -357,18 +348,3 @@ def people_names_by_record(session: Session, record_ids: Sequence[int]) -> dict[
     for record_id, name in session.execute(query):
         names[record_id].append(name)
     return names
-
-
-def issue_links_by_record(
-    session: Session, record_ids: Sequence[int]
-) -> dict[int, list[tuple[str, str]]]:
-    """Map each record id to its ``(issue_key, relation)`` pairs, ordered by key."""
-    links: defaultdict[int, list[tuple[str, str]]] = defaultdict(list)
-    query = (
-        select(RecordIssue.record_id, RecordIssue.issue_key, RecordIssue.relation)
-        .where(RecordIssue.record_id.in_(record_ids))
-        .order_by(RecordIssue.issue_key)
-    )
-    for record_id, issue_key, relation in session.execute(query):
-        links[record_id].append((issue_key, relation))
-    return links

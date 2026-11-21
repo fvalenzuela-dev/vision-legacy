@@ -339,7 +339,6 @@ class RecordFilters:
     date_to: dt.date | None = None
     kind: records.RecordKind | None = None
     person_id: int | None = None
-    issue_key: str | None = None
     page: int = records.FIRST_PAGE
 
     def query_string(self, page: int | None = None) -> str:
@@ -349,7 +348,6 @@ class RecordFilters:
             "date_to": self.date_to,
             "kind": self.kind,
             "person_id": self.person_id,
-            "issue_key": self.issue_key,
             "page": page,
         }
         return urlencode({key: str(value) for key, value in values.items() if value is not None})
@@ -394,7 +392,6 @@ def get_filters(
     date_to: FilterQuery = "",
     kind: FilterQuery = "",
     person_id: FilterQuery = "",
-    issue_key: FilterQuery = "",
     page: FilterQuery = "",
 ) -> RecordFilters:
     """Parse the query of the list and the export; blank values mean "no filter".
@@ -408,7 +405,6 @@ def get_filters(
             date_to=optional_date(date_to),
             kind=records.RecordKind(kind) if kind.strip() else None,
             person_id=optional_int(person_id),
-            issue_key=issue_key.strip() or None,
             page=_page_number(page),
         )
     except ValueError as error:
@@ -430,7 +426,6 @@ class RecordRow:
     requester: str
     impact: str
     description: str
-    issues: list[str]
 
     def csv_cells(self) -> list[csv_export.Cell]:
         """Return the cells of the CSV row, in the order of ``ui_messages.CSV_HEADERS``."""
@@ -442,15 +437,13 @@ class RecordRow:
             self.requester,
             self.impact,
             self.description,
-            LIST_ITEM_SEPARATOR.join(self.issues),
         ]
 
 
 def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
-    """Add people and issue texts to the records, using one query per relation."""
+    """Add the people names to the records, using one query."""
     ids = [item.id for item in items]
     people = records.people_names_by_record(session, ids)
-    issues = records.issue_links_by_record(session, ids)
     return [
         RecordRow(
             record_id=item.id,
@@ -461,7 +454,6 @@ def _build_rows(session: Session, items: Sequence[Record]) -> list[RecordRow]:
             requester=item.requester or "",
             impact=item.impact or "",
             description=item.description,
-            issues=[issue_key for issue_key, _ in issues[item.id]],
         )
         for item in items
     ]
@@ -475,7 +467,6 @@ def _list_page(session: Session, filters: RecordFilters, page: int) -> list[Reco
         date_to=filters.date_to,
         kind=filters.kind,
         person_id=filters.person_id,
-        issue_key=filters.issue_key,
         page=page,
     )
 
