@@ -709,3 +709,10 @@ def test_request_no_longer_accepts_extra_statuses():
     parameters = inspect.signature(JiraClient._request).parameters
 
     assert "accepted" not in parameters
+
+
+@pytest.mark.parametrize("name", ["_request", "_send"])
+def test_private_request_methods_take_no_params_argument(name: str):
+    method = getattr(JiraClient, name)
+
+    assert "params" not in inspect.signature(method).parameters

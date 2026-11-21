@@ -9,6 +9,7 @@ from radar_equipo.web import ui_messages
 PAGES = ["/records", "/records/new", "/incidents", "/stats", "/settings"]
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
 MAIN_CONTAINER = '<main class="container">'
+HTMX_CONFIG_META = '<meta name="htmx-config" content=\'{"historyRestoreAsHxRequest":false}\'>'
 
 
 class HeadUrls(HTMLParser):
@@ -386,3 +387,12 @@ def test_records_filter_form_groups_its_labels_in_a_grid_and_keeps_htmx(new_clie
     assert labels
     for label in labels:
         assert has_class(label["parent"][1], "grid")
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_page_disables_htmx_history_restore_as_hx_request(new_client, path):
+    client = new_client()
+
+    response = client.get(path)
+
+    assert HTMX_CONFIG_META in response.text
