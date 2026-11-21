@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
-from issue_sql import insert_record_issue
+from issue_sql import insert_record_issue, read_record_issues
 from radar_equipo.domain import catalog, records
 from radar_equipo.models import Record
 from radar_equipo.web import deps
@@ -39,6 +39,7 @@ CSV_HEADERS = [
     "Descripción",
 ]
 LEGACY_ISSUE_KEY = "PROJ-9"
+LEGACY_RELATION = "blocked"
 ISSUE_HEADER = "Issues de Jira"
 FILTER_TRIGGER = 'hx-trigger="change"'
 ISSUE_FILTER_MARKERS = ('name="issue_key"', 'id="issue_key"', "from:#issue_key")
@@ -94,8 +95,6 @@ def edit_form(person_id: int, **overrides: str | list[str]) -> dict[str, str | l
         "requester": "",
         "impact": "",
         "description": "Edited description",
-        "issue_key": [""],
-        "issue_relation": ["related"],
     }
     data.update(overrides)
     return data
@@ -512,6 +511,35 @@ def test_delete_hides_the_record_from_list_and_csv_but_keeps_it_stored(
     assert "Doomed record" not in client.get(LIST_PATH).text
     assert "Doomed record" not in client.get(EXPORT_PATH).text
     assert stored(session, record.id).deleted_at == LATER
+
+
+def test_edit_keeps_the_legacy_issue_links_of_the_record(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id], description="Linked record")
+    insert_record_issue(session, record.id, LEGACY_ISSUE_KEY, LEGACY_RELATION)
+
+    response = post_form(new_client(), app_url, f"/records/{record.id}", edit_form(ana.id))
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert stored(session, record.id).description == "Edited description"
+    assert read_record_issues(session, record.id) == [(LEGACY_ISSUE_KEY, LEGACY_RELATION)]
+
+
+def test_delete_keeps_the_legacy_issue_links_of_the_record(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    record = add_record(session, [ana.id], description="Linked record")
+    insert_record_issue(session, record.id, LEGACY_ISSUE_KEY, LEGACY_RELATION)
+    client = new_client()
+
+    response = post_form(client, app_url, f"/records/{record.id}/delete")
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert "Linked record" not in client.get(LIST_PATH).text
+    assert read_record_issues(session, record.id) == [(LEGACY_ISSUE_KEY, LEGACY_RELATION)]
 
 
 def test_delete_of_a_missing_or_already_deleted_record_is_not_found(

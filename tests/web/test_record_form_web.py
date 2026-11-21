@@ -4,13 +4,14 @@ from collections.abc import Callable
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from area_sql import insert_area, read_record_area, set_record_area
+from issue_sql import insert_record_issue
 from radar_equipo.domain import catalog, records
-from radar_equipo.models import Record, RecordIssue, RecordPerson
-from radar_equipo.web import deps
+from radar_equipo.models import Record, RecordPerson
+from radar_equipo.web import deps, ui_messages
 
 type ClientFactory = Callable[[], TestClient]
 
@@ -29,10 +30,27 @@ AREA_DATALIST = '<datalist id="areas-list"'
 AREA_LABEL_MARKUP = "<label>Área"
 INACTIVE_PERSON_TEXT = "Seleccione solo personas activas."
 DESCRIPTION_TEXT = "La descripción es obligatoria y puede tener hasta 2000 caracteres."
-DUPLICATE_ISSUES_TEXT = "Revise los issues: use el formato PROJ-123, sin repetir y hasta 10."
 INVALID_ISSUE_NOTICE = "no es válido y se ignoró"
+ISSUE_FORM_MARKERS = ('name="issue_key"', 'name="issue_relation"', "Issues de Jira")
+FORM_FIELDS = (
+    'name="kind"',
+    'name="date"',
+    'name="duration_min"',
+    'name="person_ids"',
+    'name="requester"',
+    'name="impact"',
+    'name="description"',
+)
+LEGACY_ISSUE_KEY = "PROJ-9"
+REMOVED_ISSUE_TEXTS = (
+    "ISSUES_LEGEND",
+    "ISSUE_KEY_LABEL",
+    "ISSUE_RELATION_LABEL",
+    "RELATION_LABELS",
+    "INVALID_ISSUE_KEY_NOTICE",
+    "INVALID_ISSUES_ERROR",
+)
 SCRIPT_KEY = "<script>"
-ESCAPED_SCRIPT_KEY = "&lt;script&gt;"
 SANTIAGO_LATE_NIGHT_UTC = dt.datetime(2026, 1, 1, 2, 0)
 SANTIAGO_DATE_VALUE = 'value="2025-12-31"'
 UTC_DATE_VALUE = 'value="2026-01-01"'
@@ -57,8 +75,6 @@ def valid_form(person_id: int, **overrides: str | list[str]) -> dict[str, str | 
         "requester": "",
         "impact": "",
         "description": "Production incident",
-        "issue_key": [""],
-        "issue_relation": ["related"],
     }
     data.update(overrides)
     return data
@@ -124,24 +140,28 @@ def test_layout_menu_links_to_the_record_form(new_client: ClientFactory):
     assert "Registrar" in response.text
 
 
-def test_issue_key_parameter_preloads_the_normalized_key(new_client: ClientFactory):
+def test_new_form_has_no_issue_fields_and_keeps_the_others(new_client: ClientFactory):
     client = new_client()
 
-    response = client.get(FORM_PATH, params={"issue_key": "proj-7"})
-
-    assert 'value="PROJ-7"' in response.text
-    assert INVALID_ISSUE_NOTICE not in response.text
-
-
-def test_invalid_issue_key_is_ignored_and_reported_escaped(new_client: ClientFactory):
-    client = new_client()
-
-    response = client.get(FORM_PATH, params={"issue_key": SCRIPT_KEY})
+    response = client.get(FORM_PATH)
 
     assert response.status_code == OK_STATUS
-    assert INVALID_ISSUE_NOTICE in response.text
-    assert ESCAPED_SCRIPT_KEY in response.text
+    for marker in ISSUE_FORM_MARKERS:
+        assert marker not in response.text
+    for field in FORM_FIELDS:
+        assert field in response.text
+
+
+@pytest.mark.parametrize("raw_key", ["proj-7", SCRIPT_KEY])
+def test_issue_key_parameter_is_ignored_without_notice(new_client: ClientFactory, raw_key: str):
+    client = new_client()
+
+    response = client.get(FORM_PATH, params={"issue_key": raw_key})
+
+    assert response.status_code == OK_STATUS
+    assert "PROJ-7" not in response.text
     assert SCRIPT_KEY not in response.text
+    assert INVALID_ISSUE_NOTICE not in response.text
 
 
 def test_from_record_copies_the_record_with_todays_date(
@@ -159,9 +179,9 @@ def test_from_record_copies_the_record_with_todays_date(
             duration_min=45,
             person_ids=[ana.id, bea.id],
             description="Copy me please",
-            issues=[records.IssueLink(issue_key="PROJ-9", relation=records.IssueRelation.BLOCKED)],
         ),
     )
+    insert_record_issue(session, original.id, LEGACY_ISSUE_KEY, "blocked")
     set_record_area(session, original.id, insert_area(session, "Soporte"))
 
     response = client.get(FORM_PATH, params={"from_record": original.id})
@@ -176,8 +196,9 @@ def test_from_record_copies_the_record_with_todays_date(
     assert AREA_FIELD not in text
     assert AREA_DATALIST not in text
     assert 'value="Soporte"' not in text
-    assert 'value="PROJ-9"' in text
-    assert 'value="blocked" selected' in text
+    assert LEGACY_ISSUE_KEY not in text
+    for marker in ISSUE_FORM_MARKERS:
+        assert marker not in text
     assert "Copy me please" in text
     assert 'value="45"' in text
 
@@ -205,72 +226,29 @@ def test_from_record_with_a_deleted_or_missing_id_shows_a_notice(
         assert NOT_FOUND_TEXT in response.text
 
 
-def test_issue_key_is_added_to_a_copied_record(new_client: ClientFactory, session: Session):
-    client = new_client()
-    person = catalog.create_person(session, "Ana Pérez")
-    original = records.create_record(
-        session,
-        records.RecordInput(
-            kind=records.RecordKind.MEETING,
-            duration_min=15,
-            person_ids=[person.id],
-            description="Base",
-            issues=[records.IssueLink(issue_key="PROJ-1", relation=records.IssueRelation.RELATED)],
-        ),
-    )
-
-    response = client.get(FORM_PATH, params={"from_record": original.id, "issue_key": "PROJ-2"})
-
-    assert 'value="PROJ-1"' in response.text
-    assert 'value="PROJ-2"' in response.text
-
-
-def test_issue_key_already_in_a_copied_record_is_not_duplicated(
+def test_edit_form_of_a_record_with_legacy_links_does_not_show_them(
     new_client: ClientFactory, session: Session
 ):
     client = new_client()
     person = catalog.create_person(session, "Ana Pérez")
-    original = records.create_record(
+    record = records.create_record(
         session,
         records.RecordInput(
             kind=records.RecordKind.MEETING,
             duration_min=15,
             person_ids=[person.id],
-            description="Base",
-            issues=[records.IssueLink(issue_key="PROJ-7", relation=records.IssueRelation.BLOCKED)],
+            description="Base text",
         ),
     )
+    insert_record_issue(session, record.id, LEGACY_ISSUE_KEY, "blocked")
 
-    response = client.get(FORM_PATH, params={"from_record": original.id, "issue_key": "proj-7"})
+    response = client.get(f"{RECORDS_PATH}/{record.id}/edit")
 
-    assert response.text.count('value="PROJ-7"') == 1
-    assert 'value="blocked" selected' in response.text
-
-
-def test_issue_key_is_not_added_when_the_copied_record_has_the_maximum_issues(
-    new_client: ClientFactory, session: Session
-):
-    client = new_client()
-    person = catalog.create_person(session, "Ana Pérez")
-    issue_keys = [f"PROJ-{number}" for number in range(1, records.MAX_ISSUES + 1)]
-    original = records.create_record(
-        session,
-        records.RecordInput(
-            kind=records.RecordKind.MEETING,
-            duration_min=15,
-            person_ids=[person.id],
-            description="Full",
-            issues=[
-                records.IssueLink(issue_key=key, relation=records.IssueRelation.RELATED)
-                for key in issue_keys
-            ],
-        ),
-    )
-
-    response = client.get(FORM_PATH, params={"from_record": original.id, "issue_key": "NEW-1"})
-
-    assert 'value="NEW-1"' not in response.text
-    assert response.text.count('name="issue_key"') == records.MAX_ISSUES
+    assert response.status_code == OK_STATUS
+    assert "Base text" in response.text
+    assert LEGACY_ISSUE_KEY not in response.text
+    for marker in ISSUE_FORM_MARKERS:
+        assert marker not in response.text
 
 
 def test_post_valid_form_saves_the_record_and_redirects(
@@ -284,8 +262,6 @@ def test_post_valid_form_saves_the_record_and_redirects(
         person_ids=[str(ana.id), str(bea.id)],
         requester="Carla",
         impact="Orders stopped",
-        issue_key=["proj-5", "", "PROJ-6"],
-        issue_relation=["blocked", "related", "related"],
     )
 
     response = post_form(client, app_url, RECORDS_PATH, data)
@@ -301,8 +277,6 @@ def test_post_valid_form_saves_the_record_and_redirects(
     assert saved.impact == "Orders stopped"
     people = set(session.scalars(select(RecordPerson.person_id)))
     assert people == {ana.id, bea.id}
-    links = {(i.issue_key, i.relation) for i in session.scalars(select(RecordIssue))}
-    assert links == {("PROJ-5", "blocked"), ("PROJ-6", "related")}
 
 
 def test_post_without_date_uses_today_in_santiago(
@@ -344,11 +318,6 @@ def test_form_without_saved_flag_shows_no_notice(new_client: ClientFactory):
         ({"duration_min": "abc"}, DURATION_TEXT),
         ({"description": "   "}, DESCRIPTION_TEXT),
         ({"description": LONG_TEXT}, DESCRIPTION_TEXT),
-        (
-            {"issue_key": ["PROJ-1", "proj-1"], "issue_relation": ["related", "related"]},
-            DUPLICATE_ISSUES_TEXT,
-        ),
-        ({"issue_key": ["bad key"]}, DUPLICATE_ISSUES_TEXT),
     ],
 )
 def test_post_invalid_form_shows_the_error_keeping_the_values(
@@ -370,6 +339,26 @@ def test_post_invalid_form_shows_the_error_keeping_the_values(
     assert "Kept impact" in response.text
     assert 'value="2026-03-10"' in response.text
     assert stored_records(session) == []
+
+
+@pytest.mark.parametrize("name", REMOVED_ISSUE_TEXTS)
+def test_ui_messages_no_longer_defines_issue_texts(name: str):
+    assert not hasattr(ui_messages, name)
+
+
+def test_post_with_leftover_issue_fields_saves_without_links(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    client = new_client()
+    person = catalog.create_person(session, "Ana Pérez")
+    data = valid_form(person.id, issue_key="PROJ-1", issue_relation="related")
+
+    response = post_form(client, app_url, RECORDS_PATH, data)
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert len(stored_records(session)) == 1
+    count = session.execute(text("SELECT count(*) FROM record_issue")).scalar_one()
+    assert count == 0
 
 
 def test_post_with_a_leftover_area_field_saves_without_area(
