@@ -117,7 +117,7 @@ def incident_tabs(view: IncidentsView) -> list[IncidentTab]:
     """Build the tabs of a view: one per active person, then unassigned, then outside.
 
     Inactive people never get a tab: their tickets join the outside groups (one group named after
-    the person), sorted by name with the assignees outside the catalog. The outside tab only exists
+    the person), sorted by name ignoring case with the assignees outside the catalog. The outside tab only exists
     when there is at least one such group. Keys are made of constants and integer person ids only,
     so they are safe to use as HTML ids. A view that is not ``OK`` has no tabs.
     """
@@ -154,7 +154,7 @@ def incident_tabs(view: IncidentsView) -> list[IncidentTab]:
                 if not person.active and person.tickets
             ),
         ],
-        key=lambda group: group.name,
+        key=lambda group: group.name.casefold(),
     )
     if groups:
         tabs.append(
