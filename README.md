@@ -84,6 +84,27 @@ con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla t
 `by_member`, `areas`, `requesters`, `issues` o `weekly`), con el mismo formato que Registros. Una
 fecha o sección inválida responde `400` con un mensaje claro.
 
+Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
+del catálogo con `accountId` (con 0 si no tiene), los **Sin asignar** y los de **Fuera del
+catálogo**. El selector **Filtro de Jira** (`open` por defecto; con `range` usa las fechas del
+período) comparte la caché de Incidencias Jira. Sin Jira configurado o con Jira caído, la tabla
+muestra el motivo y el resto de la pantalla funciona igual.
+
+**Exportar resumen (JSON)** (`/stats/summary.json?from=&to=&jira_filter=`) descarga
+`resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
+
+- `stats`: las mismas cifras de la pantalla (equipo, personas, áreas, solicitantes, issues y serie
+  semanal).
+- `records`: cada registro del período (tipo, fecha, duración, personas, área, impacto,
+  descripción, solicitante e issues con su relación); los eliminados no aparecen.
+- `jira`: los tickets del snapshot (clave, resumen, estado, prioridad, asignado y fechas), o
+  `null` si Jira no está configurado o falló sin datos previos.
+- `meta`: período, filtro, `jira_status` (`ok`, `not_configured` o `error`),
+  `snapshot_fetched_at`, `stale`, conteos y `generated_at`.
+
+El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` fuera de la lista
+responde `400`.
+
 ## Jira
 
 Jira es opcional. Para activarlo:

@@ -3,6 +3,7 @@
 import datetime as dt
 from collections.abc import Callable
 from enum import StrEnum
+from functools import partial
 from typing import Annotated, NamedTuple
 from urllib.parse import urlencode
 
@@ -10,14 +11,25 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
-from radar_equipo.domain import periods, records, stats
+from radar_equipo.domain import periods, records, stats, summary
+from radar_equipo.jira.connection import error_text
+from radar_equipo.jira.incidents import IncidentService, IncidentsStatus, IncidentsView
+from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.web import csv_export, ui_messages
-from radar_equipo.web.deps import get_clock, get_session
+from radar_equipo.web.deps import get_clock, get_incident_service, get_session
+from radar_equipo.web.routes_incidents import (
+    DEFAULT_FILTER,
+    JiraRequestError,
+    parse_selection,
+)
 from radar_equipo.web.routes_records import HTMX_REQUEST_HEADER, optional_date, optional_int
 from radar_equipo.web.routes_settings import templates
 
 STATS_PATH = "/stats"
 EXPORT_PATH = f"{STATS_PATH}/export.csv"
+SUMMARY_PATH = f"{STATS_PATH}/summary.json"
+JSON_MEDIA_TYPE = "application/json"
+JSON_INDENT = 2
 STATS_TEMPLATE = "stats.html"
 MEMBER_TEMPLATE = "stats_member.html"
 DEFAULT_RANGE_DAYS = 30
@@ -29,6 +41,8 @@ SessionDep = Annotated[Session, Depends(get_session)]
 ClockDep = Annotated[records.Clock, Depends(get_clock)]
 RawQuery = Annotated[str, Query()]
 RawFrom = Annotated[str, Query(alias="from")]
+JiraFilterQuery = Annotated[str, Query()]
+ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 
 
 class StatsSection(StrEnum):
@@ -91,10 +105,10 @@ def _resolve_period(raw_from: str, raw_to: str, clock: records.Clock) -> tuple[d
     return date_from, date_to
 
 
-def _load_report(
-    session: Session, clock: records.Clock, raw_from: str, raw_to: str
-) -> stats.StatsReport:
-    """Compute the statistics of the requested period.
+def _run_for_period[T](
+    raw_from: str, raw_to: str, clock: records.Clock, query: Callable[[dt.date, dt.date], T]
+) -> T:
+    """Run ``query`` over the requested period, translating its errors into Spanish texts.
 
     Raises:
         StatsRequestError: With a Spanish text if a date or the period is not valid, including a
@@ -102,13 +116,62 @@ def _load_report(
     """
     try:
         date_from, date_to = _resolve_period(raw_from, raw_to, clock)
-        return stats.compute_stats(session, date_from, date_to)
+        return query(date_from, date_to)
     except periods.PeriodTooLongError as error:
         raise StatsRequestError(ui_messages.PERIOD_TOO_LONG_ERROR) from error
     except periods.PeriodOrderError as error:
         raise StatsRequestError(ui_messages.PERIOD_ORDER_ERROR) from error
     except (ValueError, OverflowError) as error:
         raise StatsRequestError(ui_messages.INVALID_STATS_DATE_ERROR) from error
+
+
+def _load_report(
+    session: Session, clock: records.Clock, raw_from: str, raw_to: str
+) -> stats.StatsReport:
+    """Compute the statistics of the requested period.
+
+    Raises:
+        StatsRequestError: With a Spanish text if a date or the period is not valid.
+    """
+    return _run_for_period(raw_from, raw_to, clock, partial(stats.compute_stats, session))
+
+
+def _jira_filter(raw_filter: str) -> JiraFilter:
+    """Read the Jira filter of a request.
+
+    Raises:
+        StatsRequestError: With a Spanish text if it is not one of the closed set.
+    """
+    try:
+        return parse_selection(raw_filter, "", "").jira_filter
+    except JiraRequestError as error:
+        raise StatsRequestError(str(error)) from error
+
+
+class JiraCounts(NamedTuple):
+    """Ticket counts per person for the statistics screen, or the reason there are none."""
+
+    rows: list[tuple[str, int]]
+    warnings: list[str]
+    problem: str | None
+
+
+def _jira_counts(view: IncidentsView) -> JiraCounts:
+    """Count the tickets of every section of a view.
+
+    Every person of the catalog with an account appears, then the unassigned tickets and those of
+    people outside the catalog. A view without data gives a Spanish ``problem`` text instead.
+    """
+    if view.status is IncidentsStatus.NOT_CONFIGURED:
+        return JiraCounts([], [], ui_messages.JIRA_NOT_CONFIGURED_TEXT)
+    if view.status is IncidentsStatus.ERROR:
+        problem = error_text(view.error_kind, view.error_message) if view.error_kind else None
+        return JiraCounts([], [], problem or ui_messages.JIRA_UNAVAILABLE_TEXT)
+    rows = [(section.name, len(section.tickets)) for section in view.people]
+    rows.append((ui_messages.UNASSIGNED_HEADING, len(view.unassigned)))
+    outside = sum(len(group.tickets) for group in view.outside)
+    rows.append((ui_messages.OUTSIDE_COUNT_LABEL, outside))
+    return JiraCounts(rows, view.warnings, None)
 
 
 def _pick_members(
@@ -142,6 +205,12 @@ def _export_urls(report: stats.StatsReport) -> dict[str, str]:
         + urlencode({"section": section.value, "from": report.date_from, "to": report.date_to})
         for section in StatsSection
     }
+
+
+def _summary_url(report: stats.StatsReport, jira_filter: str) -> str:
+    """Return the link that downloads the JSON summary of the period and filter on screen."""
+    query = {"from": report.date_from, "to": report.date_to, "jira_filter": jira_filter}
+    return f"{SUMMARY_PATH}?{urlencode(query)}"
 
 
 def _by_kind_table(report: stats.StatsReport) -> CsvTable:
@@ -264,9 +333,15 @@ def _context(
     to_value: str,
     selected_person_id: int | None = None,
     error: str | None = None,
+    jira_filter: str = DEFAULT_FILTER,
+    jira_counts: JiraCounts | None = None,
 ) -> dict[str, object]:
     """Build the template context shared by the full page and the member partial."""
     return {
+        "jira_filter": jira_filter,
+        "jira_filters": list(JiraFilter),
+        "jira_counts": jira_counts,
+        "summary_url": _summary_url(report, jira_filter) if report else "",
         "report": report,
         "members": members,
         "from_value": from_value,
@@ -290,30 +365,41 @@ def show_stats(
     request: Request,
     session: SessionDep,
     clock: ClockDep,
+    service: ServiceDep,
     from_: RawFrom = "",
     to: RawQuery = "",
     person_id: str | None = None,
+    jira_filter: JiraFilterQuery = "",
 ) -> HTMLResponse:
     """Show the statistics of a period; HTMX requests that pick a person get only that partial.
 
-    Invalid dates, periods or people give status 400 with a Spanish message in the page.
+    The page also counts the tickets of the Jira snapshot per person for ``jira_filter`` (default
+    ``open``, with the period dates for ``range``). Invalid dates, periods, people or filters give
+    status 400 with a Spanish message in the page.
     """
     try:
         report = _load_report(session, clock, from_, to)
         members, selected = _pick_members(report, person_id)
+        chosen_filter = _jira_filter(jira_filter)
     except StatsRequestError as error:
         context = _context(None, [], from_value=from_, to_value=to, error=str(error))
         return templates.TemplateResponse(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
+    is_partial = HTMX_REQUEST_HEADER in request.headers and person_id is not None
+    counts = None
+    if not is_partial:
+        view = service.get_incidents(chosen_filter, report.date_from, report.date_to)
+        counts = _jira_counts(view)
     context = _context(
         report,
         members,
         from_value=report.date_from.isoformat(),
         to_value=report.date_to.isoformat(),
         selected_person_id=selected,
+        jira_filter=chosen_filter.value,
+        jira_counts=counts,
     )
-    is_partial = HTMX_REQUEST_HEADER in request.headers and person_id is not None
     return templates.TemplateResponse(
         request, MEMBER_TEMPLATE if is_partial else STATS_TEMPLATE, context
     )
@@ -343,3 +429,35 @@ def export_stats(
         section=chosen.value, date_from=report.date_from, date_to=report.date_to
     )
     return csv_export.csv_download(csv_export.to_csv(table.headers, table.rows), filename)
+
+
+@router.get(SUMMARY_PATH)
+def export_summary(
+    session: SessionDep,
+    clock: ClockDep,
+    service: ServiceDep,
+    from_: RawFrom = "",
+    to: RawQuery = "",
+    jira_filter: JiraFilterQuery = "",
+) -> Response:
+    """Download the JSON summary of a period: statistics, records and the Jira snapshot."""
+    try:
+        chosen_filter = _jira_filter(jira_filter)
+        result = _run_for_period(
+            from_,
+            to,
+            clock,
+            lambda date_from, date_to: summary.build_period_summary(
+                session, date_from, date_to, chosen_filter, service, clock
+            ),
+        )
+    except StatsRequestError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    filename = ui_messages.SUMMARY_FILENAME.format(
+        date_from=result.meta.date_from, date_to=result.meta.date_to
+    )
+    return Response(
+        result.model_dump_json(indent=JSON_INDENT),
+        media_type=JSON_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

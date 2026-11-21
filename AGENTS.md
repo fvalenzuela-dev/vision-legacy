@@ -20,7 +20,7 @@ src/radar_equipo/
   messages.py       # backend message constants (R-06, R-07)
   db.py · models.py
   domain/  catalog.py · records.py · stats.py · summary.py
-  jira/    jql.py · client.py · incidents.py
+  jira/    jql.py · client.py · incidents.py · connection.py (estado de la conexión)
   web/     routes_*.py · csv_export.py · templates/ · static/htmx.min.js
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
 migrations/         # Alembic
@@ -55,6 +55,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   borrados (`deleted_at`) nunca cuentan.
 - Las semanas son semanas ISO, identificadas por su lunes (`date.weekday()`); la serie semanal
   incluye las semanas en 0 del rango.
+- `build_period_summary` (`domain/summary.py`) devuelve `PeriodSummary` (`stats`, `records`, `jira`,
+  `meta`): es el contrato de la fase 2 (`resumen_periodo` en la arquitectura). Cambiar sus campos
+  exige actualizar el plan de la fase 2. Reutiliza `compute_stats` (no recalcula cifras) y lee Jira
+  vía `IncidentService` sin forzar refresco.
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
@@ -66,6 +70,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   la app.
 - `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
   `validate_jql` y `search_users`. No se agregan métodos que escriban en Jira.
+- `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
+  configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
+  `tests/jira_fakes.py`). Al arrancar se valida la JQL base; un fallo no detiene la app.
 - Las pruebas del cliente usan `httpx.MockTransport` (con lista blanca de rutas) y un `sleep`
   inyectado; nunca llaman a Jira real ni esperan de verdad.
 

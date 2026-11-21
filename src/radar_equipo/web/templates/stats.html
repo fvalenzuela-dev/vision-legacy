@@ -18,10 +18,18 @@
     </select>
   </label>
   {% endif %}
+  <label>{{ ui.JIRA_FILTER_LABEL }}
+    <select name="jira_filter">
+      {% for item in jira_filters %}
+      <option value="{{ item.value }}"{{ ' selected' if item.value == jira_filter else '' }}>{{ ui.FILTER_LABELS[item.value] }}</option>
+      {% endfor %}
+    </select>
+  </label>
   <button type="submit">{{ ui.FILTER_BUTTON }}</button>
 </form>
 
 {% if report %}
+<p><a href="{{ summary_url }}">{{ ui.EXPORT_SUMMARY_LINK }}</a></p>
 <p>{{ ui.TOTALS_TEXT.format(records=report.team.record_count, minutes=report.team.minutes, person_minutes=report.team.person_minutes) }}</p>
 
 <h2>{{ ui.TEAM_HEADING }}</h2>
@@ -146,5 +154,27 @@
     {% endfor %}
   </tbody>
 </table>
+<h2>{{ ui.JIRA_TICKETS_HEADING }}</h2>
+{% if jira_counts.problem %}
+<p>{{ jira_counts.problem }}</p>
+{% else %}
+{% for warning in jira_counts.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
+<table>
+  <thead>
+    <tr>
+      <th>{{ ui.PERSON_FILTER_LABEL }}</th>
+      <th>{{ ui.TICKETS_COUNT_HEADING }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for name, count in jira_counts.rows %}
+    <tr>
+      <td>{{ name }}</td>
+      <td>{{ count }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 {% endif %}
 {% endblock %}
