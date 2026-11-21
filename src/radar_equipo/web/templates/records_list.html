@@ -1,32 +1,24 @@
 {% extends "base.html" %}
+{% import "components/forms.html" as forms %}
 {% block title %}{{ ui.RECORDS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% block content %}
 <h1>{{ ui.RECORDS_TITLE }}</h1>
+{% set kind_options = [("", ui.ALL_OPTION)] + kinds.items()|list %}
+{% set person_options = [("", ui.ALL_OPTION)] %}
+{% for person in people %}{% set _ = person_options.append((person.id, person.name)) %}{% endfor %}
 {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
 
 <form method="get" action="{{ records_path }}" hx-get="{{ records_path }}" hx-target="#records-table"
-      hx-trigger="change" hx-push-url="true">
-  <div class="grid">
-  <label>{{ ui.DATE_FROM_LABEL }} <input type="date" name="date_from" value="{{ filters.date_from or '' }}"></label>
-  <label>{{ ui.DATE_TO_LABEL }} <input type="date" name="date_to" value="{{ filters.date_to or '' }}"></label>
-  <label>{{ ui.KIND_LEGEND }}
-    <select name="kind">
-      <option value="">{{ ui.ALL_OPTION }}</option>
-      {% for value, label in kinds.items() %}
-      <option value="{{ value }}" {{ 'selected' if filters.kind == value else '' }}>{{ label }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label>{{ ui.PERSON_FILTER_LABEL }}
-    <select name="person_id">
-      <option value="">{{ ui.ALL_OPTION }}</option>
-      {% for person in people %}
-      <option value="{{ person.id }}" {{ 'selected' if filters.person_id == person.id else '' }}>{{ person.name }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  </div>
+      hx-trigger="change" hx-push-url="true" class="c-form">
+  {% call forms.field_row() %}
+  {{ forms.field(ui.DATE_FROM_LABEL, "date_from", value=filters.date_from or "", type="date") }}
+  {{ forms.field(ui.DATE_TO_LABEL, "date_to", value=filters.date_to or "", type="date") }}
+  {{ forms.field(ui.KIND_LEGEND, "kind", value=filters.kind or "", control="select", options=kind_options) }}
+  {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=filters.person_id, control="select", options=person_options) }}
+  {% endcall %}
+  {% call forms.actions() %}
   <button type="submit">{{ ui.FILTER_BUTTON }}</button>
+  {% endcall %}
 </form>
 
 <div id="records-table">

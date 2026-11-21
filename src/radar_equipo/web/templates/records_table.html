@@ -24,7 +24,7 @@
       <td>{{ row.description }}</td>
       <td>
         <a href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
-        <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" style="display: inline"
+        <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" class="c-inline-form"
               onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
           <button type="submit" class="secondary outline">{{ ui.DELETE_BUTTON }}</button>
         </form>
