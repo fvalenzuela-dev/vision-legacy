@@ -129,7 +129,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ("Uso", Estadísticas) ya no menciona los issues ni la sección `issues` del CSV.
 
 ### Etapa 3 — Contrato `PeriodSummary` sin issues
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** quitamos los issues del dominio de estadísticas y del resumen del período (decisión 4): `IssueStats`, `StatsReport.issues`, `_issues`, `TOP_ISSUES`, `BLOCKED_RELATION` y el import de `RecordIssue` en `stats.py`; `SummaryIssueLink`, `SummaryRecord.issues` y el uso de `issue_links_by_record` e `IssueRelation` en `summary.py`. El JSON de `/stats/summary.json` deja de traer `stats.issues` y `records[].issues`. Como es el contrato de la fase 2, actualizamos en la misma etapa la arquitectura, la nota del plan del MVP y `AGENTS.md`. Además creamos `tests/issue_sql.py` (como `tests/area_sql.py`) para insertar y leer vínculos heredados con SQL directo; lo usan esta etapa y las siguientes. `records.issue_links_by_record` se queda: lo usa la lista de Registros hasta la etapa 4.
@@ -331,3 +331,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261121_quitar-issues-registros.md`.
 - Tanda 1 (base `b5114b1`): E1 APROBADA (reviewer 0.93, test-reviewer 0.95) · E2 APROBADA (reviewer 0.93, test-reviewer 0.95) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: `README.md:90` quedó con una línea corta tras el reflujo; `test_incidents_tables_have_no_empty_header` cuenta `<th>`/`<table>` literales; la fixture de stats ya no tiene registros con issues.
+- Tanda 2 (base `1d9d9a2`): E3 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Menores: la arquitectura ya describe el estado final (se cumple al cerrar E4 y E5); `read_record_issues` de `tests/issue_sql.py` aún sin uso (lo usa E5); solapamiento leve entre pruebas de áreas e issues en `test_summary.py`.
