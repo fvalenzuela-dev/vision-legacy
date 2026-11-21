@@ -64,6 +64,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `JiraFilter`, fechas ya parseadas (`date`) y un campo de fecha de la lista cerrada. Al cambiar
   esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el `ORDER BY` lo agrega
   la app.
+- `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
+  `validate_jql` y `search_users`. No se agregan métodos que escriban en Jira.
+- Las pruebas del cliente usan `httpx.MockTransport` (con lista blanca de rutas) y un `sleep`
+  inyectado; nunca llaman a Jira real ni esperan de verdad.
 
 ## Comandos
 
