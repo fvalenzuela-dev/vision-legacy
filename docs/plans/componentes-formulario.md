@@ -294,7 +294,7 @@ Agregamos `OPTIONAL_PLACEHOLDER = "Opcional"` a `ui_messages.py` para Solicitant
 - Documentación al día: sin cambios de documentación — misma funcionalidad.
 
 ### Etapa 5 — Estadísticas y Jira: filtros y Refrescar
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 5
 
 **Qué vamos a hacer:** migramos los filtros de `stats.html` e `incidents.html` a `c-form` + `field_row()` + `field`, con Filtrar en `actions()`. En Estadísticas, el `select` de persona recibe sus cuatro `hx-*` por `attrs` y sigue apareciendo solo si hay `report`. En Jira, el formulario Refrescar usa `hidden_fields` para `filter`, `from` y `to`. Las tarjetas y tablas no cambian.
@@ -594,3 +594,4 @@ Son 8 archivos y unas 350 líneas, dentro del tope.
 - Tanda 3 (base `92f061c`): E4 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Antes de revisar, el orquestador pidió pulir la tabla (`c-nowrap`, `c-row-actions`) y poner Filtrar en la fila (`c-row--toolbar`). Incluye los menores de E3. Menores: "Exportar CSV" queda pegado a los filtros (sugerido `.c-form--toolbar` con margen inferior, encargar en E5); filas altas a 390 px; pruebas CSS por subcadena; `ancestors[-2]` frágil y `len(cells) == 7` literal.
 - 2026-11-21: el usuario eligió la paleta "C · Grafito y ámbar" y pidió un botón de tema claro/oscuro. Se agregan las etapas 7 y 8; la etapa 7 se adelanta a la 5 y la 6.
 - Tanda 4 (base `053fb99`): E7 APROBADA (reviewer 0.87, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Antes de revisar, el orquestador pidió títulos h1–h6 en grafito y capturas de estados (edición, aviso, error). Menores: faltan en `CONTRAST_PAIRS` los pares hover del primario, secundario y primario/fondo; `--pico-secondary-focus`, `--pico-text-selection-color` y las sombras siguen con el tono de Pico; el anillo de foco de fichas y segmentado contrasta < 3:1; `AGENTS.md` dice "hex de 6 u 8" y `HEX_PATTERN` acepta 3; el foco de teclado no se verificó a ojo.
+- Tanda 5 (base `ffc90c7`): E5 APROBADA (reviewer 0.85, test-reviewer 0.93) · cobertura global 100 % (líneas y ramas) · tiempos en el reporte. Cambio de alcance pedido por el orquestador: `c-nowrap` en las columnas cortas de las tablas de Estadísticas y Jira (solo presentación). Incluye los menores de E4 (`.c-form--toolbar`) y E7 (`--pico-secondary-focus`, `--pico-text-selection-color`, anillo de foco sólido), con un único 🔴 compartido. Menores: sombra difusa de las tarjetas (`--pico-card-box-shadow`, pendiente para la paleta); "Refrescar" en fila propia y con estilo primario; las variables translúcidas no entran en la medición de contraste; aserciones `c-nowrap` por posición.
