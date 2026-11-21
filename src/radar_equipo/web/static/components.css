@@ -87,6 +87,18 @@ body > main { padding-block: 1rem; }
 
 .c-nowrap { white-space: nowrap; }
 
+.c-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  margin-bottom: var(--pico-spacing);
+}
+
+.c-status-bar > p,
+.c-status-bar > .c-form { margin: 0; }
+
 .c-row-actions {
   display: flex;
   flex-wrap: nowrap;

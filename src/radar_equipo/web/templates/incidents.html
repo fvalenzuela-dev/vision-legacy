@@ -53,13 +53,15 @@
 {% elif view %}
 {% for warning in view.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
 {% if has_data %}
-<p>{{ view.label }}{% if updated_at %} · {{ updated_at }}{% endif %}</p>
-<form method="post" action="{{ refresh_path }}" class="c-form c-form--toolbar">
-  {{ forms.hidden_fields([("filter", selected_filter), ("from", from_value), ("to", to_value)]) }}
-  {% call forms.actions() %}
-  <button type="submit">{{ ui.REFRESH_BUTTON }}</button>
-  {% endcall %}
-</form>
+<div class="c-status-bar">
+  <p>{{ view.label }}{% if updated_at %} · {{ updated_at }}{% endif %}</p>
+  <form method="post" action="{{ refresh_path }}" class="c-form c-form--toolbar">
+    {{ forms.hidden_fields([("filter", selected_filter), ("from", from_value), ("to", to_value)]) }}
+    {% call forms.actions() %}
+    <button type="submit" class="secondary outline">{{ ui.REFRESH_BUTTON }}</button>
+    {% endcall %}
+  </form>
+</div>
 
 {% for section in view.people %}
 <h2>{{ section.name }}</h2>

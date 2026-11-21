@@ -72,6 +72,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   El filtro (`field`, `id="status-filter"`) y los campos ocultos de cada fila salen de `field` y
   `hidden_fields` de `components/forms.html`; los formularios de fila llevan `c-inline-form` y
   Sincronizar va dentro de `actions()`.
+- En Incidencias, el texto "Incidencias abiertas · Actualizado …" y el botón Refrescar (`secondary
+  outline`) comparten la fila `.c-status-bar` (texto a la izquierda, botón a la derecha).
 
 ## Configuración
 
