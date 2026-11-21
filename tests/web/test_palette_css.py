@@ -25,6 +25,7 @@ THEME_BLOCKS = {LIGHT: ("light",), DARK: ("media", "dark")}
 MIN_CONTRAST = 4.5
 CONTRAST_TOLERANCE = 0.01
 
+HEADING_VARIABLES = [f"--pico-h{level}-color" for level in range(1, 7)]
 KEY_VARIABLES = [
     "--pico-background-color",
     "--pico-color",
@@ -49,8 +50,10 @@ KEY_VARIABLES = [
     "--c-notice-color",
     "--c-error-background",
     "--c-error-color",
+    *HEADING_VARIABLES,
 ]
 APPROVED_VALUES = [
+    *[(variable, "#1f1d1a", "#ece9e4") for variable in HEADING_VARIABLES],
     ("--pico-background-color", "#ffffff", "#121212"),
     ("--pico-primary", "#b45309", "#f59e0b"),
     ("--pico-primary-hover", "#92400e", "#fbbf24"),
