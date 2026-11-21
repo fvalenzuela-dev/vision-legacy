@@ -875,7 +875,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` ya no menciona *Sin verificar*, *JQL válida* ni **Probar conexión**; `AGENTS.md` y la arquitectura, sin cambios de documentación (no describían esa pantalla).
 
 ### Etapa 18 — Fuera el chequeo de Jira al arrancar
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 14
 **Depende de:** etapa 17 aprobada (retira lo que la 17 deja sin consumidor).
 
@@ -1031,3 +1031,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 11 (E15) · base `409d366` · E15 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: sin prueba de "primera aparición gana" ni de `maxResults` en `list_project_assignees`; `_search_pages` sin `Raises:`; el 90 repetido en AGENTS y arquitectura; línea 58 de AGENTS larga.
 - Tanda 12 (E16) · base `158d8bd` · E16 APROBADA por revisores (reviewer 0.90, test-reviewer 0.95); prueba manual contra LLT pendiente, junto con la revisión visual tras E17 · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E15 (`92f385c`, `2e174b1`). Menores: línea de 131 columnas en `.env.example`; el criterio "grep assignable vacío en tests" contradice las pruebas de ausencia que pide el mismo plan. Plan extendido con E17, E18 y E19 a pedido del usuario.
 - Tanda 13 (E17) · base `bc5a389` · E17 APROBADA por revisores (reviewer 0.92, test-reviewer 0.95); revisión visual del usuario pendiente (junto con la prueba de E16) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E16 (`7aa99a8`). Menor para E18: `docs/architecture/radar-equipo.md:89` aún dice que Configuración muestra el estado de la conexión.
+- Tanda 14 (E18) · base `92f9ed7` · E18 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menor: I001 preexistente en `tests/web/conftest.py`.
