@@ -361,7 +361,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `README.md` (tabla de Configuración), `AGENTS.md` ("Configuración") y `.env.example` describen `JIRA_PROJECT`.
 
 ### Etapa 8 — `JiraClient.list_assignable_users`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 7
 
 **Qué vamos a hacer:** agregamos el método de solo lectura de la decisión 4, con paginación `startAt`/`maxResults`, tope de páginas, filtro `atlassian`, quitado de duplicados y email opcional en `JiraUser`. La hipótesis del endpoint queda escrita en el docstring y en la arquitectura; la verificación real es la prueba manual de la etapa 14.
@@ -403,7 +403,7 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Documentación al día: `AGENTS.md` ("Jira") y la arquitectura nombran el método y la hipótesis.
 
 ### Etapa 9 — Sincronización de personas en el dominio
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 7
 
 **Qué vamos a hacer:** creamos `domain/people_sync.py` con `SyncResult` y `sync_people(session, users)` según la decisión 5: alta inactiva, actualización de nombre y email por `jira_account_id`, regla de choques y sin borrar a nadie. La creación de personas reutiliza un helper compartido con `catalog.create_person` (`R-10`).
@@ -698,3 +698,4 @@ Tope por tanda (del encargo): 8 archivos distintos sin contar `docs/plans/` (pru
 - Tanda 4 (E4) · base `0574741` · E4 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: `tests/area_sql.py:30` devuelve `Any` (tipar `int | None`); línea de 111 caracteres en README (Registrar); sin prueba que combine registro inexistente con formulario inválido (404 antes de 422).
 - Tanda 5 (E5) · base `9a6ff3d` · E5 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye los menores de E4 (`862417d`, `58c103f`). Menores: `CatalogEntry = Person` y helpers genéricos con una sola instancia (simplificar en E12); aserción `'Áreas' not in` sensible a mayúsculas; `GONE_ROUTE_STATUSES` podría reutilizar `NOT_FOUND_STATUS`.
 - Tanda 6 (E6, E7) · base `c0316ee` · E6 APROBADA (reviewer 0.92, test-reviewer 0.95) · E7 APROBADA (reviewer 0.93, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Menores: E7 sin casos `OPs` ni `_OPS`; E8 debe reutilizar `PROJECT_KEY_PATTERN` de `config.py` (R-10).
+- Tanda 7 (E8, E9) · base `5efc5e4` · 2 iteraciones · E8 APROBADA tras 1 rechazo (R-07; final reviewer 0.93, test-reviewer 0.93) · E9 APROBADA tras 1 rechazo (T-01, T-02; final reviewer 0.90, test-reviewer 0.95) · cobertura global 100 % · tiempos en el reporte. Incluye el menor de E7 (`28d4788`). Menores: líneas de AGENTS.md "Jira" de más de 100 columnas; un nombre liberado en la misma sincronización se usa recién en la siguiente.
