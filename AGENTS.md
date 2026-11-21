@@ -60,6 +60,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `data-target` del mismo formulario y no interpola datos.
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
+- La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border` del bloque "Palette" de `components.css`, en los cuatro contextos de tema.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
