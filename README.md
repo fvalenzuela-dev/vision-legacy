@@ -8,6 +8,7 @@ Corre solo en su equipo, en `127.0.0.1`.
 
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.15
+- HTMX 2.0.11 incluido en `web/static/`; no se descarga nada de internet.
 
 ## Instalación
 
@@ -46,6 +47,10 @@ uv run radar-equipo
 
 Abra `http://127.0.0.1:8000` (o el puerto configurado). La aplicación escucha siempre en
 `127.0.0.1`; no hay opción para cambiarlo.
+
+Primer paso: abra **Configuración** (`/settings`) y cargue las personas del equipo y las áreas.
+Cada persona puede tener un `accountId` de Jira, que se pega a mano (es opcional). Las personas y
+las áreas no se borran: se desactivan, y los registros anteriores conservan su referencia.
 
 ## Datos
 

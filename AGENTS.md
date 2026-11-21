@@ -5,7 +5,8 @@ Guía para agentes de IA. Descripción general e instalación: ver `README.md`.
 ## Stack
 
 Python 3.15 (`requires-python = ">=3.15"`), gestionado con `uv`. FastAPI + Jinja2 + HTMX,
-SQLAlchemy + Alembic sobre SQLite, `httpx` para Jira, `pydantic-settings`, `tzdata`.
+SQLAlchemy + Alembic sobre SQLite, `httpx` para Jira, `pydantic`, `pydantic-settings`, `python-multipart` (formularios),
+`tzdata`.
 Desarrollo: `pytest`, `pytest-cov`, `diff-cover`, `ruff`, `mypy`.
 
 ## Estructura
