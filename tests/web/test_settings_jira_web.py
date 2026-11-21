@@ -472,9 +472,7 @@ def test_sync_warns_when_the_page_cap_cut_the_list(
     assert f"{USER_PAGES * PAGE_SIZE} nuevas" in response.text
 
 
-def test_sync_without_truncation_does_not_warn(
-    new_jira_client: JiraClientFactory, app_url: str
-):
+def test_sync_without_truncation_does_not_warn(new_jira_client: JiraClientFactory, app_url: str):
     response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
 
     assert response.status_code == OK_STATUS
@@ -490,9 +488,7 @@ def test_sync_without_origin_is_forbidden_and_makes_no_request(
     assert fake_jira.requests == []
 
 
-def test_syncing_with_get_is_not_allowed(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
+def test_syncing_with_get_is_not_allowed(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
     response = new_jira_client().get(SYNC_PATH)
 
     assert response.status_code == METHOD_NOT_ALLOWED_STATUS
