@@ -1,0 +1,201 @@
+"""Texts shown on screen, in formal Spanish (R-02, R-07)."""
+
+from radar_equipo.domain.periods import MAX_RANGE_DAYS
+from radar_equipo.domain.records import (
+    DESCRIPTION_MAX_LENGTH,
+    IMPACT_MAX_LENGTH,
+    MAX_ISSUES,
+    IssueRelation,
+    RecordKind,
+)
+from radar_equipo.models import MAX_DURATION_MIN, MIN_DURATION_MIN, REQUESTER_MAX_LENGTH
+
+APP_TITLE = "Radar Equipo"
+MENU_SETTINGS = "Configuración"
+MENU_RECORD_FORM = "Registrar"
+MENU_RECORDS = "Registros"
+SETTINGS_TITLE = "Configuración"
+PEOPLE_HEADING = "Personas"
+AREAS_HEADING = "Áreas"
+NAME_LABEL = "Nombre"
+EMAIL_LABEL = "Correo"
+JIRA_ACCOUNT_LABEL = "accountId de Jira"
+ADD_PERSON_BUTTON = "Agregar persona"
+ADD_AREA_BUTTON = "Agregar área"
+SAVE_BUTTON = "Guardar"
+DEACTIVATE_BUTTON = "Desactivar"
+ACTIVATE_BUTTON = "Activar"
+ACTIVE_STATUS = "Activa"
+INACTIVE_STATUS = "Inactiva"
+NO_PEOPLE_TEXT = "Aún no hay personas registradas."
+NO_AREAS_TEXT = "Aún no hay áreas registradas."
+
+PERSON_DUPLICATE_NAME_ERROR = "Ya existe una persona con ese nombre."
+AREA_DUPLICATE_NAME_ERROR = "Ya existe un área con ese nombre."
+INVALID_NAME_ERROR = "El nombre debe tener entre 1 y 100 caracteres."
+DUPLICATE_JIRA_ACCOUNT_ERROR = "Esa cuenta de Jira ya está asignada a otra persona."
+
+RECORD_FORM_TITLE = "Registrar actividad"
+KIND_LEGEND = "Tipo"
+KIND_LABELS = {
+    RecordKind.MEETING.value: "Reunión",
+    RecordKind.EMERGENCY.value: "Emergencia",
+    RecordKind.UNOFFICIAL.value: "Tarea no oficial",
+}
+DATE_LABEL = "Fecha"
+DURATION_LABEL = "Duración (minutos)"
+DURATION_SHORTCUTS = ((15, "15 min"), (30, "30 min"), (60, "1 h"), (120, "2 h"))
+PEOPLE_LEGEND = "Personas"
+NO_ACTIVE_PEOPLE_TEXT = "No hay personas activas: agréguelas en Configuración."
+AREA_LABEL = "Área"
+REQUESTER_LABEL = "Solicitante"
+IMPACT_LABEL = "Impacto"
+DESCRIPTION_LABEL = "Descripción"
+ISSUES_LEGEND = "Issues de Jira"
+ISSUE_KEY_LABEL = "Issue (por ejemplo PROJ-123)"
+ISSUE_RELATION_LABEL = "Relación"
+RELATION_LABELS = {
+    IssueRelation.RELATED.value: "Relacionado",
+    IssueRelation.BLOCKED.value: "Bloqueado",
+}
+SAVE_RECORD_BUTTON = "Guardar registro"
+
+RECORD_SAVED_NOTICE = "El registro se guardó correctamente."
+RECORD_NOT_FOUND_NOTICE = "No se encontró el registro."
+INVALID_ISSUE_KEY_NOTICE = "El issue «{issue_key}» no es válido y se ignoró."
+INVALID_KIND_ERROR = "Seleccione el tipo de actividad."
+INVALID_DATE_ERROR = "La fecha no es válida."
+INVALID_DURATION_ERROR = (
+    f"La duración debe estar entre {MIN_DURATION_MIN} y {MAX_DURATION_MIN} minutos."
+)
+NO_PERSON_ERROR = "Seleccione al menos una persona."
+INACTIVE_PERSON_ERROR = "Seleccione solo personas activas."
+INVALID_AREA_ERROR = "El área no existe o está inactiva. Elija una de la lista."
+INVALID_REQUESTER_ERROR = f"El solicitante puede tener hasta {REQUESTER_MAX_LENGTH} caracteres."
+INVALID_IMPACT_ERROR = f"El impacto puede tener hasta {IMPACT_MAX_LENGTH} caracteres."
+INVALID_DESCRIPTION_ERROR = (
+    f"La descripción es obligatoria y puede tener hasta {DESCRIPTION_MAX_LENGTH} caracteres."
+)
+INVALID_ISSUES_ERROR = (
+    f"Revise los issues: use el formato PROJ-123, sin repetir y hasta {MAX_ISSUES}."
+)
+INVALID_FORM_ERROR = "Revise los datos ingresados."
+
+RECORDS_TITLE = "Registros"
+RECORD_EDIT_TITLE = "Editar registro"
+DATE_FROM_LABEL = "Desde"
+DATE_TO_LABEL = "Hasta"
+PERSON_FILTER_LABEL = "Persona"
+ALL_OPTION = "Todos"
+FILTER_BUTTON = "Filtrar"
+MINUTES_HEADING = "Minutos"
+ACTIONS_HEADING = "Acciones"
+EDIT_LINK = "Editar"
+DELETE_BUTTON = "Eliminar"
+DELETE_CONFIRMATION = "¿Eliminar este registro?"
+EXPORT_CSV_LINK = "Exportar CSV"
+NO_RECORDS_TEXT = "No hay registros para los filtros elegidos."
+PREVIOUS_PAGE_LINK = "Anterior"
+NEXT_PAGE_LINK = "Siguiente"
+RECORD_UPDATED_NOTICE = "El registro se actualizó correctamente."
+RECORD_DELETED_NOTICE = "El registro se eliminó correctamente."
+CSV_HEADERS = (
+    "Fecha",
+    "Tipo",
+    "Duración (min)",
+    "Personas",
+    "Área",
+    "Solicitante",
+    "Impacto",
+    "Descripción",
+    "Issues",
+)
+CSV_FILENAME = "registros_{date_from}_{date_to}.csv"
+CSV_OPEN_START = "inicio"
+CSV_OPEN_END = "fin"
+
+STATS_TITLE = "Estadísticas"
+MENU_STATS = "Estadísticas"
+MENU_INCIDENTS = "Incidencias Jira"
+INVALID_STATS_DATE_ERROR = "Las fechas no son válidas. Use el formato AAAA-MM-DD."
+PERIOD_ORDER_ERROR = "La fecha «Desde» no puede ser posterior a «Hasta»."
+PERIOD_TOO_LONG_ERROR = f"El período no puede superar {MAX_RANGE_DAYS} días."
+INVALID_STATS_PERSON_ERROR = "La persona elegida no es válida."
+INVALID_SECTION_ERROR = "La sección elegida no existe."
+TEAM_HEADING = "Equipo por tipo"
+MEMBERS_HEADING = "Por persona"
+AREAS_HEADING_STATS = "Áreas con más horas-persona"
+REQUESTERS_HEADING = "Solicitantes principales"
+ISSUES_HEADING = "Issues más frecuentes"
+WEEKLY_HEADING = "Serie semanal (minutos-persona)"
+TOTALS_TEXT = "Registros: {records} · Minutos: {minutes} · Minutos-persona: {person_minutes}"
+RECORDS_HEADING = "Registros"
+PERSON_MINUTES_HEADING = "Minutos-persona"
+PERSON_HOURS_HEADING = "Horas-persona"
+PERCENT_HEADING = "Porcentaje (%)"
+STATE_HEADING = "Estado"
+BLOCKED_HEADING = "Bloqueados"
+ISSUE_HEADING = "Issue"
+WEEK_HEADING = "Semana (lunes)"
+TOTAL_HEADING = "Total"
+NO_AREA_LABEL = "Sin área"
+NO_DATA_TEXT = "Sin datos en el período."
+DECIMAL_SEPARATOR = ","
+PERCENT_FORMAT = "{value} %"
+SHARE_FORMAT = "{minutes} min ({percent} %)"
+KIND_MINUTES_HEADING = "{label} (min)"
+STATS_CSV_FILENAME = "estadisticas_{section}_{date_from}_{date_to}.csv"
+
+FILTER_LABEL_OPEN = "Incidencias abiertas"
+FILTER_LABEL_WEEK = "Últimos 7 días"
+FILTER_LABEL_MONTH = "Últimos 30 días"
+FILTER_LABEL_YEAR = "Últimos 365 días"
+FILTER_LABEL_RANGE = "Del {date_from} al {date_to}"
+
+STALE_WARNING = "Datos del {fetched_at}; Jira no respondió."
+TRUNCATED_WARNING = "Se alcanzó el tope de {max_tickets} tickets; es posible que falten resultados."
+
+INCIDENTS_TITLE = "Incidencias Jira"
+JIRA_NOT_CONFIGURED_TEXT = "Jira no está configurado."
+JIRA_AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
+JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
+UPDATED_AT_TEXT = "Actualizado a las {time}"
+UPDATED_TIME_FORMAT = "%H:%M"
+TICKET_DATE_FORMAT = "%d-%m-%Y %H:%M"
+JIRA_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S.%f%z"
+REGISTER_TIME_LINK = "Registrar tiempo"
+REFRESH_BUTTON = "Refrescar"
+FILTER_FIELD_LABEL = "Filtro"
+FILTER_OPTION_RANGE = "Rango de fechas"
+UNASSIGNED_HEADING = "Sin asignar"
+OUTSIDE_HEADING = "Asignadas a personas fuera del catálogo"
+KEY_HEADING = "Clave"
+SUMMARY_HEADING = "Resumen"
+PRIORITY_HEADING = "Prioridad"
+CREATED_HEADING = "Creación"
+UPDATED_HEADING = "Actualización"
+NO_TICKETS_TEXT = "Sin tickets."
+INVALID_INCIDENTS_FILTER_ERROR = "El filtro elegido no existe."
+
+JIRA_HEADING = "Jira"
+JIRA_STATE_UNCHECKED = "Sin verificar"
+JIRA_STATE_VALID = "JQL válida"
+JIRA_STATE_INVALID_JQL = "La JQL no es válida: {details}"
+TEST_CONNECTION_BUTTON = "Probar conexión"
+USER_SEARCH_LABEL = "Buscar usuario de Jira"
+USER_SEARCH_BUTTON = "Buscar"
+USE_ACCOUNT_BUTTON = "Usar"
+NO_USERS_TEXT = "No se encontraron usuarios."
+USER_QUERY_MAX_LENGTH = 100
+BLANK_USER_QUERY_ERROR = "Escriba un nombre o correo para buscar."
+USER_QUERY_TOO_LONG_ERROR = f"La búsqueda puede tener hasta {USER_QUERY_MAX_LENGTH} caracteres."
+BLANK_JIRA_ACCOUNT_ERROR = "Seleccione un usuario de Jira."
+JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
+SELECT_PERSON_ERROR = "Seleccione una persona."
+
+JIRA_TICKETS_HEADING = "Tickets de Jira por persona"
+JIRA_FILTER_LABEL = "Filtro de Jira"
+TICKETS_COUNT_HEADING = "Tickets"
+OUTSIDE_COUNT_LABEL = "Fuera del catálogo"
+EXPORT_SUMMARY_LINK = "Exportar resumen (JSON)"
+SUMMARY_FILENAME = "resumen_{date_from}_{date_to}.json"

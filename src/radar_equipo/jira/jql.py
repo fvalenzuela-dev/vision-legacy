@@ -1,0 +1,158 @@
+"""Safe composition of the final JQL.
+
+No free text from the browser ever reaches the JQL: only ``JiraFilter`` members, parsed dates and
+a date field from a closed list are interpolated.
+"""
+
+import datetime as dt
+import hashlib
+from enum import StrEnum
+
+from radar_equipo.domain.periods import InvalidPeriodError, validate_period
+from radar_equipo.messages import (
+    INVALID_DATE_FIELD_MESSAGE,
+    MISSING_PERIOD_MESSAGE,
+    PERIOD_OUT_OF_RANGE_MESSAGE,
+)
+from radar_equipo.web import ui_messages
+
+DATE_FIELDS = frozenset({"created", "updated", "resolutiondate"})
+OPEN_CLAUSE = "statusCategory != Done"
+RELATIVE_CLAUSE = "{field} >= -{days}d"
+RANGE_CLAUSE = '{field} >= "{date_from}" AND {field} < "{date_to}"'
+FINAL_JQL = "({base}) AND {clause} ORDER BY priority DESC, {field} DESC"
+WEEK_DAYS = 7
+MONTH_DAYS = 30
+YEAR_DAYS = 365
+ONE_DAY = dt.timedelta(days=1)
+
+
+class JiraFilter(StrEnum):
+    """Closed set of filters offered by the incidents screen."""
+
+    OPEN = "open"
+    WEEK = "week"
+    MONTH = "month"
+    YEAR = "year"
+    RANGE = "range"
+
+
+RELATIVE_DAYS = {
+    JiraFilter.WEEK: WEEK_DAYS,
+    JiraFilter.MONTH: MONTH_DAYS,
+    JiraFilter.YEAR: YEAR_DAYS,
+}
+LABELS = {
+    JiraFilter.OPEN: ui_messages.FILTER_LABEL_OPEN,
+    JiraFilter.WEEK: ui_messages.FILTER_LABEL_WEEK,
+    JiraFilter.MONTH: ui_messages.FILTER_LABEL_MONTH,
+    JiraFilter.YEAR: ui_messages.FILTER_LABEL_YEAR,
+}
+
+
+class InvalidDateFieldError(ValueError):
+    """Raised when the date field is not one of the allowed Jira fields."""
+
+
+def _check_date_field(date_field: str) -> None:
+    """Reject a date field outside ``DATE_FIELDS``."""
+    if date_field not in DATE_FIELDS:
+        raise InvalidDateFieldError(INVALID_DATE_FIELD_MESSAGE)
+
+
+def _checked_range(date_from: dt.date | None, date_to: dt.date | None) -> tuple[dt.date, dt.date]:
+    """Return a validated inclusive period.
+
+    Raises:
+        InvalidPeriodError: If a date is missing or the period is reversed or too long.
+    """
+    if date_from is None or date_to is None:
+        raise InvalidPeriodError(MISSING_PERIOD_MESSAGE)
+    validate_period(date_from, date_to)
+    return date_from, date_to
+
+
+def build_filter_clause(
+    jira_filter: JiraFilter,
+    date_field: str,
+    date_from: dt.date | None,
+    date_to: dt.date | None,
+) -> str:
+    """Build the JQL clause of a filter.
+
+    Args:
+        jira_filter: Selected filter.
+        date_field: Jira date field used by the period filters.
+        date_from: First day of the range; only used by ``JiraFilter.RANGE``.
+        date_to: Last day of the range (inclusive); only used by ``JiraFilter.RANGE``.
+
+    Returns:
+        The clause to combine with the base JQL.
+
+    Raises:
+        InvalidDateFieldError: If ``date_field`` is not allowed.
+        InvalidPeriodError: If a range is missing a date, is reversed, is too long or ends at
+            the last supported calendar day.
+    """
+    _check_date_field(date_field)
+    if jira_filter is JiraFilter.OPEN:
+        return OPEN_CLAUSE
+    if jira_filter is JiraFilter.RANGE:
+        first, last = _checked_range(date_from, date_to)
+        try:
+            exclusive_end = last + ONE_DAY
+        except OverflowError as error:
+            raise InvalidPeriodError(PERIOD_OUT_OF_RANGE_MESSAGE) from error
+        return RANGE_CLAUSE.format(
+            field=date_field, date_from=first.isoformat(), date_to=exclusive_end.isoformat()
+        )
+    return RELATIVE_CLAUSE.format(field=date_field, days=RELATIVE_DAYS[jira_filter])
+
+
+def build_final_jql(base_jql: str, clause: str, date_field: str) -> str:
+    """Combine the base JQL, the filter clause and the application ordering.
+
+    The base is always wrapped in parentheses so an ``OR`` inside it cannot escape the filter.
+
+    Args:
+        base_jql: JQL from the configuration (it never carries ``ORDER BY``).
+        clause: Clause produced by ``build_filter_clause``.
+        date_field: Jira date field used as secondary ordering.
+
+    Returns:
+        The JQL sent to Jira.
+
+    Raises:
+        InvalidDateFieldError: If ``date_field`` is not allowed.
+    """
+    _check_date_field(date_field)
+    return FINAL_JQL.format(base=base_jql, clause=clause, field=date_field)
+
+
+def cache_key(final_jql: str) -> str:
+    """Return the cache key of a final JQL: its SHA-256 as lowercase hexadecimal."""
+    return hashlib.sha256(final_jql.encode("utf-8")).hexdigest()
+
+
+def filter_label(
+    jira_filter: JiraFilter, date_from: dt.date | None, date_to: dt.date | None
+) -> str:
+    """Describe a filter in Spanish for the screen.
+
+    Args:
+        jira_filter: Selected filter.
+        date_from: First day of the range; only used by ``JiraFilter.RANGE``.
+        date_to: Last day of the range; only used by ``JiraFilter.RANGE``.
+
+    Returns:
+        The human readable description.
+
+    Raises:
+        InvalidPeriodError: If the range lacks a date.
+    """
+    if jira_filter is JiraFilter.RANGE:
+        first, last = _checked_range(date_from, date_to)
+        return ui_messages.FILTER_LABEL_RANGE.format(
+            date_from=first.isoformat(), date_to=last.isoformat()
+        )
+    return LABELS[jira_filter]

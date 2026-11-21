@@ -1,0 +1,101 @@
+# AGENTS.md
+
+Guía para agentes de IA. Descripción general e instalación: ver `README.md`.
+
+## Stack
+
+Python 3.15 (`requires-python = ">=3.15"`), gestionado con `uv`. FastAPI + Jinja2 + HTMX,
+SQLAlchemy + Alembic sobre SQLite, `httpx` para Jira, `pydantic`, `pydantic-settings`,
+`python-multipart` (formularios), `tzdata`.
+Desarrollo: `pytest`, `pytest-cov`, `diff-cover`, `ruff`, `mypy`.
+
+## Estructura
+
+```text
+src/radar_equipo/
+  app.py            # create_app(): FastAPI, routers, middleware
+  main.py           # entry point `radar-equipo`: migrate + uvicorn on 127.0.0.1
+  config.py         # Settings (pydantic-settings)
+  security.py       # Host/Origin middleware
+  messages.py       # backend message constants (R-06, R-07)
+  db.py · models.py
+  domain/  catalog.py · records.py · stats.py · summary.py
+  jira/    jql.py · client.py · incidents.py · connection.py (estado de la conexión)
+  web/     routes_*.py · csv_export.py · templates/ · static/htmx.min.js
+           ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
+migrations/         # Alembic
+tests/  unit/ · integration/ · web/
+```
+
+Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
+
+## Configuración
+
+- `Settings` vive en `src/radar_equipo/config.py` (`load_settings()` lee el archivo de entorno y
+  avisa si sus permisos son más abiertos que `600`). Variables en `.env.example`; ver `README.md`.
+- Las credenciales (`JIRA_API_TOKEN` es `SecretStr`) nunca se registran en logs ni se muestran.
+- No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
+- Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
+
+## Base de datos
+
+- `db.py` crea el engine de SQLite (carpeta incluida; `journal_mode=WAL` y `foreign_keys=ON` en
+  cada conexión), la fábrica de sesiones y `upgrade_to_head(db_path)`; `main.run()` la llama antes
+  de levantar uvicorn.
+- Alembic se configura en `[tool.alembic]` de `pyproject.toml`; `migrations/env.py` toma la ruta de
+  `Settings.db_path`. Aplicar a mano: `uv run alembic upgrade head`.
+- Crear una migración: `uv run alembic revision -m "..."`.
+- Sin tipos exclusivos de SQLite; los datos JSON se guardan como texto.
+- Las pruebas usan bases temporales en `tmp_path`, nunca `data/radar.db`.
+
+## Dominio
+
+- Hora-persona (`domain/stats.py`): `duration_min` por el número de participantes del registro; los
+  minutos por persona son los `duration_min` de los registros donde participa. Los registros
+  borrados (`deleted_at`) nunca cuentan.
+- Las semanas son semanas ISO, identificadas por su lunes (`date.weekday()`); la serie semanal
+  incluye las semanas en 0 del rango.
+- `build_period_summary` (`domain/summary.py`) devuelve `PeriodSummary` (`stats`, `records`, `jira`,
+  `meta`): es el contrato de la fase 2 (`resumen_periodo` en la arquitectura). Cambiar sus campos
+  exige actualizar el plan de la fase 2. Reutiliza `compute_stats` (no recalcula cifras) y lee Jira
+  vía `IncidentService` sin forzar refresco.
+- Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
+  (731) días; Estadísticas y Jira comparten esa constante.
+
+## Jira
+
+- Ningún texto del navegador entra en la JQL: `jira/jql.py` solo interpola valores del enum
+  `JiraFilter`, fechas ya parseadas (`date`) y un campo de fecha de la lista cerrada. Al cambiar
+  esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el `ORDER BY` lo agrega
+  la app.
+- `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
+  `validate_jql` y `search_users`. No se agregan métodos que escriban en Jira.
+- `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
+  configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
+  `tests/jira_fakes.py`). Al arrancar se valida la JQL base; un fallo no detiene la app.
+- Las pruebas del cliente usan `httpx.MockTransport` (con lista blanca de rutas) y un `sleep`
+  inyectado; nunca llaman a Jira real ni esperan de verdad.
+
+## Comandos
+
+- Pruebas con cobertura: `uv run python -m pytest --cov --cov-branch --cov-report=xml`
+- Cobertura sobre el diff: `uv run diff-cover coverage.xml --compare-branch=<base> --fail-under=80`
+- Lint: `uv run ruff check` y `uv run ruff format --check`
+- Tipos: `uv run mypy src`
+
+## Convenciones
+
+- Identificadores, comentarios y mensajes del backend en inglés; textos de pantalla en español
+  formal.
+- Docstrings estilo Google (regla `D` de ruff), type hints obligatorios (`mypy --strict`).
+- TDD: commit 🔴 con solo pruebas, luego 🟢; cobertura mínima 80 % de líneas y ramas.
+
+## Seguridad
+
+- `security.py` aplica `HostOriginMiddleware` en `create_app(port)`: un `Host` que no sea
+  `127.0.0.1:<puerto>` ni `localhost:<puerto>` recibe `400`; un `POST`/`PUT`/`PATCH`/`DELETE` cuyo
+  `Origin` (o `Referer`, si falta `Origin`) no sea la propia app recibe `403`. Las lecturas (`GET`)
+  no exigen `Origin`.
+- Toda ruta nueva queda detrás del middleware (se registra en `create_app`, no se evita).
+- Las acciones que cambian datos se hacen con `POST`/`PUT`/`PATCH`/`DELETE`, nunca con `GET`.
+- Los mensajes de error del backend viven en `messages.py` como constantes (R-06, R-07).

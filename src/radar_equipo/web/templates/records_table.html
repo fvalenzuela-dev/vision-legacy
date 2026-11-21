@@ -1,0 +1,49 @@
+<p><a href="{{ export_path }}{{ '?' ~ export_query if export_query else '' }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
+{% if not rows %}<p>{{ ui.NO_RECORDS_TEXT }}</p>{% else %}
+<table>
+  <thead>
+    <tr>
+      <th>{{ ui.DATE_LABEL }}</th>
+      <th>{{ ui.KIND_LEGEND }}</th>
+      <th>{{ ui.MINUTES_HEADING }}</th>
+      <th>{{ ui.PEOPLE_LEGEND }}</th>
+      <th>{{ ui.AREA_LABEL }}</th>
+      <th>{{ ui.REQUESTER_LABEL }}</th>
+      <th>{{ ui.DESCRIPTION_LABEL }}</th>
+      <th>{{ ui.ISSUES_LEGEND }}</th>
+      <th>{{ ui.ACTIONS_HEADING }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.date.isoformat() }}</td>
+      <td>{{ ui.KIND_LABELS[row.kind] }}</td>
+      <td>{{ row.duration_min }}</td>
+      <td>{{ row.people | join(', ') }}</td>
+      <td>{{ row.area }}</td>
+      <td>{{ row.requester }}</td>
+      <td>{{ row.description }}</td>
+      <td>{{ row.issues | join(', ') }}</td>
+      <td>
+        <a href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
+        <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" style="display: inline"
+              onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
+          <button type="submit">{{ ui.DELETE_BUTTON }}</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+<p>
+  {% if previous_query is not none %}
+  <a href="{{ records_path }}?{{ previous_query }}" hx-get="{{ records_path }}?{{ previous_query }}"
+     hx-target="#records-table" hx-push-url="true">{{ ui.PREVIOUS_PAGE_LINK }}</a>
+  {% endif %}
+  {% if next_query is not none %}
+  <a href="{{ records_path }}?{{ next_query }}" hx-get="{{ records_path }}?{{ next_query }}"
+     hx-target="#records-table" hx-push-url="true">{{ ui.NEXT_PAGE_LINK }}</a>
+  {% endif %}
+</p>

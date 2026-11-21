@@ -1,0 +1,231 @@
+import datetime as dt
+import re
+from collections.abc import Callable
+
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from jira_fakes import ANA_ACCOUNT, JIRA_EMAIL, JIRA_TOKEN, FakeJira
+from radar_equipo.domain import catalog, records, summary
+
+type JiraClientFactory = Callable[..., TestClient]
+
+OK_STATUS = 200
+BAD_REQUEST_STATUS = 400
+SUMMARY_PATH = "/stats/summary.json"
+STATS_PATH = "/stats"
+NOW = dt.datetime(2026, 11, 20, 15, 0)
+PERIOD = {"from": "2026-11-01", "to": "2026-11-30"}
+HTMX_HEADERS = {"HX-Request": "true"}
+TICKETS_HEADING = "Tickets de Jira por persona"
+NOT_CONFIGURED_TEXT = "Jira no está configurado."
+UNAVAILABLE_TEXT = "Jira no respondió."
+SERVICE_UNAVAILABLE = 503
+EXPORT_LABEL = "Exportar resumen (JSON)"
+ROW_PATTERN = re.compile(r"<tr>\s*<td>(.*?)</td>\s*<td>(\d+)</td>\s*</tr>")
+
+
+def add_record(session: Session, person_ids: list[int], **overrides: object) -> None:
+    values: dict[str, object] = {
+        "kind": "meeting",
+        "date": dt.date(2026, 11, 10),
+        "duration_min": 60,
+        "person_ids": person_ids,
+        "description": "Weekly sync",
+    }
+    values.update(overrides)
+    records.create_record(session, records.RecordInput.model_validate(values), lambda: NOW)
+
+
+def ticket_rows(page: str) -> dict[str, int]:
+    """Read the name and ticket count of every row of the Jira tickets table."""
+    section = page.split(TICKETS_HEADING, 1)[1].split("<h2>", 1)[0]
+    return {name: int(count) for name, count in ROW_PATTERN.findall(section)}
+
+
+def create_team(session: Session) -> None:
+    ana = catalog.create_person(session, "Ana")
+    catalog.set_jira_account_id(session, ana.id, ANA_ACCOUNT)
+    catalog.create_person(session, "Luis")
+    add_record(session, [ana.id])
+
+
+def test_summary_json_is_a_download_that_validates_against_the_model(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_team(session)
+
+    response = new_jira_client().get(SUMMARY_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="resumen_2026-11-01_2026-11-30.json"'
+    )
+    parsed = summary.PeriodSummary.model_validate_json(response.text)
+    assert parsed.meta.record_count == 1
+    assert parsed.jira is not None
+    assert len(parsed.jira.tickets) == 3
+
+
+def test_summary_json_never_contains_the_token_or_the_email(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_team(session)
+
+    text = new_jira_client().get(SUMMARY_PATH, params=PERIOD).text
+
+    assert summary.PeriodSummary.model_validate_json(text).jira is not None
+    assert JIRA_TOKEN not in text
+    assert JIRA_EMAIL not in text
+
+
+def test_summary_json_with_range_filter_uses_the_period_in_the_jql(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    params = {**PERIOD, "jira_filter": "range"}
+
+    response = new_jira_client().get(SUMMARY_PATH, params=params)
+
+    assert response.status_code == OK_STATUS
+    assert 'created >= "2026-11-01" AND created < "2026-12-01"' in fake_jira.jqls()[0]
+
+
+def test_summary_json_without_jira_has_a_null_jira_section(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client(configured=False).get(SUMMARY_PATH, params=PERIOD)
+
+    parsed = summary.PeriodSummary.model_validate_json(response.text)
+    assert response.status_code == OK_STATUS
+    assert parsed.jira is None
+    assert parsed.meta.jira_status == "not_configured"
+    assert fake_jira.requests == []
+
+
+def test_summary_json_rejects_an_unknown_jira_filter(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client().get(SUMMARY_PATH, params={**PERIOD, "jira_filter": "foo"})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert fake_jira.requests == []
+
+
+def test_summary_json_rejects_invalid_periods(new_jira_client: JiraClientFactory):
+    client = new_jira_client()
+    reversed_period = {"from": "2026-12-01", "to": "2026-11-01"}
+    bad_date = {"from": "ayer", "to": "2026-11-01"}
+
+    assert client.get(SUMMARY_PATH, params=reversed_period).status_code == BAD_REQUEST_STATUS
+    assert client.get(SUMMARY_PATH, params=bad_date).status_code == BAD_REQUEST_STATUS
+
+
+def test_summary_json_defaults_to_the_last_thirty_days(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(SUMMARY_PATH)
+
+    assert response.status_code == OK_STATUS
+    assert "resumen_2026-10-22_2026-11-20.json" in response.headers["content-disposition"]
+
+
+def test_stats_page_shows_ticket_counts_per_person(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_team(session)
+
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    assert ticket_rows(response.text) == {
+        "Ana": 1,
+        "Sin asignar": 1,
+        "Fuera del catálogo": 1,
+    }
+
+
+def test_stats_page_links_the_summary_export_with_the_period_and_filter(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_team(session)
+
+    text = new_jira_client().get(STATS_PATH, params=PERIOD).text
+
+    assert EXPORT_LABEL in text
+    assert "/stats/summary.json?from=2026-11-01&amp;to=2026-11-30&amp;jira_filter=open" in text
+
+
+def test_stats_page_uses_the_selected_jira_filter(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    params = {**PERIOD, "jira_filter": "week"}
+
+    response = new_jira_client().get(STATS_PATH, params=params)
+
+    assert response.status_code == OK_STATUS
+    assert "created >= -7d" in fake_jira.jqls()[0]
+    assert '<option value="week" selected>' in response.text
+
+
+def test_stats_page_range_filter_uses_the_period(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    params = {**PERIOD, "jira_filter": "range"}
+
+    new_jira_client().get(STATS_PATH, params=params)
+
+    assert 'created >= "2026-11-01" AND created < "2026-12-01"' in fake_jira.jqls()[0]
+
+
+def test_stats_page_shares_the_incidents_cache(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    client.get("/incidents")
+    response = client.get(STATS_PATH, params=PERIOD)
+
+    assert ticket_rows(response.text)["Sin asignar"] == 1
+    assert len(fake_jira.jqls()) == 1
+
+
+def test_stats_page_rejects_an_unknown_jira_filter(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client().get(STATS_PATH, params={**PERIOD, "jira_filter": "foo"})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert fake_jira.requests == []
+
+
+def test_stats_page_works_without_jira(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
+    response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    assert NOT_CONFIGURED_TEXT in response.text
+    assert TICKETS_HEADING in response.text
+    assert fake_jira.requests == []
+
+
+def test_stats_page_works_with_jira_down(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    assert UNAVAILABLE_TEXT in response.text
+
+
+def test_member_partial_does_not_query_jira(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_team(session)
+    person_id = catalog.list_people(session)[0].id
+
+    response = new_jira_client().get(
+        STATS_PATH, params={**PERIOD, "person_id": str(person_id)}, headers=HTMX_HEADERS
+    )
+
+    assert response.status_code == OK_STATUS
+    assert TICKETS_HEADING not in response.text
+    assert fake_jira.requests == []

@@ -1,0 +1,214 @@
+import hashlib
+from datetime import date
+
+import pytest
+
+from radar_equipo.domain.periods import (
+    InvalidPeriodError,
+    PeriodOrderError,
+    PeriodTooLongError,
+)
+from radar_equipo.jira import jql
+from radar_equipo.jira.jql import JiraFilter
+
+JAN_1 = date(2026, 1, 1)
+JAN_31 = date(2026, 1, 31)
+BASE_JQL = "project = A OR project = B"
+OPEN_CLAUSE = "statusCategory != Done"
+HEX_KEY_LENGTH = 64
+MAX_DAYS = 731
+
+
+def clause(
+    jira_filter: JiraFilter,
+    field: str = "created",
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> str:
+    return jql.build_filter_clause(jira_filter, field, date_from, date_to)
+
+
+def test_open_filter_ignores_date_field_and_dates():
+    assert clause(JiraFilter.OPEN) == OPEN_CLAUSE
+    assert clause(JiraFilter.OPEN, "updated", JAN_1, JAN_31) == OPEN_CLAUSE
+
+
+@pytest.mark.parametrize(
+    ("jira_filter", "expected"),
+    [
+        (JiraFilter.WEEK, "created >= -7d"),
+        (JiraFilter.MONTH, "created >= -30d"),
+        (JiraFilter.YEAR, "created >= -365d"),
+    ],
+)
+def test_relative_filters_use_created(jira_filter: JiraFilter, expected: str):
+    assert clause(jira_filter) == expected
+
+
+@pytest.mark.parametrize("field", ["created", "updated", "resolutiondate"])
+def test_relative_filter_uses_the_configured_field(field: str):
+    assert clause(JiraFilter.WEEK, field) == f"{field} >= -7d"
+
+
+def test_range_uses_exclusive_next_day_upper_bound():
+    result = clause(JiraFilter.RANGE, "created", JAN_1, JAN_31)
+
+    assert result == 'created >= "2026-01-01" AND created < "2026-02-01"'
+
+
+def test_range_uses_the_configured_field():
+    result = clause(JiraFilter.RANGE, "updated", JAN_1, JAN_31)
+
+    assert result == 'updated >= "2026-01-01" AND updated < "2026-02-01"'
+
+
+def test_range_upper_bound_handles_leap_year():
+    result = clause(JiraFilter.RANGE, "created", date(2024, 2, 28), date(2024, 2, 29))
+
+    assert result == 'created >= "2024-02-28" AND created < "2024-03-01"'
+
+
+def test_range_single_day_is_allowed():
+    result = clause(JiraFilter.RANGE, "created", JAN_1, JAN_1)
+
+    assert result == 'created >= "2026-01-01" AND created < "2026-01-02"'
+
+
+def test_range_pads_early_years_to_four_digits():
+    result = clause(JiraFilter.RANGE, "created", date(999, 1, 1), date(999, 1, 2))
+
+    assert result == 'created >= "0999-01-01" AND created < "0999-01-03"'
+
+
+def test_range_reversed_dates_raise_order_error():
+    with pytest.raises(PeriodOrderError):
+        clause(JiraFilter.RANGE, "created", JAN_31, JAN_1)
+
+
+def test_range_of_exactly_max_days_is_allowed():
+    date_from = date(2026, 1, 1)
+    date_to = date.fromordinal(date_from.toordinal() + MAX_DAYS - 1)
+
+    result = clause(JiraFilter.RANGE, "created", date_from, date_to)
+
+    assert result.startswith('created >= "2026-01-01"')
+
+
+def test_range_longer_than_max_days_raises_too_long_error():
+    date_from = date(2026, 1, 1)
+    date_to = date.fromordinal(date_from.toordinal() + MAX_DAYS)
+
+    with pytest.raises(PeriodTooLongError):
+        clause(JiraFilter.RANGE, "created", date_from, date_to)
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to"),
+    [(None, None), (JAN_1, None), (None, JAN_31)],
+)
+def test_range_without_both_dates_raises(date_from: date | None, date_to: date | None):
+    with pytest.raises(InvalidPeriodError):
+        clause(JiraFilter.RANGE, "created", date_from, date_to)
+
+
+def test_range_ending_at_the_last_calendar_day_raises_instead_of_overflowing():
+    with pytest.raises(InvalidPeriodError):
+        clause(JiraFilter.RANGE, "created", date(9999, 12, 30), date.max)
+
+
+def test_unknown_filter_value_is_rejected_by_the_enum():
+    with pytest.raises(ValueError):
+        JiraFilter("abiertas")
+
+
+def test_filter_enum_values():
+    assert [member.value for member in JiraFilter] == ["open", "week", "month", "year", "range"]
+
+
+@pytest.mark.parametrize("field", ["summary", "", "Created", "created OR 1=1"])
+@pytest.mark.parametrize("jira_filter", list(JiraFilter))
+def test_date_field_outside_the_closed_list_is_rejected(field: str, jira_filter: JiraFilter):
+    with pytest.raises(jql.InvalidDateFieldError):
+        clause(jira_filter, field, JAN_1, JAN_31)
+
+
+def test_date_field_error_is_a_value_error():
+    assert issubclass(jql.InvalidDateFieldError, ValueError)
+
+
+def test_final_jql_wraps_the_base_in_parentheses_and_adds_ordering():
+    result = jql.build_final_jql(BASE_JQL, OPEN_CLAUSE, "created")
+
+    assert result == (
+        "(project = A OR project = B) AND statusCategory != Done "
+        "ORDER BY priority DESC, created DESC"
+    )
+
+
+def test_final_jql_orders_by_the_configured_date_field():
+    result = jql.build_final_jql("project = A", "updated >= -7d", "updated")
+
+    assert result == "(project = A) AND updated >= -7d ORDER BY priority DESC, updated DESC"
+
+
+def test_final_jql_rejects_an_unknown_date_field():
+    with pytest.raises(jql.InvalidDateFieldError):
+        jql.build_final_jql("project = A", OPEN_CLAUSE, "summary")
+
+
+def test_cache_key_is_the_sha256_hex_digest():
+    final_jql = jql.build_final_jql(BASE_JQL, OPEN_CLAUSE, "created")
+
+    key = jql.cache_key(final_jql)
+
+    assert key == hashlib.sha256(final_jql.encode("utf-8")).hexdigest()
+    assert len(key) == HEX_KEY_LENGTH
+    assert set(key) <= set("0123456789abcdef")
+
+
+def test_cache_key_is_stable_for_the_same_jql():
+    first = jql.cache_key(jql.build_final_jql(BASE_JQL, OPEN_CLAUSE, "created"))
+    second = jql.cache_key(jql.build_final_jql(BASE_JQL, OPEN_CLAUSE, "created"))
+
+    assert first == second
+
+
+def test_cache_key_changes_with_a_single_character_of_the_base():
+    first = jql.cache_key(jql.build_final_jql("project = A", OPEN_CLAUSE, "created"))
+    second = jql.cache_key(jql.build_final_jql("project = B", OPEN_CLAUSE, "created"))
+
+    assert first != second
+
+
+def test_cache_key_of_relative_filters_is_the_hash_of_fixed_text():
+    week = clause(JiraFilter.WEEK)
+    final_jql = jql.build_final_jql(BASE_JQL, week, "created")
+
+    assert "20" not in week
+    assert jql.cache_key(final_jql) == jql.cache_key(
+        "(project = A OR project = B) AND created >= -7d ORDER BY priority DESC, created DESC"
+    )
+
+
+@pytest.mark.parametrize(
+    ("jira_filter", "expected"),
+    [
+        (JiraFilter.OPEN, "Incidencias abiertas"),
+        (JiraFilter.WEEK, "Últimos 7 días"),
+        (JiraFilter.MONTH, "Últimos 30 días"),
+        (JiraFilter.YEAR, "Últimos 365 días"),
+    ],
+)
+def test_filter_label_describes_each_filter_in_spanish(jira_filter: JiraFilter, expected: str):
+    assert jql.filter_label(jira_filter, None, None) == expected
+
+
+def test_filter_label_of_a_range_includes_both_dates():
+    label = jql.filter_label(JiraFilter.RANGE, JAN_1, JAN_31)
+
+    assert label == "Del 2026-01-01 al 2026-01-31"
+
+
+def test_filter_label_of_a_range_without_dates_raises():
+    with pytest.raises(InvalidPeriodError):
+        jql.filter_label(JiraFilter.RANGE, None, None)

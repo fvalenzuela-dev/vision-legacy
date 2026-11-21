@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ form_title }} · {{ ui.APP_TITLE }}{% endblock %}
+{% block content %}
+<h1>{{ form_title }}</h1>
+{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+{% for error in errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+
+<form method="post" action="{{ form_action }}">
+  <fieldset>
+    <legend>{{ ui.KIND_LEGEND }}</legend>
+    {% for value, label in ui.KIND_LABELS.items() %}
+    <label><input type="radio" name="kind" value="{{ value }}" {{ 'checked' if form.kind == value else '' }} required> {{ label }}</label>
+    {% endfor %}
+  </fieldset>
+
+  <p>
+    <label>{{ ui.DATE_LABEL }} <input type="date" name="date" value="{{ form.date }}"></label>
+  </p>
+
+  <p>
+    <label>{{ ui.DURATION_LABEL }}
+      <input type="number" name="duration_min" value="{{ form.duration_min }}" required>
+    </label>
+    {% for minutes, label in ui.DURATION_SHORTCUTS %}
+    <button type="button" data-minutes="{{ minutes }}"
+            onclick="this.form.duration_min.value = this.dataset.minutes">{{ label }}</button>
+    {% endfor %}
+  </p>
+
+  <fieldset>
+    <legend>{{ ui.PEOPLE_LEGEND }}</legend>
+    {% if not people %}<p>{{ ui.NO_ACTIVE_PEOPLE_TEXT }}</p>{% endif %}
+    {% for person in people %}
+    <label><input type="checkbox" name="person_ids" value="{{ person.id }}" {{ 'checked' if person.id | string in form.person_ids else '' }}> {{ person.name }}</label>
+    {% endfor %}
+  </fieldset>
+
+  <p>
+    <label>{{ ui.AREA_LABEL }}
+      <input name="area" value="{{ form.area }}" list="areas-list" autocomplete="off">
+    </label>
+    <datalist id="areas-list">
+      {% for area in areas %}<option value="{{ area.name }}">{% endfor %}
+    </datalist>
+  </p>
+
+  <p>
+    <label>{{ ui.REQUESTER_LABEL }}
+      <input name="requester" value="{{ form.requester }}">
+    </label>
+  </p>
+  <p>
+    <label>{{ ui.IMPACT_LABEL }}
+      <textarea name="impact" rows="2">{{ form.impact }}</textarea>
+    </label>
+  </p>
+  <p>
+    <label>{{ ui.DESCRIPTION_LABEL }}
+      <textarea name="description" rows="4" required>{{ form.description }}</textarea>
+    </label>
+  </p>
+
+  <fieldset>
+    <legend>{{ ui.ISSUES_LEGEND }}</legend>
+    {% for issue_key, relation in issue_rows %}
+    <p>
+      <input name="issue_key" value="{{ issue_key }}" aria-label="{{ ui.ISSUE_KEY_LABEL }}">
+      <select name="issue_relation" aria-label="{{ ui.ISSUE_RELATION_LABEL }}">
+        {% for value, label in ui.RELATION_LABELS.items() %}
+        <option value="{{ value }}" {{ 'selected' if relation == value else '' }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </p>
+    {% endfor %}
+  </fieldset>
+
+  <button type="submit">{{ ui.SAVE_RECORD_BUTTON }}</button>
+</form>
+{% endblock %}

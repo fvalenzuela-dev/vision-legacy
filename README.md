@@ -1,0 +1,164 @@
+# Radar Equipo
+
+Aplicación local para que un líder de equipo registre actividades (reuniones, emergencias y
+trabajo no oficial), consulte incidencias de Jira y revise estadísticas del período.
+Corre solo en su equipo, en `127.0.0.1`.
+
+## Requisitos
+
+- [uv](https://docs.astral.sh/uv/)
+- Python 3.15
+- HTMX 2.0.11 incluido en `web/static/`; no se descarga nada de internet.
+
+## Instalación
+
+```bash
+uv python install 3.15
+uv sync
+```
+
+## Configuración
+
+Copie `.env.example` a un archivo `.env` en la raíz y restrinja sus permisos con `chmod 600`
+(si están más abiertos, la aplicación registra una advertencia). Ese archivo no se versiona.
+Todas las variables son opcionales:
+
+| Variable | Descripción | Por defecto |
+|---|---|---|
+| `RADAR_PORT` | Puerto local | `8000` |
+| `RADAR_DB_PATH` | Ruta de la base SQLite | `data/radar.db` |
+| `JIRA_BASE_URL` | Sitio de Jira (debe empezar con `https://`) | sin definir |
+| `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
+| `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
+| `JIRA_JQL` | JQL base de las incidencias, sin `ORDER BY` | sin definir |
+| `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
+| `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
+| `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
+
+Jira es opcional: sin ninguna de esas variables la aplicación arranca sin esa función, pero si
+define alguna de `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` o `JIRA_JQL`, deben estar las
+cuatro.
+
+## Uso
+
+```bash
+uv run radar-equipo
+```
+
+Abra `http://127.0.0.1:8000` (o el puerto configurado). La aplicación escucha siempre en
+`127.0.0.1`; no hay opción para cambiarlo.
+
+Primer paso: abra **Configuración** (`/settings`) y cargue las personas del equipo y las áreas.
+Cada persona puede tener un `accountId` de Jira, que se pega a mano (es opcional). Las personas y
+las áreas no se borran: se desactivan, y los registros anteriores conservan su referencia.
+
+Para registrar una actividad (reunión, emergencia o tarea no oficial), abra **Registrar**
+(`/records/new`). La fecha viene en hoy (hora de Santiago). Elija el tipo, la duración (atajos de
+15 min, 30 min, 1 h y 2 h, o escríbala en minutos), las personas activas, el área (escriba o elija
+de la lista; un nombre que no existe da error), el solicitante, el impacto, la descripción y hasta
+10 issues de Jira con su relación. Al guardar, el formulario queda vacío con el aviso de éxito; si
+hay errores, se conservan los valores ingresados. Para precargar un issue use
+`/records/new?issue_key=PROJ-123`; para **duplicar un registro**, `/records/new?from_record=<id>`
+(copia tipo, personas, área, issues y descripción, con la fecha de hoy).
+
+Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
+página por rango de fechas, tipo, persona, área e issue, y se pagina de a 50. Cada fila tiene
+**Editar** (el mismo formulario, con los datos del registro) y **Eliminar** (pide confirmación; el
+registro deja de mostrarse pero se conserva en la base). **Exportar CSV**
+(`/records/export.csv`, con los mismos filtros y todas las páginas) descarga
+`registros_<desde>_<hasta>.csv` en UTF-8 con BOM y separador `;`, el formato que Excel abre sin
+pasos extra con configuración regional de Chile. Las celdas que empiezan con `=`, `+`, `-` o `@`
+se prefijan con `'` para que no se ejecuten como fórmulas. El formato se cambia en las constantes
+de `src/radar_equipo/web/csv_export.py`.
+
+Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). Por defecto muestra los últimos
+30 días hasta hoy (hora de Santiago); cambie el rango con **Desde** y **Hasta** (máximo 731 días).
+Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
+participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
+pantalla muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona (el
+selector filtra sin recargar la página), las 5 áreas con más horas-persona (los registros sin área
+van en «Sin área»), los 5 solicitantes principales (sin distinguir mayúsculas), los 10 issues más
+frecuentes (con cuántos están bloqueados) y la serie semanal por semana ISO (de lunes a domingo,
+con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
+**Exportar CSV** (`/stats/export.csv?section=<sección>&from=&to=`, con `section` igual a `by_kind`,
+`by_member`, `areas`, `requesters`, `issues` o `weekly`), con el mismo formato que Registros. Una
+fecha o sección inválida responde `400` con un mensaje claro.
+
+Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
+del catálogo con `accountId` (con 0 si no tiene), los **Sin asignar** y los de **Fuera del
+catálogo**. El selector **Filtro de Jira** (`open` por defecto; con `range` usa las fechas del
+período) comparte la caché de Incidencias Jira. Sin Jira configurado o con Jira caído, la tabla
+muestra el motivo y el resto de la pantalla funciona igual.
+
+**Exportar resumen (JSON)** (`/stats/summary.json?from=&to=&jira_filter=`) descarga
+`resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
+
+- `stats`: las mismas cifras de la pantalla (equipo, personas, áreas, solicitantes, issues y serie
+  semanal).
+- `records`: cada registro del período (tipo, fecha, duración, personas, área, impacto,
+  descripción, solicitante e issues con su relación); los eliminados no aparecen.
+- `jira`: los tickets del snapshot (clave, resumen, estado, prioridad, asignado y fechas), o
+  `null` si Jira no está configurado o falló sin datos previos.
+- `meta`: período, filtro, `jira_status` (`ok`, `not_configured` o `error`),
+  `snapshot_fetched_at`, `stale`, conteos y `generated_at`.
+
+El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` fuera de la lista
+responde `400`.
+
+## Jira
+
+Jira es opcional. Para activarlo:
+
+1. En Jira Cloud, cree un **API token** personal (Cuenta de Atlassian → Seguridad → *Create API
+   token*; si su organización lo permite, use uno de alcance limitado: la aplicación solo lee).
+2. Copie el archivo de ejemplo (`.env.example`) a su archivo de configuración privado (con
+   `chmod 600`, como se explica en Configuración) y defina `JIRA_BASE_URL`, `JIRA_EMAIL`,
+   `JIRA_API_TOKEN` y `JIRA_JQL`. El token nunca se muestra en pantalla ni se registra.
+3. `JIRA_JQL` es la JQL base del equipo, **sin `ORDER BY`** (la aplicación agrega
+   `ORDER BY priority DESC, <campo de fecha> DESC`). Por ejemplo:
+   `project = OPS AND issuetype = Incident`. La aplicación la usa siempre entre paréntesis y le suma
+   el filtro elegido; ningún texto del navegador entra en la JQL.
+
+Al arrancar, la aplicación valida la JQL base con Jira. Si falla (credenciales, JQL o red), sigue
+funcionando y lo informa en **Configuración**, donde el estado puede ser *Jira no está
+configurado*, *Sin verificar*, *JQL válida* o el error. El botón **Probar conexión** repite la
+validación.
+
+**Incidencias Jira** (`/incidents`) muestra los tickets en secciones: una por persona del
+catálogo con `accountId` (aunque tenga 0 tickets), **Sin asignar** y **Asignadas a personas fuera
+del catálogo**. Cada fila trae la clave con su enlace a Jira, resumen, estado, prioridad, creación
+y última actualización (hora de Santiago), y **Registrar tiempo**, que abre el formulario con el
+issue precargado. Filtros (`/incidents?filter=<valor>`):
+
+| Filtro | Tickets |
+|---|---|
+| `open` (por defecto) | Que no están en estado final |
+| `week`, `month`, `year` | Del campo de fecha (`JIRA_CAMPO_FECHA`) en los últimos 7, 30 o 365 días |
+| `range` | Del rango `from`/`to` (ambos inclusive, máximo 731 días) |
+
+Un filtro fuera de esa lista o un rango inválido responde `400`. Los resultados se guardan en
+caché `JIRA_CACHE_TTL_MIN` minutos por filtro; **Refrescar** ignora la caché. La pantalla indica
+«Actualizado a las HH:MM». Si Jira falla, se muestran los últimos datos obtenidos con el aviso
+«Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,
+JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
+actividades y las estadísticas funcionan igual con Jira caído o sin configurar.
+
+**Mapear el `accountId` de cada persona:** en **Configuración**, sección Jira, elija a la persona,
+escriba parte del nombre o correo de su cuenta en **Buscar usuario de Jira** y pulse **Usar** en
+el candidato correcto (solo aparecen cuentas de personas). También puede pegar el `accountId` a
+mano en la fila de la persona.
+
+## Datos
+
+La base SQLite queda en `data/radar.db` (o en `RADAR_DB_PATH`) y se crea sola al arrancar, en modo
+WAL. Las migraciones se aplican solas al arrancar. No hay respaldos automáticos: se recomienda
+exportar periódicamente los datos en CSV o JSON.
+
+## Pruebas
+
+```bash
+uv run python -m pytest --cov --cov-branch
+uv run ruff check
+uv run ruff format --check
+uv run mypy src
+```
