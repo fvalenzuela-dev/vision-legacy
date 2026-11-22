@@ -33,6 +33,7 @@ Todas las variables son opcionales:
 | `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
 | `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
 | `JIRA_JQL` | JQL base de las incidencias, sin `ORDER BY` | sin definir |
+| `JIRA_JQL_HISTORY` | JQL base de las historias, sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
 | `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
@@ -40,7 +41,9 @@ Todas las variables son opcionales:
 
 Jira es opcional: sin ninguna de esas variables la aplicación arranca sin esa función, pero si
 define alguna de `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` o `JIRA_JQL`, deben estar las
-cuatro. `JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
+cuatro. `JIRA_JQL_HISTORY` es opcional, no forma parte de ese grupo de cuatro, se valida igual que
+`JIRA_JQL` (ni en blanco ni con `ORDER BY`) y solo se usa si Jira está configurado.
+`JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
 ejemplo en minúsculas) impide el arranque.
 
 ## Uso
@@ -146,7 +149,8 @@ Jira es opcional. Para activarlo:
 3. `JIRA_JQL` es la JQL base del equipo, **sin `ORDER BY`** (la aplicación agrega
    `ORDER BY priority DESC, <campo de fecha> DESC`). Por ejemplo:
    `project = OPS AND issuetype = Incident`. La aplicación la usa siempre entre paréntesis y le suma
-   el filtro elegido; ningún texto del navegador entra en la JQL.
+   el filtro elegido; ningún texto del navegador entra en la JQL. Con `JIRA_JQL_HISTORY` hace
+   lo mismo: la usa siempre entre paréntesis y le suma su cláusula de fechas.
 
 La aplicación no consulta Jira al arrancar. Si la JQL base tiene un error, **Incidencias Jira** y
 **Estadísticas** muestran el detalle de Jira; el resto sigue funcionando. Si faltan las
