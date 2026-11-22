@@ -49,7 +49,7 @@ En **Registros** (`/records`) cambiamos los dos campos de fecha "Desde" y "Hasta
 ## Etapas
 
 ### Etapa 1 — Períodos de calendario en el dominio
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos a `domain/periods.py` el enum `RecordPeriod`, `week_start(day)` y `period_bounds(period, today)` (decisiones 1 a 4). `domain/stats.py` deja su `_monday` privado y usa `week_start`. Nadie más lo usa todavía, así que la app no cambia.
@@ -179,3 +179,4 @@ En **Registros** (`/records`) cambiamos los dos campos de fecha "Desde" y "Hasta
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Tanda 1 (E1) · base `7f49675` · E1: reviewer APROBADA (0.92, tras 1 rechazo por R-07), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_filtro-periodo-registros.md`.
