@@ -60,6 +60,80 @@
       </article>
     </div>
 
+    <section aria-labelledby="stats-jira-summary-heading">
+      <h2 id="stats-jira-summary-heading">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
+      {% if jira_summary.problem %}
+      <p>{{ jira_summary.problem }}</p>
+      {% else %}
+      {% for kind, text in jira_summary.alerts %}{{ forms.alert(kind, text) }}{% endfor %}
+      <div class="c-card-grid">
+        {% for card in jira_summary.cards %}
+        <article class="c-card c-stat">
+          <p class="c-stat__label">{{ card.label }}</p>
+          {% if card.value is not none %}<strong class="c-stat__value">{{ card.value }}</strong>{% endif %}
+          {% if card.note %}<p class="c-stat__note">{{ card.note }}</p>{% endif %}
+          {% if card.footnote %}<p class="c-stat__note">{{ card.footnote }}</p>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+
+    {% if jira_summary.show_resolved %}
+    <section class="c-card" aria-labelledby="stats-resolved-day-heading">
+      <h2 id="stats-resolved-day-heading">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
+      {% set day_headers = [jira_summary.by_day_header, ui.RESOLVED_COUNT_HEADING] %}
+      {% call tables.table(day_headers) %}
+        {% for row in jira_summary.by_day %}
+        <tr>
+          <td class="c-nowrap">{{ row.label }}</td>
+          <td class="c-nowrap">{{ row.amount }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+    </section>
+
+    <section class="c-card" aria-labelledby="stats-resolved-person-heading">
+      <h2 id="stats-resolved-person-heading">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
+      {% if jira_summary.by_person %}
+      {% set person_headers = [ui.PERSON_FILTER_LABEL, ui.RESOLVED_COUNT_HEADING] %}
+      {% call tables.table(person_headers) %}
+        {% for row in jira_summary.by_person %}
+        <tr>
+          <td>{{ row.label }}</td>
+          <td class="c-nowrap">{{ row.amount }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    </section>
+    {% endif %}
+
+    <section class="c-card" aria-labelledby="stats-warroom-heading">
+      <h2 id="stats-warroom-heading">{{ ui.WARROOM_HEADING }}</h2>
+      <div class="mb-3"><strong class="c-stat__value">{{ warroom.total }}</strong></div>
+      {% if warroom.rows %}
+      {% set warroom_headers = [ui.DATE_HEADING, ui.DURATION_HEADING, ui.DESCRIPTION_HEADING] %}
+      {% call tables.table(warroom_headers) %}
+        {% for row in warroom.rows %}
+        <tr>
+          <td class="c-nowrap">{{ row.date }}</td>
+          <td class="c-nowrap">{{ row.duration }}</td>
+          <td>{{ row.description }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% if warroom.more %}<p class="c-stat__note">{{ warroom.more }}</p>{% endif %}
+      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    </section>
+
+    {% if jira_summary.source %}
+    <p class="c-stat__note" id="stats-source">{{ jira_summary.source }}
+      {% if jira_summary.dismissed %}· {{ ui.DISMISSED_LABEL }}
+      {% for item in jira_summary.dismissed %}<a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.issue_key }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+    </p>
+    {% endif %}
+
     <section class="c-card" aria-labelledby="stats-team-heading">
       <div class="c-card-header">
         <h2 id="stats-team-heading">{{ ui.TEAM_HEADING }}</h2>

@@ -221,3 +221,36 @@ def sync_result_text(created: int, updated: int, unchanged: int, skipped: int) -
         skipped=skipped,
         skipped_label=pluralize(skipped, SYNC_SKIPPED_LABELS),
     )
+
+
+JIRA_SUMMARY_HEADING = "Resumen de Jira"
+TICKETS_RESOLVED_CARD_TITLE = "Tickets resueltos"
+STORIES_FINISHED_CARD_TITLE = "Historias finalizadas"
+TICKETS_DISMISSED_CARD_TITLE = "Tickets desestimados"
+TICKETS_PENDING_CARD_TITLE = "Tickets pendientes"
+PENDING_NOTE = (
+    "{deploy} en deploy · {in_progress} en curso · {todo} por hacer · "
+    "{blocked} bloqueados · {other} otros"
+)
+PENDING_SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
+STORIES_NOT_CONFIGURED_TEXT = "Defina `JIRA_JQL_HISTORY` para ver las historias."
+RESOLVED_BY_DAY_HEADING = "Tickets resueltos por día"
+RESOLVED_BY_PERSON_HEADING = "Tickets resueltos por persona"
+DAY_HEADING = "Día"
+WEEK_COLUMN_HEADING = "Semana"
+RESOLVED_COUNT_HEADING = "Tickets resueltos"
+WEEKDAY_ABBREVIATIONS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+DAY_ROW_FORMAT = "{weekday} {day:%d/%m}"
+WEEK_ROW_FORMAT = "Semana del {day:%d/%m}"
+SHORT_DATE_FORMAT = "%d/%m"
+LONG_DATE_FORMAT = "%d/%m/%Y"
+SOURCE_TEXT = (
+    "Fuente: Jira · tickets e historias con fecha de resolución entre el {date_from} y el {date_to}"
+)
+DISMISSED_LABEL = "Desestimados:"
+WARROOM_HEADING = "Warroom"
+DATE_HEADING = "Fecha"
+DURATION_HEADING = "Duración"
+DESCRIPTION_HEADING = "Descripción"
+DURATION_FORMAT = "{minutes} min"
+WARROOM_MORE_TEXT = "y {count} más"

@@ -27,6 +27,7 @@ src/radar_equipo/
            `components/forms.html`, macros de formulario;
            `components/tables.html`, macro de tabla)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
+           stats_jira_view.py (resumen de Jira y Warroom de Estadísticas, ya formateados para la plantilla)
            names.py (nombres cortos de personas) · ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
   web/styles/app.css          # Tailwind source (stamped build input)
   web/static/app.css          # compiled, minified, stamped CSS (committed)
@@ -162,6 +163,18 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-stat__note` (`muted`, `.875rem`), `c-stats-results` (columna `flex` con `gap` de `1.5rem`) y
   `c-stats-toolbar` (`flex` alineado al final). `c-stat` es solo una marca sobre `c-card`: no redefine `padding`,
   `border` ni `background`. `tests/web/test_app_css.py` lo vigila.
+- Resumen de Jira en `stats.html` (dentro de `#stats-results`, bajo la grilla de registros, con piezas existentes y sin CSS
+  nuevo): `section[aria-labelledby=stats-jira-summary-heading]` con un `h2`, las alertas (`forms.alert`: error →
+  `danger`; avisos de dato viejo o truncado → `warning`, sin repetidos) y una `c-card-grid` de 4 `c-stat` (Tickets resueltos,
+  Historias finalizadas, Tickets desestimados y Tickets pendientes con la nota "N en deploy · … · N otros" y "foto del
+  momento"); una tarjeta sin datos muestra "—", y sin `JIRA_JQL_HISTORY` la de historias muestra
+  `STORIES_NOT_CONFIGURED_TEXT` sin cifra. Sin Jira, el bloque es solo `JIRA_NOT_CONFIGURED_TEXT`. Siguen "Tickets resueltos por día"
+  (`stats-resolved-day-heading`; por semana ISO solo con `current_year`) y "…por persona", la tarjeta Warroom
+  (`stats-warroom-heading`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más") y la
+  línea `#stats-source` con las fechas y los desestimados como enlaces `browse_url` (`target="_blank"`, `rel="noopener noreferrer"`).
+  Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
+  `show_stats` pasa `jira_summary` y `warroom`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con el filtro
+  `open` e `JIRA_JQL_HISTORY` (la de abiertos se comparte con Incidencias), 5 con otro filtro y 2 o 3 sin historias.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son

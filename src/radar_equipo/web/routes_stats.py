@@ -11,7 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
-from radar_equipo.domain import periods, records, stats, summary
+from radar_equipo.config import Settings
+from radar_equipo.domain import catalog, periods, records, stats, summary
 from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import (
     IncidentService,
@@ -20,8 +21,9 @@ from radar_equipo.jira.incidents import (
     ticket_total,
 )
 from radar_equipo.jira.jql import LABELS, JiraFilter
-from radar_equipo.web import csv_export, ui_messages
-from radar_equipo.web.deps import get_clock, get_incident_service, get_session
+from radar_equipo.jira.team_summary import build_team_summary
+from radar_equipo.web import csv_export, stats_jira_view, ui_messages
+from radar_equipo.web.deps import get_clock, get_incident_service, get_session, get_settings
 from radar_equipo.web.routes_incidents import (
     DEFAULT_FILTER,
     JiraRequestError,
@@ -65,6 +67,7 @@ FILTER_OPTION_LABELS = {
 }
 JiraFilterQuery = Annotated[str, Query()]
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 class StatsSection(StrEnum):
@@ -320,6 +323,8 @@ def _context(
     jira_filter: str = DEFAULT_FILTER,
     jira_counts: JiraCounts | None = None,
     jira_view: IncidentsView | None = None,
+    jira_summary: stats_jira_view.JiraSummaryView | None = None,
+    warroom: stats_jira_view.Warroom | None = None,
 ) -> dict[str, object]:
     """Build the template context of the stats page."""
     return {
@@ -331,6 +336,8 @@ def _context(
         "ticket_total": ticket_total(jira_view) if jira_view else None,
         "ticket_truncated": jira_view.truncated if jira_view else False,
         "ticket_label": jira_view.label if jira_view else "",
+        "jira_summary": jira_summary,
+        "warroom": warroom,
         "summary_url": _summary_url(period, jira_filter) if report else "",
         "report": report,
         "members": members,
@@ -356,13 +363,16 @@ def show_stats(
     session: SessionDep,
     clock: ClockDep,
     service: ServiceDep,
+    settings: SettingsDep,
     period: RawQuery = "",
     person_id: str | None = None,
     jira_filter: JiraFilterQuery = "",
 ) -> HTMLResponse:
     """Show the statistics of a period; HTMX requests get the full page too.
 
-    The page also counts the tickets of the Jira snapshot per person for ``jira_filter`` (default
+    The page also shows the Jira summary of the period (resolved, finished, dismissed and pending
+    figures, resolved by day and person, and the source), the Warroom (emergency records) and
+    counts the tickets of the Jira snapshot per person for ``jira_filter`` (default
     ``open``, with the period dates for ``range``). The period is one of ``STATS_PERIODS`` (blank
     means the current month); ``from`` and ``to`` are ignored. A person who is not in the period
     shows everyone. Invalid periods, filters or person ids that are not whole numbers give status
@@ -378,14 +388,36 @@ def show_stats(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
     view = service.get_incidents(chosen_filter, report.date_from, report.date_to)
+    issues = service.get_summary_issues(report.date_from, report.date_to)
+    chosen_period = periods.RecordPeriod(period.strip() or DEFAULT_PERIOD)
+    team = build_team_summary(
+        issues,
+        report.date_from,
+        report.date_to,
+        records.santiago_today(clock),
+        {
+            person.jira_account_id: person.name
+            for person in catalog.list_people(session)
+            if person.jira_account_id
+        },
+    )
     context = _context(
         report,
         members,
-        period=period.strip() or DEFAULT_PERIOD.value,
+        period=chosen_period.value,
         selected_person_id=selected,
         jira_filter=chosen_filter.value,
         jira_counts=_jira_counts(view),
         jira_view=view,
+        jira_summary=stats_jira_view.build_jira_summary(
+            issues,
+            team,
+            chosen_period,
+            report.date_from,
+            report.date_to,
+            settings.jira_base_url or "",
+        ),
+        warroom=stats_jira_view.build_warroom(session, report),
     )
     return templates.TemplateResponse(request, STATS_TEMPLATE, context)
 

@@ -32,7 +32,7 @@ Todas las variables son opcionales:
 | `JIRA_BASE_URL` | Sitio de Jira (debe empezar con `https://`) | sin definir |
 | `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
 | `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
-| `JIRA_JQL` | JQL base de las incidencias, sin `ORDER BY` | sin definir |
+| `JIRA_JQL` | JQL base de las incidencias y de los tickets del resumen de Estadísticas, sin `ORDER BY` | sin definir |
 | `JIRA_JQL_HISTORY` | JQL base de las historias, sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
 | `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
@@ -108,6 +108,19 @@ con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla t
 **Exportar CSV** (`/stats/export.csv?section=<sección>&period=<período>`, con `section` igual a `by_kind`,
 `by_member`, `requesters` o `weekly`), con el mismo formato que Registros. Un
 período fuera de la lista (también `all`) o una sección inválida responde `400` con un mensaje claro.
+
+Bajo las tarjetas de registros, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
+**Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su
+desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla
+reconoce). Los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; sin esta última, la
+tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto en el período con
+estado "Desestimado" o "Rechazado" no cuenta como resuelto: aparece en **Desestimados**, con enlace a
+Jira, en la línea **Fuente**. Los pendientes son una foto del momento de la consulta, no del período.
+Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
+resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
+y **Warroom**: las emergencias registradas en el período (cifra, fecha, duración y descripción; hasta 50
+y "y N más"), que no dependen de Jira. El selector de persona no filtra este resumen. Sin Jira
+configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
 del catálogo con `accountId` (con 0 si no tiene), los **Sin asignar** y los de **Fuera del
