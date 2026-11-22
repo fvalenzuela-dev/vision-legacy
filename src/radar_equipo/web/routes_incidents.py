@@ -161,11 +161,6 @@ def _render(
     error: str | None = None,
 ) -> HTMLResponse:
     """Render the screen with a view or with an error message."""
-    updated_at = None
-    if view is not None and view.fetched_at is not None:
-        updated_at = ui_messages.UPDATED_AT_TEXT.format(
-            time=local_time_text(view.fetched_at, ui_messages.UPDATED_TIME_FORMAT)
-        )
     problem = error
     if view is not None and view.status is IncidentsStatus.ERROR:
         problem = error_text(view.error_kind, view.error_message) if view.error_kind else None
@@ -173,7 +168,6 @@ def _render(
     context = {
         "view": view,
         "error": problem,
-        "updated_at": updated_at,
         "selected_filter": raw_filter or DEFAULT_FILTER,
         "filters": INCIDENT_FILTERS,
         "filter_labels": LABELS,

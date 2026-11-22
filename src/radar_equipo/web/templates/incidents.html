@@ -78,10 +78,6 @@
 {% elif view %}
 {% for warning in view.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
 {% if has_data %}
-<div class="c-status-bar">
-  <p>{{ view.label }}{% if updated_at %} · {{ updated_at }}{% endif %}</p>
-</div>
-
 {% call(tab) forms.tabs(ui.INCIDENT_TABS_LEGEND, tabs_name, tab_items) %}
 {% if tab.kind == outside_kind %}
 {% for group in tab.groups %}

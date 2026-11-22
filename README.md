@@ -173,7 +173,7 @@ Jira calcula el inicio del mes y del año con la zona horaria de la cuenta confi
 corte puede diferir unas horas de la hora de Santiago. Un filtro fuera de esa lista (`week`,
 `month`, `year` y `range`, que Incidencias no ofrece) responde `400`. Los
 resultados se guardan en caché `JIRA_CACHE_TTL_MIN` minutos por filtro; **Refrescar**, a la derecha del selector, ignora la caché y consulta el
-filtro elegido. La pantalla indica «Actualizado a las HH:MM». Si Jira falla, se muestran los últimos datos obtenidos con el aviso
+filtro elegido. Si Jira falla, se muestran los últimos datos obtenidos con el aviso
 «Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,
 JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
 actividades y las estadísticas funcionan igual con Jira caído o sin configurar.
