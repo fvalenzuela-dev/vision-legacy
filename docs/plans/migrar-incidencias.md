@@ -840,7 +840,7 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - Cierre: `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` y `uv run mypy tools`.
 
 ### Etapa 9 — Estado de cada enlace en el dominio
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 7
 
 **Qué vamos a hacer:** aplicamos la decisión 15. Agregamos `LinkState`, `REJECTED_STATUS_NAMES` y `link_state` en `jira/incidents.py`, y el campo `state` en `IncidentLink`, que `_ticket` llena para enlaces y orígenes. La pantalla no cambia todavía.
@@ -1202,3 +1202,4 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - Tanda 5 (E7) · base `e4d868e` · E7: reviewer APROBADA (0.90), test-reviewer APROBADA (0.95, tras 1 rechazo por T-01: cobertura global bajó a 99.71 % al quitar Actualización); el usuario aprobó el aspecto · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - Tanda 6 (E8) · base `26e292c` · E8: reviewer APROBADA (0.90), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - 2026-11-22 · Segunda enmienda (pedido del usuario tras el PR #10): Enlazados pasa a insignias con solo la clave, en una línea, verdes si están finalizados, rojas si están rechazados y azules en otro estado; Comentario pasa al final con solo el autor y la insignia "Último". Se agregan las decisiones 15 a 20, las etapas 9 (estado del enlace en el dominio), 10 (Enlazados), 11 (Comentario), 12 (CSS sin uso), 13 (`linked_total`/`linked_open`) y 14 (texto del comentario), y las tandas 7 a 10. "Rechazado" se reconoce por el nombre del estado: excepción documentada a la regla de `done`. `PeriodSummary` no cambia. Las etapas 1 a 8 siguen aprobadas y el plan vuelve a 🟡 En curso.
+- Tanda 7 (E9) · base `96622e8` · E9: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
