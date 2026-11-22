@@ -12,7 +12,6 @@ from person_sql import set_account
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.periods import InvalidPeriodError
-from radar_equipo.jira import client as jira_client
 from radar_equipo.jira import incidents
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.incidents import IncidentErrorKind, IncidentService, IncidentsStatus
@@ -996,7 +995,7 @@ def test_comment_unseen_follows_the_last_comment_author(
     assert first_ticket(view).comment_unseen is unseen
 
 
-def test_the_snapshot_keeps_only_the_plain_text_of_the_last_comment(session: Session):
+def test_the_snapshot_keeps_only_author_and_date_of_the_last_comment(session: Session):
     comment = comment_field("acc-zoe", body=adf_body("visible text"))
     comment["comments"].insert(
         0, comment_field("acc-ana", body=adf_body("older secret"))["comments"][0]
@@ -1008,22 +1007,38 @@ def test_the_snapshot_keeps_only_the_plain_text_of_the_last_comment(session: Ses
 
     stored = only_snapshot(session).issues_json or ""
     assert first_ticket(view).last_comment is not None
-    assert first_ticket(view).last_comment.text == "visible text"
-    assert stored_payload(session)["issues"][0]["last_comment"]["text"] == "visible text"
+    assert first_ticket(view).last_comment.author_name == "acc-zoe"
+    assert set(stored_payload(session)["issues"][0]["last_comment"]) == {
+        "author_account_id",
+        "author_name",
+        "created",
+    }
+    assert "visible text" not in stored
     assert "older secret" not in stored
     assert '"doc"' not in stored
     assert '"body"' not in stored
 
 
-def test_the_stored_comment_text_is_cut_at_the_maximum(session: Session):
-    long_text = "y" * (jira_client.MAX_COMMENT_TEXT + 100)
-    comment = comment_field("acc-zoe", body=adf_body(long_text))
+def test_a_version_five_snapshot_stored_with_comment_text_is_reused_inside_the_ttl(
+    session: Session,
+):
+    comment = comment_field("acc-zoe", body=adf_body("fresh text"))
     fake = FakeJira([ok(issue_json("OPS-1", None, comment=comment))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    row = only_snapshot(session)
+    payload = json.loads(row.issues_json or "")
+    payload["issues"][0]["last_comment"]["text"] = "old stored text"
+    row.issues_json = json.dumps(payload)
+    session.commit()
+    clock.advance(1)
 
-    make_service(session, fake).get_incidents(OPEN, None, None)
+    view = service.get_incidents(OPEN, None, None)
 
-    stored = stored_payload(session)["issues"][0]["last_comment"]["text"]
-    assert stored == "y" * jira_client.MAX_COMMENT_TEXT
+    assert len(fake.requests) == 1
+    assert first_ticket(view).last_comment is not None
+    assert first_ticket(view).last_comment.author_name == "acc-zoe"
 
 
 def downgrade_to_version_three(session: Session) -> None:
@@ -1058,7 +1073,7 @@ def test_a_version_three_snapshot_inside_the_ttl_is_fetched_again(session: Sessi
     assert stored_payload(session).get("version") == incidents.PAYLOAD_VERSION
 
 
-def test_a_version_three_snapshot_served_as_stale_has_a_comment_without_text(session: Session):
+def test_a_version_three_snapshot_served_as_stale_keeps_the_comment_author(session: Session):
     comment = comment_field("acc-zoe", body=adf_body("fresh text"))
     fake = FakeJira(
         [ok(issue_json("OPS-1", None, comment=comment)), httpx.Response(503), httpx.Response(503)]
@@ -1075,7 +1090,6 @@ def test_a_version_three_snapshot_served_as_stale_has_a_comment_without_text(ses
     last_comment = first_ticket(view).last_comment
     assert last_comment is not None
     assert last_comment.author_name == "acc-zoe"
-    assert last_comment.text == ""
 
 
 def test_two_services_sharing_a_client_read_myself_once_across_refreshes(session: Session):
