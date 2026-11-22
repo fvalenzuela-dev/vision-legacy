@@ -34,6 +34,8 @@ WARROOM_ID = "stats-warroom-heading"
 UNPLANNED_ID = "stats-unplanned-heading"
 UNPLANNED_TEXT = "Incidencias no planeadas"
 SOURCE_ID = "stats-source"
+SOURCE_LABEL = "Fuente:"
+DISMISSED_LABEL = "Desestimados:"
 JIRA_SUMMARY_ID = "stats-jira-summary-heading"
 FINISHED_ID = "stats-stories-finished-heading"
 PROGRESS_ID = "stats-stories-progress-heading"
@@ -47,9 +49,6 @@ STORIES_NOT_CONFIGURED_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
 NO_DATA_TEXT = "Sin datos en el período."
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
-SOURCE_TEXT = (
-    "Fuente: Jira · tickets e historias con fecha de resolución entre el 09/11 y el 15/11/2026"
-)
 EMPTY_CELL_TEXT = "—"
 STORY_URL = f"{JIRA_URL}/browse/HIST-1"
 PROGRESS_NOTE = "1 En desarrollo · 2 En QA · 3 Bloqueadas"
@@ -313,19 +312,26 @@ def test_warroom_lists_at_most_fifty_and_counts_the_rest(
     assert f"y {EXTRA_EMERGENCIES} más" in section
 
 
-def test_source_states_the_dates_and_links_every_dismissed_ticket(
+def test_the_source_line_and_the_dismissed_links_are_gone_but_the_card_keeps_its_figure(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = summary_replies()
 
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
-    assert f'id="{SOURCE_ID}"' in response.text
-    source = response.text.split(f'id="{SOURCE_ID}"', 1)[1].split("</p>", 1)[0]
-    assert SOURCE_TEXT in TAG_PATTERN.sub("", source)
-    assert (
-        f'<a href="{DISMISSED_URL}" target="_blank" rel="noopener noreferrer">OPS-13</a>' in source
-    )
+    assert SOURCE_ID not in response.text
+    assert SOURCE_LABEL not in response.text
+    assert DISMISSED_LABEL not in response.text
+    assert DISMISSED_URL not in response.text
+    cards = [card_text(card) for card in summary_cards(response.text)]
+    assert cards[2] == "Tickets desestimados|1"
+
+
+def test_without_jira_there_is_no_source_line(new_jira_client: JiraClientFactory):
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    assert SOURCE_ID not in response.text
+    assert SOURCE_LABEL not in response.text
 
 
 def test_without_history_jql_the_stories_card_says_so_and_stories_are_not_searched(
@@ -820,7 +826,7 @@ def test_without_jira_the_story_cards_are_not_drawn(new_jira_client: JiraClientF
     assert PROGRESS_ID not in response.text
 
 
-def test_the_source_line_comes_after_the_story_cards(
+def test_warroom_comes_after_the_story_cards(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = story_replies()
@@ -828,7 +834,6 @@ def test_the_source_line_comes_after_the_story_cards(
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
     positions = [html.find(f'id="{item}"') for item in (FINISHED_ID, PROGRESS_ID, WARROOM_ID)]
-    positions.append(html.find(f'id="{SOURCE_ID}"'))
     assert min(positions) >= 0
     assert positions == sorted(positions)
 
@@ -921,7 +926,7 @@ def test_story_cards_come_before_the_finished_stories_and_warroom_follows_the_pr
 
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
-    ids = (STORY_CARDS_ID, FINISHED_ID, PROGRESS_ID, WARROOM_ID, SOURCE_ID)
+    ids = (STORY_CARDS_ID, FINISHED_ID, PROGRESS_ID, WARROOM_ID)
     positions = [html.find(f'id="{item}"') for item in ids]
     assert min(positions) >= 0
     assert positions == sorted(positions)
@@ -1036,7 +1041,7 @@ def test_stories_summary_title_is_absent_without_jira(new_jira_client: JiraClien
     assert STORIES_SUMMARY_TITLE not in html
 
 
-def test_unplanned_title_wraps_the_warroom_card_between_the_progress_table_and_the_source(
+def test_unplanned_title_wraps_the_warroom_card_after_the_progress_table(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = story_replies()
@@ -1044,7 +1049,7 @@ def test_unplanned_title_wraps_the_warroom_card_between_the_progress_table_and_t
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
     assert f'<h2 id="{UNPLANNED_ID}">{UNPLANNED_TEXT}</h2>' in html
-    ids = (PROGRESS_ID, UNPLANNED_ID, WARROOM_ID, SOURCE_ID)
+    ids = (PROGRESS_ID, UNPLANNED_ID, WARROOM_ID)
     positions = [html.find(f'id="{item}"') for item in ids]
     assert min(positions) >= 0
     assert positions == sorted(positions)
