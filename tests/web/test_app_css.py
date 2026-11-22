@@ -651,6 +651,7 @@ INCIDENT_SELECTORS = [
     ".c-comment-full",
     ".c-comment-full-text",
     ".c-origin-cell .c-origin-list",
+    ".c-origin-status-cell .c-origin-list",
     ".c-links[open]",
     ".c-links ul",
     ".c-links summary",
@@ -664,6 +665,7 @@ INCIDENT_CLASSES = [
     "c-comment-full",
     "c-comment-full-text",
     "c-origin-list",
+    "c-origin-status-cell",
     "c-links",
     "c-ticket-group",
 ]
@@ -693,8 +695,11 @@ def test_comment_full_text_keeps_line_breaks_and_leaves_room_above():
     assert re.search(r"margin-top:[\d.]+rem", body)
 
 
-def test_origin_list_is_a_column_with_a_gap_inside_the_origin_cell():
-    body = one_rule(compiled_css(), ".c-origin-cell .c-origin-list")
+@pytest.mark.parametrize(
+    "selector", [".c-origin-cell .c-origin-list", ".c-origin-status-cell .c-origin-list"]
+)
+def test_origin_list_is_a_column_with_a_gap_inside_both_origin_cells(selector):
+    body = one_rule(compiled_css(), selector)
 
     assert "display:flex" in body
     assert "flex-direction:column" in body

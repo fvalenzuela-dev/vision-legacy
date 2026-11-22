@@ -42,10 +42,12 @@ RAW_SUMMARY = "<img src=x onerror=alert(1)>"
 ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
-EXPECTED_COLUMNS = 9
+EXPECTED_COLUMNS = 8
 SUMMARY_COLUMN = 1
-COMMENT_COLUMN = 6
-LINKED_COLUMN = 8
+COMMENT_COLUMN = 4
+ORIGIN_COLUMN = 5
+ORIGIN_STATUS_COLUMN = 6
+LINKED_COLUMN = 7
 EXPECTED_TAB_COUNT = 3
 NOT_FOUND = -1
 TABS_LEGEND = "Responsable"
@@ -147,7 +149,7 @@ def test_register_time_link_text_was_removed():
     assert not hasattr(ui_messages, "REGISTER_TIME_LINK")
 
 
-def test_incidents_shows_status_priority_and_dates_of_each_row(
+def test_incidents_shows_summary_status_and_creation_date_of_each_row(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_ana(session)
@@ -156,9 +158,9 @@ def test_incidents_shows_status_priority_and_dates_of_each_row(
 
     assert "Summary of OPS-1" in text
     assert "Open" in text
-    assert "High" in text
     assert "01-11-2026 10:00" in text
-    assert "02-11-2026 10:00" in text
+    assert "High" not in text
+    assert "02-11-2026 10:00" not in text
 
 
 def test_incidents_rejects_a_filter_outside_the_enum(
@@ -840,7 +842,16 @@ def test_incidents_without_filter_still_uses_open(
     assert "statusCategory != Done" in fake_jira.jqls()[-1]
 
 
+KEY_HEADING = "Clave"
+SUMMARY_HEADING = "Resumen"
+STATE_HEADING = "Estado"
+CREATED_HEADING = "Creación"
+PRIORITY_HEADING = "Prioridad"
 UPDATED_HEADING = "Actualización"
+ORIGIN_STATUS_HEADING = "Estado origen"
+ORIGIN_STATUS_PATTERN = re.compile(
+    r'<td[^>]*class="[^"]*\bc-origin-status-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
+)
 COMMENT_HEADING = "Comentario"
 ORIGIN_HEADING = "Origen"
 LINKED_HEADING = "Enlazados"
@@ -957,8 +968,16 @@ def test_incidents_linked_heading_is_the_last_header_of_every_table(
             re.sub(r"<[^>]+>", "", match).strip()
             for match in re.findall(r"<th[^>]*>(.*?)</th>", table, re.DOTALL)
         ]
-        assert headings[-4:] == [UPDATED_HEADING, COMMENT_HEADING, ORIGIN_HEADING, LINKED_HEADING]
-        assert len(headings) == EXPECTED_COLUMNS
+        assert headings == [
+            KEY_HEADING,
+            SUMMARY_HEADING,
+            STATE_HEADING,
+            CREATED_HEADING,
+            COMMENT_HEADING,
+            ORIGIN_HEADING,
+            ORIGIN_STATUS_HEADING,
+            LINKED_HEADING,
+        ]
 
 
 def linked_ticket_html(new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session):
@@ -1465,6 +1484,12 @@ def origin_cell(html: str) -> str:
     return cells[0]
 
 
+def origin_status_cell(html: str) -> str:
+    cells = ORIGIN_STATUS_PATTERN.findall(html)
+    assert len(cells) == 1
+    return cells[0]
+
+
 def test_the_origin_column_goes_right_before_linked_issues(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
@@ -1473,13 +1498,18 @@ def test_the_origin_column_goes_right_before_linked_issues(
     headings = [h["attrs"] for h in parse_elements(html, "th")]
     assert len(headings) == EXPECTED_COLUMNS
     text = re.findall(r"<th[^>]*>(.*?)</th>", html, re.DOTALL)
-    assert text.index(ORIGIN_HEADING) == text.index(LINKED_HEADING) - 1
+    assert text[ORIGIN_COLUMN : LINKED_COLUMN + 1] == [
+        ORIGIN_HEADING,
+        ORIGIN_STATUS_HEADING,
+        LINKED_HEADING,
+    ]
     assert len(ORIGIN_CELL_PATTERN.findall(html)) == 1
     row = re.search(r"<tr>\s*<td.*?</tr>", html, re.DOTALL)
     assert row
     cells = CELL_PATTERN.findall(row.group(0))
-    assert "c-origin-cell" in row.group(0)
-    assert ORIGIN_KEY in cells[LINKED_COLUMN - 1]
+    assert len(cells) == EXPECTED_COLUMNS
+    assert ORIGIN_KEY in cells[ORIGIN_COLUMN]
+    assert ORIGIN_STATUS in cells[ORIGIN_STATUS_COLUMN]
     assert cells[LINKED_COLUMN].strip() == EMPTY_CELL
 
 
@@ -1494,8 +1524,11 @@ def test_an_origin_shows_its_key_as_a_safe_link_and_its_status(
     assert anchors[0]["attrs"]["href"] == f"{JIRA_URL}/browse/{ORIGIN_KEY}"
     assert anchors[0]["attrs"]["target"] == "_blank"
     assert anchors[0]["attrs"]["rel"] == "noopener noreferrer"
-    assert " ".join(re.sub(r"<[^>]+>", "", cell).split()) == f"{ORIGIN_KEY} · {ORIGIN_STATUS}"
+    assert " ".join(re.sub(r"<[^>]+>", "", cell).split()) == ORIGIN_KEY
     assert "<details" not in cell
+    status_cell = origin_status_cell(html)
+    assert " ".join(re.sub(r"<[^>]+>", "", status_cell).split()) == ORIGIN_STATUS
+    assert not parse_elements(status_cell, "a")
 
 
 def test_several_origins_go_one_per_line(
@@ -1504,12 +1537,13 @@ def test_several_origins_go_one_per_line(
     links = [origin_link(), origin_link(SECOND_ORIGIN_KEY, "Abierto")]
     html = serve_origin_page(new_jira_client, fake_jira, session, links)
 
-    cell = origin_cell(html)
-    items = LIST_ITEM_PATTERN.findall(cell)
+    items = LIST_ITEM_PATTERN.findall(origin_cell(html))
+    status_items = LIST_ITEM_PATTERN.findall(origin_status_cell(html))
     assert len(items) == 2
+    assert len(status_items) == 2
     assert ORIGIN_KEY in items[0]
     assert SECOND_ORIGIN_KEY in items[1]
-    assert "Abierto" in items[1]
+    assert [item.strip() for item in status_items] == [ORIGIN_STATUS, "Abierto"]
 
 
 def test_a_ticket_without_origin_shows_a_dash(
@@ -1518,6 +1552,7 @@ def test_a_ticket_without_origin_shows_a_dash(
     html = serve_origin_page(new_jira_client, fake_jira, session, [link_json("OPS-10")])
 
     assert origin_cell(html).strip() == EMPTY_CELL
+    assert origin_status_cell(html).strip() == EMPTY_CELL
 
 
 def test_a_blocks_inward_link_stays_in_linked_issues_not_in_origin(
@@ -1528,6 +1563,7 @@ def test_a_blocks_inward_link_stays_in_linked_issues_not_in_origin(
     )
 
     assert origin_cell(html).strip() == EMPTY_CELL
+    assert origin_status_cell(html).strip() == EMPTY_CELL
     assert "OPS-10" in linked_cells(html)[0]
 
 
@@ -1561,6 +1597,60 @@ def test_origin_key_and_status_are_escaped(
 
     assert SCRIPT_PAYLOAD not in html
     assert ESCAPED_SCRIPT_PAYLOAD in origin_cell(html)
+    assert ESCAPED_SCRIPT_PAYLOAD in origin_status_cell(html)
+
+
+def test_an_origin_without_status_shows_a_dash_and_keeps_both_lists_aligned(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [origin_link(), origin_link(SECOND_ORIGIN_KEY, "")]
+    html = serve_origin_page(new_jira_client, fake_jira, session, links)
+
+    items = LIST_ITEM_PATTERN.findall(origin_cell(html))
+    status_items = LIST_ITEM_PATTERN.findall(origin_status_cell(html))
+    assert len(items) == len(status_items) == 2
+    assert SECOND_ORIGIN_KEY in items[1]
+    assert status_items[0].strip() == ORIGIN_STATUS
+    assert status_items[1].strip() == EMPTY_CELL
+
+
+def test_origin_status_cell_is_nowrap_and_marked_with_its_class(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = serve_origin_page(new_jira_client, fake_jira, session, [origin_link()])
+
+    cells = parse_elements(html, "td")
+    status_cell = cells[ORIGIN_STATUS_COLUMN]
+    assert status_cell["attrs"]["class"] == "c-nowrap c-origin-status-cell"
+
+
+def test_a_ticket_without_origins_has_no_origin_list_in_either_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = serve_origin_page(new_jira_client, fake_jira, session, [link_json("OPS-10")])
+
+    assert "c-origin-list" not in origin_cell(html)
+    assert "c-origin-list" not in origin_status_cell(html)
+
+
+def test_the_page_has_no_priority_nor_update_columns(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    headings = re.findall(r"<th[^>]*>(.*?)</th>", html, re.DOTALL)
+    assert PRIORITY_HEADING not in headings
+    assert UPDATED_HEADING not in headings
+    assert PRIORITY_HEADING not in html
+    assert "High" not in html
+
+
+def test_ui_messages_have_the_origin_status_heading_and_lost_the_removed_texts():
+    assert ui_messages.ORIGIN_STATUS_HEADING == ORIGIN_STATUS_HEADING
+    for name in ("PRIORITY_HEADING", "UPDATED_HEADING", "ORIGIN_TEXT_SEPARATOR"):
+        assert not hasattr(ui_messages, name)
 
 
 def test_the_origin_cell_has_no_handlers_and_the_template_filters_nothing():
@@ -1636,7 +1726,7 @@ def test_the_second_card_holds_the_only_results_block_under_the_tickets_heading(
     assert html.index(TICKETS_HEADING_ID) < html.index(f'id="{RESULTS_ID}"')
 
 
-def test_every_table_is_a_c_table_with_nine_scoped_headers_and_one_summary_column(
+def test_every_table_is_a_c_table_with_eight_scoped_headers_and_one_summary_column(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_ana(session)
