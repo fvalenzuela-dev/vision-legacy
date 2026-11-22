@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/migrar-incidencias` (ya existe y está activa, creada desde `main` en `815c4b7`)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Terminado
 
 ## ¿Qué queremos lograr?
 
@@ -1105,7 +1105,7 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - Documentación al día: `AGENTS.md` ya no menciona los conteos.
 
 ### Etapa 14 — Quitar el texto del comentario del cliente de Jira
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 10
 
 **Qué vamos a hacer:** aplicamos la decisión 20. `LastComment` se queda con autor y fecha. Borramos la conversión ADF y sus constantes. La caché deja de guardar el texto de los comentarios.
@@ -1205,3 +1205,4 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - Tanda 7 (E9) · base `96622e8` · E9: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - Tanda 8 (E10, E11) · base `812b6e4` · E10: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · E11: reviewer APROBADA (0.88), test-reviewer APROBADA (0.95) · el usuario aprobó el aspecto y pidió el encabezado "Comentario" (se aplica como menor de E11 en la tanda 9); `REJECTED_STATUS_NAMES` queda solo con "rechazado" · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - Tanda 9 (E12, E13) · base `6f845a0` · E12: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · E13: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · incluye el encabezado "Comentario" (menor de E11, aprobado) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
+- Tanda 10 (E14) · base `2d05b9e` · E14: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
