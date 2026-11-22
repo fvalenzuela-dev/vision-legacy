@@ -199,11 +199,15 @@ def test_results_hold_toolbar_cards_and_five_sections_in_order(
     assert kinds == [
         ("div", "c-stats-toolbar"),
         ("section", None),
-        ("section", "c-card"),
+        ("section", None),
         *[("section", "c-card")] * SECTION_COUNT,
     ]
     assert results.children[1].attrs["aria-labelledby"] == "stats-jira-summary-heading"
-    assert results.children[2].attrs["aria-labelledby"] == "stats-warroom-heading"
+    unplanned = results.children[2]
+    assert unplanned.attrs["aria-labelledby"] == "stats-unplanned-heading"
+    assert [child.tag for child in unplanned.children] == ["h2", "section"]
+    assert unplanned.children[0].attrs["id"] == "stats-unplanned-heading"
+    assert unplanned.children[1].attrs["aria-labelledby"] == "stats-warroom-heading"
     toolbar = results.children[0]
     link = toolbar.find("a")
     assert link.classes() == ["c-btn", "c-btn--secondary", "c-btn--sm"]

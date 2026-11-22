@@ -31,6 +31,8 @@ SUMMARY_ID = "stats-jira-summary-heading"
 DAY_ID = "stats-resolved-day-heading"
 PERSON_ID = "stats-resolved-person-heading"
 WARROOM_ID = "stats-warroom-heading"
+UNPLANNED_ID = "stats-unplanned-heading"
+UNPLANNED_TEXT = "Incidencias no planeadas"
 SOURCE_ID = "stats-source"
 JIRA_SUMMARY_ID = "stats-jira-summary-heading"
 FINISHED_ID = "stats-stories-finished-heading"
@@ -1032,3 +1034,25 @@ def test_stories_summary_title_is_absent_without_jira(new_jira_client: JiraClien
 
     assert STORIES_SUMMARY_ID not in html
     assert STORIES_SUMMARY_TITLE not in html
+
+
+def test_unplanned_title_wraps_the_warroom_card_between_the_progress_table_and_the_source(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert f'<h2 id="{UNPLANNED_ID}">{UNPLANNED_TEXT}</h2>' in html
+    ids = (PROGRESS_ID, UNPLANNED_ID, WARROOM_ID, SOURCE_ID)
+    positions = [html.find(f'id="{item}"') for item in ids]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+    assert WARROOM_ID in section_of(html, UNPLANNED_ID)
+
+
+def test_unplanned_title_and_warroom_show_without_jira(new_jira_client: JiraClientFactory):
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert f'<h2 id="{UNPLANNED_ID}">{UNPLANNED_TEXT}</h2>' in html
+    assert html.find(f'id="{UNPLANNED_ID}"') < html.find(f'id="{WARROOM_ID}"')
