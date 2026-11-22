@@ -828,7 +828,7 @@ Sin `JIRA_JQL_HISTORY`, las secciones de historias quedan en `not_configured` co
 - Documentación al día: `AGENTS.md` describe las reglas del resumen.
 
 ### Etapa 13 — Pantalla: cifras de Jira, resueltos, Warroom y fuente
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 11
 
 **Qué vamos a hacer:** `show_stats` llama a `get_summary_issues` y a `build_team_summary` con el período elegido, y pasa al contexto `team_summary`, el Warroom (decisión 18) y las fechas ya formateadas. Dentro de `#stats-results`, `stats.html` suma:
@@ -1012,3 +1012,7 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
   - Para E13: pasar el período (`RecordPeriod`) a `build_team_summary` en vez de inferirlo por duración si es barato; `SectionState` no trae `stale`/`warnings` (leerlos de `SummaryIssues`); sumar `status_category`/`parent` a `issue_json` de `tests/jira_fakes.py`.
   - Para E14: `StoryRow.epic` no guarda `epic_key` (falta si se enlaza la épica).
   - Menores: `status_category` sin `strip`/`casefold`; persona del catálogo y de fuera con el mismo nombre se juntan.
+- SHA base tanda 11: `06a826f`
+- Tanda 11 (base `06a826f`): E13 APROBADA tras 1 rechazo (R-07) — reviewer 0.90, test-reviewer 0.94. Cobertura global 99.82 %. En la revisión visual el usuario pidió unificar Período y Filtro de Jira en un solo selector (se replanifica). Tiempos en el reporte.
+  - Para E14: la línea Fuente menciona historias: debe quedar después de sus tarjetas.
+  - Menor: falta prueba de cifras visibles junto a la alerta de snapshot truncado.
