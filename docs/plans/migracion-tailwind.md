@@ -107,7 +107,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - Documentación al día: `README.md` explica cómo recompilar y `AGENTS.md` lista el comando, los archivos nuevos y la regla de recompilar.
 
 ### Etapa 2 — Tokens semánticos y contraste AA
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** escribimos en `styles/app.css` el bloque "Palette" con los tres selectores de tema y todos los tokens de la decisión 3, el `@theme inline` que los mapea, los reseteos `--color-*: initial` y `--shadow-*: initial`, el breakpoint `sm` y `color-scheme`. Proponemos `warning`, `info` y los pares "soft". Llevamos a una prueba nueva las comprobaciones de `test_palette_css.py` (que sigue mirando `components.css` hasta la etapa 11). Recompilamos. Sigue sin enlazarse.
@@ -603,3 +603,4 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261122_migracion-tailwind.md`.
 - Tanda 1 (E1): base `bac155b` · E1 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % (`src`; `tools/build_css.py` 93 % medido aparte) · tiempos en el reporte. Menores anotados: `tools` fuera de `[tool.coverage.run] source`; `inputs_digest` incluye archivos ocultos (`.DS_Store`); `STAMP_PATTERN` repite `STAMP_PREFIX`; pruebas de orden/primera línea mejorables.
+- Tanda 2 (E2): base `82a6dd7` · E2 APROBADA (reviewer 0.88, test-reviewer 0.95) · cobertura global 99 % (con `tools`; `src` 100 %) · tiempos en el reporte. Incluye menores de E1 corregidos (cobertura de `tools`, archivos ocultos). Menores anotados: prueba del compilado débil hasta que haya utilidades de color; en oscuro las alertas deben usar la variante `soft` para verse como hoy; docstring de `is_tracked_candidate` sin `Args`/`Returns`.
