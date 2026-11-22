@@ -260,8 +260,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
   `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), el
   resumen de Jira (abajo; sus cuatro `article.c-card.c-stat` son lo primero tras la barra: ya no hay tarjetas de horas-persona,
-  registros, personas ni tickets de Jira) y una `section.c-card` por tabla (`stats-<sección>-heading`), con `c-card-header` (`h2` y
-  Exportar CSV `c-btn--success-soft`) y las cuatro tablas (equipo, miembros, solicitantes y semanas) llevan CSV. Las cuatro tablas usan `tables.table`;
+  registros, personas ni tickets de Jira) y una sola tarjeta de tabla de registros, `section.c-card` de miembros (`stats-members-heading`), con `c-card-header` (`h2` y
+  Exportar CSV `c-btn--success-soft`, `section=by_member`). Ya no hay tarjetas de equipo por tipo, solicitantes ni serie semanal. La tabla usa `tables.table`;
   `stats_member.html` (la tabla de miembros, un `include` dentro de la tarjeta de miembros) pone `text-muted` en la fila de un inactivo y
   las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`.
   El filtro usa HTMX como Incidencias: el formulario lleva `hx-get`, `hx-trigger="change"`,

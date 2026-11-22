@@ -93,16 +93,12 @@ de `src/radar_equipo/web/csv_export.py`.
 
 Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
 **Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
-defecto, Mes actual): llega hasta el último día del mes o del año, así que la serie semanal muestra
-en 0 las semanas que faltan. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
+defecto, Mes actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
 que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el botón Filtrar).
 Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
 participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
-pantalla abre con las cuatro tarjetas del Resumen de Jira (abajo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona, los 5 solicitantes principales (sin distinguir mayúsculas)
-y la serie semanal por semana ISO (de lunes a domingo,
-con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
-**Exportar CSV** (`/stats/export.csv?section=<sección>&period=<período>`, con `section` igual a `by_kind`,
-`by_member`, `requesters` o `weekly`), con el mismo formato que Registros. Un
+pantalla abre con las cuatro tarjetas del Resumen de Jira (abajo) y luego muestra cada persona. Los registros eliminados no cuentan. La tabla tiene su enlace
+**Exportar CSV** (`/stats/export.csv?section=by_member&period=<período>`), con el mismo formato que Registros. Un
 período fuera de la lista (también `all`) o una sección inválida responde `400` con un mensaje claro.
 
 Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
@@ -129,8 +125,8 @@ Estadísticas no tiene filtro de Jira (un `jira_filter` en la URL se ignora) ni 
 **Exportar resumen (JSON)** (`/stats/summary.json?period=`) descarga
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
-- `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes y serie
-  semanal).
+- `stats`: las cifras de registros del período (equipo por tipo, personas, solicitantes y serie
+  semanal); no todas se muestran en pantalla.
 - `records`: cada registro del período (tipo, fecha, duración, personas, impacto,
   descripción y solicitante); los eliminados no aparecen.
 - `jira`: los tickets del snapshot (clave, resumen, estado, prioridad, asignado y fechas), o

@@ -173,25 +173,6 @@
 
     {% for card in other_kind_records %}{{ kind_records_card(card) }}{% endfor %}
 
-    <section class="c-card" aria-labelledby="stats-team-heading">
-      <div class="c-card-header">
-        <h2 id="stats-team-heading">{{ ui.TEAM_HEADING }}</h2>
-        {{ export_button(export_urls.by_kind) }}
-      </div>
-      {% set team_headers = [ui.KIND_LEGEND, ui.RECORDS_HEADING, ui.PERSON_MINUTES_HEADING, ui.PERSON_HOURS_HEADING, ui.PERCENT_HEADING] %}
-      {% call tables.table(team_headers) %}
-        {% for item in report.team.by_kind %}
-        <tr>
-          <td class="c-nowrap">{{ kind_label(item.kind) }}</td>
-          <td class="c-nowrap">{{ item.count }}</td>
-          <td class="c-nowrap">{{ item.person_minutes }}</td>
-          <td class="c-nowrap">{{ format_hours(item.person_minutes) }}</td>
-          <td class="c-nowrap">{{ format_percent(item.percent) }}</td>
-        </tr>
-        {% endfor %}
-      {% endcall %}
-    </section>
-
     <section class="c-card" aria-labelledby="stats-members-heading">
       <div class="c-card-header">
         <h2 id="stats-members-heading">{{ ui.MEMBERS_HEADING }}</h2>
@@ -200,43 +181,6 @@
       {% include "stats_member.html" %}
     </section>
 
-    <section class="c-card" aria-labelledby="stats-requesters-heading">
-      <div class="c-card-header">
-        <h2 id="stats-requesters-heading">{{ ui.REQUESTERS_HEADING }}</h2>
-        {{ export_button(export_urls.requesters) }}
-      </div>
-      {% if report.requesters %}
-      {% set requester_headers = [ui.REQUESTER_LABEL, ui.RECORDS_HEADING, ui.PERSON_MINUTES_HEADING] %}
-      {% call tables.table(requester_headers) %}
-        {% for item in report.requesters %}
-        <tr>
-          <td>{{ item.requester }}</td>
-          <td class="c-nowrap">{{ item.record_count }}</td>
-          <td class="c-nowrap">{{ item.person_minutes }}</td>
-        </tr>
-        {% endfor %}
-      {% endcall %}
-      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
-    </section>
-
-    <section class="c-card" aria-labelledby="stats-weekly-heading">
-      <div class="c-card-header">
-        <h2 id="stats-weekly-heading">{{ ui.WEEKLY_HEADING }}</h2>
-        {{ export_button(export_urls.weekly) }}
-      </div>
-      {% set weekly_headers = [ui.WEEK_HEADING] %}
-      {% for kind in kinds %}{% set _ = weekly_headers.append(kind_label(kind)) %}{% endfor %}
-      {% set _ = weekly_headers.append(ui.TOTAL_HEADING) %}
-      {% call tables.table(weekly_headers) %}
-        {% for week in report.weekly %}
-        <tr>
-          <td class="c-nowrap">{{ week.week_start.isoformat() }}</td>
-          {% for kind in kinds %}<td class="c-nowrap">{{ week.by_kind[kind] }}</td>{% endfor %}
-          <td class="c-nowrap">{{ week.by_kind.values() | sum }}</td>
-        </tr>
-        {% endfor %}
-      {% endcall %}
-    </section>
     {% endif %}
   </div>
 </div>
