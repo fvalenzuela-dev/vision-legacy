@@ -21,7 +21,7 @@ type JiraClientFactory = Callable[..., TestClient]
 
 OK_STATUS = 200
 BAD_REQUEST_STATUS = 400
-FORBIDDEN_STATUS = 403
+NOT_FOUND_STATUS = 404
 INCIDENTS_PATH = "/incidents"
 REFRESH_PATH = "/incidents/refresh"
 SEARCH_PATH = "/rest/api/3/search/jql"
@@ -287,49 +287,6 @@ def test_truncated_result_shows_the_cap_warning(
     assert "Se alcanzó el tope de 2000 tickets" in response.text
 
 
-def test_refresh_forces_a_new_query_and_shows_the_results(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    client = new_jira_client()
-    client.get(INCIDENTS_PATH)
-
-    response = post_form(client, app_url, REFRESH_PATH, {"filter": "open"})
-
-    assert response.status_code == OK_STATUS
-    assert len(fake_jira.jqls()) == 2
-    assert "Summary of OPS-1" in response.text
-
-
-def test_refresh_rejects_the_range_filter(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    data = {"filter": "range", "from": "2026-01-01", "to": "2026-01-31"}
-
-    response = post_form(new_jira_client(), app_url, REFRESH_PATH, data)
-
-    assert response.status_code == BAD_REQUEST_STATUS
-    assert INVALID_FILTER_TEXT in response.text
-    assert fake_jira.requests == []
-
-
-def test_refresh_without_origin_is_forbidden(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    response = post_form(new_jira_client(), app_url, REFRESH_PATH, {"filter": "open"}, origin=False)
-
-    assert response.status_code == FORBIDDEN_STATUS
-    assert fake_jira.requests == []
-
-
-def test_refresh_rejects_an_invalid_filter(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    response = post_form(new_jira_client(), app_url, REFRESH_PATH, {"filter": "nope"})
-
-    assert response.status_code == BAD_REQUEST_STATUS
-    assert fake_jira.requests == []
-
-
 def test_ticket_summary_is_escaped(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
@@ -479,16 +436,11 @@ def test_incidents_filter_button_sits_inside_noscript_in_the_actions_of_the_same
     response = new_jira_client().get(INCIDENTS_PATH)
 
     form = page_forms(response.text, "get")[0]
-    buttons = [
-        b
-        for b in parse_elements(response.text, "button")
-        if inside_form(b, form) and "formmethod" not in b["attrs"]
-    ]
+    buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
     assert len(buttons) == 1
-    assert buttons[0]["parent"][0] == "noscript"
-    assert any(
-        tag == "div" and has_class(attrs, "c-actions") for tag, attrs in buttons[0]["ancestors"]
-    )
+    assert buttons[0]["parent"][0] == "div"
+    assert has_class(buttons[0]["parent"][1], "c-actions")
+    assert buttons[0]["ancestors"][-2][0] == "noscript"
     assert any(
         tag == "div" and has_class(attrs, "c-row--toolbar")
         for tag, attrs in buttons[0]["ancestors"]
@@ -504,7 +456,7 @@ def test_incidents_filter_has_no_visible_filter_button(new_jira_client: JiraClie
         if not inside_tag(button, "noscript")
     ]
     form = page_forms(html, "get")[0]
-    assert [b for b in visible if inside_form(b, form) and "formmethod" not in b["attrs"]] == []
+    assert [b for b in visible if inside_form(b, form)] == []
     assert html.count("Filtrar") == 1
 
 
@@ -639,49 +591,6 @@ def test_components_css_sets_a_relative_minimum_width_for_the_summary_column():
     assert re.search(r"min-width:\s*[\d.]+(rem|ch)\s*;", match.group(1))
 
 
-def refresh_buttons(html: str) -> list[dict]:
-    """Return the buttons of the page that post to the refresh route."""
-    return [
-        b
-        for b in parse_elements(without_theme_form(html), "button")
-        if b["attrs"].get("formaction") == REFRESH_PATH
-    ]
-
-
-def test_refresh_button_lives_in_the_filter_form_next_to_the_selector(
-    new_jira_client: JiraClientFactory,
-):
-    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
-
-    buttons = refresh_buttons(html)
-    assert len(buttons) == 1
-    button = buttons[0]
-    assert inside_form(button, page_forms(html, "get")[0])
-    assert button["attrs"]["formmethod"] == "post"
-    assert button["attrs"]["formaction"] == REFRESH_PATH
-    assert button["attrs"]["type"] == "submit"
-    assert button["attrs"]["class"] == "c-btn c-btn--secondary"
-    assert button["parent"][0] == "div"
-    assert has_class(button["parent"][1], "c-actions")
-    assert any(
-        tag == "div" and has_class(attrs, "c-row--toolbar") for tag, attrs in button["ancestors"]
-    )
-    assert html.index("</select>") < html.index(f'formaction="{REFRESH_PATH}"')
-
-
-def test_refresh_button_is_outside_the_results_and_no_form_posts_on_its_own(
-    new_jira_client: JiraClientFactory,
-):
-    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
-
-    buttons = refresh_buttons(html)
-    assert len(buttons) == 1
-    assert not any(attrs.get("id") == RESULTS_ID for _, attrs in buttons[0]["ancestors"])
-    assert page_forms(html, "post") == []
-    page = without_theme_form(html)
-    assert [i for i in parse_elements(page, "input") if i["attrs"].get("type") == "hidden"] == []
-
-
 def test_incidents_page_has_no_status_bar_nor_updated_text(
     new_jira_client: JiraClientFactory,
 ):
@@ -689,44 +598,6 @@ def test_incidents_page_has_no_status_bar_nor_updated_text(
 
     assert STATUS_BAR_CLASS not in html
     assert UPDATED_WORD not in html
-
-
-def test_refresh_button_is_shown_whenever_jira_is_configured(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    ok = new_jira_client().get(INCIDENTS_PATH).text
-    invalid = new_jira_client().get(INCIDENTS_PATH, params={"filter": "range"}).text
-    fake_jira.search_body = {}
-    empty = new_jira_client().get(INCIDENTS_PATH).text
-    fake_jira.search_status = SERVICE_UNAVAILABLE
-    failed = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
-
-    for html in (ok, invalid, empty, failed):
-        assert len(refresh_buttons(html)) == 1
-
-
-def test_refresh_button_is_hidden_when_jira_is_not_configured(
-    new_jira_client: JiraClientFactory,
-):
-    html = new_jira_client(configured=False).get(INCIDENTS_PATH).text
-
-    assert NOT_CONFIGURED_TEXT in html
-    assert refresh_buttons(html) == []
-    assert ui_messages.REFRESH_BUTTON not in html
-
-
-def test_refresh_posted_from_the_filter_form_uses_the_selected_filter(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    client = new_jira_client()
-    client.get(INCIDENTS_PATH, params=MONTH_PARAMS)
-
-    response = post_form(client, app_url, REFRESH_PATH, {"filter": "current_month"})
-
-    assert response.status_code == OK_STATUS
-    assert len(fake_jira.jqls()) == 2
-    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfMonth()"))
-    assert "Mes en curso" in response.text
 
 
 def test_incidents_shows_a_tab_fieldset_with_legend_and_counted_labels(
@@ -890,29 +761,6 @@ def test_incidents_without_data_draw_no_tabs(
     assert "c-tabs" not in new_jira_client(configured=False).get(INCIDENTS_PATH).text
 
 
-def test_refresh_answers_with_tabs_and_the_first_one_checked(
-    new_jira_client: JiraClientFactory, session: Session, app_url: str
-):
-    create_ana(session)
-
-    html = post_form(new_jira_client(), app_url, REFRESH_PATH, {}).text
-
-    assert labels_of(html)[:1] == ["Ana Gómez (1)"]
-    assert ["checked" in radio for radio in radios_of(html)] == [True, False, False]
-
-
-def test_incidents_refresh_button_comes_before_the_tabs(
-    new_jira_client: JiraClientFactory, session: Session
-):
-    create_ana(session)
-
-    html = new_jira_client().get(INCIDENTS_PATH).text
-
-    tabs_position = html.find("c-tabs")
-    assert tabs_position != NOT_FOUND
-    assert 0 <= html.find(ui_messages.REFRESH_BUTTON) < tabs_position
-
-
 def test_tab_label_writes_name_and_count_for_each_kind():
     person = make_tab(IncidentTabKind.PERSON, "Ana Gómez", 2)
     unassigned = make_tab(IncidentTabKind.UNASSIGNED, "", 0)
@@ -958,19 +806,6 @@ def test_incidents_current_month_sends_the_calendar_jql(
     assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfMonth()"))
 
 
-def test_refresh_of_the_current_year_queries_jira_again_with_start_of_year(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    client = new_jira_client()
-    client.get(INCIDENTS_PATH, params={"filter": "current_year"})
-
-    response = post_form(client, app_url, REFRESH_PATH, {"filter": "current_year"})
-
-    assert response.status_code == OK_STATUS
-    assert len(fake_jira.jqls()) == 2
-    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfYear()"))
-
-
 def test_each_calendar_filter_has_its_own_cache_entry(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
@@ -991,19 +826,6 @@ def test_incidents_rejects_the_filters_it_does_not_offer(
 
     for value in NOT_OFFERED_FILTERS:
         response = client.get(INCIDENTS_PATH, params={"filter": value})
-
-        assert response.status_code == BAD_REQUEST_STATUS
-        assert INVALID_FILTER_TEXT in response.text
-    assert fake_jira.requests == []
-
-
-def test_refresh_rejects_the_filters_it_does_not_offer(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    client = new_jira_client()
-
-    for value in NOT_OFFERED_FILTERS:
-        response = post_form(client, app_url, REFRESH_PATH, {"filter": value})
 
         assert response.status_code == BAD_REQUEST_STATUS
         assert INVALID_FILTER_TEXT in response.text
@@ -1758,12 +1580,6 @@ TICKETS_HEADING_TEXT = "Tickets de Jira"
 NO_TICKETS_TEXT = "Sin tickets."
 LONG_COMMENT_WORDS = 200
 ALERT_CLASS = "c-alert"
-REFRESH_BUTTON_PATTERN = re.compile(
-    r'<button type="submit" class="c-btn c-btn--secondary"'
-    r'[^>]*formaction="/incidents/refresh"[^>]*>'
-    r'<svg[^>]*data-icon="refresh"[^>]*>.*?</svg>Refrescar</button>',
-    re.DOTALL,
-)
 
 
 def page_sections(html: str) -> list[dict]:
@@ -1839,32 +1655,111 @@ def test_every_table_is_a_c_table_with_nine_scoped_headers_and_one_summary_colum
     assert "overflow-auto" not in html
 
 
-def test_refresh_button_draws_the_refresh_icon_before_its_text(
+def test_the_only_button_of_the_page_is_the_primary_filter_inside_noscript_actions(
     new_jira_client: JiraClientFactory,
 ):
     html = new_jira_client().get(INCIDENTS_PATH).text
 
-    assert len(REFRESH_BUTTON_PATTERN.findall(html)) == 1
-    button = refresh_buttons(html)[0]
-    assert button["attrs"]["type"] == "submit"
-    assert button["attrs"]["formmethod"] == "post"
-    assert button["attrs"]["formaction"] == REFRESH_PATH
-
-
-def test_the_only_button_without_formmethod_is_the_primary_filter_inside_noscript(
-    new_jira_client: JiraClientFactory,
-):
-    html = new_jira_client().get(INCIDENTS_PATH).text
-
-    buttons = [
-        b
-        for b in parse_elements(without_theme_form(html), "button")
-        if "formmethod" not in b["attrs"]
-    ]
+    buttons = parse_elements(without_theme_form(html), "button")
     assert len(buttons) == 1
     assert buttons[0]["attrs"].get("class") == "c-btn c-btn--primary"
-    assert buttons[0]["parent"][0] == "noscript"
-    assert any(tag == "div" and has_class(a, "c-actions") for tag, a in buttons[0]["ancestors"])
+    assert buttons[0]["parent"][0] == "div"
+    assert has_class(buttons[0]["parent"][1], "c-actions")
+    assert buttons[0]["ancestors"][-2][0] == "noscript"
+
+
+def form_action_buttons(html: str) -> list[dict]:
+    """Return the buttons and inputs of the page that override the method or action of a form."""
+    page = without_theme_form(html)
+    return [
+        element
+        for tag in ("button", "input")
+        for element in parse_elements(page, tag)
+        if "formaction" in element["attrs"] or "formmethod" in element["attrs"]
+    ]
+
+
+def test_no_state_of_the_page_offers_refresh_in_any_form(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    ok = new_jira_client().get(INCIDENTS_PATH).text
+    invalid = new_jira_client().get(INCIDENTS_PATH, params={"filter": "range"}).text
+    unconfigured = new_jira_client(configured=False).get(INCIDENTS_PATH).text
+    fake_jira.search_status = 401
+    fake_jira.search_body = {}
+    failed = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
+
+    for html in (ok, invalid, unconfigured, failed):
+        assert form_action_buttons(html) == []
+        assert "Refrescar" not in html
+        assert 'data-icon="refresh"' not in html
+        assert page_forms(html, "post") == []
+
+
+def test_without_jira_the_filter_button_still_sits_inside_noscript_actions(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False).get(INCIDENTS_PATH).text
+
+    form = page_forms(html, "get")[0]
+    buttons = [b for b in parse_elements(html, "button") if inside_form(b, form)]
+    assert len(buttons) == 1
+    assert has_class(buttons[0]["parent"][1], "c-actions")
+    assert buttons[0]["ancestors"][-2][0] == "noscript"
+    assert "Refrescar" not in html
+
+
+def test_the_refresh_route_was_removed_and_does_not_reach_jira(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    posted = post_form(client, app_url, REFRESH_PATH, {"filter": "open"})
+    fetched = client.get(REFRESH_PATH)
+
+    assert posted.status_code == NOT_FOUND_STATUS
+    assert fetched.status_code == NOT_FOUND_STATUS
+    assert fake_jira.requests == []
+
+
+def test_the_refresh_names_were_removed_from_the_code():
+    assert not hasattr(ui_messages, "REFRESH_BUTTON")
+    assert not hasattr(routes_incidents, "REFRESH_PATH")
+    assert not hasattr(routes_incidents, "refresh_incidents")
+    assert not hasattr(routes_incidents, "_show")
+
+
+def test_two_incident_requests_inside_the_ttl_query_jira_once(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    first = client.get(INCIDENTS_PATH)
+    second = client.get(INCIDENTS_PATH)
+
+    assert first.status_code == second.status_code == OK_STATUS
+    assert len(fake_jira.jqls()) == 1
+
+
+def test_incidents_current_year_sends_the_calendar_jql(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client().get(INCIDENTS_PATH, params={"filter": "current_year"})
+
+    assert response.status_code == OK_STATUS
+    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfYear()"))
+
+
+def test_the_filter_form_comes_before_the_tabs(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    tabs_position = html.find("c-tabs")
+    assert tabs_position != NOT_FOUND
+    assert 0 <= html.find('<form method="get"') < tabs_position
 
 
 def test_an_auth_error_is_a_danger_alert_inside_the_results(
@@ -1920,7 +1815,7 @@ def test_without_jira_the_tickets_card_says_so_in_a_paragraph_and_has_no_tabs_or
 
     assert f"<p>{NOT_CONFIGURED_TEXT}</p>" in html
     assert "c-tabs" not in html
-    assert refresh_buttons(html) == []
+    assert form_action_buttons(html) == []
     assert len(page_sections(html)) == 2
 
 
