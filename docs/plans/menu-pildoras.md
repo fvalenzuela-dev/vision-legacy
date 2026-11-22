@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/menu-pildoras` (ya creada desde `main` y activa)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Terminado
 
 ## ¿Qué queremos lograr?
 
@@ -233,7 +233,7 @@ Interpretación de "agrega una separación en medio": dos filas (título + tema 
 - Documentación al día: `AGENTS.md` ("Interfaz") describe la franja de dos filas y las clases.
 
 ### Etapa 5 — Píldora activa, hover y logo en ámbar
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 **Depende de:** etapa 4 (cambia las reglas `.c-app-menu a` que ella crea).
 
@@ -309,3 +309,4 @@ Interpretación de "agrega una separación en medio": dos filas (título + tema 
 - Tanda 1 (E1) · base `5bb0e96` · E1: reviewer APROBADA (0.90), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
 - Tanda 2 (E2, E3) · base `a640ccc` · E2: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · E3: reviewer APROBADA (0.88), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
 - Tanda 3 (E4) · base `4167831` · E4: reviewer APROBADA (0.90, tras 1 rechazo por especificidad CSS en Pico), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
+- Tanda 4 (E5) · base `1633d02` · E5: reviewer APROBADA (0.92), test-reviewer APROBADA (0.96); antes, REVISIÓN MANUAL del aspecto: el usuario pidió los enlaces en la fila del título (revisión 1) y el reviewer rechazó una vez por `36rem` literal (R-07, revisión 2) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
