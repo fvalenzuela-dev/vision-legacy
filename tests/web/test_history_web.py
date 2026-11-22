@@ -182,7 +182,10 @@ def test_headers_follow_the_order_without_the_ticket_only_columns(
         assert heading not in html
 
 
-def test_key_links_to_the_issue_in_a_new_tab(new_jira_client: JiraClientFactory, session: Session):
+def test_key_links_to_the_issue_in_a_new_tab(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    serve_story(fake_jira)
     make_person(session, "Ana Gómez", ANA_ACCOUNT)
 
     cells = row_cells(new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH).text)
