@@ -277,7 +277,7 @@ def test_stats_page_for_an_empty_period_shows_zeros_without_errors(
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
     assert response.status_code == OK_STATUS
-    assert "0,0 %" in response.text
+    assert "Sin datos en el período." in members_section(response.text)
 
 
 @pytest.mark.parametrize("period", ["all", "last_week", "<script>"])
@@ -664,7 +664,7 @@ def test_stats_filter_escapes_the_invalid_period_value(new_client: ClientFactory
 def test_stats_short_columns_do_not_wrap(new_client: ClientFactory, people: dict[str, int]):
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
-    for cell in ("Activa", "60", "30"):
+    for cell in ("Activa", "60", "90"):
         assert f'<td class="c-nowrap">{cell}</td>' in response.text
 
 
