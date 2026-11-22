@@ -32,6 +32,8 @@ DAY_ID = "stats-resolved-day-heading"
 PERSON_ID = "stats-resolved-person-heading"
 WARROOM_ID = "stats-warroom-heading"
 SOURCE_ID = "stats-source"
+JIRA_SUMMARY_ID = "stats-jira-summary-heading"
+SOURCE_ID = "stats-source"
 FINISHED_ID = "stats-stories-finished-heading"
 PROGRESS_ID = "stats-stories-progress-heading"
 ARTICLE_PATTERN = re.compile(r"<article class=\"c-card c-stat\">(.*?)</article>", re.DOTALL)
@@ -911,14 +913,23 @@ def test_story_cards_match_the_summary_and_the_story_tables(
     assert cards[2] == f"En Desarrollo|{DEVELOPMENT_STORIES}"
 
 
-def test_story_cards_come_after_warroom_and_before_the_finished_stories(
+def test_story_cards_come_before_the_finished_stories_and_warroom_follows_the_progress_table(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = story_replies()
 
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
-    positions = [html.find(f'id="{item}"') for item in (WARROOM_ID, STORY_CARDS_ID, FINISHED_ID)]
+    ids = (STORY_CARDS_ID, FINISHED_ID, PROGRESS_ID, WARROOM_ID, SOURCE_ID)
+    positions = [html.find(f'id="{item}"') for item in ids]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+
+
+def test_warroom_follows_the_jira_summary_without_jira(new_jira_client: JiraClientFactory):
+    html = new_jira_client(configured=False).get(STATS_PATH, params=WEEK).text
+
+    positions = [html.find(f'id="{item}"') for item in (JIRA_SUMMARY_ID, WARROOM_ID)]
     assert min(positions) >= 0
     assert positions == sorted(positions)
 
