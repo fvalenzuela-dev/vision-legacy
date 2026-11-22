@@ -81,3 +81,9 @@
 {% endfor -%}
 </div>
 {%- endmacro -%}
+
+{#- A button styled by the `c-btn` component. `variant` is `primary`, `secondary` or `danger` and
+    `size` is none or `sm`; both come from code, never from user input. -#}
+{%- macro button(text, variant="primary", type="submit", size=none, attrs={}) -%}
+<button type="{{ type }}" class="c-btn c-btn--{{ variant }}{% if size %} c-btn--{{ size }}{% endif %}"{{ attrs|xmlattr }}>{{ text }}</button>
+{%- endmacro -%}

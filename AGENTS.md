@@ -100,6 +100,16 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `segmented` y `chips` son radios y checkboxes reales estilizados con `:has()`, sin JS.
   `button_group` usa el único `onclick` permitido: una constante que copia `data-value` al campo
   `data-target` del mismo formulario y no interpola datos.
+- Los componentes de formulario para Tailwind viven en `styles/app.css` (`@layer components`, mobile-first
+  con el corte `sm` de 36rem, solo `var(--c-*)`): `c-form`, `c-field` (`--narrow`, `--date`), `c-row--auto|split|inline|toolbar`,
+  `c-actions`, `c-row-actions`, `c-segmented`, `c-chips`/`c-chip`, `c-button-group` y `c-btn`
+  (`c-btn--primary|secondary|danger` y `c-btn--sm`). Los campos usan `border`, `surface-alt` y `focus`
+  con altura común de 2.4rem. Las pruebas de estos estilos leen el compilado con `tests/css_rules.py`
+  (`tests/web/test_app_css.py`).
+- `forms.button(text, variant="primary", type="submit", size=none, attrs={})` dibuja
+  `<button type=… class="c-btn c-btn--<variant>[ c-btn--sm]">`; `variant` (`primary`, `secondary`,
+  `danger`) y `size` (`sm`) vienen del código, nunca del usuario, y los atributos extra pasan por `attrs`.
+  Ninguna pantalla lo usa aún.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
