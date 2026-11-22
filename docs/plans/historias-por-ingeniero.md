@@ -106,7 +106,7 @@ copiar código.
 ## Etapas
 
 ### Etapa 1 — Macros comunes para las tablas de Jira (refactor de Incidencias)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** sacamos de `incidents.html` lo que Historias va a repetir y lo dejamos en
@@ -187,7 +187,7 @@ armado del contexto común, para que la ruta de Historias lo reutilice.
   sin cambios de documentación — refactor interno.
 
 ### Etapa 2 — Servicio: historias por JQL de historias
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos `IncidentService.get_stories(jira_filter, date_from, date_to)`,
@@ -489,3 +489,5 @@ Incidencias. `MENU_HISTORY = "Historias"`. `/history` queda marcado como activo 
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261122_historias-por-ingeniero.md`.
+- Tanda 1 (etapas 1 y 2) · base `a6134b8` · E1 APROBADA (reviewer 0.85, test-reviewer 0.92) · E2 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 99.82 % · tiempos en el reporte.
