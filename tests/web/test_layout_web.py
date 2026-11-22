@@ -1,16 +1,83 @@
 import datetime as dt
+import re
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
+from starlette.requests import Request
 
 from html_tree import has_class, parse_elements
 from radar_equipo.domain import catalog, records
-from radar_equipo.web import ui_messages
+from radar_equipo.web import routes_settings, ui_messages
 
 PAGES = ["/records", "/records/new", "/incidents", "/stats", "/settings"]
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
 COMPONENTS_LINK = '<link rel="stylesheet" href="/static/components.css">'
-MAIN_CONTAINER = '<main class="container">'
+APP_LINK = '<link rel="stylesheet" href="/static/app.css">'
+MAIN_CONTAINER = '<main class="container c-container">'
+COMPILED_CSS = Path(routes_settings.__file__).parent / "static" / "app.css"
+STYLE_SETS = {
+    "pico": (STYLESHEET_LINK, COMPONENTS_LINK),
+    "tailwind": (APP_LINK,),
+}
+ALL_STYLE_LINKS = (STYLESHEET_LINK, COMPONENTS_LINK, APP_LINK)
+SM_MEDIA = "(min-width:36rem)"
+LAYOUT_PROBE = '<p id="probe">layout probe</p>'
+LAYOUT_PROBE_TEMPLATE = (
+    '{% extends "layout.html" %}{% block content %}' + LAYOUT_PROBE + "{% endblock %}"
+)
+PROBE_PATH = "/records"
+MENU_LINKS = ".c-app-header nav ul:nth-of-type(2) a"
+MENU_LINK_COUNT = 5
+RULE_PATTERN = re.compile(r"([^{}@]+)\{([^{}]*)\}")
+COMBINATOR_PATTERN = re.compile(r"\s*>\s*")
+FONT_SIZE_PX_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
+
+
+def compiled_css() -> str:
+    """Return the compiled Tailwind bundle the browser receives."""
+    return COMPILED_CSS.read_text(encoding="utf-8")
+
+
+def normalize_selector(selector: str) -> str:
+    """Drop quotes and the spaces around ``>`` so selectors compare after minification."""
+    return COMBINATOR_PATTERN.sub(">", selector.replace('"', "").strip())
+
+
+def at_rule_body(css: str, prelude: str) -> str:
+    """Return the text inside every ``@media`` block whose prelude contains ``prelude``."""
+    bodies = []
+    for match in re.finditer(r"@media[^{]*" + re.escape(prelude) + r"[^{]*\{", css):
+        depth, index = 1, match.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[index], 0)
+            index += 1
+        bodies.append(css[match.end() : index - 1])
+    return "".join(bodies)
+
+
+def strip_at_rule(css: str, prelude: str) -> str:
+    """Return ``css`` without the ``@media`` blocks that ``at_rule_body`` would extract."""
+    return css.replace(at_rule_body(css, prelude), "")
+
+
+def rule_bodies(css: str, selector: str) -> list[str]:
+    """Return the declarations of every rule whose selector list contains ``selector``."""
+    wanted = normalize_selector(selector)
+    return [
+        body
+        for selectors, body in RULE_PATTERN.findall(css)
+        if wanted in [normalize_selector(item) for item in selectors.split(",")]
+    ]
+
+
+def one_rule(css: str, selector: str) -> str:
+    """Return the joined declarations of the rules for ``selector`` (fails if there is none)."""
+    bodies = rule_bodies(css, selector)
+    assert bodies, selector
+    return ";".join(bodies)
+
+
 HTMX_CONFIG_META = '<meta name="htmx-config" content=\'{"historyRestoreAsHxRequest":false}\'>'
 
 
@@ -45,25 +112,59 @@ def test_pico_stylesheet_is_served_with_version_and_license(new_client):
 
 
 @pytest.mark.parametrize("path", PAGES)
-def test_page_links_pico_and_wraps_content_in_container(new_client, path):
+def test_page_wraps_content_in_a_container_and_c_container(new_client, path):
     client = new_client()
 
     response = client.get(path)
 
     assert response.status_code == 200
-    assert STYLESHEET_LINK in response.text
     assert MAIN_CONTAINER in response.text
 
 
 @pytest.mark.parametrize("path", PAGES)
-def test_page_links_components_after_pico_and_has_no_style_block(new_client, path):
+def test_page_links_exactly_one_set_of_styles_and_has_no_style_block(new_client, path):
     client = new_client()
 
     html = client.get(path).text
 
-    assert COMPONENTS_LINK in html
-    assert html.index(COMPONENTS_LINK) > html.index(STYLESHEET_LINK)
+    linked = [name for name, links in STYLE_SETS.items() if all(link in html for link in links)]
+    assert len(linked) == 1
+    present = [link for link in ALL_STYLE_LINKS if link in html]
+    assert present == list(STYLE_SETS[linked[0]])
+    if linked[0] == "pico":
+        assert html.index(COMPONENTS_LINK) > html.index(STYLESHEET_LINK)
     assert "<style" not in html
+
+
+def render_layout_probe() -> str:
+    """Render a page that extends ``layout.html`` with the app's Jinja environment."""
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": PROBE_PATH,
+            "query_string": b"",
+            "headers": [],
+        }
+    )
+    template = routes_settings.templates.env.from_string(LAYOUT_PROBE_TEMPLATE)
+    return template.render(request=request)
+
+
+def test_layout_links_only_app_css_and_keeps_the_shell():
+    html = render_layout_probe()
+
+    assert APP_LINK in html
+    assert STYLESHEET_LINK not in html
+    assert COMPONENTS_LINK not in html
+    assert "<style" not in html
+    assert HTMX_CONFIG_META in html
+    assert LAYOUT_PROBE in html
+    assert has_class(parse_elements(html, "main")[0]["attrs"], "c-container")
+    menu_links = [a for a in parse_elements(html, "a") if a["parent"][0] == "li"]
+    assert len(menu_links) == MENU_LINK_COUNT
+    buttons = parse_elements(html, "button")
+    assert [has_class(b["attrs"], "c-theme-toggle") for b in buttons] == [True]
 
 
 @pytest.mark.parametrize("path", PAGES)
@@ -202,7 +303,7 @@ def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
     ]
 
 
-TABLE_WRAPPER_CLASS = "overflow-auto"
+TABLE_WRAPPER_CLASSES = ("overflow-auto", "c-table-wrap")
 HTMX_HEADERS = {"HX-Request": "true"}
 SEEDED_DATE = dt.date(2026, 11, 10)
 STATS_PERIOD = {"from": "2026-11-01", "to": "2026-11-30"}
@@ -211,13 +312,13 @@ SHORTCUT_COUNT_MIN = 1
 
 
 def assert_tables_are_wrapped(html: str) -> None:
-    """Check that the page has tables and every one is a direct child of ``overflow-auto``."""
+    """Check that the page has tables, each a direct child of a table wrapper class."""
     tables = parse_elements(html, "table")
     assert tables
     for table in tables:
         parent_tag, parent_attrs = table["parent"]
         assert parent_tag == "div"
-        assert has_class(parent_attrs, TABLE_WRAPPER_CLASS)
+        assert any(has_class(parent_attrs, name) for name in TABLE_WRAPPER_CLASSES)
 
 
 def seed_catalog_and_record(session) -> int:
@@ -383,3 +484,57 @@ def test_menu_strip_is_a_full_width_header_with_a_container_nav(new_client, path
     assert not has_class(headers[0]["attrs"], "container")
     assert len(navs) == 1
     assert has_class(navs[0]["attrs"], "container")
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_main_and_nav_carry_container_and_c_container(new_client, path):
+    client = new_client()
+
+    html = client.get(path).text
+
+    mains = parse_elements(html, "main")
+    navs = [n for n in parse_elements(html, "nav") if n["parent"][0] == "header"]
+    assert len(mains) == 1
+    assert len(navs) == 1
+    for element in (mains[0], navs[0]):
+        assert has_class(element["attrs"], "container")
+        assert has_class(element["attrs"], "c-container")
+
+
+def test_compiled_html_uses_a_percentage_font_size_and_no_rule_uses_px():
+    css = compiled_css()
+
+    assert "font-size:93.75%" in one_rule(css, "html")
+    assert not FONT_SIZE_PX_PATTERN.search(css)
+
+
+def test_compiled_header_uses_surface_and_border_tokens():
+    body = one_rule(compiled_css(), ".c-app-header")
+
+    assert "var(--c-surface-alt)" in body
+    assert "var(--c-border)" in body
+
+
+def test_compiled_nav_is_a_column_on_mobile_and_a_three_column_grid_from_sm():
+    css = compiled_css()
+    desktop = at_rule_body(css, SM_MEDIA)
+    mobile = strip_at_rule(css, SM_MEDIA)
+
+    assert "grid-template-columns:1fr auto 1fr" in one_rule(desktop, ".c-app-header>nav")
+    assert "grid-template-columns" not in one_rule(mobile, ".c-app-header>nav")
+    assert "flex-direction:column" in one_rule(mobile, ".c-app-header>nav")
+
+
+def test_compiled_current_menu_link_uses_selection_and_primary_tokens():
+    body = one_rule(compiled_css(), MENU_LINKS + "[aria-current=page]")
+
+    assert "var(--c-selected)" in body
+    assert "var(--c-selected-foreground)" in body
+    assert "inset 0 -2px 0 var(--c-primary)" in body
+
+
+def test_compiled_current_menu_link_keeps_its_bar_and_adds_the_focus_ring():
+    body = one_rule(compiled_css(), MENU_LINKS + "[aria-current=page]:focus-visible")
+
+    assert "inset 0 -2px 0 var(--c-primary)" in body
+    assert "var(--c-focus)" in body
