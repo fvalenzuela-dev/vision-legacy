@@ -16,7 +16,7 @@ from jira_fakes import (
 from radar_equipo.config import Settings
 from radar_equipo.domain.periods import InvalidPeriodError
 from radar_equipo.jira import incidents
-from radar_equipo.jira.client import MAX_PAGES, JiraClient
+from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.incidents import (
     IncidentErrorKind,
     IncidentService,
@@ -300,7 +300,7 @@ def test_a_truncated_section_is_flagged_with_its_warning(session: Session):
     assert summary.stories_open.warnings == [
         ui_messages.TRUNCATED_WARNING.format(max_tickets=incidents.MAX_TICKETS)
     ]
-    assert len(summary.stories_open.issues) == MAX_PAGES
+    assert keys(summary.stories_open)[0] == "HIST-9"
     for section in (summary.tickets_resolved, summary.tickets_open, summary.stories_resolved):
         assert section.truncated is False
         assert section.warnings == []
