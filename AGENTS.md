@@ -20,7 +20,7 @@ src/radar_equipo/
   messages.py       # backend message constants (R-06, R-07)
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
-  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
+  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira)
   web/     routes_*.py · csv_export.py · static/htmx.min.js · app.css
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
@@ -389,6 +389,27 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   fechas con el día de Santiago (`PeriodSummary` y `compute_stats` siguen recibiendo fechas). Un valor
   no ofrecido responde `400` en `/stats`, `/stats/export.csv` y `/stats/summary.json`; `from` y `to`
   se ignoran. El filtro de Jira `range` ("Período seleccionado") usa los extremos del período elegido.
+- `build_team_summary(issues, date_from, date_to, today, people)` (`jira/team_summary.py`, funciones puras)
+  clasifica las cuatro secciones de `SummaryIssues` y devuelve `TeamSummary`. Ticket o historia lo decide
+  la sección (la JQL de origen), nunca el tipo del issue. Los nombres de estado salen de listas cerradas
+  de constantes de módulo, comparadas tras `strip()` y `casefold()` y revisables cuando se conozcan los
+  nombres reales: `DISMISSED_STATUS_NAMES` (`desestimado`, `rechazado`), `DEPLOY_STATUS_NAMES`,
+  `BLOCKED_STATUS_NAMES`, `DEV_STATUS_NAMES` y `QA_STATUS_NAMES`.
+  - Desestimado: ticket resuelto en el período con un estado desestimado; se lista en `dismissed` y no
+    cuenta como resuelto (ni por día ni por persona). Una historia con ese estado no es finalizada.
+  - Resuelto o finalizada: no desestimado y con `resolutiondate` dentro del período en hora de Santiago
+    (sin fecha utilizable o sin zona, se ignora).
+  - Pendientes (`tickets_open`): primero por nombre (deploy y luego bloqueado); si no, por categoría
+    (`indeterminate` en curso, `new` por hacer); lo demás es `other`, que siempre existe aunque valga 0.
+  - Historias en curso (`stories_open`): solo categoría `indeterminate`, repartidas por nombre en
+    desarrollo, QA y `other`; el desglose por asignado trae además las finalizadas del período y una
+    fila Total. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre), si no el de Jira,
+    si no "Sin asignar"; orden por cantidad descendente y luego nombre.
+  - Resueltos por día: un período de hasta 7 días muestra lunes a viernes completos; hasta 31 días, los
+    días hábiles hasta hoy; más largo, una fila por semana ISO (su lunes) hasta la de hoy. En todos se
+    suman los fines de semana (o días futuros) que tengan resueltos, así el total es la suma de las filas.
+  - Una sección que falla o no se consultó deja sus cifras en `None` y sus listas vacías (`SectionState`
+    con `reason` o `error_message`); una truncada marca `incomplete`. Las demás partes no se afectan.
 
 ## Jira
 
