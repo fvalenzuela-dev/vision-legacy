@@ -95,11 +95,8 @@ Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período s
 **Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
 defecto, Mes actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
 que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el botón Filtrar).
-Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
-participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
-pantalla abre con las cuatro tarjetas del Resumen de Jira (abajo) y luego muestra cada persona. Los registros eliminados no cuentan. La tabla tiene su enlace
-**Exportar CSV** (`/stats/export.csv?section=by_member&period=<período>`), con el mismo formato que Registros. Un
-período fuera de la lista (también `all`) o una sección inválida responde `400` con un mensaje claro.
+La pantalla abre con las cuatro tarjetas del Resumen de Jira (abajo) y termina con las tarjetas de registros
+**Reunión** y **Tarea no oficial**. Un período fuera de la lista (también `all`) responde `400` con un mensaje claro.
 
 Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
 **Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su
@@ -126,7 +123,9 @@ Estadísticas no tiene filtro de Jira (un `jira_filter` en la URL se ignora) ni 
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
 - `stats`: las cifras de registros del período (equipo por tipo, personas, solicitantes y serie
-  semanal); no todas se muestran en pantalla.
+  semanal); no todas se muestran en pantalla. Una **hora-persona** es la duración de un registro
+  multiplicada por el número de personas que participaron: una reunión de 60 min con 3 personas son
+  180 minutos-persona (3 horas-persona); los registros eliminados no cuentan.
 - `records`: cada registro del período (tipo, fecha, duración, personas, impacto,
   descripción y solicitante); los eliminados no aparecen.
 - `jira`: los tickets del snapshot (clave, resumen, estado, prioridad, asignado y fechas), o

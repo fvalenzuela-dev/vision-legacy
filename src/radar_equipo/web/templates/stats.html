@@ -3,9 +3,6 @@
 {% import "components/tables.html" as tables %}
 {% import "components/icons.html" as icons %}
 {% block title %}{{ ui.STATS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
-{% macro export_button(url) %}
-<a class="c-btn c-btn--success-soft c-btn--sm" href="{{ url }}">{{ icons.icon("download") }}{{ ui.EXPORT_CSV_LINK }}</a>
-{% endmacro %}
 {% macro story_card(heading_id, heading, problem, alert) %}
 <section class="c-card" aria-labelledby="{{ heading_id }}">
   <h2 id="{{ heading_id }}">{{ heading }}</h2>
@@ -172,15 +169,6 @@
     </section>
 
     {% for card in other_kind_records %}{{ kind_records_card(card) }}{% endfor %}
-
-    <section class="c-card" aria-labelledby="stats-members-heading">
-      <div class="c-card-header">
-        <h2 id="stats-members-heading">{{ ui.MEMBERS_HEADING }}</h2>
-        {{ export_button(export_urls.by_member) }}
-      </div>
-      {% include "stats_member.html" %}
-    </section>
-
     {% endif %}
   </div>
 </div>

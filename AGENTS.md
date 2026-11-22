@@ -251,7 +251,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
   `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
   `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
-  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `history.html`, `stats.html` y `stats_member.html`)
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `history.html` y `stats.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
   clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
@@ -260,10 +260,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
   `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), el
   resumen de Jira (abajo; sus cuatro `article.c-card.c-stat` son lo primero tras la barra: ya no hay tarjetas de horas-persona,
-  registros, personas ni tickets de Jira) y una sola tarjeta de tabla de registros, `section.c-card` de miembros (`stats-members-heading`), con `c-card-header` (`h2` y
-  Exportar CSV `c-btn--success-soft`, `section=by_member`). Ya no hay tarjetas de equipo por tipo, solicitantes ni serie semanal. La tabla usa `tables.table`;
-  `stats_member.html` (la tabla de miembros, un `include` dentro de la tarjeta de miembros) pone `text-muted` en la fila de un inactivo y
-  las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`.
+  registros, personas ni tickets de Jira), el resto de tarjetas del resumen y las de registros Warroom, Reunión y Tarea no oficial
+  (esta última cierra la página: ya no hay tarjeta «Por persona» ni botones «Exportar CSV» en Estadísticas, ni tarjetas de equipo por tipo, solicitantes o serie semanal).
+  Los avisos de Jira son `forms.alert("warning")`.
   El filtro usa HTMX como Incidencias: el formulario lleva `hx-get`, `hx-trigger="change"`,
   `hx-select="#stats-results"`, `hx-target="#stats-results"`, `hx-swap="outerHTML"` y `hx-push-url="true"`, y queda fuera
   de `#stats-results` y no usa `hx-select-oob`. `/stats` no tiene parcial
