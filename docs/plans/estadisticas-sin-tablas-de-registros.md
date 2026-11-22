@@ -191,7 +191,7 @@ sin uso en la plantilla se borra en la etapa 4 (la ruta CSV todavía lo usa).
 - Documentación al día: `README.md` (Estadísticas y la línea `stats` del JSON) y `AGENTS.md` (Interfaz → `stats.html`) ya no describen las tres tarjetas quitadas.
 
 ### Etapa 3 — Quitar Por persona y `stats_member.html`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** borramos la tarjeta `stats-members-heading` de `stats.html`, la plantilla
@@ -307,3 +307,5 @@ dominio no cambian.
 - Tanda 1 (E1): base `76d5838` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte. Menores: PERSON_SELECT_ID declarado tras su uso en tests/web/test_stats_web.py.
 - SHA base de la tanda 2: `04c1f15`
 - Tanda 2 (E2): base `04c1f15` · E2 APROBADA (reviewer 0.90, test-reviewer 0.92) · cobertura global 99.75 % · tiempos en el reporte. Cobertura baja temporal: format_percent/format_hours sin uso hasta E4. Menores: renombrar test_stats_page_shows_every_table_with_decimal_comma_percentages; línea en blanco sobrante en stats.html:183; ajustes de 9d1b6bc debieron ir en el 🔴.
+- SHA base de la tanda 3: `d469975`
+- Tanda 3 (E3): base `d469975` · E3 APROBADA (reviewer 0.90, test-reviewer 0.92) · cobertura global 99.71 % · tiempos en el reporte. Cobertura baja temporal (format_share sin uso hasta E4). Menores: pruebas con nombres que prometen más (test_stats_web.py:284, :468), constantes de prueba duplicadas (PAGE_EXPORT_LINK=EXPORT_PATH; MEMBER_* en dos archivos), test_stats_with_a_person_id_ignores_it redundante.
