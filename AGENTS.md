@@ -172,7 +172,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   momento"); una tarjeta sin datos muestra "—", y sin `JIRA_JQL_HISTORY` la de historias muestra
   `STORIES_NOT_CONFIGURED_TEXT` sin cifra. Sin Jira, el bloque es solo `JIRA_NOT_CONFIGURED_TEXT`. Siguen "Tickets resueltos por día"
   (`stats-resolved-day-heading`; por semana ISO solo con `current_year`) y "…por persona", la tarjeta Warroom
-  (`stats-warroom-heading`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más") y la
+  (`stats-warroom-heading`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más"), una fila
+  `div.c-card-grid#stats-stories-cards` con 4 `article.c-card.c-stat` armados por `_story_cards` (`JiraSummaryView.story_cards`;
+  Finalizados de `finished_count`, En QA y En Desarrollo de `in_progress.qa`/`development`, Pendientes de
+  `unassigned_todo_stories` con la nota `STORY_CARD_PENDING_NOTE`; títulos en `ui_messages.py`, En QA reutiliza `QA_HEADING`; sin
+  `JIRA_JQL_HISTORY` las cuatro van sin cifra y con `STORIES_NOT_CONFIGURED_TEXT`, una sección caída deja "—" solo en sus
+  tarjetas y sin Jira no se dibuja), que comparte con la grilla del Resumen la macro `stat_card` de `stats.html`, y las
   tarjetas de historias (`stats-stories-finished-heading`: clave con enlace `browse_url`, resumen, épica o `EMPTY_CELL_TEXT`,
   asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N otros" y el desglose por
   asignado con la fila Total como `th scope="row"`, "Otros" siempre visible; cada una, con `tables.table`, muestra

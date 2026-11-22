@@ -97,6 +97,7 @@ class JiraSummaryView(NamedTuple):
     source: str | None
     dismissed: list[IssueLink]
     stories: StoriesView
+    story_cards: list[SummaryCard]
 
 
 class WarroomRow(NamedTuple):
@@ -190,6 +191,38 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     ]
 
 
+def _story_cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
+    """Build the row of four story cards: finished, in QA, in development and pending.
+
+    Without ``JIRA_JQL_HISTORY`` the cards carry no figure and say so; a card whose section
+    failed shows the empty-cell text.
+    """
+    in_progress = team.in_progress
+    if issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL:
+        titles = (
+            ui_messages.STORY_CARD_FINISHED_TITLE,
+            ui_messages.QA_HEADING,
+            ui_messages.STORY_CARD_DEVELOPMENT_TITLE,
+            ui_messages.STORY_CARD_PENDING_TITLE,
+        )
+        return [
+            SummaryCard(title, None, ui_messages.STORIES_NOT_CONFIGURED_TEXT) for title in titles
+        ]
+    return [
+        SummaryCard(ui_messages.STORY_CARD_FINISHED_TITLE, _figure(team.finished_count)),
+        SummaryCard(ui_messages.QA_HEADING, _figure(in_progress.qa if in_progress else None)),
+        SummaryCard(
+            ui_messages.STORY_CARD_DEVELOPMENT_TITLE,
+            _figure(in_progress.development if in_progress else None),
+        ),
+        SummaryCard(
+            ui_messages.STORY_CARD_PENDING_TITLE,
+            _figure(team.unassigned_todo_stories),
+            ui_messages.STORY_CARD_PENDING_NOTE,
+        ),
+    ]
+
+
 def _progress_row(row: StoryProgressRow) -> ProgressRowView:
     """Format a row of the in-progress breakdown; no finished figure shows the empty-cell text."""
     return ProgressRowView(
@@ -269,6 +302,7 @@ def build_jira_summary(
             None,
             [],
             _build_stories(issues, team, base_url),
+            [],
         )
     return JiraSummaryView(
         problem=None,
@@ -289,6 +323,7 @@ def build_jira_summary(
             for issue in team.dismissed
         ],
         stories=_build_stories(issues, team, base_url),
+        story_cards=_story_cards(issues, team),
     )
 
 

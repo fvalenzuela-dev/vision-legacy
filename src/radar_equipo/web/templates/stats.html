@@ -14,6 +14,14 @@
   {% else %}{{ caller() }}{% endif %}
 </section>
 {% endmacro %}
+{% macro stat_card(card) %}
+<article class="c-card c-stat">
+  <p class="c-stat__label">{{ card.label }}</p>
+  {% if card.value is not none %}<strong class="c-stat__value">{{ card.value }}</strong>{% endif %}
+  {% if card.note %}<p class="c-stat__note">{{ card.note }}</p>{% endif %}
+  {% if card.footnote %}<p class="c-stat__note">{{ card.footnote }}</p>{% endif %}
+</article>
+{% endmacro %}
 {% block content %}
 <h1>{{ ui.STATS_TITLE }}</h1>
 
@@ -73,12 +81,7 @@
       {% for kind, text in jira_summary.alerts %}{{ forms.alert(kind, text) }}{% endfor %}
       <div class="c-card-grid">
         {% for card in jira_summary.cards %}
-        <article class="c-card c-stat">
-          <p class="c-stat__label">{{ card.label }}</p>
-          {% if card.value is not none %}<strong class="c-stat__value">{{ card.value }}</strong>{% endif %}
-          {% if card.note %}<p class="c-stat__note">{{ card.note }}</p>{% endif %}
-          {% if card.footnote %}<p class="c-stat__note">{{ card.footnote }}</p>{% endif %}
-        </article>
+        {{ stat_card(card) }}
         {% endfor %}
       </div>
       {% endif %}
@@ -135,6 +138,11 @@
     </section>
 
     {% if not jira_summary.problem %}
+    <div class="c-card-grid" id="stats-stories-cards">
+      {% for card in jira_summary.story_cards %}
+      {{ stat_card(card) }}
+      {% endfor %}
+    </div>
     {% set stories = jira_summary.stories %}
     {% call story_card("stats-stories-finished-heading", ui.STORIES_FINISHED_CARD_TITLE, stories.finished_problem, stories.finished_alert) %}
       {% if stories.finished_rows %}

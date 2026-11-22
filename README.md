@@ -119,7 +119,11 @@ Jira, en la línea **Fuente**. Los pendientes son una foto del momento de la con
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
 y **Warroom**: las emergencias registradas en el período (cifra, fecha, duración y descripción; hasta 50
-y "y N más"), que no dependen de Jira. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
+y "y N más"), que no dependen de Jira. Justo debajo, una fila de cuatro tarjetas de historias: **Finalizados** (las del período),
+**En QA**, **En Desarrollo** (las mismas cifras de la fila Total de **Historias en curso**) y **Pendientes** (historias
+en estado "Por hacer" y sin persona asignada; es una foto del momento de la consulta). Sin `JIRA_JQL_HISTORY` las
+cuatro lo dicen y no llevan cifra, con una sección caída solo las tarjetas que dependen de ella muestran "—", y sin Jira la
+fila no aparece. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
 asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y en otros estados, y su desglose por
 asignado con una fila **Total** y las finalizadas del período), antes de la línea **Fuente**. El selector de persona no filtra este resumen. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
