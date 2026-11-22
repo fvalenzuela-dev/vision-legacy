@@ -1,6 +1,6 @@
 import pytest
 
-from radar_equipo.web import routes_incidents
+from radar_equipo.web import names
 
 
 @pytest.mark.parametrize(
@@ -18,4 +18,4 @@ from radar_equipo.web import routes_incidents
     ],
 )
 def test_short_person_name_keeps_first_and_penultimate_words(full_name, expected):
-    assert routes_incidents.short_person_name(full_name) == expected
+    assert names.short_person_name(full_name) == expected

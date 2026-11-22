@@ -21,6 +21,7 @@ from radar_equipo.jira.incidents import (
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import ui_messages
 from radar_equipo.web.deps import get_incident_service
+from radar_equipo.web.names import short_person_name
 from radar_equipo.web.routes_settings import templates
 
 INCIDENTS_PATH = "/incidents"
@@ -34,9 +35,7 @@ FIXED_TAB_NAMES = {
     IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
 }
 INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
-SHORT_NAME_MIN_WORDS = 3
 SINGLE_OPEN_LINK = 1
-PENULTIMATE_WORD = -2
 COMMENT_EXCERPT_LENGTH = 140
 ELLIPSIS = "…"
 WORD_SEPARATOR = " "
@@ -81,19 +80,6 @@ def format_ticket_date(raw: str | None) -> str:
         return raw
     utc_moment = moment.astimezone(dt.UTC).replace(tzinfo=None)
     return local_time_text(utc_moment, ui_messages.TICKET_DATE_FORMAT)
-
-
-def short_person_name(full_name: str) -> str:
-    """Shorten a person name to first name and surname for a tab label.
-
-    With three or more words it keeps the first and the penultimate one (``Fernando Andrés
-    Valenzuela Soto`` becomes ``Fernando Valenzuela``); with fewer it keeps them all. Repeated
-    and surrounding spaces are collapsed.
-    """
-    words = full_name.split()
-    if len(words) < SHORT_NAME_MIN_WORDS:
-        return " ".join(words)
-    return f"{words[0]} {words[PENULTIMATE_WORD]}"
 
 
 def tab_label(tab: IncidentTab) -> str:
