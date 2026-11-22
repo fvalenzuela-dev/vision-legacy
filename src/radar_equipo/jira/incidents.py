@@ -74,10 +74,42 @@ def is_origin(link: LinkedIssue) -> bool:
     return link.link_type == BLOCKS_LINK_TYPE and link.side == OUTWARD_SIDE
 
 
+class LinkState(StrEnum):
+    """State of a linked issue as the screen shows it."""
+
+    DONE = "done"
+    REJECTED = "rejected"
+    OTHER = "other"
+
+
+REJECTED_STATUS_NAMES = frozenset({"rechazado"})
+
+
+def link_state(link: LinkedIssue) -> LinkState:
+    """Return the state of a linked issue.
+
+    A status named in ``REJECTED_STATUS_NAMES`` (compared after ``strip`` and ``casefold``) is
+    ``REJECTED`` even when its category is Done, which is where Jira usually puts it. Otherwise
+    the status category decides between ``DONE`` and ``OTHER``.
+
+    Args:
+        link: Linked issue read from Jira.
+
+    Returns:
+        The state of the link.
+    """
+    if link.status.strip().casefold() in REJECTED_STATUS_NAMES:
+        return LinkState.REJECTED
+    if link.done:
+        return LinkState.DONE
+    return LinkState.OTHER
+
+
 class IncidentLink(LinkedIssue):
-    """Linked issue with its link to the Jira site."""
+    """Linked issue with its link to the Jira site and its state."""
 
     url: str
+    state: LinkState
 
 
 class IncidentTicket(JiraIssue):
@@ -452,7 +484,11 @@ class IncidentService:
         )
         base_url = self._settings.jira_base_url or ""
         with_urls = [
-            IncidentLink(**link.model_dump(), url=browse_url(base_url, link.issue_key))
+            IncidentLink(
+                **link.model_dump(),
+                url=browse_url(base_url, link.issue_key),
+                state=link_state(link),
+            )
             for link in issue.links
         ]
         origins = tuple(link for link in with_urls if is_origin(link))

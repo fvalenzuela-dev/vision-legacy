@@ -380,7 +380,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   tipo `Blocks` y el otro issue en el lado `outward`; el orden de Jira) y `links` (el resto, con URL,
   los abiertos primero y el orden de Jira dentro de cada grupo), `linked_total` y `linked_open`, que
   cuentan solo `links`; las URL salen de
-  `browse_url` y la web no cuenta. `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
+  `browse_url` y la web no cuenta. Cada `IncidentLink` lleva `state` (`LinkState`: `done`,
+  `rejected`, `other`), que `link_state` calcula al armar la vista (no se guarda: `PAYLOAD_VERSION`
+  no cambia y un snapshot viejo también tiene estado). `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
   el payload gana datos: un snapshot de otra versión no se reutiliza dentro del TTL, pero sí se
   sirve como dato viejo si Jira falla (con los datos nuevos vacíos).
 - `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
@@ -413,7 +415,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
   cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
   (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado
-  (`DONE_CATEGORY_KEY`), nunca de su nombre. `LinkedIssue` guarda además `link_type` (`type.name`)
+  (`DONE_CATEGORY_KEY`), nunca de su nombre. Excepción: "rechazado" se reconoce solo por el nombre
+  normalizado (`strip` y `casefold`) en la lista cerrada `REJECTED_STATUS_NAMES` y gana a `done`,
+  porque Jira no tiene una categoría para él. `LinkedIssue` guarda además `link_type` (`type.name`)
   y `side` (`outward`/`inward`); el origen se reconoce con `BLOCKS_LINK_TYPE` y `OUTWARD_SIDE`, no
   por el texto de la relación. Un enlace inutilizable se omite; si `issuelinks` no es
   una lista, la respuesta es inesperada (`JiraUnavailableError`).
