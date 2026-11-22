@@ -912,6 +912,7 @@ def test_links_do_not_change_the_ticket_counts(session: Session):
     later = FakeClock(NOW + dt.timedelta(minutes=TTL_MIN + 1))
     linked_view = make_service(session, with_links, later).get_incidents(OPEN, None, None)
 
+    assert len(with_links.requests) == 1
     assert incidents.ticket_total(linked_view) == incidents.ticket_total(plain_view) == 2
     assert len(incidents.all_tickets(linked_view)) == len(incidents.all_tickets(plain_view))
 
