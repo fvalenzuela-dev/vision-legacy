@@ -439,14 +439,18 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     (sin fecha utilizable o sin zona, se ignora).
   - Pendientes (`tickets_open`): primero por nombre (deploy y luego bloqueado); si no, por categoría
     (`indeterminate` en curso, `new` por hacer); lo demás es `other`, que siempre existe aunque valga 0.
-  - Historias en curso (`stories_open`): solo categoría `indeterminate`, repartidas por nombre en
-    desarrollo, QA y `other`; el desglose por asignado trae además las finalizadas del período y una
-    fila Total. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre), si no el de Jira,
+  - Historias en curso (`stories_open`): una sola clasificación (`_story_bucket`): estado bloqueado
+    (`_is_blocked_story`) en cualquier categoría gana y cuenta como `blocked`; si no, solo la categoría
+    `indeterminate` se reparte por nombre en desarrollo y QA, y lo demás es `other`. `total` es
+    desarrollo + QA + bloqueadas (sin `other`), por fila y en la fila Total; cada fila y `InProgressSummary`
+    llevan `blocked`. Tiene fila quien tenga historias de desarrollo, QA, bloqueadas, `other` en
+    `indeterminate` o finalizadas del período; el desglose trae además las finalizadas y una fila Total. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre), si no el de Jira,
     si no "Sin asignar"; orden por cantidad descendente y luego nombre.
   - Historias por hacer sin asignar (`unassigned_todo_stories`): de `stories_open`, categoría `new` y sin
     `assignee` (cuenta e id vacíos), sin mirar el nombre del estado; `None` si la sección no se usa.
   - Historias bloqueadas (`blocked_stories`): de `stories_open`, las de estado en `BLOCKED_STATUS_NAMES` en
-    cualquier categoría; no cambia `in_progress`; `None` si la sección no se usa.
+    cualquier categoría; coincide con `in_progress.blocked` porque ambos usan `_is_blocked_story`; `None`
+    si la sección no se usa.
   - Resueltos por día: un período de hasta 7 días muestra lunes a viernes completos; hasta 31 días, los
     días hábiles hasta hoy; más largo, una fila por semana ISO (su lunes) hasta la de hoy. En todos se
     suman los fines de semana (o días futuros) que tengan resueltos, así el total es la suma de las filas.
