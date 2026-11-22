@@ -536,10 +536,51 @@ def test_row_buttons_are_small_secondary_buttons_with_the_action_text(
     ]
     assert len(buttons) == 3
     for button in buttons:
-        assert button["attrs"]["class"] == "c-btn c-btn--secondary c-btn--sm"
         assert button["attrs"]["type"] == "submit"
     assert page.count(">Desactivar</button>") == 2
     assert page.count(">Activar</button>") == 1
+
+
+def test_row_buttons_are_soft_danger_when_active_and_soft_success_when_inactive(
+    new_client: ClientFactory, session: Session
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS).text
+
+    classes = {
+        item["attrs"]["class"]
+        for item in parse_elements(page, "button")
+        if any(
+            tag == "form" and "people" in attrs.get("action", "")
+            for tag, attrs in item["ancestors"]
+        )
+    }
+    assert classes == {
+        "c-btn c-btn--danger-soft c-btn--sm",
+        "c-btn c-btn--success-soft c-btn--sm",
+    }
+    assert 'c-btn--danger-soft c-btn--sm">Desactivar</button>' in page
+    assert 'c-btn--success-soft c-btn--sm">Activar</button>' in page
+
+
+@pytest.mark.parametrize("headers", [{}, HTMX_HEADER])
+def test_action_column_header_and_cells_are_centered(
+    new_client: ClientFactory, session: Session, headers: dict[str, str]
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS, headers=headers).text
+
+    heads = parse_elements(page, "th")
+    action_head = [head for head in heads if has_class(head["attrs"], "c-cell-center")]
+    assert len(action_head) == 1
+    assert ">Acción</th>" in page[page.index("c-cell-center") :]
+    centered_cells = [
+        cell for cell in parse_elements(page, "td") if has_class(cell["attrs"], "c-cell-center")
+    ]
+    assert len(centered_cells) == 3
+    assert [cell["ancestors"][-1][0] for cell in centered_cells] == ["tr"] * 3
 
 
 def test_htmx_partial_uses_the_same_classes_and_hidden_fields(

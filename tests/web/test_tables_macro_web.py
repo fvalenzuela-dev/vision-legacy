@@ -114,3 +114,29 @@ def test_table_without_caption_draws_none():
     html = render('{% call tables.table(["A"]) %}{% endcall %}')
 
     assert parse_elements(html, "caption") == []
+
+
+def test_mapping_header_draws_a_plain_th_with_its_class_and_escaped_text():
+    headers = [{"text": SCRIPT_PAYLOAD, "class": "c-cell-center"}]
+
+    html = render("{% call tables.table(headers) %}{% endcall %}", headers=headers)
+
+    head = parse_elements(html, "th")[0]
+    assert head["attrs"] == {"scope": "col", "class": "c-cell-center"}
+    assert parse_elements(html, "a") == []
+    assert SCRIPT_PAYLOAD not in html
+    assert ESCAPED_PAYLOAD in html
+
+
+def test_table_class_in_attrs_is_merged_into_a_single_class_attribute():
+    html = render(
+        '{% call tables.table(["A"], attrs={"class": quote, "id": "t1"}) %}{% endcall %}',
+        quote='extra"><script>',
+    )
+
+    assert html.count('class="c-table ') == 1
+    table = parse_elements(html, "table")[0]
+    assert table["attrs"]["id"] == "t1"
+    assert has_class(table["attrs"], "c-table")
+    assert table["attrs"]["class"] == 'c-table extra"><script>'
+    assert "<script>" not in html

@@ -43,6 +43,9 @@ DYNAMIC_CLASSES = [
     "c-btn--primary",
     "c-btn--secondary",
     "c-btn--danger",
+    "c-btn--success-soft",
+    "c-btn--danger-soft",
+    "c-cell-center",
     "c-btn--sm",
     *[f"c-alert--{kind}" for kind in ALERT_KINDS],
     *[f"c-badge--{kind}" for kind in BADGE_KINDS],
@@ -576,3 +579,30 @@ def test_card_heading_leaves_room_before_the_content():
 
 def test_nowrap_keeps_a_cell_on_one_line():
     assert "white-space:nowrap" in one_rule(compiled_css(), ".c-nowrap")
+
+
+@pytest.mark.parametrize("kind", ["success", "danger"])
+def test_soft_button_uses_the_soft_tokens_and_the_solid_border(kind):
+    css = compiled_css()
+    body = one_rule(css, f".c-btn--{kind}-soft")
+    hover = one_rule(css, f".c-btn--{kind}-soft:hover")
+
+    assert f"background-color:var(--c-{kind}-soft)" in body
+    assert f"color:var(--c-{kind}-soft-foreground)" in body
+    assert f"border-color:var(--c-{kind})" in body
+    assert f"var(--c-{kind})" in hover
+    assert "opacity:1" in hover
+
+
+def test_soft_buttons_share_one_minimum_width_in_rem():
+    css = compiled_css()
+    widths = {
+        re.search(r"min-width:([\d.]+rem)", one_rule(css, f".c-btn--{kind}-soft")).group(1)
+        for kind in ("success", "danger")
+    }
+
+    assert len(widths) == 1
+
+
+def test_cell_center_aligns_text_to_the_center():
+    assert "text-align:center" in one_rule(compiled_css(), ".c-cell-center")
