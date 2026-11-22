@@ -10,6 +10,8 @@ Corre solo en su equipo, en `127.0.0.1`.
 - Python 3.15
 - HTMX 2.0.11 incluido en `web/static/`; no se descarga nada de internet.
 - Pico CSS 2.1.1 (licencia MIT) incluido en `web/static/pico.min.css`; no se descarga nada de internet.
+- Tailwind CSS v4 vía `pytailwindcss`, solo para desarrollo: la aplicación arranca sin compilar
+  porque el CSS compilado va en el repositorio.
 
 ## Instalación
 
@@ -119,6 +121,13 @@ muestra el motivo y el resto de la pantalla funciona igual.
 
 El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` fuera de la lista
 responde `400`.
+
+## Estilos
+
+El CSS de Tailwind se compila a `src/radar_equipo/web/static/app.css` desde
+`src/radar_equipo/web/styles/app.css`. Tras tocar una plantilla o esa fuente, recompile con
+`uv run python tools/build_css.py` (la primera vez descarga el ejecutable de Tailwind, por lo que
+necesita internet). Hasta ahora ninguna página enlaza ese archivo.
 
 ## Jira
 

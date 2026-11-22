@@ -27,9 +27,7 @@ def source(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def templates(tmp_path: Path) -> Path:
-    return make_templates(
-        tmp_path / "templates", [("a.html", "<a>"), ("components/b.html", "<b>")]
-    )
+    return make_templates(tmp_path / "templates", [("a.html", "<a>"), ("components/b.html", "<b>")])
 
 
 def test_inputs_digest_is_stable(source: Path, templates: Path):

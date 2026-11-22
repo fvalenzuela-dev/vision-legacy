@@ -7,7 +7,7 @@ Guía para agentes de IA. Descripción general e instalación: ver `README.md`.
 Python 3.15 (`requires-python = ">=3.15"`), gestionado con `uv`. FastAPI + Jinja2 + HTMX,
 SQLAlchemy + Alembic sobre SQLite, `httpx` para Jira, `pydantic`, `pydantic-settings`,
 `python-multipart` (formularios), `tzdata`.
-Desarrollo: `pytest`, `pytest-cov`, `diff-cover`, `ruff`, `mypy`.
+Desarrollo: `pytest`, `pytest-cov`, `diff-cover`, `ruff`, `mypy`, `pytailwindcss` (Tailwind CSS v4 sin Node).
 
 ## Estructura
 
@@ -26,6 +26,9 @@ src/radar_equipo/
            `components/forms.html`, macros de formulario)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
+  web/styles/app.css          # Tailwind source (stamped build input)
+  web/static/app.css          # compiled, minified, stamped CSS (committed)
+tools/build_css.py  # compiles Tailwind and writes the stamp
 migrations/         # Alembic
 tests/  unit/ · integration/ · web/
 ```
@@ -34,6 +37,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 
 ## Interfaz
 
+- `static/app.css` (Tailwind v4, aún sin enlazar en ninguna página) lo genera `tools/build_css.py`
+  desde `styles/app.css`: minificado y con el sello `/*! radar-css tailwind=<versión> inputs=<sha256>
+  output=<sha256> */` en la primera línea. La versión sale de la constante `TAILWIND_VERSION` y se
+  pasa a `pytailwindcss` con `TAILWINDCSS_VERSION` (el paquete no fija versión por sí mismo).
+  `inputs` hashea la fuente, todas las plantillas y la versión; `output`, el CSS generado.
+  `tests/unit/test_build_css.py` recalcula ambos hashes sin ejecutar Tailwind y falla si alguien
+  tocó una plantilla o la fuente sin recompilar, o editó el compilado a mano.
 - `web/static/pico.min.css` es Pico CSS 2.1.1 (MIT), copia exacta de `css/pico.min.css` del paquete
   npm `@picocss/pico@2.1.1`, comprobada contra su `dist.integrity`. No se edita ni se reemplaza por
   un CDN.
@@ -258,7 +268,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Pruebas con cobertura: `uv run python -m pytest --cov --cov-branch --cov-report=xml`
 - Cobertura sobre el diff: `uv run diff-cover coverage.xml --compare-branch=<base> --fail-under=80`
 - Lint: `uv run ruff check` y `uv run ruff format --check`
-- Tipos: `uv run mypy src`
+- Tipos: `uv run mypy src` y `uv run mypy tools`
+- Compilar CSS: `uv run python tools/build_css.py`. Si tocas una plantilla o `styles/app.css`,
+  recompila y commitea `static/app.css`.
 
 ## Convenciones
 
