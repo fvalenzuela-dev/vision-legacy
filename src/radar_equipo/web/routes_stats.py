@@ -18,7 +18,6 @@ from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
 from radar_equipo.web import csv_export, stats_jira_view, ui_messages
 from radar_equipo.web.deps import get_clock, get_incident_service, get_session, get_settings
-from radar_equipo.web.routes_records import optional_int
 from radar_equipo.web.routes_settings import templates
 
 STATS_PATH = "/stats"
@@ -134,33 +133,6 @@ def _load_report(session: Session, clock: records.Clock, raw_period: str) -> sta
     return _run_for_period(raw_period, clock, partial(stats.compute_stats, session))
 
 
-def _pick_members(
-    report: stats.StatsReport, raw_person_id: str | None
-) -> tuple[list[stats.MemberStats], int | None]:
-    """Return the members to show and the chosen person id (``None`` means everyone).
-
-    A person who is not in the report (for example an inactive one with no records in the period)
-    gives everyone, so changing the period never leaves the screen with an invalid person.
-
-    Args:
-        report: Statistics of the period.
-        raw_person_id: Value of the ``person_id`` parameter; blank or missing means everyone.
-
-    Raises:
-        StatsRequestError: If the id is not a whole number.
-    """
-    try:
-        person_id = optional_int(raw_person_id or "")
-    except ValueError as error:
-        raise StatsRequestError(ui_messages.INVALID_STATS_PERSON_ERROR) from error
-    if person_id is None:
-        return report.members, None
-    chosen = [member for member in report.members if member.person_id == person_id]
-    if not chosen:
-        return report.members, None
-    return chosen, person_id
-
-
 def _export_urls(period: str) -> dict[str, str]:
     """Return the CSV export link of every section for the period on screen."""
     return {
@@ -258,7 +230,6 @@ def _context(
     members: list[stats.MemberStats],
     *,
     period: str,
-    selected_person_id: int | None = None,
     error: str | None = None,
     jira_summary: stats_jira_view.JiraSummaryView | None = None,
     warroom: stats_jira_view.KindRecords | None = None,
@@ -274,7 +245,6 @@ def _context(
         "members": members,
         "period": period,
         "period_options": PERIOD_OPTIONS,
-        "selected_person_id": selected_person_id,
         "error": error,
         "stats_path": STATS_PATH,
         "export_urls": _export_urls(period) if report else {},
@@ -296,7 +266,6 @@ def show_stats(
     service: ServiceDep,
     settings: SettingsDep,
     period: RawQuery = "",
-    person_id: str | None = None,
 ) -> HTMLResponse:
     """Show the statistics of a period; HTMX requests get the full page too.
 
@@ -305,12 +274,11 @@ def show_stats(
     inside the unplanned incidents section), Meeting and Unofficial task, each with the count and
     the newest records of its kind.
     The period is one of ``STATS_PERIODS`` (blank means the current month); ``from``, ``to`` and
-    ``jira_filter`` are ignored. A person who is not in the period shows everyone. Invalid periods
-    or person ids that are not whole numbers give status 400 with a Spanish message in the page.
+    any other query parameter (such as ``jira_filter``) are ignored. An invalid period gives
+    status 400 with a Spanish message in the page.
     """
     try:
         report = _load_report(session, clock, period)
-        members, selected = _pick_members(report, person_id)
     except StatsRequestError as error:
         context = _context(None, [], period=period, error=str(error))
         return templates.TemplateResponse(
@@ -331,9 +299,8 @@ def show_stats(
     )
     context = _context(
         report,
-        members,
+        report.members,
         period=chosen_period.value,
-        selected_person_id=selected,
         jira_summary=stats_jira_view.build_jira_summary(
             issues,
             team,

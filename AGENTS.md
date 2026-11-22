@@ -185,9 +185,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`, una `forms.alert("danger")` si su sección falla y "Sin datos" si
   no hay filas), después de ellas
   `section[aria-labelledby=stats-unplanned-heading]` con un `h2` «Incidencias no planeadas» (`ui_messages.UNPLANNED_HEADING`, también sin Jira) y dentro la tarjeta Warroom
-  (`stats-warroom-heading`, tras Historias en curso; la arma `build_kind_records(session, report, EMERGENCY)` y la dibuja la macro `kind_records_card` de `stats.html`, que recibe un `KindRecords` con `heading_id`, `heading`, `total`, `rows` y `more`, con id y título de la constante `KIND_CARD_HEADINGS`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` registros del tipo de `list_records` con sus personas, de `people_names_by_record` como en Registros, con "y N más"; columnas Nombre (las personas) · Fecha · Duración · Descripción); no hay línea de fuente ni enlaces de desestimados (la cifra vive en la tarjeta «Tickets desestimados»). Fuera de esa sección y justo después van dos tarjetas más, `section.c-card` con la misma macro: Reunión (`stats-meeting-heading`) y Tarea no oficial (`stats-unofficial-heading`), una por tipo de `stats_jira_view.OTHER_KIND_CARDS` (`MEETING`, `UNOFFICIAL`), que `show_stats` pasa como la lista `other_kind_records` (`_context` la publica) y la plantilla recorre con `kind_records_card`, sin contar; se ven también sin Jira y el selector de persona no las filtra.
+  (`stats-warroom-heading`, tras Historias en curso; la arma `build_kind_records(session, report, EMERGENCY)` y la dibuja la macro `kind_records_card` de `stats.html`, que recibe un `KindRecords` con `heading_id`, `heading`, `total`, `rows` y `more`, con id y título de la constante `KIND_CARD_HEADINGS`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` registros del tipo de `list_records` con sus personas, de `people_names_by_record` como en Registros, con "y N más"; columnas Nombre (las personas) · Fecha · Duración · Descripción); no hay línea de fuente ni enlaces de desestimados (la cifra vive en la tarjeta «Tickets desestimados»). Fuera de esa sección y justo después van dos tarjetas más, `section.c-card` con la misma macro: Reunión (`stats-meeting-heading`) y Tarea no oficial (`stats-unofficial-heading`), una por tipo de `stats_jira_view.OTHER_KIND_CARDS` (`MEETING`, `UNOFFICIAL`), que `show_stats` pasa como la lista `other_kind_records` (`_context` la publica) y la plantilla recorre con `kind_records_card`, sin contar; se ven también sin Jira.
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
-  `show_stats` pasa `jira_summary`, `warroom` y `other_kind_records`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con
+  `show_stats` pasa `jira_summary`, `warroom` y `other_kind_records`. La carga en frío hace 4 búsquedas con
   `JIRA_JQL_HISTORY` y 2 sin historias (abiertos y resueltos); en ambos casos una menos si la de abiertos ya está en la caché de Incidencias. Estadísticas no consulta el rango de Jira: solo lo hace `/stats/summary.json`.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
@@ -256,7 +256,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
 - `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
-  (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período y Persona, sin selector de Jira, y Filtrar
+  (`section.c-card`, `stats-filters-heading`, formulario `GET` solo con Período, sin selector de Persona ni de Jira, y Filtrar
   como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
   `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), el
   resumen de Jira (abajo; sus cuatro `article.c-card.c-stat` son lo primero tras la barra: ya no hay tarjetas de horas-persona,
@@ -266,11 +266,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`.
   El filtro usa HTMX como Incidencias: el formulario lleva `hx-get`, `hx-trigger="change"`,
   `hx-select="#stats-results"`, `hx-target="#stats-results"`, `hx-swap="outerHTML"` y `hx-push-url="true"`, y queda fuera
-  de `#stats-results`; el `select` de persona (`id="stats-person-filter"`, siempre presente, sin `hx-*`) se actualiza
-  con `hx-select-oob="#stats-person-filter"` y lista las personas del período elegido. `/stats` no tiene parcial
-  (ni `#member-detail`): responde siempre la página completa, y cambiar de persona sale de la caché de Jira dentro del TTL.
-  Un `person_id` entero que no está en el período deja la pantalla en "Todos" (`200`); uno que no es entero o un período
-  no ofrecido responden `400`, también con HTMX (htmx no intercambia ese `400`).
+  de `#stats-results` y no usa `hx-select-oob`. `/stats` no tiene parcial
+  (ni `#member-detail`): responde siempre la página completa. `person_id` en la URL se ignora (`200`, con cualquier valor y
+  con o sin HTMX); un período no ofrecido responde `400`, también con HTMX (htmx no intercambia ese `400`).
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
   título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`

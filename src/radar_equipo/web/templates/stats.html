@@ -52,12 +52,9 @@
     <h2 id="stats-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
     <form method="get" action="{{ stats_path }}" class="c-form c-form--toolbar" hx-get="{{ stats_path }}"
           hx-trigger="change" hx-target="#stats-results" hx-select="#stats-results" hx-swap="outerHTML"
-          hx-push-url="true" hx-select-oob="#stats-person-filter">
+          hx-push-url="true">
       {% call forms.field_row("toolbar") %}
       {{ forms.field(ui.PERIOD_FILTER_LABEL, "period", value=period, control="select", options=period_options) }}
-      {% set person_options = [("", ui.ALL_OPTION)] %}
-      {% if report %}{% for member in report.members %}{% set _ = person_options.append((member.person_id, member.name)) %}{% endfor %}{% endif %}
-      {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=selected_person_id, control="select", options=person_options, id="stats-person-filter") }}
       <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
       {% endcall %}
     </form>

@@ -94,10 +94,8 @@ de `src/radar_equipo/web/csv_export.py`.
 Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
 **Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
 defecto, Mes actual): llega hasta el último día del mes o del año, así que la serie semanal muestra
-en 0 las semanas que faltan. `from` y `to` en la URL se ignoran. **Período** y **Persona**
-se aplican al cambiarlos, sin recargar la página (sin JavaScript aparece el botón
-Filtrar). El selector de persona muestra las personas del período elegido; si la persona elegida no
-está en él, la pantalla vuelve a "Todos".
+en 0 las semanas que faltan. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
+que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el botón Filtrar).
 Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
 participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
 pantalla abre con las cuatro tarjetas del Resumen de Jira (abajo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona, los 5 solicitantes principales (sin distinguir mayúsculas)
@@ -123,7 +121,7 @@ cinco lo dicen y no llevan cifra, con una sección caída solo las tarjetas que 
 fila no aparece. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
 asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y bloqueadas, y su desglose por
 asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla). Después va el título **Incidencias no planeadas** y, debajo, la tarjeta **Warroom**: las emergencias registradas en el período (cifra y, por emergencia, nombre de las personas que participaron, fecha, duración y descripción; hasta 50
-y "y N más"), que no dependen de Jira y se ven también sin él. Después de «Incidencias no planeadas» vienen las tarjetas **Reunión** y **Tarea no oficial**, con la misma forma que Warroom (cifra, tabla de registros del tipo y "y N más"), también sin Jira. El selector de persona no filtra este resumen. Sin Jira
+y "y N más"), que no dependen de Jira y se ven también sin él. Después de «Incidencias no planeadas» vienen las tarjetas **Reunión** y **Tarea no oficial**, con la misma forma que Warroom (cifra, tabla de registros del tipo y "y N más"), también sin Jira. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
 Estadísticas no tiene filtro de Jira (un `jira_filter` en la URL se ignora) ni consulta el rango de Jira: solo lo hace `/stats/summary.json`.
