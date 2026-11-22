@@ -55,6 +55,9 @@ SECTION_HEADERS = {
     "requesters": ["Solicitante", "Registros", "Minutos-persona"],
     "weekly": ["Semana (lunes)", "Reunión", "Emergencia", "Tarea no oficial", "Total"],
 }
+REMOVED_CARD_SECTIONS = ("by_kind", "requesters", "weekly")
+REMOVED_CARD_IDS = ("stats-team-heading", "stats-requesters-heading", "stats-weekly-heading")
+REMOVED_CARD_TITLES = ("Equipo por tipo", "Solicitantes principales", "Serie semanal")
 SECTION_FIRST_ROW = {
     "by_kind": ["Reunión", "1", "180", "85,7"],
     "by_member": ["Ana", "Activa", "1", "60", "60", "0", "0"],
@@ -125,7 +128,7 @@ def test_stats_without_parameters_shows_the_current_month(
 
     assert response.status_code == OK_STATUS
     assert selected_period(response.text) == "current_month"
-    assert "section=by_kind&amp;period=current_month" in response.text
+    assert "section=by_member&amp;period=current_month" in response.text
     assert read_csv(export)[1] == ["Ana", "Activa", "1", "60", "60", "0", "0"]
     assert read_csv(export)[2] == ["Eva", "Activa", "2", "90", "60", "30", "0"]
 
@@ -156,7 +159,7 @@ def test_current_week_period_runs_from_monday_to_sunday(
     export = client.get(EXPORT_PATH, params=params)
 
     assert selected_period(page.text) == "current_week"
-    assert "section=by_kind&amp;period=current_week" in page.text
+    assert "section=by_member&amp;period=current_week" in page.text
     assert export.headers["content-disposition"] == (
         'attachment; filename="estadisticas_by_member_2026-11-16_2026-11-22.csv"'
     )
@@ -194,21 +197,11 @@ def test_stats_page_shows_every_table_with_decimal_comma_percentages(
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
     assert response.status_code == OK_STATUS
-    for text in (
-        "85,7 %",
-        "14,3 %",
-        "Estadísticas",
-        "Reunión",
-        "gerencia",
-        "2026-11-09",
-        "Ana",
-        "Luis",
-        "Eva",
-    ):
+    for text in ("Estadísticas", "Reunión", "Ana", "Luis", "Eva"):
         assert text in response.text
     assert "85.7" not in response.text
     assert 'id="member-detail"' not in response.text
-    assert "/stats/export.csv?section=by_kind&amp;period=current_month" in response.text
+    assert "/stats/export.csv?section=by_member&amp;period=current_month" in response.text
 
 
 def test_stats_page_does_not_show_areas(new_client: ClientFactory, people: dict[str, int]):
@@ -220,14 +213,24 @@ def test_stats_page_does_not_show_areas(new_client: ClientFactory, people: dict[
     assert "Support" not in response.text
 
 
-def test_stats_page_links_every_section_except_areas(
+def test_stats_page_links_only_the_members_section(
     new_client: ClientFactory, people: dict[str, int]
 ):
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
-    assert "section=areas" not in response.text
-    for section in SECTION_HEADERS:
-        assert f"section={section}&amp;" in response.text
+    assert "section=by_member&amp;" in response.text
+    for section in REMOVED_CARD_SECTIONS:
+        assert f"section={section}" not in response.text
+
+
+def test_stats_page_has_no_team_requesters_or_weekly_cards(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    for text in REMOVED_CARD_IDS + REMOVED_CARD_TITLES:
+        assert text not in response.text
 
 
 def test_export_rejects_the_removed_areas_section(
@@ -661,9 +664,8 @@ def test_stats_filter_escapes_the_invalid_period_value(new_client: ClientFactory
 def test_stats_short_columns_do_not_wrap(new_client: ClientFactory, people: dict[str, int]):
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
-    for cell in ("Reunión", "180", "85,7 %", "2026-11-09", "Activa", "60", "30"):
+    for cell in ("Activa", "60", "30"):
         assert f'<td class="c-nowrap">{cell}</td>' in response.text
-    assert '<td class="c-nowrap">gerencia</td>' not in response.text
 
 
 def test_stats_member_names_do_not_wrap(new_client: ClientFactory, people: dict[str, int]):

@@ -1115,7 +1115,6 @@ def test_unplanned_title_and_warroom_show_without_jira(new_jira_client: JiraClie
 
 MEETING_ID = "stats-meeting-heading"
 UNOFFICIAL_ID = "stats-unofficial-heading"
-TEAM_ID = "stats-team-heading"
 KIND_HEADERS = ["Nombre", "Fecha", "Duración", "Descripción"]
 EXTRA_MEETINGS = 2
 EMERGENCY_FIGURE = 1
@@ -1186,9 +1185,7 @@ def test_cards_come_in_order_and_only_warroom_is_inside_the_unplanned_section(
 
     html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
 
-    positions = [
-        html.find(f'id="{item}"') for item in (WARROOM_ID, MEETING_ID, UNOFFICIAL_ID, TEAM_ID)
-    ]
+    positions = [html.find(f'id="{item}"') for item in (WARROOM_ID, MEETING_ID, UNOFFICIAL_ID)]
     assert min(positions) >= 0
     assert positions == sorted(positions)
     unplanned = section_of(html, UNPLANNED_ID)
@@ -1206,8 +1203,7 @@ def test_new_cards_also_show_with_jira_configured_after_the_unplanned_section(
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
     positions = [
-        html.find(f'id="{item}"')
-        for item in (PROGRESS_ID, WARROOM_ID, MEETING_ID, UNOFFICIAL_ID, TEAM_ID)
+        html.find(f'id="{item}"') for item in (PROGRESS_ID, WARROOM_ID, MEETING_ID, UNOFFICIAL_ID)
     ]
     assert min(positions) >= 0
     assert positions == sorted(positions)
@@ -1227,6 +1223,8 @@ def test_a_kind_without_records_shows_zero_and_no_table(
         assert figure(html, heading_id) == "0"
         assert NO_DATA_TEXT in section
         assert "<table" not in section
+    for removed in ("stats-team-heading", "stats-requesters-heading", "stats-weekly-heading"):
+        assert removed not in html
 
 
 def test_a_deleted_meeting_neither_counts_nor_shows_its_person(

@@ -23,19 +23,14 @@ PERIOD = {"period": "current_month"}
 LATER = NOW + dt.timedelta(minutes=10)
 SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
-SECTION_COUNT = 4
-SECTION_HEADINGS = {
-    "stats-team-heading": "by_kind",
-    "stats-members-heading": "by_member",
-    "stats-requesters-heading": "requesters",
-    "stats-weekly-heading": "weekly",
-}
+SECTION_COUNT = 1
+SECTION_HEADINGS = {"stats-members-heading": "by_member"}
+REMOVED_HEADING_IDS = ("stats-team-heading", "stats-requesters-heading", "stats-weekly-heading")
 REMOVED_JIRA_HEADING_ID = "stats-jira-heading"
 REMOVED_JIRA_HEADING_TEXT = "Tickets de Jira por persona"
 EXPORT_PATH = "/stats/export.csv"
 SUMMARY_PATH = "/stats/summary.json"
 NO_DATA_TEXT = "Sin datos en el período."
-WEEKLY_HEADERS = ["Semana (lunes)", "Reunión", "Emergencia", "Tarea no oficial", "Total"]
 
 
 class Node:
@@ -145,7 +140,7 @@ def results_of(html: str) -> Node:
 
 
 def record_sections(results: Node) -> list[Node]:
-    """Return the four cards of the records tables, in page order."""
+    """Return the cards of the records tables, in page order."""
     return [
         section
         for section in results.find_all("section", "c-card")
@@ -189,7 +184,7 @@ def test_filters_card_and_results_are_the_two_children_of_the_card_stack(
     assert len(main.find_all("div", "c-stats-results")) == 1
 
 
-def test_results_hold_toolbar_cards_and_four_sections_in_order(
+def test_results_hold_toolbar_cards_and_the_members_section_in_order(
     new_jira_client: JiraClientFactory, team: dict[str, int]
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
@@ -212,6 +207,7 @@ def test_results_hold_toolbar_cards_and_four_sections_in_order(
     assert unplanned.children[1].attrs["aria-labelledby"] == "stats-warroom-heading"
     assert results.children[3].attrs["aria-labelledby"] == "stats-meeting-heading"
     assert results.children[4].attrs["aria-labelledby"] == "stats-unofficial-heading"
+    assert results.children[5].attrs["aria-labelledby"] == "stats-members-heading"
     toolbar = results.children[0]
     link = toolbar.find("a")
     assert link.classes() == ["c-btn", "c-btn--secondary", "c-btn--sm"]
@@ -256,8 +252,6 @@ def test_tables_are_drawn_by_the_macro_without_overflow_auto(
         assert [child.tag for child in wrap.children] == ["table"]
         assert wrap.children[0].classes() == ["c-table"]
     assert "overflow-auto" not in response.text
-    weekly = sections[3].find("table")
-    assert [th.full_text() for th in weekly.find_all("th")] == WEEKLY_HEADERS
 
 
 def test_inactive_member_row_is_muted_and_active_rows_have_no_class(
@@ -303,20 +297,20 @@ def test_page_has_no_jira_tickets_per_person_card(
     assert REMOVED_JIRA_HEADING_TEXT not in response.text
 
 
-def test_without_people_members_and_requesters_say_there_is_no_data_without_a_table(
+def test_without_people_members_say_there_is_no_data_without_a_table(
     new_jira_client: JiraClientFactory,
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
     sections = record_sections(results_of(response.text))
-    for section in (sections[1], sections[2]):
-        assert section.find_all("div", "c-table-wrap") == []
-        assert [p.full_text() for p in section.find_all("p")] == [NO_DATA_TEXT]
+    assert len(sections) == SECTION_COUNT
+    assert sections[0].find_all("div", "c-table-wrap") == []
+    assert [p.full_text() for p in sections[0].find_all("p")] == [NO_DATA_TEXT]
+    for heading in REMOVED_HEADING_IDS:
+        assert heading not in response.text
 
 
-def test_person_and_requester_names_are_escaped(
-    new_jira_client: JiraClientFactory, team: dict[str, int]
-):
+def test_person_names_are_escaped(new_jira_client: JiraClientFactory, team: dict[str, int]):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
     assert SCRIPT_NAME not in response.text
