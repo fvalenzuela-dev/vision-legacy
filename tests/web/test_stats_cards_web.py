@@ -15,7 +15,7 @@ BAD_REQUEST_STATUS = 400
 STATS_PATH = "/stats"
 HTMX_HEADERS = {"HX-Request": "true"}
 NOW = dt.datetime(2026, 11, 20, 15, 0)
-PERIOD = {"from": "2026-11-01", "to": "2026-11-30"}
+PERIOD = {"period": "current_month"}
 ARTICLE_PATTERN = re.compile(r"<article>(.*?)</article>", re.DOTALL)
 GRID_MARKUP = '<div class="grid">'
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
@@ -184,8 +184,8 @@ def test_htmx_person_partial_has_no_cards(new_jira_client: JiraClientFactory, se
     assert "<article" not in response.text
 
 
-def test_invalid_date_page_has_no_cards(new_jira_client: JiraClientFactory):
-    response = new_jira_client(configured=False).get(STATS_PATH, params={"from": "no-es-fecha"})
+def test_invalid_period_page_has_no_cards(new_jira_client: JiraClientFactory):
+    response = new_jira_client(configured=False).get(STATS_PATH, params={"period": "all"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert "<article" not in response.text

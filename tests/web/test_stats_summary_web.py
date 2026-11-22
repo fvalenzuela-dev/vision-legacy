@@ -2,6 +2,7 @@ import datetime as dt
 import re
 from collections.abc import Callable
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -16,13 +17,14 @@ BAD_REQUEST_STATUS = 400
 SUMMARY_PATH = "/stats/summary.json"
 STATS_PATH = "/stats"
 NOW = dt.datetime(2026, 11, 20, 15, 0)
-PERIOD = {"from": "2026-11-01", "to": "2026-11-30"}
+PERIOD = {"period": "current_month"}
 HTMX_HEADERS = {"HX-Request": "true"}
 TICKETS_HEADING = "Tickets de Jira por persona"
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 UNAVAILABLE_TEXT = "Jira no respondió."
 SERVICE_UNAVAILABLE = 503
 EXPORT_LABEL = "Exportar resumen (JSON)"
+INVALID_PERIOD_TEXT = "El período elegido no es válido."
 ROW_PATTERN = re.compile(r"<tr>\s*<td>(.*?)</td>\s*<td>(\d+)</td>\s*</tr>")
 
 
@@ -113,20 +115,55 @@ def test_summary_json_rejects_an_unknown_jira_filter(
     assert fake_jira.requests == []
 
 
-def test_summary_json_rejects_invalid_periods(new_jira_client: JiraClientFactory):
-    client = new_jira_client()
-    reversed_period = {"from": "2026-12-01", "to": "2026-11-01"}
-    bad_date = {"from": "ayer", "to": "2026-11-01"}
+@pytest.mark.parametrize("period", ["all", "last_week", "<script>"])
+def test_summary_json_rejects_periods_that_are_not_offered(
+    new_jira_client: JiraClientFactory, period: str
+):
+    response = new_jira_client().get(SUMMARY_PATH, params={"period": period})
 
-    assert client.get(SUMMARY_PATH, params=reversed_period).status_code == BAD_REQUEST_STATUS
-    assert client.get(SUMMARY_PATH, params=bad_date).status_code == BAD_REQUEST_STATUS
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert INVALID_PERIOD_TEXT in response.text
 
 
-def test_summary_json_defaults_to_the_last_thirty_days(new_jira_client: JiraClientFactory):
+def test_summary_json_defaults_to_the_current_month(new_jira_client: JiraClientFactory):
     response = new_jira_client().get(SUMMARY_PATH)
 
     assert response.status_code == OK_STATUS
-    assert "resumen_2026-10-22_2026-11-20.json" in response.headers["content-disposition"]
+    assert "resumen_2026-11-01_2026-11-30.json" in response.headers["content-disposition"]
+
+
+def test_summary_json_ignores_the_removed_from_and_to_parameters(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client().get(SUMMARY_PATH, params={"from": "ayer", "to": "2020-01-01"})
+
+    assert response.status_code == OK_STATUS
+    assert "resumen_2026-11-01_2026-11-30.json" in response.headers["content-disposition"]
+
+
+def test_summary_json_for_the_current_week_has_its_monday_and_sunday(
+    new_jira_client: JiraClientFactory,
+):
+    params = {"period": "current_week", "jira_filter": "open"}
+
+    response = new_jira_client().get(SUMMARY_PATH, params=params)
+
+    parsed = summary.PeriodSummary.model_validate_json(response.text)
+    assert response.status_code == OK_STATUS
+    assert parsed.meta.date_from == dt.date(2026, 11, 16)
+    assert parsed.meta.date_to == dt.date(2026, 11, 22)
+
+
+def test_stats_page_range_filter_uses_the_selected_period(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    params = {"period": "current_year", "jira_filter": "range"}
+
+    response = new_jira_client().get(STATS_PATH, params=params)
+
+    assert response.status_code == OK_STATUS
+    assert 'created >= "2026-01-01" AND created < "2027-01-01"' in fake_jira.jqls()[0]
+    assert "Del 2026-01-01 al 2026-12-31" in response.text
 
 
 def test_stats_page_shows_ticket_counts_per_person(
@@ -152,7 +189,9 @@ def test_stats_page_links_the_summary_export_with_the_period_and_filter(
     text = new_jira_client().get(STATS_PATH, params=PERIOD).text
 
     assert EXPORT_LABEL in text
-    assert "/stats/summary.json?from=2026-11-01&amp;to=2026-11-30&amp;jira_filter=open" in text
+    assert "/stats/summary.json?period=current_month&amp;jira_filter=open" in text
+    assert "summary.json?from=" not in text
+    assert "&amp;to=" not in text
 
 
 def test_stats_page_uses_the_selected_jira_filter(
@@ -238,7 +277,7 @@ STATS_FILTER_LABELS = [
     "Últimos 7 días",
     "Últimos 30 días",
     "Últimos 365 días",
-    "Rango de fechas",
+    "Período seleccionado",
 ]
 CALENDAR_FILTERS = ["current_month", "current_year"]
 JIRA_SELECT_PATTERN = re.compile(r'<select[^>]*name="jira_filter"[^>]*>(.*?)</select>', re.DOTALL)
