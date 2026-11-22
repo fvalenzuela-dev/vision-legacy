@@ -672,8 +672,6 @@ def test_tickets_carry_their_links_with_urls_and_open_ones_first(session: Sessio
     ]
     assert [link.relation for link in ticket.links] == ["blocks"] * 3
     assert [link.done for link in ticket.links] == [False, False, True]
-    assert ticket.linked_total == 3
-    assert ticket.linked_open == 2
 
 
 def test_links_and_origins_carry_their_state_also_from_the_cache(session: Session):
@@ -696,14 +694,12 @@ def test_links_and_origins_carry_their_state_also_from_the_cache(session: Sessio
     assert len(fake.requests) == 1
 
 
-def test_a_ticket_without_links_has_zero_counts(session: Session):
+def test_a_ticket_without_links_has_an_empty_links_tuple(session: Session):
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 
     ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
 
     assert ticket.links == ()
-    assert ticket.linked_total == 0
-    assert ticket.linked_open == 0
 
 
 def test_links_survive_the_cache(session: Session):
@@ -715,7 +711,6 @@ def test_links_survive_the_cache(session: Session):
 
     assert len(fake.requests) == 1
     assert cached.links == first.links
-    assert cached.linked_total == 1
 
 
 def test_a_snapshot_of_the_old_format_is_not_reused_inside_the_ttl(session: Session):
@@ -826,7 +821,7 @@ def test_a_ticket_without_origins_has_an_empty_tuple(session: Session):
     assert ticket.origins == ()
 
 
-def test_linked_counts_leave_out_the_origins(session: Session):
+def test_links_leave_out_the_origins(session: Session):
     links = [
         blocks_origin("COP-1"),
         blocks_origin("COP-2", "done"),
@@ -838,8 +833,6 @@ def test_linked_counts_leave_out_the_origins(session: Session):
 
     ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
 
-    assert ticket.linked_total == 3
-    assert ticket.linked_open == 2
     assert [link.issue_key for link in ticket.links] == ["OPS-10", "OPS-12", "OPS-11"]
 
 
@@ -849,8 +842,6 @@ def test_a_ticket_with_only_an_origin_has_no_linked_issues(session: Session):
     ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
 
     assert ticket.links == ()
-    assert ticket.linked_total == 0
-    assert ticket.linked_open == 0
     assert len(ticket.origins) == 1
 
 
@@ -1189,3 +1180,8 @@ def test_a_version_two_snapshot_served_as_stale_has_no_unseen_comments(session: 
 
     assert view.stale is True
     assert first_ticket(view).comment_unseen is False
+
+
+@pytest.mark.parametrize("name", ["linked_total", "linked_open"])
+def test_incident_ticket_has_no_link_count_fields(name: str):
+    assert name not in incidents.IncidentTicket.model_fields
