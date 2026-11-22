@@ -40,6 +40,7 @@ DYNAMIC_CLASSES = [
     "c-chips--2",
     "c-chips--3",
     "c-chips--4",
+    "c-chips--auto",
     "c-btn--primary",
     "c-btn--secondary",
     "c-btn--danger",
@@ -347,6 +348,27 @@ def test_chips_fill_their_grid_cell():
     assert "display:flex" in body
     assert "align-items:center" in body
     assert OPTION_FONT_SIZE in body
+
+
+def test_auto_chips_wrap_and_size_to_their_text_as_pills():
+    css = compiled_css()
+    container = one_rule(css, ".c-chips--auto")
+    chip = one_rule(css, ".c-chips--auto .c-chip")
+
+    assert "display:flex" in container
+    assert "flex-wrap:wrap" in container
+    assert "gap:.5rem" in container
+    assert "width:auto" in chip
+    assert "white-space:nowrap" in chip
+    assert "border-radius:9999px" in chip
+    assert "min-height:2rem" in chip
+    assert "min-width" not in chip
+
+
+def test_empty_text_keeps_its_own_row_in_auto_chips():
+    body = one_rule(compiled_css(), ".c-chips--auto p")
+
+    assert "flex-basis:100%" in body
 
 
 def test_action_buttons_get_extra_horizontal_padding_also_inside_noscript():

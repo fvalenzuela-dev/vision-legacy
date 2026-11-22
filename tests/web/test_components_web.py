@@ -342,6 +342,12 @@ def test_chips_columns_set_the_modifier_class():
     assert '<fieldset class="c-chips c-chips--2">' in html
 
 
+def test_chips_auto_columns_set_the_auto_modifier_class():
+    html = render(f'{{{{ forms.chips("P", "person_ids", {PEOPLE_OPTIONS}, columns="auto") }}}}')
+
+    assert '<fieldset class="c-chips c-chips--auto">' in html
+
+
 def test_button_group_renders_shortcut_buttons_with_a_constant_onclick():
     html = render(
         f'{{{{ forms.button_group("Duraciones frecuentes", {SHORTCUTS}, target="duration_min") }}}}'

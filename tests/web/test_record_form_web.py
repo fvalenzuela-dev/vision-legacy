@@ -471,7 +471,7 @@ def test_new_form_uses_the_component_structure(new_client: ClientFactory, sessio
     radios = [e for e in parse_elements(html, "input") if e["attrs"].get("name") == "kind"]
     assert [r["attrs"]["value"] for r in radios] == list(ui_messages.KIND_LABELS)
     assert all(r["attrs"]["type"] == "radio" and "required" in r["attrs"] for r in radios)
-    chips = [e for e in parse_elements(html, "fieldset") if has_class(e["attrs"], "c-chips--4")]
+    chips = [e for e in parse_elements(html, "fieldset") if has_class(e["attrs"], "c-chips--auto")]
     assert len(chips) == 1
     assert has_class(chips[0]["attrs"], "c-chips")
     boxes = [e for e in parse_elements(html, "input") if e["attrs"].get("name") == "person_ids"]
