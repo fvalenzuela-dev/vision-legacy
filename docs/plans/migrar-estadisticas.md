@@ -1,4 +1,4 @@
-# migrar-estadisticas — Período por selector, Estadísticas en Tailwind y fin de Pico
+# migrar-estadisticas — Período por selector, Estadísticas en Tailwind, fin de Pico y resumen de Jira del proyecto
 
 **Rama sugerida:** `feature/migrar-estadisticas` (ya existe y está activa, creada desde `main` en `515ec51`)
 **Fecha:** 2026-11-22
@@ -9,6 +9,15 @@
 Estadísticas (`/stats`) es la última pantalla que sigue en Pico. Primero cambiamos cómo se elige el período: quitamos "Desde" y "Hasta" (el usuario no los usa) y ponemos un selector de período como el de Registros (Semana actual, Mes actual, Año actual), con el filtro de Jira aparte, como hoy. Después la pasamos a Tailwind (`layout.html`) con el patrón de Registros e Incidencias: tarjetas, la macro `tables.table`, botones `c-btn`, alertas `c-alert` y filtros que se aplican al cambiar un campo, con Filtrar solo dentro de `<noscript>`. Cuando ninguna página usa Pico, lo borramos: `base.html` se funde en `layout.html` y se van `pico.min.css`, `components.css` y las pruebas y la documentación que solo existían por ellos.
 
 Para quien usa la pantalla cambian el selector de período, el aspecto y que los filtros ya no necesitan botón. Las cifras, las columnas, los CSV, el JSON y su contrato (`PeriodSummary`) se mantienen.
+
+**Enmienda del 2026-11-22 (tras aprobar la etapa 4).** El usuario pidió que `/stats` muestre, además de lo que ya tiene, el resumen de Jira que hoy arma a mano cada semana (tickets desde `JIRA_JQL`, historias desde la variable nueva `JIRA_JQL_HISTORY`):
+- tickets resueltos, historias finalizadas, tickets desestimados y tickets pendientes con su desglose;
+- resueltos por día y por persona;
+- Warroom (contado desde las emergencias registradas);
+- historias finalizadas e historias en curso con su desglose por asignado;
+- la fuente con los desestimados.
+
+Las etapas 8 a 14 lo agregan, después de HTMX y del borrado de Pico. El contrato `PeriodSummary` sigue igual.
 
 ## Lo que sabemos hoy
 
@@ -48,6 +57,44 @@ Para quien usa la pantalla cambian el selector de período, el aspecto y que los
   - `uv run python -m pytest --cov --cov-branch --cov-report=xml`
   - `uv run diff-cover coverage.xml --compare-branch=<SHA base de la tanda> --fail-under=80`
   - `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` y `uv run mypy tools`
+
+### Lo que sabemos hoy para la enmienda (2026-11-22, sobre `1cd73a2`)
+
+El usuario arma a mano un resumen semanal del proyecto LLT y quiere ver en `/stats` "más o menos la misma información", sin copiar los colores. El resumen tiene:
+- tarjetas de tickets resueltos, historias finalizadas, tickets desestimados y tickets pendientes con su desglose;
+- resueltos por día y resueltos por persona;
+- hitos (solo Warroom);
+- historias finalizadas (clave, resumen, épica, asignado, fecha);
+- historias en curso (En desarrollo / En QA), con desglose por asignado y fila Total;
+- una línea "Fuente" con los desestimados.
+
+Se agrega a lo que ya muestra la pantalla; no se quita nada. El párrafo narrativo y la agrupación por tema quedan para la fase 2. Agentes y vacaciones quedan fuera.
+
+- **Cliente** (`jira/client.py`):
+  - `:34-44` `SEARCH_FIELDS` pide `summary`, `status`, `assignee`, `priority`, `created`, `updated`, `resolutiondate`, `issuelinks` y `comment`. No pide `issuetype` ni `parent`.
+  - `:130-148` `JiraIssue` guarda el nombre del estado (`status`), pero no su categoría. `resolved` es el texto de `resolutiondate`, con la zona horaria de Jira. `_parse_issue` (`:308`) lee `fields["status"]["name"]`.
+  - `search_issues` pagina de a 100 y corta en `MAX_PAGES = 20` (`truncated`). `list_project_assignees` reutiliza esa paginación con otros campos.
+- **JQL** (`jira/jql.py`):
+  - Solo se interpolan valores del enum, fechas ya parseadas, un campo de fecha de la lista cerrada y `JIRA_PROJECT`.
+  - `JIRA_PROJECT` entra hoy solo por `build_project_assignees_jql` (`:140-157`), que lo valida otra vez con `PROJECT_KEY_PATTERN` y lo pone entre comillas.
+  - `RANGE_CLAUSE` usa un extremo final exclusivo (último día + 1) y traduce el desborde a `InvalidPeriodError`.
+  - `OPEN_CLAUSE = "statusCategory != Done"`. `cache_key` es el SHA-256 de la JQL final.
+- **Servicio y caché** (`jira/incidents.py`):
+  - `IncidentService.get_incidents` (`:331-383`) arma la JQL desde `JIRA_JQL`, que es la base de **incidencias**.
+  - El snapshot se reutiliza si es más joven que `JIRA_CACHE_TTL_MIN` y su versión coincide con `PAYLOAD_VERSION` (hoy 5). Si Jira falla, se sirve el último snapshot bueno como dato viejo, con aviso.
+  - Se guarda en `jira_snapshot` (`_save`, `_prune`, `MAX_CACHED_KEYS = 20`).
+  - El ciclo caché → Jira → guardado vive dentro de `get_incidents`, mezclado con `current_account_id()` y `_build_view`.
+  - `REJECTED_STATUS_NAMES = frozenset({"rechazado"})` (`:86`) lo usan las insignias de Enlazados.
+  - `_distribute` (`:505`) ya resuelve "persona del catálogo por `jira_account_id`, si no nombre de Jira, si no sin asignar".
+- **Configuración** (`config.py:61-63`): `JIRA_JQL` (base de incidencias), `JIRA_PROJECT` (opcional y validado; hoy solo lo usa Sincronizar) y `JIRA_CAMPO_FECHA` (campo de fecha de los filtros de incidencias). `_validate_jql` (`:79-89`) rechaza `JIRA_JQL` en blanco o con `ORDER BY`, con mensajes que nombran `JIRA_JQL` (`BLANK_JQL_MESSAGE`, `ORDER_BY_MESSAGE`, `:35-36`); `.env.example` documenta cada variable comentada.
+- **Resumen JSON** (`domain/summary.py:129`): `build_period_summary` arma `PeriodSummary`, el contrato de la fase 2 (`docs/architecture/radar-equipo.md:90-99`). Cambiarlo exige actualizar la arquitectura y el plan de la fase 2.
+- **Registros:**
+  - El conteo de emergencias del período ya existe: `report.team.by_kind` (`domain/stats.py:123`, `RecordKind.EMERGENCY`).
+  - `records.list_records(session, date_from=, date_to=, kind=)` (`domain/records.py:232`) lista los registros no borrados, de más nuevo a más viejo, de a 50.
+- **Pruebas:**
+  - `FakeJira` (`tests/jira_fakes.py:62-103`) responde un solo `search_body`, o `search_pages` en orden, sin mirar la JQL. `jqls()` devuelve las JQL recibidas.
+  - `issue_json` (`:24`) no arma `issuetype`, `parent` ni la categoría del estado.
+- **Pantalla** (tras la etapa 4): `#stats-results` tiene la barra de exportar, `c-card-grid` de `article.c-card.c-stat` y una `section.c-card` por tabla (`tables.table`, `c-card-header`). Lo nuevo cabe con esas piezas, sin CSS nuevo.
 
 ### Decisiones de diseño que fija este plan
 
@@ -94,6 +141,84 @@ Para quien usa la pantalla cambian el selector de período, el aspecto y que los
 
 **Decidido (2026-11-22):** "Mes actual" y "Año actual" llegan hasta fin de mes o de año, igual que en Registros; "Año actual" muestra en 0 las semanas futuras de la serie semanal. Se descartó cortar en hoy para que las cifras coincidan con Registros.
 
+### Decisiones de la enmienda "resumen de Jira" (etapas 8 a 14)
+
+Revisadas el 2026-11-22 con las respuestas del usuario: los tickets salen de `JIRA_JQL`, las historias de la variable nueva `JIRA_JQL_HISTORY`, y P4 queda aprobada. P2 y P3 no tienen respuesta, así que se usa la propuesta como decisión revisable.
+
+11. **Orden: primero HTMX y Pico, después Jira.** Las etapas 5, 6 y 7 no cambian y van antes: no dependen de nada del contenido nuevo, que cae dentro de `#stats-results` y hereda el filtro con HTMX ya probado.
+12. **De dónde sale cada dato.**
+    - **Tickets:** de la JQL base existente `JIRA_JQL` (la misma de Incidencias).
+    - **Historias:** de la variable nueva y opcional `JIRA_JQL_HISTORY`. Por qué: el tipo de issue no decide nada, lo decide la JQL de origen (respuesta a P1).
+    - Sin `JIRA_JQL_HISTORY`, la parte de historias muestra `STORIES_NOT_CONFIGURED_TEXT` sin llamar a Jira, y lo de tickets funciona igual. Sin Jira configurado, todo el bloque muestra "Jira no está configurado.".
+    - `JIRA_PROJECT` sigue solo para Sincronizar, como hoy.
+    - El selector de filtro de Jira sigue afectando solo a la tarjeta "Tickets de Jira" y a "Tickets de Jira por persona". El resumen usa el período elegido.
+13. **`JIRA_JQL_HISTORY` en la configuración (etapa 9).**
+    - Se trata igual que `JIRA_JQL`: no puede venir en blanco ni traer `ORDER BY`. Usa el mismo validador para los dos campos, con el nombre de la variable en el mensaje (`R-10`).
+    - No forma parte del grupo de cuatro variables obligatorias de Jira. Definirla sin Jira configurado no es un error, pero no se usa.
+    - Va en `.env.example` con un ejemplo comentado.
+14. **JQL armadas solo en `jql.py`, con piezas que ya existen (etapa 9).** Ningún texto del navegador entra. La base va siempre entre paréntesis y la app solo agrega una cláusula de fechas ya calculadas y el `ORDER BY`.
+    - `build_resolved_jql(base_jql, date_from, date_to)` reutiliza `build_filter_clause(JiraFilter.RANGE, "resolutiondate", desde − 1 día, hasta + 1 día)` y `build_final_jql(base, clause, "resolutiondate")`. Resultado: `(<base>) AND resolutiondate >= "<desde − 1>" AND resolutiondate < "<hasta + 2>" ORDER BY priority DESC, resolutiondate DESC`.
+      - La ventana se ensancha un día por lado porque Jira interpreta las fechas en la zona del usuario del token. El dominio recorta después por el día de Santiago: el total siempre es la suma de los días.
+      - El desborde al ensanchar es `InvalidPeriodError`.
+    - `build_open_jql(base_jql, date_field)` reutiliza `build_filter_clause(JiraFilter.OPEN, …)` y `build_final_jql(base, clause, date_field)`, con `date_field = JIRA_CAMPO_FECHA`.
+      - Con `JIRA_JQL`, da **exactamente** la misma JQL que el filtro `open` de Incidencias: misma clave de caché y mismo snapshot. Los tickets abiertos no cuestan una búsqueda extra si ese filtro ya está en caché.
+      - Pendientes e historias en curso son una foto del momento de la consulta, y la pantalla lo dice.
+    - No es crítica: no hay interpolación nueva (solo se componen `build_filter_clause` y `build_final_jql`, ya probadas), y las pruebas fijan el texto exacto de cada JQL.
+15. **Campos nuevos del issue (etapa 8).**
+    - `SEARCH_FIELDS` suma solo `parent`.
+    - `JiraIssue` suma:
+      - `status_category`: la clave de la categoría del estado (`new`, `indeterminate` o `done`), que ya llega dentro de `status`;
+      - `epic_key` y `epic_summary`: el `parent`, solo si su tipo tiene `hierarchyLevel == EPIC_HIERARCHY_LEVEL` (1).
+    - Los tres tienen valor por defecto.
+    - `issue_type`, `issue_type_level` y `subtask` **no** se agregan: la JQL decide si es ticket o historia (P1).
+    - `PAYLOAD_VERSION` pasa a 6.
+16. **Caché y búsquedas (etapas 10 y 11).**
+    - Etapa 10 (refactor puro): el ciclo "snapshot fresco → `/myself` + búsqueda → guardado, o viejo con aviso, o error" sale de `get_incidents` a `_cached_payload(final_jql, label)`.
+    - Etapa 11: `IncidentService.get_summary_issues(date_from, date_to) -> SummaryIssues` usa ese método para cuatro secciones:
+      - `tickets_resolved` y `tickets_open`, sobre `JIRA_JQL`;
+      - `stories_resolved` y `stories_open`, sobre `JIRA_JQL_HISTORY`.
+    - Las cuatro usan el mismo `fetch` que Incidencias (con `/myself`, memorizado por instancia). Así un snapshot sirve igual a las dos pantallas y `comment_unseen` no se rompe cuando comparten clave.
+    - Claves separadas por JQL final:
+      - resueltos: una por período y por base (hasta 6 con los 3 períodos);
+      - abiertos: una por base, y la de tickets es la del filtro `open` de Incidencias.
+      - Con los filtros de Incidencias y Estadísticas suman alrededor de 15, bajo `MAX_CACHED_KEYS = 20`.
+    - Búsquedas en una carga en frío de `/stats`:
+      - con filtro de Jira `open` y `JIRA_JQL_HISTORY`, 4 (`open` compartida, tickets resueltos, historias resueltas, historias abiertas);
+      - con otro filtro de Jira, 5;
+      - sin `JIRA_JQL_HISTORY`, 2 o 3;
+      - con caché caliente, ninguna.
+    - Cambiar de persona o de filtro de Jira no repite las búsquedas del resumen.
+    - Cada sección informa su estado, su aviso de dato viejo o truncado y su error. Si una falla, las demás se muestran igual.
+17. **Clasificación (etapa 12, módulo nuevo `jira/team_summary.py`, funciones puras).** Recibe `SummaryIssues`, el período, el día de Santiago y las personas del catálogo, y devuelve `TeamSummary`. Las listas de nombres son constantes de módulo cerradas, comparadas tras `strip()` y `casefold()`, como `REJECTED_STATUS_NAMES`. **Decisión revisable:** las listas se ajustan cuando el usuario dé los nombres reales.
+    - **Desestimado:** ticket resuelto en el período con estado en `DISMISSED_STATUS_NAMES = {"desestimado", "rechazado"}`.
+      - No cuenta como resuelto, ni por día ni por persona; se lista en "Fuente".
+      - Una historia con esos estados no cuenta como finalizada.
+    - **Resuelto / finalizada:** ticket o historia no desestimado cuya `resolutiondate` cae, en hora de Santiago, dentro del período.
+    - **Pendientes (tickets abiertos):**
+      - primero por nombre: `DEPLOY_STATUS_NAMES = {"en deploy", "deploy"}` y luego `BLOCKED_STATUS_NAMES = {"bloqueado"}`;
+      - si no coincide, por categoría: `indeterminate` → en curso, `new` → por hacer;
+      - lo demás (por ejemplo, categoría vacía) → **otros**. La pantalla siempre muestra "otros", aunque valga 0.
+    - **Historias en curso:** historias abiertas con categoría `indeterminate`, repartidas por nombre:
+      - `DEV_STATUS_NAMES = {"en desarrollo"}` → En desarrollo;
+      - `QA_STATUS_NAMES = {"en qa", "qa"}` → En QA;
+      - el resto en curso → **otros** (visible).
+      - El desglose por asignado tiene En desarrollo, En QA, Otros, Total en curso y Finalizadas (período), con fila Total.
+    - **Personas:** nombre del catálogo si coincide `jira_account_id`; si no, `assignee_name`; si no, "Sin asignar" (como `_distribute`). Orden: cantidad descendente, luego nombre.
+    - **Resueltos por día (P4, aprobada):**
+      - Semana actual: lunes a viernes, más sábado y domingo solo si tienen resueltos.
+      - Mes actual: días hábiles hasta hoy, más fines de semana con resueltos.
+      - Año actual: una fila por semana ISO (su lunes) hasta la semana de hoy.
+    - Con truncado, las cifras de esa sección se marcan como incompletas.
+18. **Warroom desde los registros (etapa 13).** La cifra es el conteo de emergencias de `report.team.by_kind`. La lista sale de `records.list_records(..., kind=EMERGENCY)`: fecha, duración y descripción, hasta 50, con "y N más" si hay más. No depende de Jira.
+19. **Pantalla (etapas 13 y 14).** Todo va dentro de `#stats-results`, con piezas que ya existen (`c-card-grid`/`c-stat`, `section.c-card`, `c-card-header`, `tables.table`, `forms.alert`) y sin CSS nuevo. Orden por defecto, que se ajusta en la revisión visual:
+    - Tarjetas de registros (como hoy).
+    - Una segunda `c-card-grid` "Resumen de Jira" con 4 `c-stat`: Tickets resueltos, Historias finalizadas, Tickets desestimados y Tickets pendientes. La nota de pendientes es "10 en deploy · 2 en curso · 5 por hacer · 4 bloqueados · 4 otros".
+    - Etapa 13: Tickets resueltos por día, Tickets resueltos por persona y Warroom. Al final, "Fuente: Jira · tickets e historias con fecha de resolución entre el <dd/mm> y el <dd/mm/aaaa>", con los desestimados como enlaces a Jira (`browse_url`, `target="_blank"`, `rel="noopener noreferrer"`).
+    - Etapa 14: Historias finalizadas (Clave con enlace, Resumen, Épica, Asignado, Finalizada `dd/mm`) e Historias en curso (nota "6 En desarrollo · 12 En QA · N otros" y el desglose con fila Total en `th scope="row"`).
+    - Después, las tablas de registros y "Tickets de Jira por persona".
+    - El selector de persona no filtra el resumen de Jira. Los textos van en `ui_messages.py`. La plantilla no cuenta ni suma.
+20. **El contrato no cambia.** `PeriodSummary`, el JSON y los CSV no cambian. Sumarle el resumen es trabajo de la fase 2.
+
 ## Tandas
 
 | Tanda | Etapas | Por qué juntas |
@@ -104,6 +229,12 @@ Para quien usa la pantalla cambian el selector de período, el aspecto y que los
 | 4 | 5 | Va sola: pide prueba manual del filtro con HTMX en el navegador. 8 archivos y unas 350 líneas (incluye el selector de persona actualizado y la vuelta a "Todos"). |
 | 5 | 6 | Va sola: solo se puede juzgar con la etapa 4 aprobada (ninguna página usa `base.html` con Pico) y es un cambio de esqueleto. 6 archivos y unas 150 líneas. |
 | 6 | 7 | Va sola por tamaño: unas 1100 líneas, casi todas borradas; 7 archivos. |
+| 7 | 8 | Va sola: con la 9 pasaría de 8 archivos, y la 10 es un refactor que debe abrir su tanda. 6 archivos y unas 200 líneas. |
+| 8 | 9 | Va sola por tamaño: 7 archivos (configuración, `.env.example`, JQL, sus pruebas, `README.md` y `AGENTS.md`); unas 250 líneas. |
+| 9 | 10, 11 | La 10 es un refactor puro y va primera, sobre la base verificada; la 11 usa lo que extrae, con el diseño fijado en la decisión 16. 4 archivos y unas 450 líneas. |
+| 10 | 12 | Va sola: es crítica (las cifras centrales del resumen, mutación `T-11`). 3 archivos y unas 550 líneas. |
+| 11 | 13 | Va sola: pide revisión visual del usuario. 8 archivos y unas 450 líneas. |
+| 12 | 14 | Va sola: pide revisión visual del usuario y se juzga sobre la 13 aprobada (mismo bloque de la pantalla). 6 archivos y unas 250 líneas. |
 
 ## Etapas
 
@@ -303,7 +434,7 @@ Excede el tope de 8 archivos (son 10): uno es el CSS compilado, y `test_layout_w
 - Documentación al día: `AGENTS.md` describe Estadísticas en Tailwind y `README.md` dice que todas las pantallas usan `app.css`.
 
 ### Etapa 5 — Filtros de Estadísticas con HTMX
-**Estado:** ⬜ Pendiente
+**Estado:** 🔨 En implementación
 **Tanda:** 4
 
 **Qué vamos a hacer:** aplicamos la decisión 8: el formulario filtra con HTMX al cambiar cualquier selector y reemplaza `#stats-results`; el selector de persona pierde sus `hx-*` y se actualiza con las personas del nuevo período (`hx-select-oob`); una persona que ya no está en el período vuelve a "Todos" en lugar de `400`; Filtrar queda en `<noscript>`; `show_stats` deja de responder el parcial y se va `id="member-detail"`.
@@ -448,6 +579,375 @@ Excede las ~400 líneas (unas 1100), pero son borrados: 487 de `components.css`,
 - Ninguna prueba lee `components.css` ni enlaza Pico; la suite pasa.
 - Documentación al día: `README.md` ya no lista Pico y `AGENTS.md` no describe `pico.min.css` ni `components.css`.
 
+### Etapa 8 — Categoría del estado y épica de cada issue
+**Estado:** ⬜ Pendiente
+**Tanda:** 7
+
+**Qué vamos a hacer:** aplicamos la decisión 15. `SEARCH_FIELDS` suma `parent`. `JiraIssue` gana `status_category`, `epic_key` y `epic_summary`, con valores por defecto. `PAYLOAD_VERSION` pasa a 6. Nada cambia en pantalla.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/client.py` — campo `parent`, `EPIC_HIERARCHY_LEVEL` y parseo en `_parse_issue` (con `_mapping` y `_text`, tolerante a ausencias).
+- `src/radar_equipo/jira/incidents.py` — `PAYLOAD_VERSION = 6`.
+- `tests/jira_fakes.py` — `issue_json` acepta `status_category` y `parent`, con valores por defecto que no cambian las pruebas existentes.
+- `tests/unit/test_jira_client.py` — parseo de los campos nuevos.
+- `tests/integration/test_incidents.py` — snapshot v5 con la versión nueva.
+- `AGENTS.md`.
+
+**Documentación (R-09):**
+- `AGENTS.md`:
+  - "Jira": la búsqueda también pide `parent`, y de él solo se guarda la épica (nivel 1); la categoría del estado se guarda junto al nombre.
+  - "Dominio": `PAYLOAD_VERSION` vale 6 y qué agregó.
+- `README.md` — sin cambios de documentación: no cambia nada visible.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias (parseo con `httpx.MockTransport`) e integración con SQLite temporal (caché).
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - La búsqueda envía `parent` en `fields`, además de los campos de hoy.
+  - Issue con categoría de estado `indeterminate` y `parent` épica (`hierarchyLevel` 1, clave `LLT-10`, resumen "Pagos") → `status_category="indeterminate"`, `epic_key="LLT-10"`, `epic_summary="Pagos"`.
+  - `parent` que no es épica (nivel 0) → `epic_key` y `epic_summary` en `None`.
+  - Bordes → valores por defecto, sin error:
+    - estado sin categoría;
+    - sin `parent`;
+    - `parent` sin `fields` o sin tipo;
+    - `hierarchyLevel` no entero.
+  - Un JSON de `JiraIssue` sin los campos nuevos (snapshot v5) se valida con los valores por defecto.
+  - Caché: un snapshot v5 fresco se pide de nuevo a Jira; con Jira caído, el snapshot v5 se sirve como viejo con los campos nuevos vacíos.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/unit/test_jira_client.py tests/integration/test_incidents.py`.
+- Suite completa, `ruff`, `mypy` y `diff-cover`.
+
+**Lista para aprobar cuando:**
+- La búsqueda pide `parent` y `JiraIssue` trae los tres campos nuevos con sus valores por defecto. No se agregaron campos de tipo de issue.
+- La épica solo se llena con un `parent` de nivel 1.
+- `PAYLOAD_VERSION` es 6 y un snapshot v5 se lee sin error.
+- Ninguna prueba existente de Incidencias cambió de resultado.
+- Documentación al día: `AGENTS.md` describe los campos nuevos y la versión 6.
+
+### Etapa 9 — `JIRA_JQL_HISTORY` y JQL de resueltos y abiertos
+**Estado:** ⬜ Pendiente
+**Tanda:** 8
+
+**Qué vamos a hacer:** agregamos `JIRA_JQL_HISTORY` a `Settings` (decisión 13), con el mismo validador que `JIRA_JQL`, y `build_resolved_jql` y `build_open_jql` a `jira/jql.py` (decisión 14). Nadie las llama todavía.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/config.py` — campo `jira_jql_history` (alias `JIRA_JQL_HISTORY`); un solo validador para los dos campos de JQL; mensajes con el nombre de la variable.
+- `.env.example` — `# JIRA_JQL_HISTORY=project = LLT AND issuetype = Story` (comentada, con una línea que la explica).
+- `src/radar_equipo/jira/jql.py` — `build_resolved_jql`, `build_open_jql` y `RESOLVED_WINDOW_MARGIN = timedelta(days=1)`.
+- `tests/unit/test_config.py`, `tests/unit/test_jql.py`.
+- `README.md`, `AGENTS.md`.
+
+**Documentación (R-09):**
+- `README.md` — "Configuración": fila de `JIRA_JQL_HISTORY` (JQL base de las historias, sin `ORDER BY`, opcional, fuera del grupo de cuatro). "Jira": la app le agrega la cláusula de fechas igual que a `JIRA_JQL`.
+- `AGENTS.md`:
+  - "Configuración": `JIRA_JQL_HISTORY` es opcional y se valida igual que `JIRA_JQL`.
+  - "Jira": las bases de JQL son `JIRA_JQL` y `JIRA_JQL_HISTORY`, siempre entre paréntesis. `build_resolved_jql` y `build_open_jql` solo componen `build_filter_clause` y `build_final_jql`. La ventana de resueltos se ensancha un día por lado. `JIRA_PROJECT` sigue solo en `build_project_assignees_jql`.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias.
+- Crítica: no (sin interpolación nueva; ver la decisión 14).
+- Casos de prueba (se escriben primero):
+  - Configuración:
+    - `JIRA_JQL_HISTORY="project = LLT AND issuetype = Story"` → `settings.jira_jql_history` con ese texto.
+    - Sin la variable → `None`, y `jira_configured` no cambia.
+    - En blanco → error con "JIRA_JQL_HISTORY must not be blank".
+    - Con `order by` (en cualquier caso de letras) → error que nombra `JIRA_JQL_HISTORY`.
+    - Definida sin las otras cuatro variables → no es error.
+    - Los mensajes de `JIRA_JQL` no cambian (caracterización).
+  - `build_resolved_jql("project = LLT", 2026-11-09, 2026-11-13)` → `(project = LLT) AND resolutiondate >= "2026-11-08" AND resolutiondate < "2026-11-15" ORDER BY priority DESC, resolutiondate DESC`.
+  - `build_open_jql("project = OPS", "created")` es idéntica a la JQL que arma hoy `get_incidents` para `JiraFilter.OPEN`, y tiene la misma `cache_key`.
+  - Una base con `OR` (`a = 1 OR b = 2`) queda entre paréntesis en las dos.
+  - Errores:
+    - período al revés → `PeriodOrderError`;
+    - más de 731 días tras ensanchar → `PeriodTooLongError`;
+    - fin en 9999-12-30 o 9999-12-31, o inicio en 0001-01-01 → `InvalidPeriodError`;
+    - `date_field` fuera de la lista → `InvalidDateFieldError`.
+  - Borde: período de un día (2026-11-10) → `>= "2026-11-09"` y `< "2026-11-12"`.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/unit/test_config.py tests/unit/test_jql.py`.
+- Suite completa, `ruff`, `mypy` y `diff-cover`.
+
+**Lista para aprobar cuando:**
+- `JIRA_JQL_HISTORY` es opcional, se valida igual que `JIRA_JQL` con un solo validador y está en `.env.example`.
+- Las dos funciones devuelven exactamente esas JQL, componiendo las piezas existentes, y la de abiertos con `JIRA_JQL` coincide con el filtro `open` de Incidencias.
+- `JIRA_PROJECT` no entra en ninguna JQL nueva.
+- Documentación al día: `README.md` y `AGENTS.md` describen `JIRA_JQL_HISTORY` y las dos JQL.
+
+### Etapa 10 — Extraer el ciclo de caché de `get_incidents`
+**Estado:** ⬜ Pendiente
+**Tanda:** 9
+
+**Qué vamos a hacer:** refactor puro (decisión 16). Movemos de `get_incidents` a `_cached_payload(final_jql, label)` el ciclo "snapshot fresco → `/myself` + búsqueda → guardar, o servir viejo con aviso, o guardar el error". `get_incidents` lo llama y luego arma la vista. Sin cambio de comportamiento.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/incidents.py` — el método nuevo y `get_incidents` más corto.
+
+**Documentación (R-09):**
+- Sin cambios de documentación — refactor interno sin efecto visible; `AGENTS.md` describe la caché por su comportamiento.
+
+**Pruebas:**
+- TDD: no (refactor puro, `refactor(migrar-estadisticas-E10): 🔵 …`). La suite pasa antes y después.
+- Tipos exigidos: los existentes (`tests/integration/test_incidents.py`, `tests/web/test_incidents_web.py`, `tests/web/test_stats_*`).
+- Crítica: no.
+- Casos de prueba: no hay nuevos. Antes de tocar, el implementer confirma que existen pruebas de:
+  - snapshot fresco reutilizado;
+  - versión distinta pedida de nuevo;
+  - fallo con snapshot previo (dato viejo + aviso);
+  - fallo sin snapshot (error guardado);
+  - éxito que nunca se pisa con un error;
+  - `/myself` solo al pedir datos frescos;
+  - `_prune`.
+  Si falta alguna, va antes en un commit `test(...)` de caracterización.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- Suite completa en la base de la tanda y en `HEAD`: mismas pruebas, todas verdes.
+- `ruff` y `mypy`.
+
+**Lista para aprobar cuando:**
+- `get_incidents` delega el ciclo de caché en `_cached_payload` y ninguna prueba cambió.
+- El diff no cambia constantes, mensajes ni el orden de las llamadas a Jira.
+
+### Etapa 11 — Issues del resumen con caché
+**Estado:** ⬜ Pendiente
+**Tanda:** 9
+
+**Qué vamos a hacer:** agregamos `IncidentService.get_summary_issues(date_from, date_to) -> SummaryIssues` (decisión 16). Reúne cuatro secciones (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`) con `_cached_payload`. Cada sección trae:
+- su estado: `ok`, `not_configured` o `error`;
+- sus issues;
+- `fetched_at`, `stale` y `truncated`;
+- sus avisos y su error.
+
+Sin `JIRA_JQL_HISTORY`, las secciones de historias quedan en `not_configured` con el motivo `SummaryReason.NO_HISTORY_JQL` y no se busca nada. Sin Jira configurado, las cuatro quedan en `not_configured` con el motivo de Jira.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/incidents.py` — `SummaryIssues`, `SummarySection`, `SummaryReason` y el método nuevo.
+- `tests/jira_fakes.py` — `FakeJira` responde según un fragmento de la JQL (por ejemplo `search_by_jql: dict[str, Any]`), sin cambiar su comportamiento por defecto.
+- `tests/integration/test_summary_issues.py` — nuevo.
+- `AGENTS.md`.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Dominio"/"Jira":
+  - `get_summary_issues` usa la misma caché, TTL y `fetch` que Incidencias, y la sección de tickets abiertos comparte snapshot con el filtro `open`;
+  - no depende del filtro de Jira;
+  - sin `JIRA_JQL_HISTORY`, las historias no consultan Jira.
+- `README.md` — sin cambios de documentación: todavía no hay nada visible.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: integración con SQLite temporal y `httpx.MockTransport` (`FakeJira`).
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - Con `JIRA_JQL` y `JIRA_JQL_HISTORY` y el período 2026-11-09 a 2026-11-13: cuatro búsquedas con las JQL exactas de la etapa 9 (dos por base), cada sección con sus issues y `status=ok`.
+  - Caché compartida: tras `get_incidents(JiraFilter.OPEN)`, `get_summary_issues` hace solo tres búsquedas y `tickets_open` trae los mismos issues. Al revés, tras `get_summary_issues`, `get_incidents(OPEN)` no busca, y `comment_unseen` sigue calculándose con `viewer_account_id`.
+  - Segunda llamada dentro del TTL → ninguna búsqueda; con otro período → solo las dos de resueltos.
+  - Sin `JIRA_JQL_HISTORY` → dos búsquedas (solo tickets) y las historias en `not_configured` con `NO_HISTORY_JQL`.
+  - Sin Jira configurado → las cuatro en `not_configured` y ninguna búsqueda.
+  - Jira caído:
+    - con snapshots previos → secciones `stale` con el aviso de dato viejo;
+    - sin snapshots → `error` con `failure_message`;
+    - una sección falla (`500`) y las otras no → solo esa en `error`.
+  - Truncado (más de `MAX_PAGES` páginas) → `truncated=True` y su aviso en esa sección.
+  - Las claves de caché de las cuatro JQL son distintas entre sí (salvo `tickets_open` con el filtro `open`).
+  - `test_incidents.py` pasa sin cambios.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/integration/test_summary_issues.py tests/integration/test_incidents.py`.
+- Suite completa, `ruff`, `mypy` y `diff-cover`.
+
+**Lista para aprobar cuando:**
+- `get_summary_issues` hace como máximo cuatro búsquedas (tres si el filtro `open` está en caché), usa la caché compartida y el mismo `fetch` que Incidencias.
+- Cada sección informa su estado, avisos y error por separado.
+- Sin `JIRA_JQL_HISTORY` no se consultan historias.
+- Documentación al día: `AGENTS.md` describe `get_summary_issues`.
+
+### Etapa 12 — Resumen de Jira: clasificación y cifras
+**Estado:** ⬜ Pendiente
+**Tanda:** 10
+
+**Qué vamos a hacer:** creamos `jira/team_summary.py` con `build_team_summary(issues, date_from, date_to, today, people) -> TeamSummary` y las listas cerradas de la decisión 17 (revisables). Son funciones puras, sin base ni Jira.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/team_summary.py` — nuevo: modelos (`TeamSummary`, `PendingCounts`, `DayCount`, `PersonCount`, `StoryRow`, `StoryProgressRow`), listas y reglas.
+- `tests/unit/test_team_summary.py` — nuevo.
+- `AGENTS.md`.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Dominio":
+  - ticket o historia según la JQL de origen;
+  - qué es desestimado, resuelto/finalizada, pendiente (con sus grupos y "otros") e historia en curso (con "otros");
+  - que las listas son cerradas, se comparan con `strip`/`casefold` y son revisables;
+  - días en hora de Santiago y la regla por período.
+- `README.md` — sin cambios de documentación: la pantalla llega en la etapa 13.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias y mutación (`mutmut` sobre `team_summary.py`, copia en el scratchpad, `PY-07`).
+- Crítica: sí (cifras centrales que el líder reporta; umbral 70 %).
+- Casos de prueba (se escriben primero):
+  - **Resueltos:** 3 tickets resueltos el lunes, el martes y el viernes de la semana del 2026-11-09 (reloj en el viernes 13) → `resolved_count=3`; por día `[lun 9: 1, mar 10: 1, mié 11: 0, jue 12: 0, vie 13: 1]`.
+  - **Zona horaria:** "2026-11-14T01:30:00.000+0000" cuenta el viernes 13 (22:30 en Santiago); "2026-11-09T02:00:00.000+0000" (domingo 8 en Santiago) queda fuera.
+  - **Desestimado:** ticket resuelto con estado " Desestimado " o "RECHAZADO" → en `dismissed`; no suma a resueltos, ni por día ni por persona. Una historia desestimada no cuenta como finalizada.
+  - **Historias finalizadas:** una historia resuelta en el período con épica aparece con clave, resumen, épica, asignado y fecha. Si está fuera del período (por el margen de la JQL) no aparece. Sin épica → `None`.
+  - **Origen:** un issue de `stories_resolved` cuenta como historia y uno de `tickets_resolved` como ticket, sin mirar su tipo.
+  - **Pendientes:**
+    - "En Deploy" → deploy; "Bloqueado" → bloqueado;
+    - otro estado con categoría `indeterminate` → en curso; con `new` → por hacer; con categoría vacía → otros;
+    - `pending_total` es la suma;
+    - un estado de deploy con categoría `new` sigue siendo deploy (gana el nombre).
+  - **Historias en curso:** 2 "En desarrollo", 3 "En QA" y 1 en otro estado `indeterminate`, de dos asignados, más una abierta `new` (no cuenta) → `in_progress_total=6` con `other=1`. Las filas por asignado traen desarrollo, QA, otros, total y finalizadas del período, y la fila Total trae las sumas.
+  - **Personas:** del catálogo → nombre del catálogo; fuera del catálogo → nombre de Jira; sin asignado → "Sin asignar". Orden por cantidad descendente, luego nombre.
+  - **Por día (P4):**
+    - semana con un resuelto el sábado → aparece el sábado, no el domingo;
+    - mes actual con reloj en 2026-11-20 → hábiles del 3 al 20, más los fines de semana con resueltos;
+    - año actual → una fila por semana ISO hasta la de hoy, con la suma de la semana.
+  - **Bordes:**
+    - sin issues → cifras en 0, listas vacías y los días hábiles del período en 0;
+    - `tickets_resolved` en error → cifras de resueltos `None` con el error, pendientes igual;
+    - historias `not_configured` → parte de historias `None` con su motivo;
+    - sección truncada → `incomplete=True` en esa parte.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/unit/test_team_summary.py`.
+- `mutmut` sobre una copia de `team_summary.py` con su prueba unitaria como runner; puntaje ≥ 70 % y sin restos en el repo.
+- Suite completa, `ruff`, `mypy` y `diff-cover`.
+
+**Lista para aprobar cuando:**
+- Cada cifra de la decisión 17 sale de `build_team_summary` y coincide con los casos de prueba.
+- Las listas de nombres son constantes de módulo cerradas con los valores de la decisión 17. Lo no reconocido cae en "otros".
+- Los días se calculan en hora de Santiago y el total de resueltos es la suma por día.
+- Mutación ≥ 70 % sobre `team_summary.py`.
+- Documentación al día: `AGENTS.md` describe las reglas del resumen.
+
+### Etapa 13 — Pantalla: cifras de Jira, resueltos, Warroom y fuente
+**Estado:** ⬜ Pendiente
+**Tanda:** 11
+
+**Qué vamos a hacer:** `show_stats` llama a `get_summary_issues` y a `build_team_summary` con el período elegido, y pasa al contexto `team_summary`, el Warroom (decisión 18) y las fechas ya formateadas. Dentro de `#stats-results`, `stats.html` suma:
+- la grilla "Resumen de Jira";
+- Tickets resueltos por día y Tickets resueltos por persona;
+- Warroom;
+- la línea "Fuente" con los desestimados (decisión 19).
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/routes_stats.py` — contexto nuevo y formato de fechas.
+- `src/radar_equipo/web/ui_messages.py` — textos nuevos:
+  - tarjetas, encabezados y la nota de pendientes (con "otros");
+  - "Fuente…" y "Sin asignar";
+  - `STORIES_NOT_CONFIGURED_TEXT`;
+  - "Datos al momento de la consulta".
+- `src/radar_equipo/web/templates/stats.html` — secciones nuevas.
+- `src/radar_equipo/web/static/app.css` — recompilado.
+- `tests/web/test_stats_team_summary_web.py` — nuevo.
+- `tests/web/test_template_classes.py` — páginas renderizadas con el resumen.
+- `AGENTS.md`, `README.md`.
+
+**Documentación (R-09):**
+- `README.md`:
+  - "Uso", Estadísticas: qué muestra el resumen de Jira; que los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; que pendientes y en curso son una foto del momento; que Warroom sale de las emergencias registradas; que lo no reconocido aparece como "otros".
+  - "Configuración": la fila de `JIRA_JQL` dice que también alimenta Estadísticas.
+- `AGENTS.md` — "Interfaz", viñeta de Estadísticas: la grilla y las tarjetas nuevas, de dónde sale cada dato, que la plantilla no cuenta ni suma y que el selector de persona no filtra el resumen.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: componente y funcionales (`TestClient` con `FakeJira` respondiendo por JQL y reloj fijo).
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - `period=current_week` con reloj en 2026-11-13 → la grilla tiene 4 `article.c-card.c-stat`: 3 tickets resueltos, 1 historia finalizada, 1 desestimado y los pendientes con la nota "… · N otros".
+  - Por día: tabla dibujada por la macro, con una fila por día según la regla de la semana. Por persona: filas ordenadas por cantidad.
+  - Warroom:
+    - con 2 emergencias en el período, la tarjeta dice 2 y lista fecha, duración y descripción;
+    - con 0, "Sin datos";
+    - se ve también sin Jira.
+  - Fuente: el texto con las fechas `dd/mm` y `dd/mm/aaaa`, y cada desestimado como enlace a `<base>/browse/<clave>` con `target="_blank"` y `rel="noopener noreferrer"`.
+  - Sin `JIRA_JQL_HISTORY`:
+    - la tarjeta "Historias finalizadas" muestra `STORIES_NOT_CONFIGURED_TEXT` sin cifra;
+    - no hay búsquedas de historias;
+    - lo de tickets se ve igual.
+  - Estados de Jira:
+    - sin Jira → "Jira no está configurado." en el bloque;
+    - Jira caído sin snapshot → `forms.alert("danger")` con el texto de `connection.error_text`;
+    - snapshot viejo o truncado → `forms.alert("warning")`.
+  - Con filtro de Jira `open`, la carga en frío hace 4 búsquedas en total; con `week`, 5.
+  - Con `HX-Request` y otra persona dentro del TTL → mismo resumen y ninguna búsqueda.
+  - Escapado: un resumen o un nombre con `<script>` sale escapado.
+  - En `test_template_classes.py`, la página con resumen, sin `JIRA_JQL_HISTORY` y con Jira caído no tiene clases prohibidas, y sus clases `c-*` existen en el compilado.
+  - Siguen pasando: tarjetas y tablas de registros, "Tickets de Jira por persona" con su filtro, CSV y JSON (el JSON no cambia).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/web/test_stats_team_summary_web.py tests/web/test_stats_web.py tests/web/test_stats_summary_web.py tests/web/test_template_classes.py tests/unit/test_build_css.py`.
+- Suite completa, `ruff`, `mypy` y `diff-cover`.
+- Manual (usuario):
+  - con Jira real, `JIRA_JQL` y `JIRA_JQL_HISTORY`, comparar con su resumen del 9 al 13 de noviembre de 2026 (tarjetas, por día y por persona);
+  - revisar qué cae en "otros" para ajustar las listas;
+  - mirar escritorio y 375 px, en claro y oscuro.
+
+**Lista para aprobar cuando:**
+- `/stats` muestra, dentro de `#stats-results`, la grilla de Jira, resueltos por día y por persona, Warroom y la fuente con desestimados.
+- Las cifras salen de `build_team_summary` y de `report.team.by_kind`; la plantilla no cuenta ni suma.
+- Sin `JIRA_JQL_HISTORY` o sin Jira, la pantalla funciona y lo dice; los fallos se muestran como alertas.
+- El JSON y su contrato no cambiaron.
+- El usuario confirma que las cifras coinciden con su resumen manual (o explica la diferencia y qué ajustar en las listas).
+- Documentación al día: `README.md` y `AGENTS.md` describen el resumen de Jira.
+
+### Etapa 14 — Pantalla: historias finalizadas y en curso
+**Estado:** ⬜ Pendiente
+**Tanda:** 12
+
+**Qué vamos a hacer:** sumamos a `stats.html` las dos tarjetas de historias (decisión 19):
+- Historias finalizadas: Clave con enlace, Resumen, Épica, Asignado y Finalizada.
+- Historias en curso: la nota con En desarrollo, En QA y otros, y el desglose por asignado con fila Total.
+
+Los datos ya vienen en `team_summary` desde la etapa 13.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/templates/stats.html` — las dos tarjetas.
+- `src/radar_equipo/web/ui_messages.py` — encabezados y nota.
+- `src/radar_equipo/web/static/app.css` — recompilado.
+- `tests/web/test_stats_team_summary_web.py` — casos nuevos.
+- `AGENTS.md`, `README.md`.
+
+**Documentación (R-09):**
+- `README.md` — "Uso", Estadísticas: las dos tablas de historias.
+- `AGENTS.md` — "Interfaz", viñeta de Estadísticas: las dos tarjetas y la fila Total en `th scope="row"`.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: componente.
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - Historias finalizadas:
+    - una fila por historia, con la clave como enlace seguro a Jira, el resumen, la épica (o `EMPTY_CELL_TEXT`), el asignado y la fecha `dd/mm`;
+    - sin historias, "Sin datos" y ninguna tabla.
+  - Historias en curso:
+    - la nota "N En desarrollo · M En QA · K otros";
+    - una fila por asignado, y la última con `th scope="row"` "Total" y las sumas que trae `team_summary` (la plantilla no suma);
+    - encabezados: Asignado, En desarrollo, En QA, Otros, Total en curso, Finalizadas (período).
+  - Escapado de resumen, épica y asignado; las dos tablas por `tables.table`.
+  - `stories_open` en error → la tarjeta de en curso muestra la alerta y la de finalizadas sigue.
+  - Sin `JIRA_JQL_HISTORY` → las dos tarjetas muestran `STORIES_NOT_CONFIGURED_TEXT`.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/web/test_stats_team_summary_web.py tests/web/test_template_classes.py tests/unit/test_build_css.py`.
+- Suite completa, `ruff` y `mypy`.
+- Manual (usuario): comparar con su resumen semanal (lista de finalizadas y desglose); escritorio y 375 px.
+
+**Lista para aprobar cuando:**
+- Las dos tarjetas muestran lo de la decisión 19 con los datos de `team_summary`, sin cálculos en la plantilla.
+- La fila Total es un `th scope="row"`, "otros" está visible y las tablas usan la macro.
+- El usuario confirma la revisión visual.
+- Documentación al día: `README.md` y `AGENTS.md` describen las tablas de historias.
+
 ## Riesgos y cosas a vigilar
 
 - **Cambio del período por defecto.** Pasa de "últimos 30 días" a "Mes actual": los primeros días del mes la pantalla muestra pocas cifras. Lo dice el README y es lo pedido.
@@ -457,6 +957,13 @@ Excede las ~400 líneas (unas 1100), pero son borrados: 487 de `components.css`,
 - **Guardia `PICO_CLASSES`.** Sigue sirviendo para que nadie vuelva a escribir `grid`, `error` o `inactive`; no se borra en la etapa 7.
 - **Tamaño de las etapas 1 y 4.** Pasan el tope de archivos; en la 4 los revisores pueden concentrarse en `stats.html`, `stats_member.html` y las dos pruebas de Estadísticas.
 - **Chrome sin interfaz no disponible.** Si falta, el implementer lo dice y la revisión visual del usuario queda como única evidencia; el revisor baja la confianza.
+- **Nombres de estados del Jira del usuario (listas revisables).** P2 y P3 no tienen respuesta: si las listas no coinciden con los estados reales, deploy, bloqueado, En desarrollo y En QA quedan cortos y lo demás cae en "otros" o en la categoría. Mitigación: "otros" siempre visible, comparación manual con su resumen en las etapas 13 y 14 y ajuste de las constantes en un commit `revisión <k>`.
+- **Zona horaria de `resolutiondate`.** Jira usa la zona del usuario del token en la JQL. La ventana ensanchada un día y el recorte por día de Santiago en el dominio lo cubren; una prueba fija los dos casos de borde.
+- **Tamaño de las búsquedas de abiertos.** Si `JIRA_JQL` o `JIRA_JQL_HISTORY` devuelven más de `MAX_TICKETS` (2 000) abiertos, se marcan incompletos con aviso. A la escala del equipo (cientos) no ocurre.
+- **Snapshot compartido con Incidencias.** `tickets_open` usa la misma JQL que el filtro `open`; por eso las cuatro secciones usan el mismo `fetch` con `/myself`, o Incidencias leería un snapshot sin `viewer_account_id` y perdería la insignia "Último". Lo cubre una prueba de la etapa 11.
+- **Claves de caché.** Con dos bases suben a unas 15 de 20 (`MAX_CACHED_KEYS`); si se acercan al tope, `_prune` borra las menos usadas y solo cuesta una búsqueda más.
+- **Carga en frío más lenta.** Hasta 5 búsquedas en la primera carga (4 con el filtro `open`); después, caché. Precalentar queda fuera de alcance.
+- **Épicas en proyectos con "Epic Link" antiguo.** Si las historias no usan `parent` para la épica, la columna sale vacía. Lo detecta la revisión manual de la etapa 14; el arreglo sería un campo personalizado, fuera de alcance.
 
 ## Fuera de alcance
 
@@ -467,6 +974,11 @@ Excede las ~400 líneas (unas 1100), pero son borrados: 487 de `components.css`,
 - Gráficos en Estadísticas.
 - Reescribir los comentarios de `styles/app.css` que nombran los selectores "de Pico".
 - Cambiar el `responseHandling` global de htmx.
+- Del resumen manual: el párrafo narrativo y la agrupación por tema (fase 2), los hitos "Agentes en marcha blanca" y "Vacaciones", y los colores.
+- Sumar el resumen de Jira a `PeriodSummary`, al JSON o a los CSV (fase 2, con su arquitectura).
+- Usar `JIRA_PROJECT` o el tipo de issue para el resumen (lo deciden `JIRA_JQL` y `JIRA_JQL_HISTORY`).
+- Configurar las listas de estados por variable de entorno (son constantes de código).
+- Precalentar la caché de Jira o consultar Jira al arrancar.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
