@@ -173,7 +173,9 @@ def test_jira_is_queried_once_per_page_load(
     assert len(fake_jira.jqls()) == 1
 
 
-def test_htmx_person_partial_has_no_cards(new_jira_client: JiraClientFactory, session: Session):
+def test_htmx_request_with_person_shows_the_four_cards(
+    new_jira_client: JiraClientFactory, session: Session
+):
     create_totals_case(session)
     person_id = catalog.list_people(session)[0].id
 
@@ -182,7 +184,7 @@ def test_htmx_person_partial_has_no_cards(new_jira_client: JiraClientFactory, se
     )
 
     assert response.status_code == OK_STATUS
-    assert "<article" not in response.text
+    assert len(cards(response.text)) == CARD_COUNT
 
 
 def test_invalid_period_page_has_no_cards(new_jira_client: JiraClientFactory):

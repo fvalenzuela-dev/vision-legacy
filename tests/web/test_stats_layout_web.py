@@ -255,7 +255,12 @@ def test_inactive_member_row_is_muted_and_active_rows_have_no_class(
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
-    members = results_of(response.text).by_id("member-detail")
+    sections = results_of(response.text).find_all("section", "c-card")
+    members = next(
+        section
+        for section in sections
+        if section.attrs["aria-labelledby"] == "stats-members-heading"
+    )
     rows = {row.find_all("td")[0].full_text(): row for row in members.find_all("tr")[1:]}
     assert rows["Beto"].classes() == ["text-muted"]
     assert rows["Ana"].attrs == {}

@@ -81,6 +81,13 @@ def read_csv(response: httpx.Response) -> list[list[str]]:
     return list(csv.reader(io.StringIO(response.text.removeprefix("﻿")), delimiter=";"))
 
 
+def members_section(html: str) -> str:
+    """Return the HTML of the members card of the stats page."""
+    marker = 'aria-labelledby="stats-members-heading"'
+    assert marker in html, "the response is not the full stats page"
+    return html.split(marker)[1].split("</section>")[0]
+
+
 def add_record(session: Session, person_ids: list[int], **overrides: object) -> records.Record:
     """Create a record for the given people with optional field overrides."""
     values: dict[str, object] = {
@@ -201,7 +208,7 @@ def test_stats_page_shows_every_table_with_decimal_comma_percentages(
     ):
         assert text in response.text
     assert "85.7" not in response.text
-    assert 'id="member-detail"' in response.text
+    assert 'id="member-detail"' not in response.text
     assert "/stats/export.csv?section=by_kind&amp;period=current_month" in response.text
 
 
@@ -303,33 +310,47 @@ def test_stats_ignores_the_removed_from_and_to_parameters(new_client: ClientFact
     assert 'name="to"' not in with_period.text
 
 
-def test_stats_rejects_person_filters_that_are_not_valid(
+@pytest.mark.parametrize("person_id", ["abc", "1.5"])
+@pytest.mark.parametrize("headers", [{}, HTMX_HEADERS], ids=["page", "htmx"])
+def test_stats_rejects_person_ids_that_are_not_integers(
+    new_client: ClientFactory, people: dict[str, int], person_id: str, headers: dict[str, str]
+):
+    response = client_at_now(new_client).get(
+        STATS_PATH, params={**PERIOD, "person_id": person_id}, headers=headers
+    )
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert INVALID_PERSON_TEXT in response.text
+
+
+def test_stats_person_that_does_not_exist_falls_back_to_everyone(
     new_client: ClientFactory, people: dict[str, int]
 ):
-    client = client_at_now(new_client)
+    response = client_at_now(new_client).get(
+        STATS_PATH, params={**PERIOD, "person_id": MISSING_PERSON_ID}
+    )
 
-    not_a_number = client.get(STATS_PATH, params={**PERIOD, "person_id": "abc"})
-    missing = client.get(STATS_PATH, params={**PERIOD, "person_id": MISSING_PERSON_ID})
-
-    assert not_a_number.status_code == BAD_REQUEST_STATUS
-    assert missing.status_code == BAD_REQUEST_STATUS
-    assert INVALID_PERSON_TEXT in not_a_number.text
-    assert INVALID_PERSON_TEXT in missing.text
+    assert response.status_code == OK_STATUS
+    assert INVALID_PERSON_TEXT not in response.text
+    assert all(name in members_section(response.text) for name in people)
 
 
-def test_htmx_request_with_person_returns_only_that_members_partial(
+def test_htmx_request_with_person_returns_the_full_page_with_only_that_member(
     new_client: ClientFactory, people: dict[str, int]
 ):
     params = {**PERIOD, "person_id": str(people["Eva"])}
 
     response = client_at_now(new_client).get(STATS_PATH, params=params, headers=HTMX_HEADERS)
 
+    members = members_section(response.text)
     assert response.status_code == OK_STATUS
-    assert "<html" not in response.text
-    assert "Eva" in response.text
-    assert "Ana" not in response.text
-    assert "Luis" not in response.text
-    assert "30 min (33,3 %)" in response.text
+    assert "<html" in response.text
+    assert "<h1>Estadísticas</h1>" in response.text
+    assert response.text.count('id="stats-results"') == 1
+    assert "Eva" in members
+    assert "Ana" not in members
+    assert "Luis" not in members
+    assert "30 min (33,3 %)" in members
 
 
 def test_htmx_request_with_blank_person_returns_every_member(
@@ -339,8 +360,8 @@ def test_htmx_request_with_blank_person_returns_every_member(
 
     response = client_at_now(new_client).get(STATS_PATH, params=params, headers=HTMX_HEADERS)
 
-    assert "<html" not in response.text
-    assert all(name in response.text for name in people)
+    assert "<html" in response.text
+    assert all(name in members_section(response.text) for name in people)
 
 
 def test_htmx_request_without_person_returns_the_full_page(
@@ -359,11 +380,89 @@ def test_page_with_person_shows_only_that_member_but_lists_everyone_in_the_selec
     response = client_at_now(new_client).get(STATS_PATH, params=params)
 
     assert response.status_code == OK_STATUS
-    detail = response.text.split('id="member-detail"')[1].split("</section>")[0]
+    detail = members_section(response.text)
     assert "Luis" in detail
     assert "Ana" not in detail
     assert f'<option value="{people["Ana"]}"' in response.text
     assert f'<option value="{people["Luis"]}" selected' in response.text
+
+
+@pytest.fixture
+def october_inactive(session: Session, people: dict[str, int]) -> int:
+    """Create an inactive person whose only record is in October 2026."""
+    person_id = catalog.create_person(session, "Zoe").id
+    add_record(session, [person_id], date=dt.date(2026, 10, 5))
+    catalog.deactivate_person(session, person_id)
+    return person_id
+
+
+def person_select_options(html: str) -> list[tuple[str, bool]]:
+    """Return the (value, selected) pairs of the person select of the filter."""
+    return [
+        (option["attrs"]["value"], "selected" in option["attrs"])
+        for option in parse_elements(html, "option")
+        if option["parent"][1].get("name") == "person_id"
+    ]
+
+
+@pytest.mark.parametrize("headers", [{}, HTMX_HEADERS], ids=["page", "htmx"])
+def test_person_outside_the_period_falls_back_to_everyone(
+    new_client: ClientFactory, people: dict[str, int], october_inactive: int, headers: dict
+):
+    params = {**PERIOD, "person_id": str(october_inactive)}
+
+    response = client_at_now(new_client).get(STATS_PATH, params=params, headers=headers)
+
+    options = person_select_options(response.text)
+    assert response.status_code == OK_STATUS
+    assert all(name in members_section(response.text) for name in people)
+    assert "c-alert--danger" not in response.text
+    assert ("", True) in options
+    assert str(october_inactive) not in [value for value, _ in options]
+    assert [value for value, selected in options if selected] == [""]
+
+
+@pytest.mark.parametrize(("period", "listed"), [("current_year", True), ("current_week", False)])
+def test_period_change_updates_the_people_of_the_person_select(
+    new_client: ClientFactory,
+    people: dict[str, int],
+    october_inactive: int,
+    period: str,
+    listed: bool,
+):
+    response = client_at_now(new_client).get(
+        STATS_PATH, params={"period": period}, headers=HTMX_HEADERS
+    )
+
+    values = [value for value, _ in person_select_options(response.text)]
+    assert (str(october_inactive) in values) is listed
+
+
+def test_htmx_person_inside_the_period_is_selected_and_alone_in_the_table(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    params = {**PERIOD, "person_id": str(people["Eva"])}
+
+    response = client_at_now(new_client).get(STATS_PATH, params=params, headers=HTMX_HEADERS)
+
+    selected = [value for value, chosen in person_select_options(response.text) if chosen]
+    members = members_section(response.text)
+    assert selected == [str(people["Eva"])]
+    assert "Eva" in members
+    assert "Ana" not in members
+
+
+def test_stats_page_has_a_single_results_container_and_no_member_detail(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    assert response.text.count('id="stats-results"') == 1
+    assert "member-detail" not in response.text
+
+
+def test_routes_stats_has_no_member_partial_template():
+    assert not hasattr(routes_stats, "MEMBER_TEMPLATE")
 
 
 def test_menu_links_to_the_stats_screen(new_client: ClientFactory):
@@ -458,8 +557,7 @@ def test_export_rejects_periods_that_are_not_offered(new_client: ClientFactory, 
 def test_stats_without_people_says_there_is_no_data(new_client: ClientFactory):
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
-    detail = response.text.split('id="member-detail"')[1].split("</section>")[0]
-    assert "Sin datos en el período." in detail
+    assert "Sin datos en el período." in members_section(response.text)
 
 
 def get_without_server_error(
@@ -497,12 +595,17 @@ def test_ui_messages_dropped_the_date_texts_and_routes_the_default_range():
 
 
 FILTER_NAMES = ["period", "person_id", "jira_filter"]
-PERSON_HTMX_ATTRIBUTES = {
+FORM_HTMX_ATTRIBUTES = {
     "hx-get": "/stats",
     "hx-trigger": "change",
-    "hx-target": "#member-detail",
-    "hx-include": "closest form",
+    "hx-target": "#stats-results",
+    "hx-select": "#stats-results",
+    "hx-swap": "outerHTML",
+    "hx-push-url": "true",
+    "hx-select-oob": "#stats-person-filter",
 }
+PERSON_SELECT_ID = "stats-person-filter"
+FILTER_NAMES_SORTED = sorted(FILTER_NAMES)
 
 
 def stats_filter_form(html: str) -> dict:
@@ -564,19 +667,39 @@ def test_stats_filter_labels_are_fields_inside_one_toolbar_row(
     assert sorted(names) == sorted(FILTER_NAMES)
 
 
-def test_stats_person_select_keeps_its_four_htmx_attributes(
+def test_stats_form_filters_with_htmx_outside_the_results(
+    new_client: ClientFactory, people: dict[str, int]
+):
+    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
+
+    form = stats_filter_form(response.text)
+    results = parse_elements(response.text, "div")
+    assert form["attrs"]["method"] == "get"
+    assert form["attrs"]["action"] == STATS_PATH
+    for name, value in FORM_HTMX_ATTRIBUTES.items():
+        assert form["attrs"].get(name) == value
+    assert not any(attrs.get("id") == "stats-results" for _, attrs in form["ancestors"]), (
+        "the form must not be inside the results"
+    )
+    assert any(div["attrs"].get("id") == "stats-results" for div in results)
+
+
+def test_stats_person_select_has_an_id_and_no_htmx_attributes(
     new_client: ClientFactory, people: dict[str, int]
 ):
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
     select = next(c for c in filter_controls(response.text) if c["attrs"]["name"] == "person_id")
-    for name, value in PERSON_HTMX_ATTRIBUTES.items():
-        assert select["attrs"].get(name) == value
+    assert select["attrs"]["id"] == PERSON_SELECT_ID
+    assert [name for name in select["attrs"] if name.startswith("hx-")] == []
+    assert not any(attrs.get("id") == "stats-results" for _, attrs in select["ancestors"]), (
+        "the select must not be inside the results"
+    )
     assert select["parent"][0] == "label"
     assert has_class(select["parent"][1], "c-field")
 
 
-def test_stats_filter_button_sits_inside_the_actions_of_the_same_row(
+def test_stats_filter_button_sits_inside_noscript_in_the_actions_of_the_same_row(
     new_client: ClientFactory, people: dict[str, int]
 ):
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
@@ -588,8 +711,8 @@ def test_stats_filter_button_sits_inside_the_actions_of_the_same_row(
     assert has_class(buttons[0]["attrs"], "c-btn--primary")
     assert buttons[0]["parent"][0] == "div"
     assert has_class(buttons[0]["parent"][1], "c-actions")
-    row_attrs = buttons[0]["ancestors"][-2][1]
-    assert has_class(row_attrs, "c-row--toolbar")
+    assert buttons[0]["ancestors"][-2][0] == "noscript"
+    assert has_class(buttons[0]["ancestors"][-3][1], "c-row--toolbar")
 
 
 def test_stats_filter_marks_the_selected_person_and_jira_filter(
@@ -613,16 +736,30 @@ def test_stats_filter_marks_the_selected_person_and_jira_filter(
     assert has_class(stats_filter_form(response.text)["attrs"], "c-form")
 
 
-def test_stats_filter_without_a_report_has_no_person_select_but_keeps_the_rest(
+def test_stats_filter_without_a_report_has_the_person_select_with_only_everyone(
     new_client: ClientFactory,
 ):
     response = client_at_now(new_client).get(STATS_PATH, params={"period": "all"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     names = [control["attrs"]["name"] for control in filter_controls(response.text)]
-    assert sorted(names) == ["jira_filter", "period"]
+    assert sorted(names) == FILTER_NAMES_SORTED
     assert has_class(stats_filter_form(response.text)["attrs"], "c-form")
-    assert "person_id" not in response.text
+    assert person_select_options(response.text) == [("", True)]
+
+
+def test_stats_filter_without_a_report_keeps_the_htmx_attributes_with_htmx(
+    new_client: ClientFactory,
+):
+    response = client_at_now(new_client).get(
+        STATS_PATH, params={"period": "all"}, headers=HTMX_HEADERS
+    )
+
+    form = stats_filter_form(response.text)
+    assert response.status_code == BAD_REQUEST_STATUS
+    for name, value in FORM_HTMX_ATTRIBUTES.items():
+        assert form["attrs"].get(name) == value
+    assert person_select_options(response.text) == [("", True)]
 
 
 def test_stats_filter_escapes_the_invalid_period_value(new_client: ClientFactory):

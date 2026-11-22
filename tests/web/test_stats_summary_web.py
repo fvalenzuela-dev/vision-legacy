@@ -256,19 +256,21 @@ def test_stats_page_works_with_jira_down(new_jira_client: JiraClientFactory, fak
     assert UNAVAILABLE_TEXT in response.text
 
 
-def test_member_partial_does_not_query_jira(
+def test_changing_person_with_htmx_queries_jira_once_within_the_ttl(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
     create_team(session)
-    person_id = catalog.list_people(session)[0].id
+    first, second = (person.id for person in catalog.list_people(session)[:2])
+    client = new_jira_client()
 
-    response = new_jira_client().get(
-        STATS_PATH, params={**PERIOD, "person_id": str(person_id)}, headers=HTMX_HEADERS
-    )
+    responses = [
+        client.get(STATS_PATH, params={**PERIOD, "person_id": str(person)}, headers=HTMX_HEADERS)
+        for person in (first, second)
+    ]
 
-    assert response.status_code == OK_STATUS
-    assert TICKETS_HEADING not in response.text
-    assert fake_jira.requests == []
+    assert [response.status_code for response in responses] == [OK_STATUS, OK_STATUS]
+    assert all(TICKETS_HEADING in response.text for response in responses)
+    assert len(fake_jira.requests) == 1
 
 
 STATS_FILTER_VALUES = ["open", "week", "month", "year", "range"]
