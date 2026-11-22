@@ -161,7 +161,7 @@ def test_page_head_loads_nothing_from_the_internet(new_client, path):
 def test_error_page_keeps_alert_message_with_pico_loaded(new_client):
     client = new_client()
 
-    response = client.get("/stats?from=no-es-fecha")
+    response = client.get("/stats?period=all")
 
     assert response.status_code == 400
     assert STYLESHEET_LINK in response.text

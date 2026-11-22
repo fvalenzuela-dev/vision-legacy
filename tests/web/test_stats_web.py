@@ -602,7 +602,11 @@ def test_stats_filter_marks_the_selected_person_and_jira_filter(
         for option in parse_elements(response.text, "option")
         if "selected" in option["attrs"] and inside_stats_filter(option)
     }
-    assert selected == {"person_id": str(people["Eva"]), "jira_filter": "week"}
+    assert selected == {
+        "period": "current_month",
+        "person_id": str(people["Eva"]),
+        "jira_filter": "week",
+    }
     assert f'<option value="{people["Eva"]}" selected>' in response.text
     assert has_class(stats_filter_form(response.text)["attrs"], "c-form")
 
