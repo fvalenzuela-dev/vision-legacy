@@ -361,7 +361,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
   `_Payload.viewer_account_id` (un autor sin cuenta cuenta como otra persona; sin comentario, con
   la lista incompleta o sin `viewer_account_id` es falso). El dominio lo calcula y nunca se guarda
-  estado de lectura. `PAYLOAD_VERSION` vale 5 (la 5 agregó `LinkedIssue.link_type` y `side`; la 4
+  estado de lectura. `PAYLOAD_VERSION` vale 6 (la 6 agregó `status_category`, `epic_key` y `epic_summary` a `JiraIssue`; un snapshot v5 se pide de nuevo dentro del TTL y, servido como dato viejo, los trae vacíos; la 5 agregó `LinkedIssue.link_type` y `side`; la 4
   agregó `LastComment.text`, que se quitó después sin subir la versión: un snapshot v5 con `text`
   se lee igual y el campo se ignora; uno anterior a la 5 se pide de nuevo dentro del TTL y, servido
   como dato viejo, no trae orígenes).
@@ -403,6 +403,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (misma autenticación, reintentos y errores que la búsqueda); se memoriza por instancia y un
   fallo no se memoriza. `IncidentService` lo llama justo antes de `search_issues`, solo al pedir
   datos frescos y dentro del mismo `try`, así que un fallo se trata como un fallo de la búsqueda.
+- La búsqueda también pide `parent`: de él solo se guarda la épica (`epic_key` y `epic_summary`), y
+  únicamente si el tipo del padre tiene `hierarchyLevel == EPIC_HIERARCHY_LEVEL` (1, entero); el
+  tipo de issue no se guarda. La clave de la categoría del estado (`new`, `indeterminate` o `done`)
+  se guarda como `status_category` junto al nombre del estado (vacía si falta). Los tres campos
+  tienen valor por defecto y cualquier ausencia o forma inesperada no es un error.
 - La búsqueda también pide `comment`, pero solo se conservan autor y fecha del último comentario
   que no sea de una cuenta `app` (`LastComment`): el `body` no se lee ni se guarda (no se pide
   `renderedFields`) y los demás comentarios tampoco. Si la lista
