@@ -108,7 +108,7 @@ Para quien usa la pantalla cambian el selector de período, el aspecto y que los
 ## Etapas
 
 ### Etapa 1 — Período por selector en Estadísticas
-**Estado:** 🔨 En implementación
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** aplicamos las decisiones 1 y 2 sobre la pantalla actual (todavía en Pico). En el formulario, "Desde" y "Hasta" se reemplazan por el selector Período. `show_stats`, `export_stats` y `export_summary` leen `period` y calculan las fechas con `period_bounds`. Los enlaces CSV y JSON llevan `period`. `range` pasa a llamarse "Período seleccionado". Borramos lo que queda sin uso en `routes_stats.py` y `ui_messages.py`.
@@ -470,3 +470,7 @@ Excede las ~400 líneas (unas 1100), pero son borrados: 487 de `components.css`,
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+
+Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
+
+- Tanda 1 (base `cb3ff82`): E1 APROBADA — reviewer 0.88, test-reviewer 0.95. Cobertura global 99.70 % (base 99.79 %; baja por `optional_date` muerto, la E2 lo borra). Tiempos en el reporte.
