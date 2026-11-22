@@ -195,9 +195,6 @@ SYNC_TRUNCATED_TEXT = "Se alcanzó el tope de páginas; es posible que falten pe
 SYNC_NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
 JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
 
-JIRA_TICKETS_HEADING = "Tickets de Jira por persona"
-TICKETS_COUNT_HEADING = "Tickets"
-OUTSIDE_COUNT_LABEL = "Fuera del catálogo"
 EXPORT_SUMMARY_LINK = "Exportar resumen (JSON)"
 SUMMARY_FILENAME = "resumen_{date_from}_{date_to}.json"
 

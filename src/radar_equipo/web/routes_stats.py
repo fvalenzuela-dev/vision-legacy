@@ -13,12 +13,7 @@ from sqlalchemy.orm import Session
 
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog, periods, records, stats, summary
-from radar_equipo.jira.connection import error_text
-from radar_equipo.jira.incidents import (
-    IncidentService,
-    IncidentsStatus,
-    IncidentsView,
-)
+from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
 from radar_equipo.web import csv_export, stats_jira_view, ui_messages
@@ -137,32 +132,6 @@ def _load_report(session: Session, clock: records.Clock, raw_period: str) -> sta
         StatsRequestError: With a Spanish text if the period is not valid.
     """
     return _run_for_period(raw_period, clock, partial(stats.compute_stats, session))
-
-
-class JiraCounts(NamedTuple):
-    """Ticket counts per person for the statistics screen, or the reason there are none."""
-
-    rows: list[tuple[str, int]]
-    warnings: list[str]
-    problem: str | None
-
-
-def _jira_counts(view: IncidentsView) -> JiraCounts:
-    """Count the tickets of every section of a view.
-
-    Every person of the catalog with an account appears, then the unassigned tickets and those of
-    people outside the catalog. A view without data gives a Spanish ``problem`` text instead.
-    """
-    if view.status is IncidentsStatus.NOT_CONFIGURED:
-        return JiraCounts([], [], ui_messages.JIRA_NOT_CONFIGURED_TEXT)
-    if view.status is IncidentsStatus.ERROR:
-        problem = error_text(view.error_kind, view.error_message) if view.error_kind else None
-        return JiraCounts([], [], problem or ui_messages.JIRA_UNAVAILABLE_TEXT)
-    rows = [(section.name, len(section.tickets)) for section in view.people]
-    rows.append((ui_messages.UNASSIGNED_HEADING, len(view.unassigned)))
-    outside = sum(len(group.tickets) for group in view.outside)
-    rows.append((ui_messages.OUTSIDE_COUNT_LABEL, outside))
-    return JiraCounts(rows, view.warnings, None)
 
 
 def _pick_members(
@@ -291,13 +260,11 @@ def _context(
     period: str,
     selected_person_id: int | None = None,
     error: str | None = None,
-    jira_counts: JiraCounts | None = None,
     jira_summary: stats_jira_view.JiraSummaryView | None = None,
     warroom: stats_jira_view.Warroom | None = None,
 ) -> dict[str, object]:
     """Build the template context of the stats page."""
     return {
-        "jira_counts": jira_counts,
         "jira_summary": jira_summary,
         "warroom": warroom,
         "summary_url": _summary_url(period) if report else "",
@@ -332,12 +299,10 @@ def show_stats(
     """Show the statistics of a period; HTMX requests get the full page too.
 
     The page also shows the Jira summary of the period (resolved, finished, dismissed and pending
-    figures, resolved by day and person, and the source), the Warroom (emergency records) and
-    counts the tickets of the Jira snapshot per person whose date field falls in the period (the
-    ``range`` filter). The period is one of ``STATS_PERIODS`` (blank means the current month);
-    ``from``, ``to`` and ``jira_filter`` are ignored. A person who is not in the period shows
-    everyone. Invalid periods or person ids that are not whole numbers give status 400 with a
-    Spanish message in the page.
+    figures, resolved by day and person) and the Warroom (emergency records).
+    The period is one of ``STATS_PERIODS`` (blank means the current month); ``from``, ``to`` and
+    ``jira_filter`` are ignored. A person who is not in the period shows everyone. Invalid periods
+    or person ids that are not whole numbers give status 400 with a Spanish message in the page.
     """
     try:
         report = _load_report(session, clock, period)
@@ -347,7 +312,6 @@ def show_stats(
         return templates.TemplateResponse(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
-    view = service.get_incidents(STATS_JIRA_FILTER, report.date_from, report.date_to)
     issues = service.get_summary_issues(report.date_from, report.date_to)
     chosen_period = periods.RecordPeriod(period.strip() or DEFAULT_PERIOD)
     team = build_team_summary(
@@ -366,7 +330,6 @@ def show_stats(
         members,
         period=chosen_period.value,
         selected_person_id=selected,
-        jira_counts=_jira_counts(view),
         jira_summary=stats_jira_view.build_jira_summary(
             issues,
             team,

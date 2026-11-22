@@ -234,24 +234,6 @@
         {% endfor %}
       {% endcall %}
     </section>
-
-    <section class="c-card" aria-labelledby="stats-jira-heading">
-      <h2 id="stats-jira-heading">{{ ui.JIRA_TICKETS_HEADING }}</h2>
-      {% if jira_counts.problem %}
-      <p>{{ jira_counts.problem }}</p>
-      {% else %}
-      {% for warning in jira_counts.warnings %}{{ forms.alert("warning", warning) }}{% endfor %}
-      {% set jira_headers = [ui.PERSON_FILTER_LABEL, ui.TICKETS_COUNT_HEADING] %}
-      {% call tables.table(jira_headers) %}
-        {% for name, count in jira_counts.rows %}
-        <tr>
-          <td>{{ name }}</td>
-          <td>{{ count }}</td>
-        </tr>
-        {% endfor %}
-      {% endcall %}
-      {% endif %}
-    </section>
     {% endif %}
   </div>
 </div>

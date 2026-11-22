@@ -188,7 +188,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`stats-warroom-heading`, tras Historias en curso: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más"); es lo último del bloque de Jira: no hay línea de fuente ni enlaces de desestimados (la cifra vive en la tarjeta «Tickets desestimados»).
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
   `show_stats` pasa `jira_summary` y `warroom`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con el filtro
-  `open` e `JIRA_JQL_HISTORY` (la de abiertos se comparte con Incidencias), 5 con otro filtro y 2 o 3 sin historias.
+  `open` e `JIRA_JQL_HISTORY` (la de abiertos se comparte con Incidencias) y 2 o 3 sin historias; la página ya no hace la búsqueda de rango de Incidencias (sin tabla «Tickets de Jira por persona»).
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
@@ -261,7 +261,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), el
   resumen de Jira (abajo; sus cuatro `article.c-card.c-stat` son lo primero tras la barra: ya no hay tarjetas de horas-persona,
   registros, personas ni tickets de Jira) y una `section.c-card` por tabla (`stats-<sección>-heading`), con `c-card-header` (`h2` y
-  Exportar CSV `c-btn--success-soft`) salvo Tickets de Jira, que no tiene CSV. Las cinco tablas usan `tables.table`;
+  Exportar CSV `c-btn--success-soft`) y las cuatro tablas (equipo, miembros, solicitantes y semanas) llevan CSV. Las cuatro tablas usan `tables.table`;
   `stats_member.html` (la tabla de miembros, un `include` dentro de la tarjeta de miembros) pone `text-muted` en la fila de un inactivo y
   las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`.
   El filtro usa HTMX como Incidencias: el formulario lleva `hx-get`, `hx-trigger="change"`,
@@ -427,9 +427,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `current_month`, `current_year`, sin `all`), por defecto `current_month`, y la ruta calcula las
   fechas con el día de Santiago (`PeriodSummary` y `compute_stats` siguen recibiendo fechas). Un valor
   no ofrecido responde `400` en `/stats`, `/stats/export.csv` y `/stats/summary.json`; `from` y `to`
-  se ignoran. Estadísticas siempre consulta Jira con `range` y los extremos del período elegido: la tarjeta y la tabla
-  de tickets, `/stats/summary.json` (`meta.jira_filter` vale `range`; el enlace "Exportar resumen" lleva solo
-  `period`) y la página del mismo período comparten la búsqueda de rango en la caché.
+  se ignoran. Estadísticas siempre consulta Jira con `range` y los extremos del período elegido: `/stats/summary.json`
+  (`meta.jira_filter` vale `range`; el enlace "Exportar resumen" lleva solo `period`) es lo único que hace esa búsqueda de rango; la página no.
 - `build_team_summary(issues, date_from, date_to, today, people)` (`jira/team_summary.py`, funciones puras)
   clasifica las cuatro secciones de `SummaryIssues` y devuelve `TeamSummary`. Ticket o historia lo decide
   la sección (la JQL de origen), nunca el tipo del issue. Los nombres de estado salen de listas cerradas

@@ -126,11 +126,7 @@ asignado con esas tres columnas, su total y las finalizadas del período, en una
 y "y N más"), que no dependen de Jira y se ven también sin él, y es lo último del bloque. El selector de persona no filtra este resumen. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
-Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
-del catálogo con `accountId` (con 0 si no tiene), los **Sin asignar** y los de **Fuera del
-catálogo**. Cuenta los tickets cuyo campo de fecha (`JIRA_CAMPO_FECHA`)
-cae en el período elegido: no hay otro filtro de Jira, y un `jira_filter` en la URL se ignora. Sin Jira configurado o con Jira caído, la tabla
-muestra el motivo y el resto de la pantalla funciona igual.
+Estadísticas ya no trae la tabla «Tickets de Jira por persona». No hay filtro de Jira y un `jira_filter` en la URL se ignora.
 
 **Exportar resumen (JSON)** (`/stats/summary.json?period=`) descarga
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
