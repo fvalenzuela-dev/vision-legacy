@@ -13,7 +13,12 @@ from html_tree import has_class, parse_elements, without_theme_form
 from jira_fakes import LEAD_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
-from radar_equipo.jira.incidents import IncidentLink, IncidentTab, IncidentTabKind, IncidentTicket
+from radar_equipo.jira.incidents import (
+    IncidentLink,
+    IncidentTab,
+    IncidentTabKind,
+    LinkState,
+)
 from radar_equipo.models import JiraSnapshot
 from radar_equipo.web import routes_incidents, ui_messages
 
@@ -21,7 +26,7 @@ type JiraClientFactory = Callable[..., TestClient]
 
 OK_STATUS = 200
 BAD_REQUEST_STATUS = 400
-FORBIDDEN_STATUS = 403
+NOT_FOUND_STATUS = 404
 INCIDENTS_PATH = "/incidents"
 REFRESH_PATH = "/incidents/refresh"
 SEARCH_PATH = "/rest/api/3/search/jql"
@@ -42,10 +47,13 @@ RAW_SUMMARY = "<img src=x onerror=alert(1)>"
 ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
-EXPECTED_COLUMNS = 9
+EXPECTED_COLUMNS = 8
+CREATED_COLUMN_INDEX = 3
 SUMMARY_COLUMN = 1
-COMMENT_COLUMN = 6
-LINKED_COLUMN = 8
+ORIGIN_COLUMN = 4
+ORIGIN_STATUS_COLUMN = 5
+LINKED_COLUMN = 6
+COMMENT_COLUMN = 7
 EXPECTED_TAB_COUNT = 3
 NOT_FOUND = -1
 TABS_LEGEND = "Responsable"
@@ -57,9 +65,9 @@ FILTER_LABELS = [
 ]
 INACTIVE_ACCOUNT = "acc-old"
 SUMMARY_CLASS = "c-ticket-summary"
-TABLE_CLASS = "c-ticket-table"
+TABLE_CLASS = "c-table"
+TABLE_WRAP_CLASS = "c-table-wrap"
 TICKET_TABLE_TAG = f'<table class="{TABLE_CLASS}">'
-CSS_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/static/components.css"
 PANEL_PATTERN = re.compile(
     r'<div class="c-tabs__panel"[^>]*>(.*?)(?=<input type="radio"|</fieldset>)', re.DOTALL
 )
@@ -146,7 +154,7 @@ def test_register_time_link_text_was_removed():
     assert not hasattr(ui_messages, "REGISTER_TIME_LINK")
 
 
-def test_incidents_shows_status_priority_and_dates_of_each_row(
+def test_incidents_shows_summary_status_and_creation_date_of_each_row(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_ana(session)
@@ -155,9 +163,9 @@ def test_incidents_shows_status_priority_and_dates_of_each_row(
 
     assert "Summary of OPS-1" in text
     assert "Open" in text
-    assert "High" in text
     assert "01-11-2026 10:00" in text
-    assert "02-11-2026 10:00" in text
+    assert "High" not in text
+    assert "02-11-2026 10:00" not in text
 
 
 def test_incidents_rejects_a_filter_outside_the_enum(
@@ -286,49 +294,6 @@ def test_truncated_result_shows_the_cap_warning(
     assert "Se alcanzó el tope de 2000 tickets" in response.text
 
 
-def test_refresh_forces_a_new_query_and_shows_the_results(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    client = new_jira_client()
-    client.get(INCIDENTS_PATH)
-
-    response = post_form(client, app_url, REFRESH_PATH, {"filter": "open"})
-
-    assert response.status_code == OK_STATUS
-    assert len(fake_jira.jqls()) == 2
-    assert "Summary of OPS-1" in response.text
-
-
-def test_refresh_rejects_the_range_filter(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    data = {"filter": "range", "from": "2026-01-01", "to": "2026-01-31"}
-
-    response = post_form(new_jira_client(), app_url, REFRESH_PATH, data)
-
-    assert response.status_code == BAD_REQUEST_STATUS
-    assert INVALID_FILTER_TEXT in response.text
-    assert fake_jira.requests == []
-
-
-def test_refresh_without_origin_is_forbidden(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    response = post_form(new_jira_client(), app_url, REFRESH_PATH, {"filter": "open"}, origin=False)
-
-    assert response.status_code == FORBIDDEN_STATUS
-    assert fake_jira.requests == []
-
-
-def test_refresh_rejects_an_invalid_filter(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    response = post_form(new_jira_client(), app_url, REFRESH_PATH, {"filter": "nope"})
-
-    assert response.status_code == BAD_REQUEST_STATUS
-    assert fake_jira.requests == []
-
-
 def test_ticket_summary_is_escaped(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
@@ -370,12 +335,24 @@ def test_ticket_dates_with_an_unexpected_format_are_shown_as_received(
     create_ana(session)
     fields = fake_jira.search_body["issues"][0]["fields"]
     fields["created"] = "not-a-date"
-    fields["updated"] = None
 
     response = new_jira_client().get(INCIDENTS_PATH)
 
     assert response.status_code == OK_STATUS
     assert "not-a-date" in response.text
+
+
+def test_ticket_without_a_creation_date_shows_an_empty_creation_cell(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    fake_jira.search_body["issues"][0]["fields"]["created"] = None
+
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    cells = re.findall(r"<td[^>]*>(.*?)</td>", response.text, re.DOTALL)
+    assert response.status_code == OK_STATUS
+    assert cells[CREATED_COLUMN_INDEX].strip() == routes_incidents.MISSING_VALUE
 
 
 SCRIPT = '"><script>x</script>'
@@ -478,16 +455,11 @@ def test_incidents_filter_button_sits_inside_noscript_in_the_actions_of_the_same
     response = new_jira_client().get(INCIDENTS_PATH)
 
     form = page_forms(response.text, "get")[0]
-    buttons = [
-        b
-        for b in parse_elements(response.text, "button")
-        if inside_form(b, form) and "formmethod" not in b["attrs"]
-    ]
+    buttons = [b for b in parse_elements(response.text, "button") if inside_form(b, form)]
     assert len(buttons) == 1
-    assert buttons[0]["parent"][0] == "noscript"
-    assert any(
-        tag == "div" and has_class(attrs, "c-actions") for tag, attrs in buttons[0]["ancestors"]
-    )
+    assert buttons[0]["parent"][0] == "div"
+    assert has_class(buttons[0]["parent"][1], "c-actions")
+    assert buttons[0]["ancestors"][-2][0] == "noscript"
     assert any(
         tag == "div" and has_class(attrs, "c-row--toolbar")
         for tag, attrs in buttons[0]["ancestors"]
@@ -503,7 +475,7 @@ def test_incidents_filter_has_no_visible_filter_button(new_jira_client: JiraClie
         if not inside_tag(button, "noscript")
     ]
     form = page_forms(html, "get")[0]
-    assert [b for b in visible if inside_form(b, form) and "formmethod" not in b["attrs"]] == []
+    assert [b for b in visible if inside_form(b, form)] == []
     assert html.count("Filtrar") == 1
 
 
@@ -570,7 +542,7 @@ def test_incidents_invalid_filter_value_is_not_echoed_raw(new_jira_client: JiraC
     assert has_class(page_forms(response.text, "get")[0]["attrs"], "c-form")
 
 
-def test_ticket_cells_do_not_wrap_except_summary_comment_and_links(
+def test_ticket_cells_do_not_wrap_except_summary(
     new_jira_client: JiraClientFactory,
 ):
     response = new_jira_client().get(INCIDENTS_PATH)
@@ -579,7 +551,7 @@ def test_ticket_cells_do_not_wrap_except_summary_comment_and_links(
     assert cells
     assert len(cells) % EXPECTED_COLUMNS == 0
     for index, cell in enumerate(cells):
-        wraps = index % EXPECTED_COLUMNS in (SUMMARY_COLUMN, COMMENT_COLUMN, LINKED_COLUMN)
+        wraps = index % EXPECTED_COLUMNS == SUMMARY_COLUMN
         assert has_class(cell["attrs"], "c-nowrap") is not wraps
 
 
@@ -614,10 +586,11 @@ def test_ticket_tables_scroll_sideways_and_give_the_summary_a_minimum_width(
     tables = parse_elements(response.text, "table")
     assert tables
     for table in tables:
-        assert has_class(table["attrs"], TABLE_CLASS)
-        assert ("div", {"class": "overflow-auto"}) in [
-            (tag, {"class": attrs.get("class")}) for tag, attrs in table["ancestors"]
-        ]
+        assert table["attrs"].get("class") == TABLE_CLASS
+        parent_tag, parent_attrs = table["parent"]
+        assert parent_tag == "div"
+        assert parent_attrs.get("class") == TABLE_WRAP_CLASS
+    assert "overflow-auto" not in response.text
     headings = parse_elements(response.text, "th")
     cells = parse_elements(response.text, "td")
     assert len(headings) == EXPECTED_COLUMNS * len(tables)
@@ -629,57 +602,6 @@ def test_ticket_tables_scroll_sideways_and_give_the_summary_a_minimum_width(
         assert has_class(cell["attrs"], SUMMARY_CLASS) is is_summary
 
 
-def test_components_css_sets_a_relative_minimum_width_for_the_summary_column():
-    css = (CSS_PATH).read_text()
-
-    match = re.search(r"\." + SUMMARY_CLASS + r"\s*\{([^}]*)\}", css)
-    assert match
-    assert re.search(r"min-width:\s*[\d.]+(rem|ch)\s*;", match.group(1))
-
-
-def refresh_buttons(html: str) -> list[dict]:
-    """Return the buttons of the page that post to the refresh route."""
-    return [
-        b
-        for b in parse_elements(without_theme_form(html), "button")
-        if b["attrs"].get("formaction") == REFRESH_PATH
-    ]
-
-
-def test_refresh_button_lives_in_the_filter_form_next_to_the_selector(
-    new_jira_client: JiraClientFactory,
-):
-    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
-
-    buttons = refresh_buttons(html)
-    assert len(buttons) == 1
-    button = buttons[0]
-    assert inside_form(button, page_forms(html, "get")[0])
-    assert button["attrs"]["formmethod"] == "post"
-    assert button["attrs"]["formaction"] == REFRESH_PATH
-    assert button["attrs"]["type"] == "submit"
-    assert button["attrs"]["class"] == "secondary outline"
-    assert button["parent"][0] == "div"
-    assert has_class(button["parent"][1], "c-actions")
-    assert any(
-        tag == "div" and has_class(attrs, "c-row--toolbar") for tag, attrs in button["ancestors"]
-    )
-    assert html.index("</select>") < html.index(f'formaction="{REFRESH_PATH}"')
-
-
-def test_refresh_button_is_outside_the_results_and_no_form_posts_on_its_own(
-    new_jira_client: JiraClientFactory,
-):
-    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
-
-    buttons = refresh_buttons(html)
-    assert len(buttons) == 1
-    assert not any(attrs.get("id") == RESULTS_ID for _, attrs in buttons[0]["ancestors"])
-    assert page_forms(html, "post") == []
-    page = without_theme_form(html)
-    assert [i for i in parse_elements(page, "input") if i["attrs"].get("type") == "hidden"] == []
-
-
 def test_incidents_page_has_no_status_bar_nor_updated_text(
     new_jira_client: JiraClientFactory,
 ):
@@ -687,44 +609,6 @@ def test_incidents_page_has_no_status_bar_nor_updated_text(
 
     assert STATUS_BAR_CLASS not in html
     assert UPDATED_WORD not in html
-
-
-def test_refresh_button_is_shown_whenever_jira_is_configured(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    ok = new_jira_client().get(INCIDENTS_PATH).text
-    invalid = new_jira_client().get(INCIDENTS_PATH, params={"filter": "range"}).text
-    fake_jira.search_body = {}
-    empty = new_jira_client().get(INCIDENTS_PATH).text
-    fake_jira.search_status = SERVICE_UNAVAILABLE
-    failed = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
-
-    for html in (ok, invalid, empty, failed):
-        assert len(refresh_buttons(html)) == 1
-
-
-def test_refresh_button_is_hidden_when_jira_is_not_configured(
-    new_jira_client: JiraClientFactory,
-):
-    html = new_jira_client(configured=False).get(INCIDENTS_PATH).text
-
-    assert NOT_CONFIGURED_TEXT in html
-    assert refresh_buttons(html) == []
-    assert ui_messages.REFRESH_BUTTON not in html
-
-
-def test_refresh_posted_from_the_filter_form_uses_the_selected_filter(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    client = new_jira_client()
-    client.get(INCIDENTS_PATH, params=MONTH_PARAMS)
-
-    response = post_form(client, app_url, REFRESH_PATH, {"filter": "current_month"})
-
-    assert response.status_code == OK_STATUS
-    assert len(fake_jira.jqls()) == 2
-    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfMonth()"))
-    assert "Mes en curso" in response.text
 
 
 def test_incidents_shows_a_tab_fieldset_with_legend_and_counted_labels(
@@ -776,9 +660,11 @@ def test_incidents_outside_panel_has_an_h2_per_group_and_no_old_heading(
     html = new_jira_client().get(INCIDENTS_PATH).text
 
     outside = "".join(panels_of(html)[-1:])
-    assert "<h2>Zoe</h2>" in outside
+    assert "<h3>Zoe</h3>" in outside
     assert TICKET_TABLE_TAG in outside
-    assert "<h3>" not in html
+    assert '<div class="c-ticket-group">' in outside
+    for panel in panels_of(html):
+        assert "<h2" not in panel
     assert OUTSIDE_HEADING not in html
 
 
@@ -820,7 +706,7 @@ def test_incidents_inactive_person_has_no_tab_and_its_tickets_go_to_outside(
 
     assert labels_of(html) == ["Sin asignar (0)", "Otros (1)"]
     outside = panels_of(html)[-1]
-    assert "<h2>Viejo Pérez Soto Díaz</h2>" in outside
+    assert "<h3>Viejo Pérez Soto Díaz</h3>" in outside
     assert "OPS-9" in outside
 
 
@@ -886,29 +772,6 @@ def test_incidents_without_data_draw_no_tabs(
     assert "c-tabs" not in new_jira_client(configured=False).get(INCIDENTS_PATH).text
 
 
-def test_refresh_answers_with_tabs_and_the_first_one_checked(
-    new_jira_client: JiraClientFactory, session: Session, app_url: str
-):
-    create_ana(session)
-
-    html = post_form(new_jira_client(), app_url, REFRESH_PATH, {}).text
-
-    assert labels_of(html)[:1] == ["Ana Gómez (1)"]
-    assert ["checked" in radio for radio in radios_of(html)] == [True, False, False]
-
-
-def test_incidents_refresh_button_comes_before_the_tabs(
-    new_jira_client: JiraClientFactory, session: Session
-):
-    create_ana(session)
-
-    html = new_jira_client().get(INCIDENTS_PATH).text
-
-    tabs_position = html.find("c-tabs")
-    assert tabs_position != NOT_FOUND
-    assert 0 <= html.find(ui_messages.REFRESH_BUTTON) < tabs_position
-
-
 def test_tab_label_writes_name_and_count_for_each_kind():
     person = make_tab(IncidentTabKind.PERSON, "Ana Gómez", 2)
     unassigned = make_tab(IncidentTabKind.UNASSIGNED, "", 0)
@@ -954,19 +817,6 @@ def test_incidents_current_month_sends_the_calendar_jql(
     assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfMonth()"))
 
 
-def test_refresh_of_the_current_year_queries_jira_again_with_start_of_year(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    client = new_jira_client()
-    client.get(INCIDENTS_PATH, params={"filter": "current_year"})
-
-    response = post_form(client, app_url, REFRESH_PATH, {"filter": "current_year"})
-
-    assert response.status_code == OK_STATUS
-    assert len(fake_jira.jqls()) == 2
-    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfYear()"))
-
-
 def test_each_calendar_filter_has_its_own_cache_entry(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
@@ -993,19 +843,6 @@ def test_incidents_rejects_the_filters_it_does_not_offer(
     assert fake_jira.requests == []
 
 
-def test_refresh_rejects_the_filters_it_does_not_offer(
-    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
-):
-    client = new_jira_client()
-
-    for value in NOT_OFFERED_FILTERS:
-        response = post_form(client, app_url, REFRESH_PATH, {"filter": value})
-
-        assert response.status_code == BAD_REQUEST_STATUS
-        assert INVALID_FILTER_TEXT in response.text
-    assert fake_jira.requests == []
-
-
 def test_incidents_without_filter_still_uses_open(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
@@ -1014,15 +851,24 @@ def test_incidents_without_filter_still_uses_open(
     assert "statusCategory != Done" in fake_jira.jqls()[-1]
 
 
+KEY_HEADING = "Clave"
+SUMMARY_HEADING = "Resumen"
+STATE_HEADING = "Estado"
+CREATED_HEADING = "Creación"
+PRIORITY_HEADING = "Prioridad"
 UPDATED_HEADING = "Actualización"
+ORIGIN_STATUS_HEADING = "Estado origen"
+ORIGIN_STATUS_PATTERN = re.compile(
+    r'<td[^>]*class="[^"]*\bc-origin-status-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
+)
 COMMENT_HEADING = "Comentario"
 ORIGIN_HEADING = "Origen"
 LINKED_HEADING = "Enlazados"
 EMPTY_CELL = "—"
 SCRIPT_PAYLOAD = "<script>alert(7)</script>"
 ESCAPED_SCRIPT_PAYLOAD = "&lt;script&gt;alert(7)&lt;/script&gt;"
-TABLE_PATTERN = re.compile(r"<table class=\"c-ticket-table\">.*?</table>", re.DOTALL)
-LINKED_CELL_PATTERN = re.compile(r"<td[^>]*>((?:(?!</td>).)*?)</td>\s*</tr>", re.DOTALL)
+TABLE_PATTERN = re.compile(r"<table class=\"c-table\">.*?</table>", re.DOTALL)
+ROW_PATTERN = re.compile(r"<tr>(.*?)</tr>", re.DOTALL)
 DETAILS_PATTERN = re.compile(r"<details.*?</details>", re.DOTALL)
 LIST_ITEM_PATTERN = re.compile(r"<li[^>]*>(.*?)</li>", re.DOTALL)
 COUNT_FILTER_PATTERN = re.compile(r"\|\s*(?:length|count)\b|\blen\(")
@@ -1031,36 +877,17 @@ COUNT_FILTER_PATTERN = re.compile(r"\|\s*(?:length|count)\b|\blen\(")
 ORIGIN_CELL_PATTERN = re.compile(
     r'<td[^>]*class="[^"]*\bc-origin-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
 )
-COMMENT_CELL_PATTERN = re.compile(
-    r'<td[^>]*class="[^"]*\bc-comment-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
-)
 
 
-def make_ticket(total: int, open_count: int) -> IncidentTicket:
-    return IncidentTicket(
-        issue_key="OPS-1",
+def make_link(state: LinkState, status: str = "Open") -> IncidentLink:
+    return IncidentLink(
+        relation="blocks",
+        issue_key="LLT-2",
         summary="s",
-        status="Open",
-        assignee_account_id=None,
-        assignee_name=None,
-        priority=None,
-        created=None,
-        updated=None,
-        resolved=None,
-        url=f"{JIRA_URL}/browse/OPS-1",
-        links=tuple(
-            IncidentLink(
-                relation="blocks",
-                issue_key=f"OPS-{index}",
-                summary="s",
-                status="Open",
-                done=False,
-                url=f"{JIRA_URL}/browse/OPS-{index}",
-            )
-            for index in range(total)
-        ),
-        linked_total=total,
-        linked_open=open_count,
+        status=status,
+        done=state is not LinkState.OTHER,
+        url=f"{JIRA_URL}/browse/LLT-2",
+        state=state,
     )
 
 
@@ -1089,28 +916,22 @@ def serve_links(fake_jira: FakeJira, links: list[dict] | None) -> None:
     fake_jira.search_body = {"issues": [issue_json("OPS-1", links=links)]}
 
 
-def linked_cells(html: str) -> list[str]:
-    """Return the inner HTML of the last cell of each ticket row."""
-    return [
-        match.group(1)
+def row_cells(html: str) -> list[list[str]]:
+    """Return the inner HTML of the cells of every ticket row, in document order."""
+    rows = [
+        CELL_PATTERN.findall(match.group(1))
         for table in TABLE_PATTERN.findall(html)
-        for match in LINKED_CELL_PATTERN.finditer(table)
+        for match in ROW_PATTERN.finditer(table)
     ]
+    return [cells for cells in rows if cells]
 
 
-@pytest.mark.parametrize(
-    ("total", "open_count", "expected"),
-    [(3, 2, "3 · 2 abiertos"), (2, 1, "2 · 1 abierto"), (2, 0, "2 · 0 abiertos")],
-)
-def test_links_summary_writes_total_and_open_count_in_singular_or_plural(
-    total: int, open_count: int, expected: str
-):
-    ticket = make_ticket(total, open_count)
-
-    assert routes_incidents.links_summary(ticket) == expected
+def linked_cells(html: str) -> list[str]:
+    """Return the inner HTML of the Enlazados cell of each ticket row."""
+    return [cells[LINKED_COLUMN] for cells in row_cells(html)]
 
 
-def test_incidents_linked_heading_is_the_last_header_of_every_table(
+def test_incidents_headers_follow_the_final_order_with_the_last_comment_last(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_ana(session)
@@ -1131,8 +952,16 @@ def test_incidents_linked_heading_is_the_last_header_of_every_table(
             re.sub(r"<[^>]+>", "", match).strip()
             for match in re.findall(r"<th[^>]*>(.*?)</th>", table, re.DOTALL)
         ]
-        assert headings[-4:] == [UPDATED_HEADING, COMMENT_HEADING, ORIGIN_HEADING, LINKED_HEADING]
-        assert len(headings) == EXPECTED_COLUMNS
+        assert headings == [
+            KEY_HEADING,
+            SUMMARY_HEADING,
+            STATE_HEADING,
+            CREATED_HEADING,
+            ORIGIN_HEADING,
+            ORIGIN_STATUS_HEADING,
+            LINKED_HEADING,
+            COMMENT_HEADING,
+        ]
 
 
 def linked_ticket_html(new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session):
@@ -1148,37 +977,10 @@ def linked_ticket_html(new_jira_client: JiraClientFactory, fake_jira: FakeJira, 
     return new_jira_client().get(INCIDENTS_PATH).text
 
 
-def test_a_ticket_with_links_has_a_closed_details_with_the_summary_first(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    html = linked_ticket_html(new_jira_client, fake_jira, session)
-
-    details = parse_elements(html, "details")
-    assert len(details) == 1
-    assert "open" not in details[0]["attrs"]
-    assert ("td", {}) in [(tag, {}) for tag, _ in details[0]["ancestors"]]
-    assert re.search(r"<details[^>]*>\s*<summary[^>]*>\s*3 · 2 abiertos\s*</summary>", html)
-
-
-def test_the_details_lists_one_item_per_link_with_open_ones_first(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    html = linked_ticket_html(new_jira_client, fake_jira, session)
-
-    details = DETAILS_PATTERN.findall(html)
-    assert len(details) == 1
-    items = LIST_ITEM_PATTERN.findall(details[0])
-    assert len(items) == 3
-    expected = [
-        ("blocks", "OPS-10", "First open", "To Do"),
-        ("is blocked by", "OPS-11", "Second open", "In Progress"),
-        ("relates to", "DONE-1", "Closed one", "Closed"),
+def linked_badges(html: str) -> list[dict]:
+    return [
+        element for element in parse_elements(html, "a") if has_class(element["attrs"], "c-badge")
     ]
-    for item, (relation, key, summary, state) in zip(items, expected, strict=True):
-        assert relation in item
-        assert f'href="{JIRA_URL}/browse/{key}"' in item
-        assert summary in item
-        assert state in item
 
 
 def test_each_link_opens_jira_in_another_tab_safely(
@@ -1186,11 +988,7 @@ def test_each_link_opens_jira_in_another_tab_safely(
 ):
     html = linked_ticket_html(new_jira_client, fake_jira, session)
 
-    anchors = [
-        element
-        for element in parse_elements(html, "a")
-        if any(tag == "details" for tag, _ in element["ancestors"])
-    ]
+    anchors = linked_badges(html)
     assert [a["attrs"]["href"] for a in anchors] == [
         f"{JIRA_URL}/browse/{key}" for key in ("OPS-10", "OPS-11", "DONE-1")
     ]
@@ -1211,18 +1009,7 @@ def test_a_ticket_without_links_shows_a_dash_and_no_details(
     assert cells
     assert all(cell.strip() == EMPTY_CELL for cell in cells)
     assert not parse_elements(html, "details")
-
-
-def test_link_summary_and_relation_are_escaped(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    create_ana(session)
-    serve_links(fake_jira, [link_json("OPS-10", relation=SCRIPT_PAYLOAD, summary=SCRIPT_PAYLOAD)])
-
-    html = new_jira_client().get(INCIDENTS_PATH).text
-
-    assert SCRIPT_PAYLOAD not in html
-    assert html.count(ESCAPED_SCRIPT_PAYLOAD) == 2
+    assert not linked_badges(html)
 
 
 def test_the_tables_add_no_script_handlers_or_htmx_attributes(
@@ -1232,7 +1019,7 @@ def test_the_tables_add_no_script_handlers_or_htmx_attributes(
 
     tables = TABLE_PATTERN.findall(html)
     assert tables
-    assert parse_elements(html, "details")
+    assert linked_badges(html)
     for table in tables:
         assert "onclick" not in table
         assert "<script" not in table
@@ -1270,14 +1057,173 @@ def test_a_stale_snapshot_without_links_shows_dashes_and_the_warning(
     assert all(cell.strip() == EMPTY_CELL for cell in cells)
 
 
-NEW_BADGE = '<strong class="c-badge">Nuevo</strong>'
+LINK_TOP_TOLERANCE = 1
+DONE_BADGE_CLASS = "c-badge--success"
+REJECTED_BADGE_CLASS = "c-badge--danger"
+OTHER_BADGE_CLASS = "c-badge--info"
+BADGE_CLASSES = (DONE_BADGE_CLASS, REJECTED_BADGE_CLASS, OTHER_BADGE_CLASS)
+REJECTED_STATUS = "Rechazado"
+ESCAPED_BOLD_STATUS = "&lt;b&gt;x&lt;/b&gt;"
+RAW_BOLD_STATUS = "<b>x</b>"
+OTHER_STATE_TEXT = "Otro estado"
+REMOVED_LINK_NAMES = ("links_summary", "SINGLE_OPEN_LINK")
+REMOVED_LINK_TEXTS = ("LINKS_SUMMARY_TEXT", "OPEN_LINK_WORD", "OPEN_LINKS_WORD")
+TEMPLATE_STATE_WORDS = ("link.status", "link.done", "link.state ==", "rechaz")
+
+
+def linked_badges_of(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session, links: list[dict]
+) -> list[dict]:
+    create_ana(session)
+    serve_links(fake_jira, links)
+    return linked_badges(new_jira_client().get(INCIDENTS_PATH).text)
+
+
+def test_a_done_link_is_a_green_badge_with_only_the_key_and_a_safe_link(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "done", status="Finalizado")]
+    html = serve_origin_page(new_jira_client, fake_jira, session, links)
+
+    badges = linked_badges(html)
+
+    assert len(badges) == 1
+    attrs = badges[0]["attrs"]
+    assert has_class(attrs, DONE_BADGE_CLASS)
+    assert attrs["href"] == f"{JIRA_URL}/browse/LLT-2"
+    assert attrs["target"] == "_blank"
+    assert attrs["rel"] == "noopener noreferrer"
+    assert re.search(r"<a [^>]*c-badge[^>]*>\s*LLT-2\s*</a>", html)
+
+
+def test_a_rejected_link_in_the_done_category_is_a_red_badge(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "done", status=REJECTED_STATUS)]
+
+    badges = linked_badges_of(new_jira_client, fake_jira, session, links)
+
+    assert has_class(badges[0]["attrs"], REJECTED_BADGE_CLASS)
+    assert not has_class(badges[0]["attrs"], DONE_BADGE_CLASS)
+
+
+def test_an_in_progress_link_is_a_blue_badge(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "indeterminate", status="En curso")]
+
+    badges = linked_badges_of(new_jira_client, fake_jira, session, links)
+
+    assert has_class(badges[0]["attrs"], OTHER_BADGE_CLASS)
+
+
+def test_each_badge_has_the_jira_status_as_title_and_in_the_aria_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "done", status="Finalizado")]
+
+    badges = linked_badges_of(new_jira_client, fake_jira, session, links)
+
+    assert badges[0]["attrs"]["title"] == "Finalizado"
+    assert badges[0]["attrs"]["aria-label"] == "LLT-2, estado Finalizado"
+
+
+def test_a_link_without_status_names_its_state_in_title_and_aria_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "indeterminate", status="")]
+
+    badges = linked_badges_of(new_jira_client, fake_jira, session, links)
+
+    assert has_class(badges[0]["attrs"], OTHER_BADGE_CLASS)
+    assert badges[0]["attrs"]["title"] == OTHER_STATE_TEXT
+    assert badges[0]["attrs"]["aria-label"] == f"LLT-2, estado {OTHER_STATE_TEXT}"
+
+
+def test_three_links_are_three_badges_in_one_plain_nowrap_cell_with_open_ones_first(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = linked_ticket_html(new_jira_client, fake_jira, session)
+
+    badges = linked_badges(html)
+    assert [a["attrs"]["href"].rsplit("/", 1)[1] for a in badges] == ["OPS-10", "OPS-11", "DONE-1"]
+    cell = linked_cells(html)[0]
+    for tag in ("details", "summary", "<ul", "<li", "blocks", "relates to", "First open"):
+        assert tag not in cell
+    assert badges[0]["parent"] == ("td", {"class": "c-nowrap"})
+
+
+def test_an_escaped_status_stays_escaped_in_title_and_aria_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", status=RAW_BOLD_STATUS)]
+    create_ana(session)
+    serve_links(fake_jira, links)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert RAW_BOLD_STATUS not in html
+    assert f'title="{ESCAPED_BOLD_STATUS}"' in html
+    assert f'aria-label="LLT-2, estado {ESCAPED_BOLD_STATUS}"' in html
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        (LinkState.DONE, DONE_BADGE_CLASS),
+        (LinkState.REJECTED, REJECTED_BADGE_CLASS),
+        (LinkState.OTHER, OTHER_BADGE_CLASS),
+    ],
+)
+def test_link_badge_class_maps_each_state_to_its_color(state: LinkState, expected: str):
+    assert routes_incidents.link_badge_class(make_link(state)) == expected
+
+
+def test_the_badge_and_text_maps_have_one_entry_per_state():
+    assert set(routes_incidents.LINK_BADGE_CLASSES) == set(LinkState)
+    assert set(routes_incidents.LINK_STATE_TEXTS) == set(LinkState)
+    assert routes_incidents.LINK_STATE_TEXTS == {
+        LinkState.DONE: "Finalizado",
+        LinkState.REJECTED: "Rechazado",
+        LinkState.OTHER: OTHER_STATE_TEXT,
+    }
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_link_status_text_prefers_the_jira_status_and_falls_back_to_the_state_text(blank: str):
+    assert routes_incidents.link_status_text(make_link(LinkState.DONE, "Closed")) == "Closed"
+    assert routes_incidents.link_status_text(make_link(LinkState.REJECTED, blank)) == "Rechazado"
+
+
+def test_link_aria_label_joins_the_key_and_the_status_text():
+    link = make_link(LinkState.OTHER, "")
+
+    assert routes_incidents.link_aria_label(link) == f"LLT-2, estado {OTHER_STATE_TEXT}"
+
+
+def test_the_template_compares_no_states_nor_names():
+    template = TEMPLATE_PATH.read_text().casefold()
+
+    for word in TEMPLATE_STATE_WORDS:
+        assert word.casefold() not in template
+    assert "link_badge_class" in template
+
+
+def test_the_links_summary_names_were_removed():
+    for name in REMOVED_LINK_NAMES:
+        assert not hasattr(routes_incidents, name)
+    for name in REMOVED_LINK_TEXTS:
+        assert not hasattr(ui_messages, name)
+    assert ui_messages.LINKED_ISSUE_LABEL == "{key}, estado {status}"
+
+
+LAST_BADGE = '<strong class="c-badge">Último</strong>'
 UNKNOWN_COMMENT_TEXT = "Sin datos"
 UNKNOWN_AUTHOR_TEXT = "Autor desconocido"
-ZOE_COMMENT_TEXT = "Zoe · 19-11-2026 12:21"
-LEAD_COMMENT_TEXT = "Lead · 19-11-2026 12:21"
+COMMENT_DATE_TEXT = "19-11-2026"
+TAG_PATTERN = re.compile(r"<[^>]+>")
 OFFSET_COMMENT_DATE = "2026-11-19T10:21:54.473-0500"
 CELL_PATTERN = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
-BADGE_RULE_PATTERN = re.compile(r"\.c-badge\s*\{([^}]*)\}")
 TEMPLATE_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/templates/incidents.html"
 
 
@@ -1313,8 +1259,8 @@ def serve_comment(fake_jira: FakeJira, comment: dict | None) -> None:
 
 
 def comment_cells(html: str) -> list[str]:
-    """Return the inner HTML of the Comentario cell (found by its class) of every row."""
-    return COMMENT_CELL_PATTERN.findall(html)
+    """Return the inner HTML of the Comentario cell of every row."""
+    return [cells[COMMENT_COLUMN] for cells in row_cells(html)]
 
 
 def comment_cell_of_ticket(new_jira_client: JiraClientFactory, session: Session) -> str:
@@ -1324,26 +1270,35 @@ def comment_cell_of_ticket(new_jira_client: JiraClientFactory, session: Session)
     return cells[0]
 
 
-def test_a_comment_from_another_person_shows_the_new_badge_author_and_santiago_date(
+def plain(cell: str) -> str:
+    """Return the text of a cell without tags and with single spaces."""
+    return " ".join(TAG_PATTERN.sub(" ", cell).split())
+
+
+def test_a_comment_from_another_person_shows_only_the_last_badge_and_the_author(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe"))
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text="Please restart"))
 
     cell = comment_cell_of_ticket(new_jira_client, session)
 
-    assert NEW_BADGE in cell
-    assert ZOE_COMMENT_TEXT in cell
+    assert LAST_BADGE in cell
+    assert plain(cell) == "Último Zoe"
+    assert COMMENT_DATE_TEXT not in cell
+    assert "Please restart" not in cell
+    assert "<p" not in cell
+    assert "<details" not in cell
 
 
-def test_my_own_last_comment_shows_author_and_date_without_the_badge(
+def test_my_own_last_comment_shows_only_the_author_without_the_badge(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     serve_comment(fake_jira, comment_json(LEAD_ACCOUNT, "Lead"))
 
     cell = comment_cell_of_ticket(new_jira_client, session)
 
-    assert LEAD_COMMENT_TEXT in cell
-    assert "Nuevo" not in cell
+    assert plain(cell) == "Lead"
+    assert "<strong" not in cell
     assert "c-badge" not in cell
 
 
@@ -1384,7 +1339,7 @@ def test_a_comment_without_author_name_says_the_author_is_unknown(
 
     cell = comment_cell_of_ticket(new_jira_client, session)
 
-    assert f"{UNKNOWN_AUTHOR_TEXT} · 19-11-2026 12:21" in cell
+    assert plain(cell) == f"Último {UNKNOWN_AUTHOR_TEXT}"
 
 
 def test_the_comment_author_is_escaped(
@@ -1417,8 +1372,8 @@ def test_a_stale_snapshot_without_viewer_shows_the_author_but_no_badge(
     assert STALE_TEXT in html
     cells = comment_cells(html)
     assert len(cells) == 1
-    assert ZOE_COMMENT_TEXT in cells[0]
-    assert "Nuevo" not in cells[0]
+    assert plain(cells[0]) == "Zoe"
+    assert "<strong" not in cells[0]
 
 
 def test_the_template_takes_the_badge_from_the_domain_flag_and_compares_no_accounts():
@@ -1430,185 +1385,66 @@ def test_the_template_takes_the_badge_from_the_domain_flag_and_compares_no_accou
     assert "|safe" not in template
 
 
-def test_the_badge_uses_the_tested_color_pair_and_no_fixed_colors():
-    css = CSS_PATH.read_text()
-
-    match = BADGE_RULE_PATTERN.search(css)
-    assert match
-    rule = match.group(1)
-    assert "var(--pico-primary-inverse)" in rule
-    assert "var(--pico-primary-background)" in rule
-    assert "var(--pico-border-radius)" in rule
-    assert "font-weight" in rule
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", rule)
-
-
-SHORT_COMMENT = "Please restart the service"
-FULL_SUMMARY = "Ver completo"
+LONG_COMMENT_WORDS_COUNT = 80
+REMOVED_COMMENT_NAMES = (
+    "comment_text",
+    "comment_excerpt",
+    "CommentExcerpt",
+    "COMMENT_EXCERPT_LENGTH",
+    "ELLIPSIS",
+    "LastComment",
+    "WORD_SEPARATOR",
+)
+REMOVED_COMMENT_TEXTS = ("NEW_COMMENT_BADGE", "COMMENT_CELL_TEXT", "COMMENT_FULL_SUMMARY")
 
 
-def test_a_short_comment_shows_its_text_without_the_details(
+def test_a_long_comment_text_does_not_reach_the_page(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=SHORT_COMMENT))
-
-    cell = comment_cell_of_ticket(new_jira_client, session)
-
-    assert NEW_BADGE in cell
-    assert ZOE_COMMENT_TEXT in cell
-    assert SHORT_COMMENT in cell
-    assert "<details" not in cell
-    assert FULL_SUMMARY not in cell
-
-
-def test_a_long_comment_shows_an_excerpt_and_the_full_text_in_details(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    full = " ".join(f"word{index}" for index in range(80))
+    full = " ".join(f"word{index}" for index in range(LONG_COMMENT_WORDS_COUNT))
     serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=full))
-
-    cell = comment_cell_of_ticket(new_jira_client, session)
-
-    assert ZOE_COMMENT_TEXT in cell
-    assert "<details" in cell
-    assert f"<summary>{FULL_SUMMARY}</summary>" in cell
-    assert cell.count(full) == 1
-    assert cell.count("…") == 1
-
-
-def test_a_comment_without_text_shows_only_author_and_date(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe"))
-
-    cell = comment_cell_of_ticket(new_jira_client, session)
-
-    assert ZOE_COMMENT_TEXT in cell
-    assert "<details" not in cell
-    assert "<p" not in cell
-
-
-def test_the_comment_text_is_escaped_in_the_excerpt_and_in_the_details(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    text = SCRIPT_PAYLOAD + " " + "filler " * 40
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=text))
-
-    cell = comment_cell_of_ticket(new_jira_client, session)
-
-    assert SCRIPT_PAYLOAD not in cell
-    assert cell.count(ESCAPED_SCRIPT_PAYLOAD) == 2
-
-
-def test_the_comment_cell_has_a_width_class_and_no_longer_forbids_wrapping(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=SHORT_COMMENT))
     create_ana(session)
 
     html = new_jira_client().get(INCIDENTS_PATH).text
 
-    cell_tag = re.search(r"<td([^>]*)>(?:(?!</td>).)*Zoe ·", html, re.DOTALL)
-    assert cell_tag is not None
-    assert 'class="c-comment-cell"' in cell_tag.group(1)
-    assert "c-nowrap" not in cell_tag.group(1)
+    assert "word0" not in html
+    assert "…" not in html
 
 
-def test_the_comment_cell_css_limits_the_width_with_variables_and_no_fixed_colors():
-    css = (TEMPLATE_PATH.parents[1] / "static/components.css").read_text()
+def test_the_comment_cell_is_a_plain_nowrap_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe"))
+    create_ana(session)
 
-    cell = re.search(r"\.c-comment-cell\s*\{([^}]*)\}", css)
-    full = re.search(r"\.c-comment-full-text\s*\{([^}]*)\}", css)
-    assert cell is not None
-    assert re.search(r"min-width:\s*[\d.]+(rem|ch)", cell.group(1))
-    assert re.search(r"max-width:\s*[\d.]+(rem|ch)", cell.group(1))
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", cell.group(1))
-    assert full is not None
-    assert "white-space: pre-line" in full.group(1)
+    html = new_jira_client().get(INCIDENTS_PATH).text
 
-
-def test_the_excerpt_of_a_text_within_the_limit_is_the_whole_text():
-    text = "a " * 10
-
-    result = routes_incidents.comment_excerpt(text.strip())
-
-    assert result.text == text.strip()
-    assert result.has_more is False
+    cells = parse_elements(html, "td")
+    assert len(cells) == EXPECTED_COLUMNS
+    assert cells[COMMENT_COLUMN]["attrs"] == {"class": "c-nowrap"}
+    assert plain(comment_cells(html)[0]) == "Último Zoe"
 
 
-def test_the_excerpt_of_a_text_exactly_at_the_limit_has_no_more():
-    text = "x" * routes_incidents.COMMENT_EXCERPT_LENGTH
+def test_the_page_has_no_new_nor_see_full_texts(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text="x " * 200))
+    create_ana(session)
 
-    result = routes_incidents.comment_excerpt(text)
+    html = new_jira_client().get(INCIDENTS_PATH).text
 
-    assert result.text == text
-    assert result.has_more is False
-
-
-def test_the_excerpt_of_a_long_text_is_cut_at_a_word_with_an_ellipsis():
-    words = ["alpha"] * 40
-    text = " ".join(words)
-
-    result = routes_incidents.comment_excerpt(text)
-
-    assert result.has_more is True
-    assert result.text.endswith("…")
-    body = result.text.removesuffix("…")
-    assert len(body) <= routes_incidents.COMMENT_EXCERPT_LENGTH
-    assert body.split(" ") == ["alpha"] * len(body.split(" "))
-    assert text.startswith(body)
+    assert "Nuevo" not in html
+    assert "Ver completo" not in html
 
 
-def test_the_excerpt_cut_does_not_leave_a_trailing_space_before_the_ellipsis():
-    filler = "a" * (routes_incidents.COMMENT_EXCERPT_LENGTH - 1)
-    text = f"{filler} tail words after"
-
-    result = routes_incidents.comment_excerpt(text)
-
-    assert result.text == f"{filler}…"
-
-
-def test_the_excerpt_keeps_the_whole_head_when_the_next_character_is_a_space():
-    limit = routes_incidents.COMMENT_EXCERPT_LENGTH
-    head = "ab " * (limit // 3) + "c" * (limit % 3)
-    text = f"{head} tail"
-    assert text[limit] == " "
-
-    result = routes_incidents.comment_excerpt(text)
-
-    assert result.text == f"{head}…"
-    assert result.has_more is True
-
-
-def test_the_excerpt_of_a_long_text_without_spaces_is_cut_at_the_limit():
-    text = "z" * (routes_incidents.COMMENT_EXCERPT_LENGTH + 30)
-
-    result = routes_incidents.comment_excerpt(text)
-
-    assert result.text == "z" * routes_incidents.COMMENT_EXCERPT_LENGTH + "…"
-    assert result.has_more is True
-
-
-def test_the_excerpt_flattens_line_breaks_into_spaces():
-    result = routes_incidents.comment_excerpt("one\ntwo")
-
-    assert result.text == "one two"
-    assert result.has_more is False
-
-
-def test_the_excerpt_of_an_empty_text_is_empty():
-    result = routes_incidents.comment_excerpt("")
-
-    assert result.text == ""
-    assert result.has_more is False
-
-
-def test_the_template_decides_nothing_about_the_excerpt():
-    template = TEMPLATE_PATH.read_text()
-
-    assert "comment_excerpt(" in template
-    assert "|truncate" not in template
-    assert "|safe" not in template
+def test_the_comment_texts_were_renamed_and_the_excerpt_names_removed():
+    assert ui_messages.LAST_COMMENT_BADGE == "Último"
+    assert ui_messages.COMMENT_HEADING == COMMENT_HEADING
+    for name in REMOVED_COMMENT_TEXTS:
+        assert not hasattr(ui_messages, name)
+    for name in REMOVED_COMMENT_NAMES:
+        assert not hasattr(routes_incidents, name)
+    assert routes_incidents.format_ticket_date("2026-11-19T10:21:54.473-0500") == "19-11-2026 12:21"
 
 
 ORIGIN_KEY = "COP-48087"
@@ -1639,7 +1475,13 @@ def origin_cell(html: str) -> str:
     return cells[0]
 
 
-def test_the_origin_column_goes_right_before_linked_issues(
+def origin_status_cell(html: str) -> str:
+    cells = ORIGIN_STATUS_PATTERN.findall(html)
+    assert len(cells) == 1
+    return cells[0]
+
+
+def test_the_origin_columns_and_linked_issues_go_right_before_the_last_comment(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     html = serve_origin_page(new_jira_client, fake_jira, session, [origin_link()])
@@ -1647,13 +1489,20 @@ def test_the_origin_column_goes_right_before_linked_issues(
     headings = [h["attrs"] for h in parse_elements(html, "th")]
     assert len(headings) == EXPECTED_COLUMNS
     text = re.findall(r"<th[^>]*>(.*?)</th>", html, re.DOTALL)
-    assert text.index(ORIGIN_HEADING) == text.index(LINKED_HEADING) - 1
+    assert text[ORIGIN_COLUMN : LINKED_COLUMN + 1] == [
+        ORIGIN_HEADING,
+        ORIGIN_STATUS_HEADING,
+        LINKED_HEADING,
+    ]
+    assert text[COMMENT_COLUMN] == COMMENT_HEADING
+    assert text[COMMENT_COLUMN] == text[-1]
     assert len(ORIGIN_CELL_PATTERN.findall(html)) == 1
     row = re.search(r"<tr>\s*<td.*?</tr>", html, re.DOTALL)
     assert row
     cells = CELL_PATTERN.findall(row.group(0))
-    assert "c-origin-cell" in row.group(0)
-    assert ORIGIN_KEY in cells[LINKED_COLUMN - 1]
+    assert len(cells) == EXPECTED_COLUMNS
+    assert ORIGIN_KEY in cells[ORIGIN_COLUMN]
+    assert ORIGIN_STATUS in cells[ORIGIN_STATUS_COLUMN]
     assert cells[LINKED_COLUMN].strip() == EMPTY_CELL
 
 
@@ -1668,8 +1517,11 @@ def test_an_origin_shows_its_key_as_a_safe_link_and_its_status(
     assert anchors[0]["attrs"]["href"] == f"{JIRA_URL}/browse/{ORIGIN_KEY}"
     assert anchors[0]["attrs"]["target"] == "_blank"
     assert anchors[0]["attrs"]["rel"] == "noopener noreferrer"
-    assert " ".join(re.sub(r"<[^>]+>", "", cell).split()) == f"{ORIGIN_KEY} · {ORIGIN_STATUS}"
+    assert " ".join(re.sub(r"<[^>]+>", "", cell).split()) == ORIGIN_KEY
     assert "<details" not in cell
+    status_cell = origin_status_cell(html)
+    assert " ".join(re.sub(r"<[^>]+>", "", status_cell).split()) == ORIGIN_STATUS
+    assert not parse_elements(status_cell, "a")
 
 
 def test_several_origins_go_one_per_line(
@@ -1678,12 +1530,13 @@ def test_several_origins_go_one_per_line(
     links = [origin_link(), origin_link(SECOND_ORIGIN_KEY, "Abierto")]
     html = serve_origin_page(new_jira_client, fake_jira, session, links)
 
-    cell = origin_cell(html)
-    items = LIST_ITEM_PATTERN.findall(cell)
+    items = LIST_ITEM_PATTERN.findall(origin_cell(html))
+    status_items = LIST_ITEM_PATTERN.findall(origin_status_cell(html))
     assert len(items) == 2
+    assert len(status_items) == 2
     assert ORIGIN_KEY in items[0]
     assert SECOND_ORIGIN_KEY in items[1]
-    assert "Abierto" in items[1]
+    assert [item.strip() for item in status_items] == [ORIGIN_STATUS, "Abierto"]
 
 
 def test_a_ticket_without_origin_shows_a_dash(
@@ -1692,6 +1545,7 @@ def test_a_ticket_without_origin_shows_a_dash(
     html = serve_origin_page(new_jira_client, fake_jira, session, [link_json("OPS-10")])
 
     assert origin_cell(html).strip() == EMPTY_CELL
+    assert origin_status_cell(html).strip() == EMPTY_CELL
 
 
 def test_a_blocks_inward_link_stays_in_linked_issues_not_in_origin(
@@ -1702,19 +1556,20 @@ def test_a_blocks_inward_link_stays_in_linked_issues_not_in_origin(
     )
 
     assert origin_cell(html).strip() == EMPTY_CELL
+    assert origin_status_cell(html).strip() == EMPTY_CELL
     assert "OPS-10" in linked_cells(html)[0]
 
 
-def test_linked_issues_leave_out_the_origin_in_list_and_summary(
+def test_linked_issues_leave_out_the_origin(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     links = [origin_link(), link_json("OPS-10", "new")]
     html = serve_origin_page(new_jira_client, fake_jira, session, links)
 
     linked = linked_cells(html)[0]
-    assert "1 · 1 abierto" in linked
     assert ORIGIN_KEY not in linked
     assert "OPS-10" in linked
+    assert [a["attrs"]["href"] for a in linked_badges(html)] == [f"{JIRA_URL}/browse/OPS-10"]
     assert ORIGIN_KEY in origin_cell(html)
 
 
@@ -1724,7 +1579,7 @@ def test_a_ticket_with_only_an_origin_shows_a_dash_in_linked_issues(
     html = serve_origin_page(new_jira_client, fake_jira, session, [origin_link()])
 
     assert linked_cells(html)[0].strip() == EMPTY_CELL
-    assert not parse_elements(html, "details")
+    assert not linked_badges(html)
 
 
 def test_origin_key_and_status_are_escaped(
@@ -1735,6 +1590,60 @@ def test_origin_key_and_status_are_escaped(
 
     assert SCRIPT_PAYLOAD not in html
     assert ESCAPED_SCRIPT_PAYLOAD in origin_cell(html)
+    assert ESCAPED_SCRIPT_PAYLOAD in origin_status_cell(html)
+
+
+def test_an_origin_without_status_shows_a_dash_and_keeps_both_lists_aligned(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [origin_link(), origin_link(SECOND_ORIGIN_KEY, "")]
+    html = serve_origin_page(new_jira_client, fake_jira, session, links)
+
+    items = LIST_ITEM_PATTERN.findall(origin_cell(html))
+    status_items = LIST_ITEM_PATTERN.findall(origin_status_cell(html))
+    assert len(items) == len(status_items) == 2
+    assert SECOND_ORIGIN_KEY in items[1]
+    assert status_items[0].strip() == ORIGIN_STATUS
+    assert status_items[1].strip() == EMPTY_CELL
+
+
+def test_origin_status_cell_is_nowrap_and_marked_with_its_class(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = serve_origin_page(new_jira_client, fake_jira, session, [origin_link()])
+
+    cells = parse_elements(html, "td")
+    status_cell = cells[ORIGIN_STATUS_COLUMN]
+    assert status_cell["attrs"]["class"] == "c-nowrap c-origin-status-cell"
+
+
+def test_a_ticket_without_origins_has_no_origin_list_in_either_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = serve_origin_page(new_jira_client, fake_jira, session, [link_json("OPS-10")])
+
+    assert "c-origin-list" not in origin_cell(html)
+    assert "c-origin-list" not in origin_status_cell(html)
+
+
+def test_the_page_has_no_priority_nor_update_columns(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    headings = re.findall(r"<th[^>]*>(.*?)</th>", html, re.DOTALL)
+    assert PRIORITY_HEADING not in headings
+    assert UPDATED_HEADING not in headings
+    assert PRIORITY_HEADING not in html
+    assert "High" not in html
+
+
+def test_ui_messages_have_the_origin_status_heading_and_lost_the_removed_texts():
+    assert ui_messages.ORIGIN_STATUS_HEADING == ORIGIN_STATUS_HEADING
+    for name in ("PRIORITY_HEADING", "UPDATED_HEADING", "ORIGIN_TEXT_SEPARATOR"):
+        assert not hasattr(ui_messages, name)
 
 
 def test_the_origin_cell_has_no_handlers_and_the_template_filters_nothing():
@@ -1745,3 +1654,283 @@ def test_the_origin_cell_has_no_handlers_and_the_template_filters_nothing():
     assert "origins" in template
     assert "selectattr" not in template
     assert "rejectattr" not in template
+
+
+FILTERS_HEADING_ID = "incidents-filters-heading"
+TICKETS_HEADING_ID = "incidents-tickets-heading"
+FILTERS_HEADING_TEXT = "Filtros"
+TICKETS_HEADING_TEXT = "Tickets de Jira"
+NO_TICKETS_TEXT = "Sin tickets."
+LONG_COMMENT_WORDS = 200
+ALERT_CLASS = "c-alert"
+
+
+def page_sections(html: str) -> list[dict]:
+    """Return the ``section`` elements of the page body."""
+    return parse_elements(without_theme_form(html), "section")
+
+
+def alerts_of(html: str) -> list[dict]:
+    """Return the ``p`` elements that use the alert component."""
+    return [p for p in parse_elements(html, "p") if has_class(p["attrs"], ALERT_CLASS)]
+
+
+def test_incidents_page_has_the_title_before_a_stack_of_two_cards(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    stacks = [d for d in parse_elements(html, "div") if has_class(d["attrs"], "c-card-stack")]
+    assert len(stacks) == 1
+    sections = page_sections(html)
+    assert len(sections) == 2
+    for section in sections:
+        assert section["parent"] == ("div", stacks[0]["attrs"])
+        assert section["attrs"]["class"] == "c-card"
+    assert html.index("<h1>") < html.index('class="c-card-stack"')
+
+
+def test_the_first_card_holds_the_filter_form_under_the_filters_heading(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    section = page_sections(html)[0]
+    assert section["attrs"]["aria-labelledby"] == FILTERS_HEADING_ID
+    assert f'<h2 id="{FILTERS_HEADING_ID}">{FILTERS_HEADING_TEXT}</h2>' in html
+    form = page_forms(html, "get")[0]
+    assert any(attrs == section["attrs"] for _, attrs in form["ancestors"])
+    selects = [s for s in parse_elements(html, "select") if inside_form(s, form)]
+    assert len(selects) == 1
+    assert html.index(f'id="{FILTERS_HEADING_ID}"') < html.index('<form method="get"')
+
+
+def test_the_second_card_holds_the_only_results_block_under_the_tickets_heading(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    section = page_sections(html)[1]
+    assert section["attrs"]["aria-labelledby"] == TICKETS_HEADING_ID
+    assert f'<h2 id="{TICKETS_HEADING_ID}">{TICKETS_HEADING_TEXT}</h2>' in html
+    results = [d for d in parse_elements(html, "div") if d["attrs"].get("id") == RESULTS_ID]
+    assert len(results) == 1
+    assert any(attrs == section["attrs"] for _, attrs in results[0]["ancestors"])
+    assert html.index(TICKETS_HEADING_ID) < html.index(f'id="{RESULTS_ID}"')
+
+
+def test_every_table_is_a_c_table_with_eight_scoped_headers_and_one_summary_column(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    tables = parse_elements(html, "table")
+    assert tables
+    assert all(table["attrs"] == {"class": "c-table"} for table in tables)
+    headings = parse_elements(html, "th")
+    assert len(headings) == EXPECTED_COLUMNS * len(tables)
+    for index, heading in enumerate(headings):
+        assert heading["attrs"]["scope"] == "col"
+        assert has_class(heading["attrs"], SUMMARY_CLASS) is (index % EXPECTED_COLUMNS == 1)
+    assert "c-ticket-table" not in html
+    assert "overflow-auto" not in html
+
+
+def test_the_only_button_of_the_page_is_the_primary_filter_inside_noscript_actions(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    buttons = parse_elements(without_theme_form(html), "button")
+    assert len(buttons) == 1
+    assert buttons[0]["attrs"].get("class") == "c-btn c-btn--primary"
+    assert buttons[0]["parent"][0] == "div"
+    assert has_class(buttons[0]["parent"][1], "c-actions")
+    assert buttons[0]["ancestors"][-2][0] == "noscript"
+
+
+def form_action_buttons(html: str) -> list[dict]:
+    """Return the buttons and inputs of the page that override the method or action of a form."""
+    page = without_theme_form(html)
+    return [
+        element
+        for tag in ("button", "input")
+        for element in parse_elements(page, tag)
+        if "formaction" in element["attrs"] or "formmethod" in element["attrs"]
+    ]
+
+
+def test_no_state_of_the_page_offers_refresh_in_any_form(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    ok = new_jira_client().get(INCIDENTS_PATH).text
+    invalid = new_jira_client().get(INCIDENTS_PATH, params={"filter": "range"}).text
+    unconfigured = new_jira_client(configured=False).get(INCIDENTS_PATH).text
+    fake_jira.search_status = 401
+    fake_jira.search_body = {}
+    failed = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
+
+    for html in (ok, invalid, unconfigured, failed):
+        assert form_action_buttons(html) == []
+        assert "Refrescar" not in html
+        assert 'data-icon="refresh"' not in html
+        assert page_forms(html, "post") == []
+
+
+def test_without_jira_the_filter_button_still_sits_inside_noscript_actions(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False).get(INCIDENTS_PATH).text
+
+    form = page_forms(html, "get")[0]
+    buttons = [b for b in parse_elements(html, "button") if inside_form(b, form)]
+    assert len(buttons) == 1
+    assert has_class(buttons[0]["parent"][1], "c-actions")
+    assert buttons[0]["ancestors"][-2][0] == "noscript"
+    assert "Refrescar" not in html
+
+
+def test_the_refresh_route_was_removed_and_does_not_reach_jira(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    posted = post_form(client, app_url, REFRESH_PATH, {"filter": "open"})
+    fetched = client.get(REFRESH_PATH)
+
+    assert posted.status_code == NOT_FOUND_STATUS
+    assert fetched.status_code == NOT_FOUND_STATUS
+    assert fake_jira.requests == []
+
+
+def test_the_refresh_names_were_removed_from_the_code():
+    assert not hasattr(ui_messages, "REFRESH_BUTTON")
+    assert not hasattr(routes_incidents, "REFRESH_PATH")
+    assert not hasattr(routes_incidents, "refresh_incidents")
+    assert not hasattr(routes_incidents, "_show")
+
+
+def test_two_incident_requests_inside_the_ttl_query_jira_once(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    first = client.get(INCIDENTS_PATH)
+    second = client.get(INCIDENTS_PATH)
+
+    assert first.status_code == second.status_code == OK_STATUS
+    assert len(fake_jira.jqls()) == 1
+
+
+def test_incidents_current_year_sends_the_calendar_jql(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client().get(INCIDENTS_PATH, params={"filter": "current_year"})
+
+    assert response.status_code == OK_STATUS
+    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfYear()"))
+
+
+def test_the_filter_form_comes_before_the_tabs(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    tabs_position = html.find("c-tabs")
+    assert tabs_position != NOT_FOUND
+    assert 0 <= html.find('<form method="get"') < tabs_position
+
+
+def test_an_auth_error_is_a_danger_alert_inside_the_results(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = 401
+    fake_jira.search_body = {}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    alerts = alerts_of(html)
+    assert len(alerts) == 1
+    assert alerts[0]["attrs"]["class"] == "c-alert c-alert--danger"
+    assert alerts[0]["attrs"]["role"] == "alert"
+    assert any(attrs.get("id") == RESULTS_ID for _, attrs in alerts[0]["ancestors"])
+    assert AUTH_TEXT in html
+    assert 'class="error"' not in html
+
+
+def test_a_stale_snapshot_warning_is_a_warning_alert(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    assert new_jira_client(now=NOW).get(INCIDENTS_PATH).status_code == OK_STATUS
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    html = new_jira_client(now=LATER).get(INCIDENTS_PATH).text
+
+    alerts = alerts_of(html)
+    assert [a["attrs"]["class"] for a in alerts] == ["c-alert c-alert--warning"]
+    assert alerts[0]["attrs"]["role"] == "alert"
+    assert 'class="error"' not in html
+
+
+def test_the_cap_warning_is_a_warning_alert(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_body = {"issues": [], "nextPageToken": "same"}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    alerts = alerts_of(html)
+    assert [a["attrs"]["class"] for a in alerts] == ["c-alert c-alert--warning"]
+    assert alerts[0]["attrs"]["role"] == "alert"
+    assert 'class="error"' not in html
+
+
+def test_without_jira_the_tickets_card_says_so_in_a_paragraph_and_has_no_tabs_or_refresh(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False).get(INCIDENTS_PATH).text
+
+    assert f"<p>{NOT_CONFIGURED_TEXT}</p>" in html
+    assert "c-tabs" not in html
+    assert form_action_buttons(html) == []
+    assert len(page_sections(html)) == 2
+
+
+def test_a_tab_without_tickets_says_so_and_draws_no_table(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    fake_jira.search_body = {"issues": [issue_json("OPS-3", "acc-zoe", "Zoe")]}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    first_panel = panels_of(html)[0]
+    assert NO_TICKETS_TEXT in first_panel
+    assert "c-table-wrap" not in first_panel
+
+
+def test_an_outside_group_name_is_escaped_inside_its_heading(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_body = {"issues": [issue_json("OPS-3", "acc-zoe", SCRIPT_PAYLOAD)]}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert SCRIPT_PAYLOAD not in html
+    assert f"<h3>{ESCAPED_SCRIPT_PAYLOAD}</h3>" in html
+
+
+def test_the_filters_heading_text_is_shared_with_records(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get("/records").text
+
+    assert f'<h2 id="records-filters-heading">{FILTERS_HEADING_TEXT}</h2>' in html
+    assert ui_messages.FILTERS_HEADING == FILTERS_HEADING_TEXT
+    assert not hasattr(ui_messages, "RECORDS_FILTERS_HEADING")

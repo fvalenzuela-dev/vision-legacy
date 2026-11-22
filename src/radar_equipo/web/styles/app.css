@@ -838,6 +838,26 @@
   }
 }
 
+/* Incidents: ticket table cells and the groups of the outside tab.
+   Only --c-* tokens and rem. They never set padding, borders, alignment or background, which
+   belong to .c-table th/td; if one ever needs to, its selector must be ".c-table .c-...". */
+@layer components {
+  .c-ticket-summary {
+    min-width: 24rem;
+  }
+
+  .c-origin-cell .c-origin-list,
+  .c-origin-status-cell .c-origin-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .c-ticket-group + .c-ticket-group {
+    margin-top: 1.5rem;
+  }
+}
+
 /* Palette "Stone and amber": the only place with fixed colors (hex, in --c-* variables). */
 :root:not([data-theme=dark]),
 [data-theme=light] {

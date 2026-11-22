@@ -1,31 +1,30 @@
 """Jira incidents screen: tickets per team member, unassigned and outside the catalog."""
 
 import datetime as dt
-from typing import Annotated, NamedTuple
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import HTMLResponse
 
-from radar_equipo.jira.client import LastComment
 from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import (
+    IncidentLink,
     IncidentService,
     IncidentsStatus,
     IncidentsView,
     IncidentTab,
     IncidentTabKind,
-    IncidentTicket,
+    LinkState,
     incident_tabs,
     local_time_text,
 )
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import ui_messages
 from radar_equipo.web.deps import get_incident_service
-from radar_equipo.web.names import WORD_SEPARATOR, short_person_name
+from radar_equipo.web.names import short_person_name
 from radar_equipo.web.routes_settings import templates
 
 INCIDENTS_PATH = "/incidents"
-REFRESH_PATH = f"{INCIDENTS_PATH}/refresh"
 INCIDENTS_TEMPLATE = "incidents.html"
 DEFAULT_FILTER = JiraFilter.OPEN.value
 MISSING_VALUE = ""
@@ -35,9 +34,16 @@ FIXED_TAB_NAMES = {
     IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
 }
 INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
-SINGLE_OPEN_LINK = 1
-COMMENT_EXCERPT_LENGTH = 140
-ELLIPSIS = "…"
+LINK_BADGE_CLASSES = {
+    LinkState.DONE: "c-badge--success",
+    LinkState.REJECTED: "c-badge--danger",
+    LinkState.OTHER: "c-badge--info",
+}
+LINK_STATE_TEXTS = {
+    LinkState.DONE: ui_messages.LINK_DONE_TEXT,
+    LinkState.REJECTED: ui_messages.LINK_REJECTED_TEXT,
+    LinkState.OTHER: ui_messages.LINK_OTHER_TEXT,
+}
 
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
@@ -90,52 +96,21 @@ def tab_label(tab: IncidentTab) -> str:
     return ui_messages.TAB_LABEL_TEXT.format(name=name, count=tab.count)
 
 
-def links_summary(ticket: IncidentTicket) -> str:
-    """Write the summary of the linked issues of a ticket, such as ``3 · 2 abiertos``.
-
-    The counts come from the domain; the open word is singular only for exactly one open issue.
-    """
-    open_word = (
-        ui_messages.OPEN_LINK_WORD
-        if ticket.linked_open == SINGLE_OPEN_LINK
-        else ui_messages.OPEN_LINKS_WORD
-    )
-    return ui_messages.LINKS_SUMMARY_TEXT.format(
-        total=ticket.linked_total, open=ticket.linked_open, open_word=open_word
-    )
+def link_badge_class(link: IncidentLink) -> str:
+    """Return the badge color class of a linked issue: green done, red rejected, blue otherwise."""
+    return LINK_BADGE_CLASSES[link.state]
 
 
-def comment_text(comment: LastComment) -> str:
-    """Write the author and the Santiago date of the last comment of a ticket.
-
-    The author falls back to a fixed text when Jira gave no display name.
-    """
-    return ui_messages.COMMENT_CELL_TEXT.format(
-        author=comment.author_name or ui_messages.COMMENT_UNKNOWN_AUTHOR_TEXT,
-        date=format_ticket_date(comment.created),
-    )
+def link_status_text(link: IncidentLink) -> str:
+    """Write the status of a linked issue: its Jira name, or the text of its state if blank."""
+    if link.status.strip():
+        return link.status
+    return LINK_STATE_TEXTS[link.state]
 
 
-class CommentExcerpt(NamedTuple):
-    """One-line excerpt of a comment text and whether the full text has more to show."""
-
-    text: str
-    has_more: bool
-
-
-def comment_excerpt(text: str) -> CommentExcerpt:
-    """Shorten a comment text to one line of at most ``COMMENT_EXCERPT_LENGTH`` characters.
-
-    Line breaks become spaces. A longer text is cut at a word boundary (or at the limit if the
-    first word is longer) and ends with an ellipsis.
-    """
-    flat = WORD_SEPARATOR.join(text.split())
-    if len(flat) <= COMMENT_EXCERPT_LENGTH:
-        return CommentExcerpt(flat, False)
-    head = flat[:COMMENT_EXCERPT_LENGTH]
-    if flat[COMMENT_EXCERPT_LENGTH] != WORD_SEPARATOR and WORD_SEPARATOR in head:
-        head = head.rsplit(WORD_SEPARATOR, 1)[0]
-    return CommentExcerpt(head.rstrip() + ELLIPSIS, True)
+def link_aria_label(link: IncidentLink) -> str:
+    """Write the accessible name of a linked issue badge: its key and its status."""
+    return ui_messages.LINKED_ISSUE_LABEL.format(key=link.issue_key, status=link_status_text(link))
 
 
 def _render(
@@ -161,28 +136,15 @@ def _render(
         "tab_items": [(tab.key, tab_label(tab), tab) for tab in tabs],
         "outside_kind": IncidentTabKind.OUTSIDE,
         "incidents_path": INCIDENTS_PATH,
-        "refresh_path": REFRESH_PATH,
         "format_date": format_ticket_date,
-        "links_summary": links_summary,
-        "comment_text": comment_text,
-        "comment_excerpt": comment_excerpt,
+        "link_badge_class": link_badge_class,
+        "link_status_text": link_status_text,
+        "link_aria_label": link_aria_label,
         "not_configured": view is not None and view.status is IncidentsStatus.NOT_CONFIGURED,
         "ui": ui_messages,
     }
     code = status.HTTP_400_BAD_REQUEST if view is None else status.HTTP_200_OK
     return templates.TemplateResponse(request, INCIDENTS_TEMPLATE, context, status_code=code)
-
-
-def _show(
-    request: Request, service: IncidentService, raw_filter: str, force_refresh: bool
-) -> HTMLResponse:
-    """Parse the filter, query the service and render the screen (400 if invalid)."""
-    try:
-        jira_filter = parse_offered_filter(raw_filter, INCIDENT_FILTERS)
-    except JiraRequestError as error:
-        return _render(request, view=None, raw_filter=raw_filter, error=str(error))
-    view = service.get_incidents(jira_filter, None, None, force_refresh)
-    return _render(request, view=view, raw_filter=raw_filter)
 
 
 @router.get(INCIDENTS_PATH, response_class=HTMLResponse)
@@ -192,14 +154,9 @@ def show_incidents(
     filter_: Annotated[str, Query(alias="filter")] = "",
 ) -> HTMLResponse:
     """Show the Jira incidents of a filter; a filter that is not offered gives status 400."""
-    return _show(request, service, filter_, force_refresh=False)
-
-
-@router.post(REFRESH_PATH, response_class=HTMLResponse)
-def refresh_incidents(
-    request: Request,
-    service: ServiceDep,
-    filter_: Annotated[str, Form(alias="filter")] = "",
-) -> HTMLResponse:
-    """Ask Jira again, skipping the cache, and show the result."""
-    return _show(request, service, filter_, force_refresh=True)
+    try:
+        jira_filter = parse_offered_filter(filter_, INCIDENT_FILTERS)
+    except JiraRequestError as error:
+        return _render(request, view=None, raw_filter=filter_, error=str(error))
+    view = service.get_incidents(jira_filter, None, None)
+    return _render(request, view=view, raw_filter=filter_)

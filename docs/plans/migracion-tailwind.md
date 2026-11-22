@@ -555,7 +555,7 @@ Unas 200 líneas sin contar el compilado; 6 archivos.
 - Documentación al día: sin cambios de documentación — motivo indicado arriba.
 
 ### Etapa 11 — Incidencias en Tailwind
-**Estado:** ⬜ Pendiente
+**Estado:** ⏭️ Reemplazada por `docs/plans/migrar-incidencias.md`
 **Tanda:** 10
 
 **Qué vamos a hacer:** `incidents.html` extiende `layout.html`. La tabla de tickets pasa a `c-table-wrap` + `c-table c-ticket-table` y conserva su fondo propio (`--c-surface`) y el ancho mínimo del resumen. Refrescar pasa a `c-btn c-btn--secondary` (mismo `formmethod`/`formaction`). La insignia "Nuevo" usa `c-badge c-badge--primary`. Error → `danger`, avisos → `warning`. Definimos en `app.css` las clases propias de la pantalla: `c-ticket-table`, `c-ticket-summary`, `c-comment-cell`, `c-comment-excerpt`, `c-comment-full(-text)`, `c-origin-cell`, `c-origin-list`, `c-links`, `c-nowrap`, y reapuntamos sus pruebas de CSS. Se mantienen el rótulo de las pestañas, la ausencia de barra de estado (cambios de la rama anterior) y `hx-select="#incident-results"`.

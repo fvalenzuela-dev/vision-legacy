@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from conftest import ClientFactory, JiraClientFactory
 from css_rules import compiled_css
+from jira_fakes import FakeJira, issue_json
 from radar_equipo.domain import catalog, records
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "src" / "radar_equipo" / "web" / "templates"
@@ -19,6 +20,7 @@ MIGRATED_TEMPLATES = [
     "records_list.html",
     "records_table.html",
     "record_form.html",
+    "incidents.html",
 ]
 COLOR_CHECKED_TEMPLATES = [
     *MIGRATED_TEMPLATES,
@@ -26,7 +28,7 @@ COLOR_CHECKED_TEMPLATES = [
     "components/forms.html",
     "components/icons.html",
 ]
-MIGRATED_PAGES = ["/settings", "/records", "/records/new"]
+MIGRATED_PAGES = ["/settings", "/records", "/records/new", "/incidents"]
 CLASS_ATTRIBUTE_PATTERN = re.compile(r'\bclass="([^"]*)"')
 JINJA_STRING_PATTERN = re.compile(r"""'([^']*)'|"([^"]*)\"""")
 JINJA_EXPRESSION_PATTERN = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.DOTALL)
@@ -41,6 +43,11 @@ PICO_CLASSES = frozenset(
 )
 INLINE_STYLE_PATTERN = re.compile(r"\bstyle=|<style\b", re.IGNORECASE)
 COMPONENT_CLASS_PATTERN = re.compile(r"^c-[a-z0-9_-]+$")
+LONG_COMMENT_WORDS = 200
+OK_STATUS = 200
+SERVICE_UNAVAILABLE = 503
+STALE_NOW = dt.datetime(2026, 11, 20, 15, 0)
+STALE_LATER = STALE_NOW + dt.timedelta(minutes=10)
 
 
 def class_tokens(source: str) -> list[str]:
@@ -177,10 +184,102 @@ def test_migrated_pages_render_no_raw_colors_or_pico_classes(
     assert "text-muted" in pages[0]
 
 
-@pytest.mark.parametrize("name", ["settings_people.html", "records_table.html"])
+@pytest.mark.parametrize("name", ["settings_people.html", "records_table.html", "incidents.html"])
 def test_data_tables_are_drawn_by_the_tables_macro(name: str):
     source = template_source(name)
 
     assert '{% import "components/tables.html" as tables %}' in source
     assert "{% call tables.table(" in source
     assert "<table" not in source
+
+
+def rich_incident_issue() -> dict:
+    """Build a ticket with a long comment from another person, an origin and a linked issue."""
+    comment_text = "word " * LONG_COMMENT_WORDS
+    link_template = {
+        "type": {"name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
+        "outwardIssue": {
+            "key": "OPS-70",
+            "fields": {
+                "summary": "Other",
+                "status": {"name": "Open", "statusCategory": {"key": "new"}},
+            },
+        },
+    }
+    related = {
+        "type": {"name": "Relates", "inward": "relates to", "outward": "relates to"},
+        "outwardIssue": {
+            "key": "OPS-71",
+            "fields": {
+                "summary": "Rel",
+                "status": {"name": "Open", "statusCategory": {"key": "new"}},
+            },
+        },
+    }
+    comment = {
+        "comments": [
+            {
+                "author": {
+                    "accountId": "acc-zoe",
+                    "displayName": "Zoe",
+                    "accountType": "atlassian",
+                },
+                "created": "2026-11-19T10:21:54.473-0500",
+                "body": {
+                    "type": "doc",
+                    "version": 1,
+                    "content": [
+                        {"type": "paragraph", "content": [{"type": "text", "text": comment_text}]}
+                    ],
+                },
+            }
+        ],
+        "total": 1,
+        "startAt": 0,
+    }
+    return issue_json("OPS-1", links=[link_template, related], comment=comment)
+
+
+def test_incidents_pages_render_no_raw_colors_or_pico_classes(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    catalog.activate_person(session, catalog.create_person(session, "Ana Pérez").id)
+    fake_jira.search_status = 401
+    fake_jira.search_body = {}
+    auth_error_page = new_jira_client().get("/incidents").text
+    fake_jira.search_status = OK_STATUS
+    fake_jira.search_body = {
+        "issues": [rich_incident_issue(), issue_json("OPS-3", "acc-zoe", "Zoe")]
+    }
+    client = new_jira_client()
+    pages = [
+        client.get("/incidents").text,
+        client.get("/incidents", headers={"HX-Request": "true"}).text,
+        client.get("/incidents", params={"filter": "range"}).text,
+        new_jira_client(configured=False).get("/incidents").text,
+        auth_error_page,
+    ]
+
+    for page in pages:
+        assert forbidden_classes(page) == []
+    assert "c-badge" in pages[0]
+    assert "c-comment-" not in pages[0]
+    assert "c-origin-list" in pages[0]
+    assert "c-links" not in pages[0]
+    assert "c-badge--info" in pages[0]
+    assert "c-alert--danger" in pages[2]
+    assert "c-alert--danger" in pages[4]
+
+
+def test_incidents_page_with_a_stale_snapshot_renders_no_raw_colors_or_pico_classes(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    catalog.activate_person(session, catalog.create_person(session, "Ana Pérez").id)
+    assert new_jira_client(now=STALE_NOW).get("/incidents").status_code == OK_STATUS
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    page = new_jira_client(now=STALE_LATER).get("/incidents").text
+
+    assert "c-alert--warning" in page
+    assert forbidden_classes(page) == []

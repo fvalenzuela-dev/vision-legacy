@@ -637,3 +637,98 @@ def test_card_header_puts_its_children_on_one_row_spread_apart():
     assert "display:flex" in body
     assert "justify-content:space-between" in body
     assert "align-items:center" in body
+
+
+SOURCE_CSS = (
+    Path(__file__).resolve().parents[2] / "src" / "radar_equipo" / "web" / "styles" / "app.css"
+)
+INCIDENTS_MARKER = "/* Incidents"
+PALETTE_MARKER = "/* Palette"
+INCIDENT_SELECTORS = [
+    ".c-ticket-summary",
+    ".c-origin-cell .c-origin-list",
+    ".c-origin-status-cell .c-origin-list",
+    ".c-ticket-group+.c-ticket-group",
+]
+INCIDENT_CLASSES = [
+    "c-ticket-summary",
+    "c-origin-list",
+    "c-origin-status-cell",
+    "c-ticket-group",
+]
+REMOVED_INCIDENT_CLASSES = ["c-comment-", "c-links"]
+TABLE_CELL_PROPERTIES = ["padding", "border-bottom", "vertical-align", "background"]
+
+
+def test_ticket_summary_column_keeps_a_minimum_width_in_rem():
+    assert "min-width:24rem" in one_rule(compiled_css(), ".c-ticket-summary")
+
+
+@pytest.mark.parametrize(
+    "selector", [".c-origin-cell .c-origin-list", ".c-origin-status-cell .c-origin-list"]
+)
+def test_origin_list_is_a_column_with_a_gap_inside_both_origin_cells(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert "display:flex" in body
+    assert "flex-direction:column" in body
+    assert re.search(r"gap:[\d.]+rem", body)
+
+
+def test_both_origin_lists_use_the_same_gap_so_lines_align():
+    gaps = {
+        re.search(r"gap:([\d.]+rem)", one_rule(compiled_css(), selector)).group(1)
+        for selector in (".c-origin-cell .c-origin-list", ".c-origin-status-cell .c-origin-list")
+    }
+
+    assert len(gaps) == 1
+
+
+def test_consecutive_ticket_groups_are_separated_by_one_and_a_half_rem():
+    body = one_rule(compiled_css(), ".c-ticket-group+.c-ticket-group")
+
+    assert "margin-top:1.5rem" in body
+
+
+@pytest.mark.parametrize("selector", INCIDENT_SELECTORS)
+def test_incident_rules_use_only_tokens_and_rem(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert "px" not in body
+
+
+@pytest.mark.parametrize("selector", INCIDENT_SELECTORS)
+def test_incident_rules_do_not_compete_with_the_table_cells(selector):
+    body = one_rule(compiled_css(), selector)
+    properties = [declaration.split(":")[0] for declaration in body.split(";")]
+
+    for forbidden in TABLE_CELL_PROPERTIES:
+        assert not [name for name in properties if name.startswith(forbidden)], forbidden
+
+
+@pytest.mark.parametrize("name", INCIDENT_CLASSES)
+def test_incident_classes_are_not_inside_a_media_query(name):
+    assert name not in at_rule_body(compiled_css(), "")
+
+
+def test_incidents_source_block_has_no_literal_breakpoint():
+    source = SOURCE_CSS.read_text(encoding="utf-8")
+
+    assert INCIDENTS_MARKER in source
+    block = source[source.index(INCIDENTS_MARKER) : source.index(PALETTE_MARKER)]
+    assert "36rem" not in block
+    assert ".c-ticket-summary" in block
+
+
+@pytest.mark.parametrize("name", REMOVED_INCIDENT_CLASSES)
+def test_compiled_css_has_no_rule_for_the_removed_comment_and_link_classes(name):
+    assert name not in compiled_css()
+
+
+@pytest.mark.parametrize("name", REMOVED_INCIDENT_CLASSES)
+def test_incidents_source_block_has_no_rule_for_the_removed_classes(name):
+    source = SOURCE_CSS.read_text(encoding="utf-8")
+
+    block = source[source.index(INCIDENTS_MARKER) : source.index(PALETTE_MARKER)]
+    assert name not in block

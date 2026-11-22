@@ -12,7 +12,6 @@ IMPORT_FORMS = '{% import "components/forms.html" as forms %}'
 SCRIPT_PAYLOAD = "<script>alert(1)</script>"
 QUOTE_PAYLOAD = '"><script>alert(1)</script>'
 FIXED_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(|color-mix")
-PALETTE_MARKER = "/* Palette"
 CLASS_SELECTOR_PATTERN = re.compile(r"\.([A-Za-z_][\w-]*)")
 BUTTON_GROUP_ONCLICK = "this.form.elements[this.dataset.target].value = this.dataset.value"
 
@@ -397,16 +396,6 @@ def render_tabs(items: str = TAB_ITEMS, legend: str = "Responsable") -> str:
     return render(source)
 
 
-def css_body(selector: str) -> str:
-    """Return the declarations of the rule whose selector list contains ``selector`` exactly."""
-    css = COMPONENTS_CSS.read_text().split(PALETTE_MARKER, 1)[0]
-    for rule in css.split("}"):
-        head, _, body = rule.partition("{")
-        if selector in [part.strip() for part in head.split(",")]:
-            return body
-    raise AssertionError(selector)
-
-
 def test_tabs_render_fieldset_legend_and_radio_label_panel_per_item():
     html = render_tabs()
 
@@ -502,20 +491,6 @@ def test_tabs_html_has_no_script_handlers_or_htmx():
     assert "hx-" not in html
 
 
-def test_links_stylesheet_styles_the_summary_and_gives_the_open_cell_a_minimum_width():
-    closed = css_body(".c-links")
-    opened = css_body(".c-links[open]")
-
-    assert "cursor: pointer" in css_body(".c-links summary")
-    assert "margin" in closed
-    assert re.search(r"min-width:\s*[\d.]+rem\s*;", opened)
-    assert "list-style: none" in css_body(".c-links ul")
-
-
-def test_links_stylesheet_shows_focus_on_the_summary():
-    assert "outline: 2px solid var(--pico-primary)" in css_body(".c-links summary:focus-visible")
-
-
 def test_button_defaults_to_a_primary_submit_button():
     html = render('{{ forms.button("Guardar") }}')
 
@@ -577,6 +552,7 @@ IMPORT_ICONS = '{% import "components/icons.html" as icons %}'
 ICONS_TEMPLATE = Path(routes_settings.__file__).parent / "templates" / "components" / "icons.html"
 ICON_NAMES = ["pencil", "trash", "download", "list", "alert", "chart", "gear", "radar"]
 UNKNOWN_ICON_NAMES = [
+    "refresh",
     "",
     "Pencil",
     "unknown",
@@ -632,6 +608,16 @@ def test_icons_template_has_no_fixed_colors_and_strokes_use_current_color():
     assert not HEX_COLOR_PATTERN.search(source)
     assert "currentColor" in source
     assert 'stroke="' not in source.replace('stroke="currentColor"', "")
+
+
+def test_no_template_uses_the_refresh_icon():
+    templates = ICONS_TEMPLATE.parents[1].rglob("*.html")
+
+    offenders = [
+        path.name for path in templates if path != ICONS_TEMPLATE and "refresh" in path.read_text()
+    ]
+
+    assert offenders == []
 
 
 def test_button_with_an_icon_draws_it_before_the_text():

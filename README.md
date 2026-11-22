@@ -129,7 +129,7 @@ responde `400`.
 El CSS de Tailwind se compila a `src/radar_equipo/web/static/app.css` desde
 `src/radar_equipo/web/styles/app.css`. Tras tocar una plantilla o esa fuente, recompile con
 `uv run python tools/build_css.py` (la primera vez descarga el ejecutable de Tailwind, por lo que
-necesita internet). Hasta ahora ninguna página enlaza ese archivo.
+necesita internet). Configuración, Registros e Incidencias usan ese archivo; Estadísticas sigue con Pico.
 
 ## Jira
 
@@ -156,21 +156,16 @@ catálogo o de personas inactivas, agrupados por responsable y ordenados por nom
 inactivas nunca tienen pestaña propia). Las pestañas de
 personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida no se guarda en la URL: al
-refrescar o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
-estado, prioridad, creación, última actualización (hora de Santiago), **Comentario**, **Origen** y **Enlazados**.
-**Comentario** muestra el autor y la fecha del último comentario, y **Nuevo** cuando lo escribió otra
-persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. Bajo
-el autor aparece un extracto del texto (unos 140 caracteres) y, si es más largo, **Ver completo** abre
-el texto entero. Ese texto, en versión simple y recortado a 2000 caracteres, se guarda en la caché local
-de Jira (la base `data/radar.db`) junto con el resto de la información del ticket; no se guardan los
-demás comentarios. No se guarda qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
+recargar la página o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
+estado, creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
+**Comentario** muestra quién escribió el último comentario y **Último** cuando fue otra
+persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. No se guarda el texto de los comentarios ni qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
 entregó todos los comentarios y «—», que no hay. **Origen** es la solicitud de la que nace la
 incidencia: el ticket enlazado con el tipo de enlace `Blocks` en el que este ticket «bloquea» al otro
-(se reconoce por el tipo, no por el texto que se muestre). Muestra su clave (abre Jira en otra
-pestaña) y su estado, por ejemplo «COP-48087 · Rechazado», uno por línea si hay varios, o «—». **Enlazados** es el total de tickets
-enlazados, sin los orígenes, y cuántos siguen abiertos (según la categoría de estado de Jira), por ejemplo «3 · 2 abiertos»,
-o «—» si no hay. Al abrirlo se ve, de cada uno, la relación, la clave (abre Jira en otra pestaña), el
-resumen y el estado. Si la tabla no cabe, se desplaza hacia el lado dentro de su recuadro (el resumen
+(se reconoce por el tipo, no por el texto que se muestre). **Origen** muestra su clave (abre Jira en otra
+pestaña) y **Estado origen**, su estado, uno por línea si hay varios, o «—». **Enlazados** muestra la clave de cada ticket enlazado (sin los orígenes) en una línea, como insignia que abre
+Jira en otra pestaña: verde si está finalizado, roja si está rechazado y azul en cualquier otro estado; al pasar
+el mouse se ve el estado. Si no hay, muestra «—». Si la tabla no cabe, se desplaza hacia el lado dentro de su recuadro (el resumen
 conserva un ancho mínimo) y la página no. Filtros
 (`/incidents?filter=<valor>`):
 
@@ -183,8 +178,7 @@ conserva un ancho mínimo) y la página no. Filtros
 Jira calcula el inicio del mes y del año con la zona horaria de la cuenta configurada, por lo que el
 corte puede diferir unas horas de la hora de Santiago. Un filtro fuera de esa lista (`week`,
 `month`, `year` y `range`, que Incidencias no ofrece) responde `400`. Los
-resultados se guardan en caché `JIRA_CACHE_TTL_MIN` minutos por filtro; **Refrescar**, a la derecha del selector, ignora la caché y consulta el
-filtro elegido. Si Jira falla, se muestran los últimos datos obtenidos con el aviso
+resultados se guardan en caché `JIRA_CACHE_TTL_MIN` minutos por filtro; pasado ese tiempo, la siguiente consulta vuelve a Jira. Si Jira falla, se muestran los últimos datos obtenidos con el aviso
 «Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,
 JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
 actividades y las estadísticas funcionan igual con Jira caído o sin configurar.

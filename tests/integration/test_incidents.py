@@ -12,7 +12,6 @@ from person_sql import set_account
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.periods import InvalidPeriodError
-from radar_equipo.jira import client as jira_client
 from radar_equipo.jira import incidents
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.incidents import IncidentErrorKind, IncidentService, IncidentsStatus
@@ -43,6 +42,7 @@ def link_json(
     category: str = "indeterminate",
     type_name: str = "Relates",
     side: str = "outwardIssue",
+    status_name: str = "Some state",
 ) -> dict[str, Any]:
     return {
         "type": {"name": type_name, "inward": "is blocked by", "outward": "blocks"},
@@ -50,7 +50,7 @@ def link_json(
             "key": issue_key,
             "fields": {
                 "summary": f"Summary of {issue_key}",
-                "status": {"name": "Some state", "statusCategory": {"key": category}},
+                "status": {"name": status_name, "statusCategory": {"key": category}},
             },
         },
     }
@@ -229,15 +229,11 @@ def test_cache_at_or_past_ttl_queries_jira_again(session: Session, minutes: int)
     assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-2"]
 
 
-def test_force_refresh_queries_jira_inside_the_ttl(session: Session):
-    fake = FakeJira([ok(issue_json("OPS-1")), ok(issue_json("OPS-2"))])
-    service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
+def test_get_incidents_no_longer_accepts_force_refresh(session: Session):
+    service = make_service(session, FakeJira([ok(issue_json("OPS-1"))]))
 
-    view = service.get_incidents(OPEN, None, None, force_refresh=True)
-
-    assert len(fake.requests) == 2
-    assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-2"]
+    with pytest.raises(TypeError, match="force_refresh"):
+        service.get_incidents(OPEN, None, None, force_refresh=True)  # type: ignore[call-arg]
 
 
 def test_failure_with_a_previous_success_serves_the_snapshot_as_stale(session: Session):
@@ -273,10 +269,12 @@ def test_errors_with_a_previous_success_never_overwrite_it(
     session: Session, reply: httpx.Response, kind: IncidentErrorKind
 ):
     fake = FakeJira([ok(issue_json("OPS-1")), reply])
-    service = make_service(session, fake)
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
     service.get_incidents(OPEN, None, None)
+    clock.advance(TTL_MIN + 1)
 
-    view = service.get_incidents(OPEN, None, None, force_refresh=True)
+    view = service.get_incidents(OPEN, None, None)
 
     assert view.stale is True
     assert view.error_kind is kind
@@ -673,18 +671,34 @@ def test_tickets_carry_their_links_with_urls_and_open_ones_first(session: Sessio
     ]
     assert [link.relation for link in ticket.links] == ["blocks"] * 3
     assert [link.done for link in ticket.links] == [False, False, True]
-    assert ticket.linked_total == 3
-    assert ticket.linked_open == 2
 
 
-def test_a_ticket_without_links_has_zero_counts(session: Session):
+def test_links_and_origins_carry_their_state_also_from_the_cache(session: Session):
+    links = [
+        link_json("OPS-10", "done", status_name="Finalizado"),
+        link_json("OPS-11", "done", status_name="Rechazado"),
+        link_json("OPS-12", "indeterminate", status_name="En curso"),
+        link_json("COP-1", "done", BLOCKS, status_name="Rechazado"),
+    ]
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=links))])
+    service = make_service(session, fake)
+
+    fresh = first_ticket(service.get_incidents(OPEN, None, None))
+    cached = first_ticket(service.get_incidents(OPEN, None, None))
+
+    expected = [incidents.LinkState.OTHER, incidents.LinkState.DONE, incidents.LinkState.REJECTED]
+    for ticket in (fresh, cached):
+        assert [link.state for link in ticket.links] == expected
+        assert [origin.state for origin in ticket.origins] == [incidents.LinkState.REJECTED]
+    assert len(fake.requests) == 1
+
+
+def test_a_ticket_without_links_has_an_empty_links_tuple(session: Session):
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 
     ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
 
     assert ticket.links == ()
-    assert ticket.linked_total == 0
-    assert ticket.linked_open == 0
 
 
 def test_links_survive_the_cache(session: Session):
@@ -696,7 +710,6 @@ def test_links_survive_the_cache(session: Session):
 
     assert len(fake.requests) == 1
     assert cached.links == first.links
-    assert cached.linked_total == 1
 
 
 def test_a_snapshot_of_the_old_format_is_not_reused_inside_the_ttl(session: Session):
@@ -807,7 +820,7 @@ def test_a_ticket_without_origins_has_an_empty_tuple(session: Session):
     assert ticket.origins == ()
 
 
-def test_linked_counts_leave_out_the_origins(session: Session):
+def test_links_leave_out_the_origins(session: Session):
     links = [
         blocks_origin("COP-1"),
         blocks_origin("COP-2", "done"),
@@ -819,8 +832,6 @@ def test_linked_counts_leave_out_the_origins(session: Session):
 
     ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
 
-    assert ticket.linked_total == 3
-    assert ticket.linked_open == 2
     assert [link.issue_key for link in ticket.links] == ["OPS-10", "OPS-12", "OPS-11"]
 
 
@@ -830,8 +841,6 @@ def test_a_ticket_with_only_an_origin_has_no_linked_issues(session: Session):
     ticket = first_ticket(make_service(session, fake).get_incidents(OPEN, None, None))
 
     assert ticket.links == ()
-    assert ticket.linked_total == 0
-    assert ticket.linked_open == 0
     assert len(ticket.origins) == 1
 
 
@@ -911,8 +920,10 @@ def test_links_do_not_change_the_ticket_counts(session: Session):
     with_links = FakeJira([ok(*linked_issues)])
 
     plain_view = make_service(session, plain).get_incidents(OPEN, None, None)
-    linked_view = make_service(session, with_links).get_incidents(OPEN, None, None, True)
+    later = FakeClock(NOW + dt.timedelta(minutes=TTL_MIN + 1))
+    linked_view = make_service(session, with_links, later).get_incidents(OPEN, None, None)
 
+    assert len(with_links.requests) == 1
     assert incidents.ticket_total(linked_view) == incidents.ticket_total(plain_view) == 2
     assert len(incidents.all_tickets(linked_view)) == len(incidents.all_tickets(plain_view))
 
@@ -984,7 +995,7 @@ def test_comment_unseen_follows_the_last_comment_author(
     assert first_ticket(view).comment_unseen is unseen
 
 
-def test_the_snapshot_keeps_only_the_plain_text_of_the_last_comment(session: Session):
+def test_the_snapshot_keeps_only_author_and_date_of_the_last_comment(session: Session):
     comment = comment_field("acc-zoe", body=adf_body("visible text"))
     comment["comments"].insert(
         0, comment_field("acc-ana", body=adf_body("older secret"))["comments"][0]
@@ -996,22 +1007,38 @@ def test_the_snapshot_keeps_only_the_plain_text_of_the_last_comment(session: Ses
 
     stored = only_snapshot(session).issues_json or ""
     assert first_ticket(view).last_comment is not None
-    assert first_ticket(view).last_comment.text == "visible text"
-    assert stored_payload(session)["issues"][0]["last_comment"]["text"] == "visible text"
+    assert first_ticket(view).last_comment.author_name == "acc-zoe"
+    assert set(stored_payload(session)["issues"][0]["last_comment"]) == {
+        "author_account_id",
+        "author_name",
+        "created",
+    }
+    assert "visible text" not in stored
     assert "older secret" not in stored
     assert '"doc"' not in stored
     assert '"body"' not in stored
 
 
-def test_the_stored_comment_text_is_cut_at_the_maximum(session: Session):
-    long_text = "y" * (jira_client.MAX_COMMENT_TEXT + 100)
-    comment = comment_field("acc-zoe", body=adf_body(long_text))
+def test_a_version_five_snapshot_stored_with_comment_text_is_reused_inside_the_ttl(
+    session: Session,
+):
+    comment = comment_field("acc-zoe", body=adf_body("fresh text"))
     fake = FakeJira([ok(issue_json("OPS-1", None, comment=comment))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    row = only_snapshot(session)
+    payload = json.loads(row.issues_json or "")
+    payload["issues"][0]["last_comment"]["text"] = "old stored text"
+    row.issues_json = json.dumps(payload)
+    session.commit()
+    clock.advance(1)
 
-    make_service(session, fake).get_incidents(OPEN, None, None)
+    view = service.get_incidents(OPEN, None, None)
 
-    stored = stored_payload(session)["issues"][0]["last_comment"]["text"]
-    assert stored == "y" * jira_client.MAX_COMMENT_TEXT
+    assert len(fake.requests) == 1
+    assert first_ticket(view).last_comment is not None
+    assert first_ticket(view).last_comment.author_name == "acc-zoe"
 
 
 def downgrade_to_version_three(session: Session) -> None:
@@ -1046,7 +1073,7 @@ def test_a_version_three_snapshot_inside_the_ttl_is_fetched_again(session: Sessi
     assert stored_payload(session).get("version") == incidents.PAYLOAD_VERSION
 
 
-def test_a_version_three_snapshot_served_as_stale_has_a_comment_without_text(session: Session):
+def test_a_version_three_snapshot_served_as_stale_keeps_the_comment_author(session: Session):
     comment = comment_field("acc-zoe", body=adf_body("fresh text"))
     fake = FakeJira(
         [ok(issue_json("OPS-1", None, comment=comment)), httpx.Response(503), httpx.Response(503)]
@@ -1063,7 +1090,6 @@ def test_a_version_three_snapshot_served_as_stale_has_a_comment_without_text(ses
     last_comment = first_ticket(view).last_comment
     assert last_comment is not None
     assert last_comment.author_name == "acc-zoe"
-    assert last_comment.text == ""
 
 
 def test_two_services_sharing_a_client_read_myself_once_across_refreshes(session: Session):
@@ -1071,10 +1097,12 @@ def test_two_services_sharing_a_client_read_myself_once_across_refreshes(session
     settings = make_settings()
     client = JiraClient(settings, transport=httpx.MockTransport(fake), sleep=lambda seconds: None)
     first = IncidentService(session, settings, client, FakeClock())
-    second = IncidentService(session, settings, client, FakeClock())
+    second = IncidentService(
+        session, settings, client, FakeClock(NOW + dt.timedelta(minutes=TTL_MIN + 1))
+    )
 
-    first.get_incidents(OPEN, None, None, force_refresh=True)
-    second.get_incidents(OPEN, None, None, force_refresh=True)
+    first.get_incidents(OPEN, None, None)
+    second.get_incidents(OPEN, None, None)
 
     assert len(fake.requests) == 2
     assert fake.myself_calls == 1
@@ -1166,3 +1194,8 @@ def test_a_version_two_snapshot_served_as_stale_has_no_unseen_comments(session: 
 
     assert view.stale is True
     assert first_ticket(view).comment_unseen is False
+
+
+@pytest.mark.parametrize("name", ["linked_total", "linked_open"])
+def test_incident_ticket_has_no_link_count_fields(name: str):
+    assert name not in incidents.IncidentTicket.model_fields

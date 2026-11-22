@@ -1,94 +1,85 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 {% import "components/forms.html" as forms %}
+{% import "components/tables.html" as tables %}
 {% block title %}{{ ui.INCIDENTS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% macro ticket_rows(tickets) %}
 {% if not tickets %}<p>{{ ui.NO_TICKETS_TEXT }}</p>{% else %}
-<div class="overflow-auto">
-<table class="c-ticket-table">
-  <thead>
-    <tr>
-      <th>{{ ui.KEY_HEADING }}</th>
-      <th class="c-ticket-summary">{{ ui.SUMMARY_HEADING }}</th>
-      <th>{{ ui.STATE_HEADING }}</th>
-      <th>{{ ui.PRIORITY_HEADING }}</th>
-      <th>{{ ui.CREATED_HEADING }}</th>
-      <th>{{ ui.UPDATED_HEADING }}</th>
-      <th>{{ ui.COMMENT_HEADING }}</th>
-      <th>{{ ui.ORIGIN_HEADING }}</th>
-      <th>{{ ui.LINKED_HEADING }}</th>
-    </tr>
-  </thead>
-  <tbody>
+{% set headers = [
+  ui.KEY_HEADING,
+  {"text": ui.SUMMARY_HEADING, "class": "c-ticket-summary"},
+  ui.STATE_HEADING,
+  ui.CREATED_HEADING,
+  ui.ORIGIN_HEADING,
+  ui.ORIGIN_STATUS_HEADING,
+  ui.LINKED_HEADING,
+  ui.COMMENT_HEADING,
+] %}
+{% call tables.table(headers) %}
     {% for ticket in tickets %}
     <tr>
       <td class="c-nowrap"><a href="{{ ticket.url }}" target="_blank" rel="noopener noreferrer">{{ ticket.issue_key }}</a></td>
       <td class="c-ticket-summary">{{ ticket.summary }}</td>
       <td class="c-nowrap">{{ ticket.status }}</td>
-      <td class="c-nowrap">{{ ticket.priority or '' }}</td>
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
-      <td class="c-nowrap">{{ format_date(ticket.updated) }}</td>
-      <td class="c-comment-cell">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.NEW_COMMENT_BADGE }}</strong> {% endif %}{{ comment_text(ticket.last_comment) }}{% set excerpt = comment_excerpt(ticket.last_comment.text) %}{% if excerpt.text %}
-        <p class="c-comment-excerpt">{{ excerpt.text }}</p>{% if excerpt.has_more %}
-        <details class="c-comment-full">
-          <summary>{{ ui.COMMENT_FULL_SUMMARY }}</summary>
-          <p class="c-comment-full-text">{{ ticket.last_comment.text }}</p>
-        </details>{% endif %}{% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td class="c-nowrap c-origin-cell">{% if ticket.origins %}<ul class="c-origin-list">
         {% for origin in ticket.origins %}
-        <li><a href="{{ origin.url }}" target="_blank" rel="noopener noreferrer">{{ origin.issue_key }}</a>{% if origin.status %}{{ ui.ORIGIN_TEXT_SEPARATOR }}{{ origin.status }}{% endif %}</li>
+        <li><a href="{{ origin.url }}" target="_blank" rel="noopener noreferrer">{{ origin.issue_key }}</a></li>
         {% endfor %}
       </ul>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
-      <td>{% if ticket.links %}<details class="c-links">
-        <summary>{{ links_summary(ticket) }}</summary>
-        <ul>
-          {% for link in ticket.links %}
-          <li>{{ link.relation }} <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.issue_key }}</a> {{ link.summary }} · {{ link.status }}</li>
-          {% endfor %}
-        </ul>
-      </details>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
+      <td class="c-nowrap c-origin-status-cell">{% if ticket.origins %}<ul class="c-origin-list">
+        {% for origin in ticket.origins %}
+        <li>{{ origin.status or ui.EMPTY_CELL_TEXT }}</li>
+        {% endfor %}
+      </ul>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
+      <td class="c-nowrap">{% for link in ticket.links %}<a class="c-badge {{ link_badge_class(link) }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer" title="{{ link_status_text(link) }}" aria-label="{{ link_aria_label(link) }}">{{ link.issue_key }}</a>{% if not loop.last %} {% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endfor %}</td>
+      <td class="c-nowrap">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.LAST_COMMENT_BADGE }}</strong> {% endif %}{{ ticket.last_comment.author_name or ui.COMMENT_UNKNOWN_AUTHOR_TEXT }}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
     </tr>
     {% endfor %}
-  </tbody>
-</table>
-</div>
+{% endcall %}
 {% endif %}
 {% endmacro %}
 {% block content %}
 <h1>{{ ui.INCIDENTS_TITLE }}</h1>
 {% set filter_options = [] %}
 {% for item in filters %}{% set _ = filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
-<form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar" hx-get="{{ incidents_path }}"
-      hx-trigger="change" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
-      hx-push-url="true">
-  {% call forms.field_row("toolbar") %}
-  {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
-  {% call forms.actions() %}
-  <noscript><button type="submit">{{ ui.FILTER_BUTTON }}</button></noscript>
-  {% if not not_configured %}
-  <button type="submit" formmethod="post" formaction="{{ refresh_path }}" class="secondary outline">{{ ui.REFRESH_BUTTON }}</button>
-  {% endif %}
-  {% endcall %}
-  {% endcall %}
-</form>
 
-<div id="incident-results">
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-{% if not_configured %}
-<p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>
-{% elif view %}
-{% for warning in view.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
-{% if has_data %}
-{% call(tab) forms.tabs(ui.INCIDENT_TABS_LEGEND, tabs_name, tab_items) %}
-{% if tab.kind == outside_kind %}
-{% for group in tab.groups %}
-<h2>{{ group.name }}</h2>
-{{ ticket_rows(group.tickets) }}
-{% endfor %}
-{% else %}
-{{ ticket_rows(tab.tickets) }}
-{% endif %}
-{% endcall %}
-{% endif %}
-{% endif %}
+<div class="c-card-stack">
+  <section class="c-card" aria-labelledby="incidents-filters-heading">
+    <h2 id="incidents-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
+    <form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar" hx-get="{{ incidents_path }}"
+          hx-trigger="change" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
+          hx-push-url="true">
+      {% call forms.field_row("toolbar") %}
+      {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
+      <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
+      {% endcall %}
+    </form>
+  </section>
+
+  <section class="c-card" aria-labelledby="incidents-tickets-heading">
+    <h2 id="incidents-tickets-heading">{{ ui.JIRA_TICKETS_CARD_TITLE }}</h2>
+    <div id="incident-results">
+    {% if error %}{{ forms.alert("danger", error) }}{% endif %}
+    {% if not_configured %}
+    <p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>
+    {% elif view %}
+    {% for warning in view.warnings %}{{ forms.alert("warning", warning) }}{% endfor %}
+    {% if has_data %}
+    {% call(tab) forms.tabs(ui.INCIDENT_TABS_LEGEND, tabs_name, tab_items) %}
+    {% if tab.kind == outside_kind %}
+    {% for group in tab.groups %}
+    <div class="c-ticket-group">
+      <h3>{{ group.name }}</h3>
+      {{ ticket_rows(group.tickets) }}
+    </div>
+    {% endfor %}
+    {% else %}
+    {{ ticket_rows(tab.tickets) }}
+    {% endif %}
+    {% endcall %}
+    {% endif %}
+    {% endif %}
+    </div>
+  </section>
 </div>
 {% endblock %}

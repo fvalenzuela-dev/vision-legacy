@@ -74,25 +74,55 @@ def is_origin(link: LinkedIssue) -> bool:
     return link.link_type == BLOCKS_LINK_TYPE and link.side == OUTWARD_SIDE
 
 
+class LinkState(StrEnum):
+    """State of a linked issue as the screen shows it."""
+
+    DONE = "done"
+    REJECTED = "rejected"
+    OTHER = "other"
+
+
+REJECTED_STATUS_NAMES = frozenset({"rechazado"})
+
+
+def link_state(link: LinkedIssue) -> LinkState:
+    """Return the state of a linked issue.
+
+    A status named in ``REJECTED_STATUS_NAMES`` (compared after ``strip`` and ``casefold``) is
+    ``REJECTED`` even when its category is Done, which is where Jira usually puts it. Otherwise
+    the status category decides between ``DONE`` and ``OTHER``.
+
+    Args:
+        link: Linked issue read from Jira.
+
+    Returns:
+        The state of the link.
+    """
+    if link.status.strip().casefold() in REJECTED_STATUS_NAMES:
+        return LinkState.REJECTED
+    if link.done:
+        return LinkState.DONE
+    return LinkState.OTHER
+
+
 class IncidentLink(LinkedIssue):
-    """Linked issue with its link to the Jira site."""
+    """Linked issue with its link to the Jira site and its state."""
 
     url: str
+    state: LinkState
 
 
 class IncidentTicket(JiraIssue):
-    """Issue with its link to the Jira site, its origins, its linked issues and their counts.
+    """Issue with its link to the Jira site, its origins and its linked issues.
 
     ``origins`` are the issues this one blocks (the original requests), in Jira's order. ``links``
-    lists the other linked issues, the open ones first, and the counts cover only those.
+    lists the other linked issues, the open ones first.
     ``comment_unseen`` is true when the last comment is from an account other than the viewer's.
     """
 
     url: str
     origins: tuple[IncidentLink, ...] = ()
     links: tuple[IncidentLink, ...] = ()
-    linked_total: int = 0
-    linked_open: int = 0
     comment_unseen: bool = False
 
 
@@ -304,19 +334,17 @@ class IncidentService:
         jira_filter: JiraFilter,
         date_from: dt.date | None,
         date_to: dt.date | None,
-        force_refresh: bool = False,
     ) -> IncidentsView:
         """Return the incidents of a filter, from the cache or from Jira.
 
-        A successful snapshot younger than ``JIRA_CACHE_TTL_MIN`` minutes is reused unless
-        ``force_refresh`` is set. If Jira fails, the last successful snapshot is served as stale;
-        a success is never overwritten by an error.
+        A successful snapshot younger than ``JIRA_CACHE_TTL_MIN`` minutes is reused. If Jira
+        fails, the last successful snapshot is served as stale; a success is never overwritten by
+        an error.
 
         Args:
             jira_filter: Selected filter.
             date_from: First day of the range (only for ``JiraFilter.RANGE``).
             date_to: Last day of the range (only for ``JiraFilter.RANGE``).
-            force_refresh: Skip the cache and ask Jira.
 
         Returns:
             The view; ``status`` tells whether Jira is configured and whether it answered.
@@ -339,7 +367,7 @@ class IncidentService:
         if snapshot is not None and payload is not None:
             age = now - snapshot.fetched_at
             fresh = age < dt.timedelta(minutes=self._settings.jira_cache_ttl_min)
-            if not force_refresh and fresh and payload.version == PAYLOAD_VERSION:
+            if fresh and payload.version == PAYLOAD_VERSION:
                 snapshot.used_at = now
                 self._session.commit()
                 return self._build_view(label, snapshot.fetched_at, payload)
@@ -454,7 +482,11 @@ class IncidentService:
         )
         base_url = self._settings.jira_base_url or ""
         with_urls = [
-            IncidentLink(**link.model_dump(), url=browse_url(base_url, link.issue_key))
+            IncidentLink(
+                **link.model_dump(),
+                url=browse_url(base_url, link.issue_key),
+                state=link_state(link),
+            )
             for link in issue.links
         ]
         origins = tuple(link for link in with_urls if is_origin(link))
@@ -466,8 +498,6 @@ class IncidentService:
             url=browse_url(base_url, issue.issue_key),
             origins=origins,
             links=links,
-            linked_total=len(links),
-            linked_open=sum(1 for link in links if not link.done),
             comment_unseen=comment_unseen,
         )
 

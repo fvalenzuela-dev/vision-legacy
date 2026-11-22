@@ -10,7 +10,7 @@
 
 <div class="c-card-stack">
   <section class="c-card" aria-labelledby="records-filters-heading">
-    <h2 id="records-filters-heading">{{ ui.RECORDS_FILTERS_HEADING }}</h2>
+    <h2 id="records-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
     <form method="get" action="{{ records_path }}" hx-get="{{ records_path }}" hx-target="#records-table"
           hx-trigger="change" hx-push-url="true" class="c-form c-form--toolbar">
       {% call forms.field_row("toolbar") %}

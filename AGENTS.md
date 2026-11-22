@@ -92,6 +92,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
   cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`. La Palette incluye
   `--c-primary-soft` y `--c-primary-soft-foreground` (los valores de Tailwind) para la píldora activa del menú.
+- `components.css` solo lo carga Estadísticas (la única página en Pico) y ya no define nada de
+  Incidencias: ni `c-ticket-*`, `c-comment-*`, `c-origin-list`, `c-links`, `c-badge` y `c-tabs*`, ni
+  `--c-table-background` en su Palette. Conserva `--c-selected-background` (chips y segmented) y todo lo que
+  dibuja Estadísticas; `tests/web/test_palette_css.py` vigila que cada clase `c-*` de `/stats` (con datos,
+  con Jira caído y el parcial de un miembro) siga definida ahí, salvo `c-container` e `c-icon`, que no
+  tienen reglas en Pico. Lo que quedó sin uso por migraciones anteriores (chips, segmented,
+  `c-row-actions`, `.notice`…) sale al borrar Pico.
 - `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
   la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
   escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
@@ -148,8 +155,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
   `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
   pruebas viven en `tests/web/test_app_css.py`.
-- Toda tabla de datos de las pantallas migradas (Configuración y Registros; Estadísticas e
-  Incidencias migran después) se dibuja con la macro `table(headers, caption, attrs)` de
+- Toda tabla de datos de las pantallas migradas (Configuración, Registros e Incidencias;
+  Estadísticas migra después) se dibuja con la macro `table(headers, caption, attrs)` de
   `web/templates/components/tables.html`, que se importa con `{% import "components/tables.html" as
   tables %}` y se usa como `{% call tables.table(headers) %}…filas…{% endcall %}`: dibuja
   `div.c-table-wrap > table.c-table` con `thead` (solo si hay `headers`) y deja en el `tbody` lo que
@@ -158,8 +165,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   dibuja un `th` simple con esa clase (sin enlace); así la columna Acción usa `c-cell-center`
   (`text-align: center`) en el `th` y en sus `td`. Un `class` en el `attrs` de la tabla se une tras
   `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no
-  escribe `<table>` a mano. Configuración (grilla de personas) y Registros (`records_list.html`,
-  `records_table.html`, sobre `layout.html`) ya la usan; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
+  escribe `<table>` a mano. Configuración (grilla de personas), Registros (`records_list.html`,
+  `records_table.html`, sobre `layout.html`) e Incidencias ya la usan; Estadísticas migra después; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
   c-btn--danger-soft c-btn--sm` (conserva su `confirm`), Editar es un enlace `c-btn c-btn--info-soft c-btn--sm` y Exportar CSV
   un enlace `c-btn c-btn--success-soft c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
   `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
@@ -174,14 +181,22 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   enlace del CSV quedan sin parámetros. El CSV se nombra con las fechas reales del período
   (`registros_inicio_fin.csv` con `all`). `date_from` y `date_to` en la URL de `/records` y del CSV
   se ignoran (`200`, como período `all`); `optional_date` queda para Estadísticas.
+- Incidencias también tiene sus reglas en `styles/app.css` (`@layer components`, bloque "Incidents" antes de la
+  Palette; solo `var(--c-*)` y `rem`, sin media queries; si hiciera falta un corte, `theme(--breakpoint-sm)`):
+  `c-ticket-summary` (`min-width: 24rem`, el resumen no se comprime y la tabla se desplaza en `c-table-wrap`),
+  `c-origin-cell .c-origin-list` y `c-origin-status-cell .c-origin-list` (una columna, un origen por línea),
+  `c-ticket-group` (`1.5rem` entre grupos consecutivos). Ninguna fija `padding`, `border-bottom`, `vertical-align` ni fondo, que son de
+  `.c-table th/td`; si hiciera falta, el selector debe ser `.c-table .c-…` para ganarles en especificidad.
+  `tests/web/test_app_css.py` lo vigila.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
   `<name>-<key>`, con claves seguras (constantes o enteros), y la barra de etiquetas se envuelve en
   varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada. Aspecto: el `legend` es
   un rótulo chico, atenuado y en mayúsculas en su propia fila; cada pestaña lleva una línea inferior
-  (`--pico-muted-border-color`) que un `::after` del `fieldset` completa a todo el ancho, y el panel
-  deja espacio arriba para que la tabla no quede pegada.
+  (`--c-border`) que un `::after` del `fieldset` completa a todo el ancho, y el panel deja espacio
+  arriba para que la tabla no quede pegada. Sus reglas `c-tabs*` viven solo en `styles/app.css`
+  (`components.css` ya no las define: ninguna página de Pico dibuja pestañas).
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
@@ -245,48 +260,53 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
   `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
   `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
-  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`)
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
-  clases de Pico, `style=` ni `<style>`; esa prueba lo vigila.
+  clases de Pico, `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
+  filtros (Registros e Incidencias) es el texto compartido `ui_messages.FILTERS_HEADING`.
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
   título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`
   de `1.25rem` (`1.5rem` desde `sm`) y su `h2` `margin-bottom: 1rem`. Las alertas quedan arriba,
   fuera de las tarjetas, y el parcial `#people-grid` sigue siendo solo la grilla (la tabla se
   desplaza en su `c-table-wrap`). Las filas activas de la grilla no llevan atributo `class`.
-- En Incidencias no hay barra de estado ni texto "Actualizado". El botón Refrescar
-  (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
-  de `#incident-results`, con `formmethod="post"` y `formaction` a `/incidents/refresh`: envía el
-  `filter` elegido en el selector y, como el formulario solo escucha `change`, htmx no lo intercepta
-  (`POST` nativo). Se muestra siempre que Jira esté configurado (`not_configured` falso); no
-  depende de la vista, así que un cambio por HTMX no lo desfasa.
-- En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. La
-  tabla va en `.overflow-auto` (Pico) y las celdas de resumen (`th` y `td`) llevan
-  `.c-ticket-summary` (`min-width` en `rem`), así que la tabla se desplaza dentro de su contenedor
-  y no comprime el resumen, sin depender del número de columnas; la página no se desplaza.
-  La columna Comentario (antes de Enlazados) sale de `IncidentTicket`: la insignia
-  `<strong class="c-badge">` solo depende de `comment_unseen` (la plantilla no compara cuentas ni
-  fechas), el texto "autor · fecha" lo arma `routes_incidents.comment_text` (fecha con
-  `format_ticket_date`), `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
-  `EMPTY_CELL_TEXT`. Bajo el autor, `routes_incidents.comment_excerpt` (largo `COMMENT_EXCERPT_LENGTH`,
-  corte en palabra y "…") da el extracto y `has_more`; la plantilla no recorta. Si hay más, un
-  `<details class="c-comment-full">` nativo ("Ver completo", `ui_messages`) lleva el texto entero con
-  `white-space: pre-line`; todo escapado, sin `|safe` ni JS. La celda es `.c-comment-cell` (ancho
-  mínimo y máximo en `rem`, ya no `c-nowrap`); un autor sin nombre muestra
-  `COMMENT_UNKNOWN_AUTHOR_TEXT`. `.c-badge` usa `--pico-primary-inverse` sobre
-  `--pico-primary-background` (par ya probado AA) y dice "Nuevo" con texto, no solo con color.
-  La columna Origen (`c-origin-cell`, antes de Enlazados) lista `IncidentTicket.origins` en una
-  `<ul class="c-origin-list">` (clave con enlace seguro, `ORIGIN_TEXT_SEPARATOR` y estado, uno por
-  línea) o `EMPTY_CELL_TEXT`; la plantilla no filtra ni cuenta.
-  La tabla lleva `c-ticket-table`: sus celdas usan `--c-table-background` (token de Palette, un poco distinto del fondo de la página; las demás tablas no cambian).
-  La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
-  extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
-  primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.
+- `incidents.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con dos
+  `section.c-card` (`aria-labelledby` ↔ `h2`): "Filtros" (`incidents-filters-heading`, con el formulario
+  `GET` del selector) y "Tickets de Jira" (`incidents-tickets-heading`), que contiene el único
+  `div#incident-results`. No hay barra de estado ni texto "Actualizado". No hay botón Refrescar ni ruta de
+  refresco (`POST /incidents/refresh` responde `404`): los datos se renuevan cuando vence
+  `JIRA_CACHE_TTL_MIN`. Filtrar es `forms.button` `primary` con todo `actions()` dentro de `<noscript>`,
+  como en Registros, así que con JavaScript la fila del selector no deja ningún hueco.
+- En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. Cada
+  tabla se dibuja con la macro `tables.table` (`c-table-wrap` > `c-table`, sin `.overflow-auto`, sin
+  `c-ticket-table` y sin `--c-table-background`), con los `th` en `scope="col"`; las celdas de resumen
+  (`th` por el mapa `{"text", "class"}` y `td`) llevan `.c-ticket-summary` (`min-width` en `rem`), así
+  que la tabla se desplaza dentro de su contenedor y no comprime el resumen, sin depender del número
+  de columnas; la página no se desplaza. La tabla tiene 8 columnas: clave, resumen, estado, creación,
+  Origen, Estado origen, Enlazados y Comentario; todas las celdas salvo el resumen llevan `c-nowrap`.
+  La columna Comentario es la última y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
+  `last_comment.author_name` (o `COMMENT_UNKNOWN_AUTHOR_TEXT`) y, antes, si `comment_unseen`, la insignia
+  sólida `<strong class="c-badge">` "Último" (`primary` con `primary-foreground`; la plantilla no compara
+  cuentas ni fechas); `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
+  `EMPTY_CELL_TEXT`. Sin fecha, extracto ni "Ver completo".
+  Origen (`c-origin-cell`) y Estado origen (`c-origin-status-cell`) van antes de Enlazados. Cada una
+  lista `IncidentTicket.origins` en su `<ul class="c-origin-list">`, en el mismo orden y una línea por
+  origen (clave con enlace seguro en Origen, estado en Estado origen). Un estado vacío muestra
+  `EMPTY_CELL_TEXT` y, sin orígenes, las dos celdas también; la plantilla no filtra ni cuenta.
+  La columna Enlazados es una `td.c-nowrap` con un `<a class="c-badge c-badge--success|danger|info">`
+  por enlace de `IncidentTicket.links` (solo la clave, `target="_blank"`, `rel="noopener noreferrer"`,
+  URL de `browse_url`), en una sola línea; la clase sale de `routes_incidents.link_badge_class` según
+  `IncidentLink.state` (verde finalizado, rojo rechazado, azul el resto), y `title` y `aria-label` de
+  `link_status_text` y `link_aria_label` (estado en Jira o, si llega vacío, el texto de `LinkState`).
+  La plantilla no compara estados ni cuenta; sin enlaces muestra `EMPTY_CELL_TEXT`.
   El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
   `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
   página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no
-  configurado" y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza.
-  El botón Filtrar queda dentro de `<noscript>`.
+  configurado" y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza. Dentro de
+  `#incident-results`, el error es `forms.alert("danger")` y cada aviso de la vista
+  `forms.alert("warning")`; "Jira no está configurado." y "Sin tickets." quedan en `<p>`. En la
+  pestaña `outside`, cada grupo es un `div.c-ticket-group` con un `h3` (el `h2` es el título de la
+  tarjeta).
 - Los tickets de Incidencias se muestran con `forms.tabs` alimentado por `incident_tabs`
   (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label`, que acorta
   los nombres de persona con `short_person_name` (`web/names.py`; 3 o más palabras: la primera y la penúltima), y la
@@ -333,8 +353,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `build_period_summary` (`domain/summary.py`) devuelve `PeriodSummary` (`stats`, `records`, `jira`,
   `meta`), sin áreas ni issues: es el contrato de la fase 2 (`resumen_periodo` en la arquitectura, ya
   actualizada). Cambiar sus campos exige actualizar esa arquitectura y el plan de la fase 2.
-  Reutiliza `compute_stats` (no recalcula cifras) y lee Jira vía `IncidentService` sin forzar
-  refresco.
+  Reutiliza `compute_stats` (no recalcula cifras) y lee Jira vía `IncidentService` (con su
+  caché).
 - Los totales de la pantalla salen de `period_totals` (`domain/stats.py`) y de `ticket_total`
   (`jira/incidents.py`); la web y las plantillas no suman cifras. `period_totals` deriva de
   `StatsReport` sin cambiar `PeriodSummary`.
@@ -352,17 +372,19 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`PeopleStatus`, `PeopleSort`, `SortOrder`).
 - `IncidentTicket` (`jira/incidents.py`) trae `origins` (los `IncidentLink` que cumplen `is_origin`:
   tipo `Blocks` y el otro issue en el lado `outward`; el orden de Jira) y `links` (el resto, con URL,
-  los abiertos primero y el orden de Jira dentro de cada grupo), `linked_total` y `linked_open`, que
-  cuentan solo `links`; las URL salen de
-  `browse_url` y la web no cuenta. `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
+  los abiertos primero y el orden de Jira dentro de cada grupo); las URL salen de
+  `browse_url` y la web no cuenta. Cada `IncidentLink` lleva `state` (`LinkState`: `done`,
+  `rejected`, `other`), que `link_state` calcula al armar la vista (no se guarda: `PAYLOAD_VERSION`
+  no cambia y un snapshot viejo también tiene estado). `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
   el payload gana datos: un snapshot de otra versión no se reutiliza dentro del TTL, pero sí se
   sirve como dato viejo si Jira falla (con los datos nuevos vacíos).
 - `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
   `_Payload.viewer_account_id` (un autor sin cuenta cuenta como otra persona; sin comentario, con
   la lista incompleta o sin `viewer_account_id` es falso). El dominio lo calcula y nunca se guarda
-  estado de lectura. `PAYLOAD_VERSION` vale 5 (la 5 agregó `LinkedIssue.link_type` y `side`, la 4
-  `LastComment.text`; un snapshot anterior se pide de nuevo dentro del TTL y, servido como dato
-  viejo, no trae texto ni orígenes).
+  estado de lectura. `PAYLOAD_VERSION` vale 5 (la 5 agregó `LinkedIssue.link_type` y `side`; la 4
+  agregó `LastComment.text`, que se quitó después sin subir la versión: un snapshot v5 con `text`
+  se lee igual y el campo se ignora; uno anterior a la 5 se pide de nuevo dentro del TTL y, servido
+  como dato viejo, no trae orígenes).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante. `RecordPeriod` (`StrEnum`: `current_week`,
   `current_month`, `current_year`, `all`) y `period_bounds(period, today)` dan los extremos de un
@@ -387,7 +409,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
   cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
   (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado
-  (`DONE_CATEGORY_KEY`), nunca de su nombre. `LinkedIssue` guarda además `link_type` (`type.name`)
+  (`DONE_CATEGORY_KEY`), nunca de su nombre. Excepción: "rechazado" se reconoce solo por el nombre
+  normalizado (`strip` y `casefold`) en la lista cerrada `REJECTED_STATUS_NAMES` y gana a `done`,
+  porque Jira no tiene una categoría para él. `LinkedIssue` guarda además `link_type` (`type.name`)
   y `side` (`outward`/`inward`); el origen se reconoce con `BLOCKS_LINK_TYPE` y `OUTWARD_SIDE`, no
   por el texto de la relación. Un enlace inutilizable se omite; si `issuelinks` no es
   una lista, la respuesta es inesperada (`JiraUnavailableError`).
@@ -395,12 +419,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (misma autenticación, reintentos y errores que la búsqueda); se memoriza por instancia y un
   fallo no se memoriza. `IncidentService` lo llama justo antes de `search_issues`, solo al pedir
   datos frescos y dentro del mismo `try`, así que un fallo se trata como un fallo de la búsqueda.
-- La búsqueda también pide `comment`, pero solo se conservan autor, fecha y el texto plano del
-  último comentario que no sea de una cuenta `app` (`LastComment`). `adf_to_text` convierte el `body`
-  ADF (texto, menciones, saltos; omite imágenes, tablas, nodos sin texto y todo nodo más hondo que
-  `MAX_ADF_DEPTH`, para que un `body` muy anidado no agote la recursión), normaliza espacios y
-  recorta a `MAX_COMMENT_TEXT`; no se pide `renderedFields`, no se guarda el ADF ni HTML y los demás
-  comentarios no se leen. Un `body` que no es un objeto da texto vacío. Si la lista
+- La búsqueda también pide `comment`, pero solo se conservan autor y fecha del último comentario
+  que no sea de una cuenta `app` (`LastComment`): el `body` no se lee ni se guarda (no se pide
+  `renderedFields`) y los demás comentarios tampoco. Si la lista
   llegó cortada (`total` mayor que lo recibido) no hay "último" y `comments_incomplete` queda en
   verdadero. Los dobles de prueba responden `/myself` aparte de las búsquedas (`myself_calls`,
   `myself_requests`), así que `requests` sigue contando solo búsquedas.
