@@ -826,7 +826,7 @@ def test_the_source_line_comes_after_the_story_cards(
 
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
-    positions = [html.find(f'id="{item}"') for item in (WARROOM_ID, FINISHED_ID, PROGRESS_ID)]
+    positions = [html.find(f'id="{item}"') for item in (FINISHED_ID, PROGRESS_ID, WARROOM_ID)]
     positions.append(html.find(f'id="{SOURCE_ID}"'))
     assert min(positions) >= 0
     assert positions == sorted(positions)
