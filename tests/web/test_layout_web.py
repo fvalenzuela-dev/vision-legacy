@@ -11,7 +11,7 @@ from html_tree import has_class, parse_elements
 from radar_equipo.domain import catalog, records
 from radar_equipo.web import navigation, routes_settings, ui_messages
 
-PAGES = ["/records", "/records/new", "/incidents", "/stats", "/settings"]
+PAGES = ["/records", "/records/new", "/incidents", "/history", "/stats", "/settings"]
 APP_LINK = '<link rel="stylesheet" href="/static/app.css">'
 MAIN_CONTAINER = '<main class="container c-container">'
 TEMPLATES_DIR = Path(routes_settings.__file__).parent / "templates"
@@ -33,7 +33,7 @@ TOOLS_ROW = ".c-app-header .c-app-tools"
 ROW_GAP = re.compile(r"(?<![-\w])gap:\s*([\d.]+)rem")
 COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
 NAV_LIST_CLASSES = ["c-app-brand", "c-app-menu", "c-app-tools"]
-MENU_LINK_COUNT = 5
+MENU_LINK_COUNT = 6
 FONT_SIZE_PX_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
 
 
@@ -282,7 +282,7 @@ def test_menu_marks_records_when_editing_a_record(new_client, session):
     assert current_hrefs(parse_nav(response.text)) == ["/records"]
 
 
-def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
+def test_menu_shows_title_without_link_and_six_links_in_order(new_client):
     client = new_client()
 
     parser = parse_nav(client.get("/stats").text)
@@ -295,6 +295,7 @@ def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
         "Registros",
         "Registrar",
         "Incidencias Jira",
+        "Historias",
         "Estadísticas",
         "Configuración",
     ]
@@ -302,9 +303,17 @@ def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
         "/records",
         "/records/new",
         "/incidents",
+        "/history",
         "/stats",
         "/settings",
     ]
+
+
+def test_history_page_marks_only_history_link_as_current(new_client):
+    response = new_client().get("/history")
+
+    assert response.status_code == 200
+    assert current_hrefs(parse_nav(response.text)) == ["/history"]
 
 
 @pytest.mark.parametrize("path", PAGES)
