@@ -978,6 +978,31 @@ def test_filter_button_sits_inside_the_actions_container(new_client: ClientFacto
     ]
     assert len(buttons) == 1
     assert button_parent_is_actions(buttons[0])
+    assert inside_noscript(buttons[0])
+
+
+def inside_noscript(element: dict) -> bool:
+    """Whether ``element`` has a ``noscript`` ancestor."""
+    return any(tag == "noscript" for tag, _ in element["ancestors"])
+
+
+def test_filter_form_has_no_submit_button_outside_noscript(new_client: ClientFactory):
+    response = new_client().get(LIST_PATH)
+
+    visible = [
+        button
+        for button in parse_elements(response.text, "button")
+        if inside_filter(button)
+        and button["attrs"].get("type") == "submit"
+        and not inside_noscript(button)
+    ]
+    assert visible == []
+    empty_actions = [
+        div
+        for div in parse_elements(response.text, "div")
+        if inside_filter(div) and has_class(div["attrs"], "c-actions") and not inside_noscript(div)
+    ]
+    assert empty_actions == []
 
 
 def button_parent_is_actions(button: dict) -> bool:
@@ -1077,7 +1102,8 @@ def test_filter_button_shares_the_row_of_the_filter_fields(new_client: ClientFac
         if inside_filter(b) and b["attrs"].get("type") == "submit"
     )
     label = next(label for label in parse_elements(response.text, "label") if inside_filter(label))
-    actions_parent_attrs = button["ancestors"][-2][1]
+    assert inside_noscript(button)
+    actions_parent_attrs = button["ancestors"][-3][1]
     assert has_class(actions_parent_attrs, "c-row")
     assert has_class(actions_parent_attrs, "c-row--toolbar")
     assert label["parent"][1] == actions_parent_attrs
@@ -1109,7 +1135,7 @@ def test_filter_button_is_a_primary_button(new_client: ClientFactory):
         and has_class(b["attrs"], "c-btn")
         and not has_class(b["attrs"], "c-btn--danger-soft")
     ]
-    assert any(has_class(b["attrs"], "c-btn--primary") for b in buttons)
+    assert any(has_class(b["attrs"], "c-btn--primary") and inside_noscript(b) for b in buttons)
 
 
 def test_delete_button_is_a_small_danger_soft_button_and_keeps_its_confirmation(
