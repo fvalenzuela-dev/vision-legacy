@@ -1,8 +1,8 @@
-{#- Inline icons. `icon(name)` draws the SVG for `name`, one of `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear`
-    or `radar`; any other name
-    draws nothing. The name comes from code, never from user input. Icons are decorative
-    (`aria-hidden`), sized `1em` to follow the text, and use `currentColor`, so they take the color
-    of the button they sit in. They need no CSS of their own; to add an icon, add a branch. -#}
+{#- Inline icons. `icon(name)` draws the SVG for `name`, one of `pencil`, `trash`, `download`,
+    `list`, `alert`, `chart`, `gear` or `radar`; any other name draws nothing. The name comes from
+    code, never from user input. Icons are decorative (`aria-hidden`), sized `1em` to follow the
+    text, and use `currentColor`, so they take the color of the button they sit in. They need no
+    CSS of their own. To add an icon, add its name to the tuple below and a branch for its paths. -#}
 {%- macro icon(name) -%}
 {%- if name in ("pencil", "trash", "download", "list", "alert", "chart", "gear", "radar") -%}
 <svg class="c-icon" data-icon="{{ name }}" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
