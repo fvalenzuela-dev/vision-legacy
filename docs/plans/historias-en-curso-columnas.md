@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/estadisticas-tarjetas-historias` (rama ya activa, PR #14; este cambio va en la misma rama)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Terminado
 
 ## ¿Qué queremos lograr?
 La tabla «Historias en curso» de Estadísticas pasa a mostrar Asignado · En desarrollo · En QA · Bloqueadas ·
@@ -206,7 +206,7 @@ pasa a «N En desarrollo · N En QA · N Bloqueadas». Recompilamos `static/app.
   columnas nuevas y la nota.
 
 ### Etapa 3 — Las historias de otros estados dejan de contarse
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 **Depende de:** etapa 2 aprobada (nadie lee `other`).
 
@@ -278,3 +278,5 @@ deja de tener fila; si tiene finalizadas, sigue con ceros.
 - Tanda 1 (E1): base `f09c537` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte.
 - SHA base de la tanda 2: `5a594b7`
 - Tanda 2 (E2): base `5a594b7` · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte.
+- SHA base de la tanda 3: `f0eed9f`
+- Tanda 3 (E3): base `f0eed9f` · E3 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte.
