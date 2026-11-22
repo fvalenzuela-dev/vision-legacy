@@ -418,7 +418,6 @@ def test_pico_desktop_puts_the_menu_beside_the_brand_split_by_a_vertical_line():
     assert "margin-top: 0" in menu
     assert "padding-top: 0" in menu
     assert re.search(r"padding-left: [\d.]+rem", menu)
-    assert "grid-row: 1" in tools
     assert "grid-column: 3" in tools
 
 

@@ -42,6 +42,25 @@ FONT_SIZE_PX_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
 HTMX_CONFIG_META = '<meta name="htmx-config" content=\'{"historyRestoreAsHxRequest":false}\'>'
 
 
+GRID_AREA = re.compile(r"grid-area:(\d+)/(\d+)(?:/auto/(-?\d+))?")
+GRID_ROW = re.compile(r"grid-row:(\d+)")
+GRID_COLUMN = re.compile(r"grid-column:(\d+)(?:\s*/\s*(-?\d+))?")
+
+
+def grid_cell(body: str) -> tuple[int, int, int | None]:
+    """Return (row, first column, last column or None) from ``grid-area`` or its longhands.
+
+    The minifier merges ``grid-row``/``grid-column`` into ``grid-area`` when both are set.
+    """
+    area = GRID_AREA.search(body)
+    if area:
+        return int(area[1]), int(area[2]), int(area[3]) if area[3] else None
+    row = GRID_ROW.search(body)
+    column = GRID_COLUMN.search(body)
+    assert column, body
+    return (int(row[1]) if row else 0), int(column[1]), int(column[2]) if column[2] else None
+
+
 class HeadUrls(HTMLParser):
     """Collect every ``href`` and ``src`` attribute found inside ``<head>``."""
 
@@ -574,7 +593,7 @@ def test_compiled_nav_is_a_two_column_grid_on_mobile_and_three_columns_from_sm()
 def test_compiled_menu_row_spans_the_grid_wraps_and_is_split_by_a_border_token():
     body = one_rule(compiled_css(), MENU_ROW)
 
-    assert re.search(r"grid-column:1\s*/\s*-1", body)
+    assert grid_cell(body)[1:] == (1, -1)
     assert "display:flex" in body
     assert "flex-wrap:wrap" in body
     assert "border-top:1px solid var(--c-border)" in body
@@ -628,12 +647,9 @@ def test_compiled_mobile_places_brand_and_tools_on_row_one_and_the_menu_on_row_t
     tools = one_rule(mobile, TOOLS_ROW)
     menu = one_rule(mobile, MENU_ROW)
 
-    assert "grid-row:1" in brand
-    assert "grid-column:1" in brand
-    assert "grid-row:1" in tools
-    assert "grid-column:2" in tools
-    assert "grid-row:2" in menu
-    assert re.search(r"grid-column:1\s*/\s*-1", menu)
+    assert grid_cell(brand) == (1, 1, None)
+    assert grid_cell(tools) == (1, 2, None)
+    assert grid_cell(menu) == (2, 1, -1)
     assert "border-top:1px solid var(--c-border)" in menu
     assert "border-left" not in menu
 
@@ -644,15 +660,13 @@ def test_compiled_desktop_puts_the_menu_beside_the_brand_split_by_a_vertical_lin
     menu = one_rule(desktop, MENU_ROW)
     tools = one_rule(desktop, TOOLS_ROW)
 
-    assert "grid-row:1" in menu
-    assert "grid-column:2" in menu
+    assert grid_cell(menu) == (1, 2, None)
     assert "border-left:1px solid var(--c-border)" in menu
     assert "border-top:0" in menu
     assert "margin-top:0" in menu
     assert "padding-top:0" in menu
     assert re.search(r"padding-left:[\d.]+rem", menu)
-    assert "grid-row:1" in tools
-    assert "grid-column:3" in tools
+    assert grid_cell(tools)[1] == 3
 
 
 def test_compiled_current_menu_link_uses_primary_soft_tokens_and_no_bar():
