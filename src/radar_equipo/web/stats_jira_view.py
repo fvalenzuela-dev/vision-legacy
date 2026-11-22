@@ -35,6 +35,7 @@ KIND_CARD_HEADINGS = {
         ui_messages.KIND_LABELS[records.RecordKind.UNOFFICIAL.value],
     ),
 }
+OTHER_KIND_CARDS = (records.RecordKind.MEETING, records.RecordKind.UNOFFICIAL)
 
 
 class SummaryCard(NamedTuple):

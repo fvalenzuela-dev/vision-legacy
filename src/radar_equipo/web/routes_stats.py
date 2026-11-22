@@ -262,11 +262,13 @@ def _context(
     error: str | None = None,
     jira_summary: stats_jira_view.JiraSummaryView | None = None,
     warroom: stats_jira_view.KindRecords | None = None,
+    other_kind_records: list[stats_jira_view.KindRecords] | None = None,
 ) -> dict[str, object]:
     """Build the template context of the stats page."""
     return {
         "jira_summary": jira_summary,
         "warroom": warroom,
+        "other_kind_records": other_kind_records or [],
         "summary_url": _summary_url(period) if report else "",
         "report": report,
         "members": members,
@@ -299,7 +301,9 @@ def show_stats(
     """Show the statistics of a period; HTMX requests get the full page too.
 
     The page also shows the Jira summary of the period (resolved, finished, dismissed and pending
-    figures, resolved by day and person) and the Warroom (emergency records).
+    figures, resolved by day and person) and three record cards: the Warroom (emergency records,
+    inside the unplanned incidents section), Meeting and Unofficial task, each with the count and
+    the newest records of its kind.
     The period is one of ``STATS_PERIODS`` (blank means the current month); ``from``, ``to`` and
     ``jira_filter`` are ignored. A person who is not in the period shows everyone. Invalid periods
     or person ids that are not whole numbers give status 400 with a Spanish message in the page.
@@ -339,6 +343,10 @@ def show_stats(
             settings.jira_base_url or "",
         ),
         warroom=stats_jira_view.build_kind_records(session, report, records.RecordKind.EMERGENCY),
+        other_kind_records=[
+            stats_jira_view.build_kind_records(session, report, kind)
+            for kind in stats_jira_view.OTHER_KIND_CARDS
+        ],
     )
     return templates.TemplateResponse(request, STATS_TEMPLATE, context)
 
