@@ -11,6 +11,7 @@ from radar_equipo.jira.client import JiraClient
 from radar_equipo.security import HostOriginMiddleware
 from radar_equipo.web import (
     navigation,
+    routes_history,
     routes_incidents,
     routes_records,
     routes_settings,
@@ -64,6 +65,7 @@ def create_app(
         app.include_router(routes_records.router)
         app.include_router(routes_stats.router)
         app.include_router(routes_incidents.router)
+        app.include_router(routes_history.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

@@ -33,7 +33,7 @@ Todas las variables son opcionales:
 | `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
 | `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
 | `JIRA_JQL` | JQL base de las incidencias y de los tickets del resumen de Estadísticas, sin `ORDER BY` | sin definir |
-| `JIRA_JQL_HISTORY` | JQL base de las historias, sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
+| `JIRA_JQL_HISTORY` | JQL base de las historias (las usa la pantalla **Historias** y el resumen de Estadísticas), sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
 | `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
@@ -204,6 +204,13 @@ resultados se guardan en caché `JIRA_CACHE_TTL_MIN` minutos por filtro; pasado 
 «Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,
 JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
 actividades y las estadísticas funcionan igual con Jira caído o sin configurar.
+
+**Historias** (`/history`) funciona como Incidencias pero con las historias de `JIRA_JQL_HISTORY`:
+pestañas por ingeniero activo, «Sin asignar» y «Otros», con las columnas Clave, Resumen, Épica
+(enlace a la épica con su resumen, o su clave si no tiene resumen), Estado, Creación y Comentario.
+Ofrece los mismos filtros que Incidencias (otro valor responde `400`) y, con `open`, comparte la
+caché con «Historias en curso» de Estadísticas. Sin Jira muestra «Jira no está configurado.» y sin
+`JIRA_JQL_HISTORY`, «Defina JIRA_JQL_HISTORY para ver las historias.»; en ambos casos no consulta Jira.
 
 **Sincronizar personas:** en **Configuración**, sección Jira, el botón **Sincronizar personas
 desde Jira** (`POST /settings/jira/sync`) lee las personas asignadas a tickets del proyecto

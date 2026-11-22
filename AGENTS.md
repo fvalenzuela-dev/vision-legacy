@@ -26,6 +26,7 @@ src/radar_equipo/
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
            `components/tables.html`, macro de tabla;
+           `routes_history.py` y `history.html` (pantalla Historias, `/history`)
            `components/jira_issues.html`, macros de las tablas de Jira: celdas de clave y comentario y bloque de resultados con pestañas)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            stats_jira_view.py (resumen de Jira y Warroom de Estadísticas, ya formateados para la plantilla)
@@ -276,6 +277,16 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `JIRA_CACHE_TTL_MIN`. Filtrar es `forms.button` `primary` con todo `actions()` dentro de `<noscript>`,
   como en Registros, así que con JavaScript la fila del selector no deja ningún hueco.
 - Las celdas de clave y de comentario de Incidencias y el bloque de resultados (error, no configurado, avisos, pestañas y grupos `outside`) salen de las macros de `components/jira_issues.html` (`key_cell`, `comment_cell`, `results`; no leen el contexto, los textos entran por parámetro, y `results` llama al bloque de la página solo con listas no vacías). `routes_incidents.issues_page_context` arma el contexto común (con `not_configured_text`) y `issues_status_code` el código de estado.
+- `history.html` (`/history`, `routes_history.py`) extiende `layout.html` y copia la estructura de Incidencias con las
+  macros de `components/jira_issues.html`: `h1` «Historias», `div.c-card-stack` con la tarjeta de filtros
+  (`history-filters-heading`, formulario `GET` con `hx-get="/history"`, `hx-trigger="change"`, `hx-target` y `hx-select`
+  `#history-results`, `hx-swap="outerHTML"`, `hx-push-url="true"` y Filtrar en `<noscript>`) y la tarjeta «Historias de Jira»
+  (`history-stories-heading`) con el único `div#history-results`; sin parcial. Ofrece `INCIDENT_FILTERS` y valida con
+  `parse_offered_filter` (`400` con otro valor); llama a `IncidentService.get_stories`, con ids de pestaña `history-tab-…`.
+  Tabla de 6 columnas: Clave, Resumen (`c-ticket-summary`), Épica, Estado, Creación y Comentario. La celda Épica sale de
+  `routes_history.epic_cell` (enlace `browse_url(epic_key)` con el resumen o la clave, `EMPTY_CELL_TEXT` sin épica) y el texto
+  sin datos de `_not_configured_text` según `view.reason` (`STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`).
+  Vacío: `NO_STORIES_TEXT`. Está en `MIGRATED_TEMPLATES`.
 - En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. Cada
   tabla se dibuja con la macro `tables.table` (`c-table-wrap` > `c-table`, sin `.overflow-auto`, sin
   `c-ticket-table` y sin `--c-table-background`), con los `th` en `scope="col"`; las celdas de resumen

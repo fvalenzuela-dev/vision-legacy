@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% import "components/forms.html" as forms %}
+{% import "components/tables.html" as tables %}
+{% import "components/jira_issues.html" as jira_issues %}
+{% block title %}{{ ui.HISTORY_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
+{% macro story_rows(stories) %}
+{% set headers = [
+  ui.KEY_HEADING,
+  {"text": ui.SUMMARY_HEADING, "class": "c-ticket-summary"},
+  ui.EPIC_HEADING,
+  ui.STATE_HEADING,
+  ui.CREATED_HEADING,
+  ui.COMMENT_HEADING,
+] %}
+{% call tables.table(headers) %}
+    {% for story in stories %}
+    {% set epic = epic_cell(story) %}
+    <tr>
+      {{ jira_issues.key_cell(story) }}
+      <td class="c-ticket-summary">{{ story.summary }}</td>
+      <td class="c-nowrap">{% if epic %}<a href="{{ epic[0] }}" target="_blank" rel="noopener noreferrer">{{ epic[1] }}</a>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
+      <td class="c-nowrap">{{ story.status }}</td>
+      <td class="c-nowrap">{{ format_date(story.created) }}</td>
+      {{ jira_issues.comment_cell(story, ui) }}
+    </tr>
+    {% endfor %}
+{% endcall %}
+{% endmacro %}
+{% block content %}
+<h1>{{ ui.HISTORY_TITLE }}</h1>
+{% set filter_options = [] %}
+{% for item in filters %}{% set _ = filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
+
+<div class="c-card-stack">
+  <section class="c-card" aria-labelledby="history-filters-heading">
+    <h2 id="history-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
+    <form method="get" action="{{ history_path }}" class="c-form c-form--toolbar" hx-get="{{ history_path }}"
+          hx-trigger="change" hx-target="#history-results" hx-select="#history-results" hx-swap="outerHTML"
+          hx-push-url="true">
+      {% call forms.field_row("toolbar") %}
+      {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
+      <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
+      {% endcall %}
+    </form>
+  </section>
+
+  <section class="c-card" aria-labelledby="history-stories-heading">
+    <h2 id="history-stories-heading">{{ ui.STORIES_CARD_TITLE }}</h2>
+    <div id="history-results">
+    {% call(stories) jira_issues.results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, ui.NO_STORIES_TEXT) %}
+    {{ story_rows(stories) }}
+    {% endcall %}
+    </div>
+  </section>
+</div>
+{% endblock %}
