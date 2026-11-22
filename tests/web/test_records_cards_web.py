@@ -20,12 +20,14 @@ FILTERS_HEADING_TEXT = "Filtros"
 LISTING_HEADING_TEXT = "Registros"
 CENTER_CLASS = "c-cell-center"
 EDIT_WITH_PENCIL = re.compile(
-    r'<a class="c-btn c-btn--info-soft[^"]*"[^>]*>\s*<svg [^>]*data-icon="pencil"[^>]*aria-hidden="true"'
+    r'<a class="c-btn c-btn--info-soft[^"]*"[^>]*>\s*'
+    r'<svg [^>]*data-icon="pencil"[^>]*aria-hidden="true"'
     r".*?</svg>\s*Editar\s*</a>",
     re.DOTALL,
 )
 DELETE_WITH_TRASH = re.compile(
-    r'<button [^>]*class="c-btn c-btn--danger-soft[^"]*"[^>]*>\s*<svg [^>]*data-icon="trash"[^>]*aria-hidden="true"'
+    r'<button [^>]*class="c-btn c-btn--danger-soft[^"]*"[^>]*>\s*'
+    r'<svg [^>]*data-icon="trash"[^>]*aria-hidden="true"'
     r".*?</svg>\s*Eliminar\s*</button>",
     re.DOTALL,
 )

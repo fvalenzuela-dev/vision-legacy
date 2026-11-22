@@ -123,10 +123,18 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `muted` en `:hover`). Los campos usan `border`, `surface-alt` y `focus` con altura común de
   2.4rem. Las pruebas de estos estilos leen el compilado con `tests/css_rules.py`
   (`tests/web/test_app_css.py`).
-- `forms.button(text, variant="primary", type="submit", size=none, attrs={})` dibuja
-  `<button type=… class="c-btn c-btn--<variant>[ c-btn--sm]">`; `variant` (`primary`, `secondary`,
+- `forms.button(text, variant="primary", type="submit", size=none, attrs={}, icon=none)` dibuja
+  `<button type=… class="c-btn c-btn--<variant>[ c-btn--sm]">` y, con `icon`, antepone ese ícono al texto; `variant` (`primary`, `secondary`,
   `danger`, `success-soft`, `danger-soft`, `info-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
   los atributos extra pasan por `attrs`.
+- `web/templates/components/icons.html` define `icon(name)` (`{% import "components/icons.html" as icons %}`):
+  conjunto cerrado `pencil` y `trash`; un nombre desconocido no dibuja nada. Dibuja un SVG con
+  `class="c-icon"`, `data-icon`, `viewBox="0 0 24 24"`, `width`/`height` de `1em`, `fill="none"` y
+  `stroke="currentColor"` (toma el color del botón, también en `:hover`), `aria-hidden="true"` y
+  `focusable="false"`; sin colores fijos, sin `|safe` y sin CSS propio (el `gap` de `.c-btn` lo
+  separa del texto). El nombre sale del código; para sumar un ícono se agrega una rama. Está en
+  `COLOR_CHECKED_TEMPLATES`. Editar y Eliminar del listado de Registros llevan lápiz y papelera
+  antes del texto.
 - `forms.alert(kind, text)` dibuja `<p class="c-alert c-alert--<kind>">`: `danger` y `warning` llevan
   `role="alert"`, `success` e `info` llevan `role="status"`, y un tipo distinto no dibuja nada. Cada tipo usa
   `--c-<tipo>-soft`, `--c-<tipo>-soft-foreground` y el borde izquierdo en `--c-<tipo>` (en oscuro, la

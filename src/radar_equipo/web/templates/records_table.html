@@ -1,5 +1,6 @@
 {% import "components/forms.html" as forms %}
 {% import "components/tables.html" as tables %}
+{% import "components/icons.html" as icons %}
 <p><a class="c-btn c-btn--secondary c-btn--sm" href="{{ export_path }}{{ '?' ~ export_query if export_query else '' }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if not rows %}<p>{{ ui.NO_RECORDS_TEXT }}</p>{% else %}
 {% set table_headers = [ui.DATE_LABEL, ui.KIND_LEGEND, ui.MINUTES_HEADING, ui.PEOPLE_LEGEND, ui.REQUESTER_LABEL, ui.DESCRIPTION_LABEL, {"text": ui.ACTIONS_HEADING, "class": "c-cell-center"}] %}
@@ -14,10 +15,10 @@
       <td>{{ row.description }}</td>
       <td class="c-cell-center">
         <div class="c-row-actions">
-          <a class="c-btn c-btn--info-soft c-btn--sm" href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
+          <a class="c-btn c-btn--info-soft c-btn--sm" href="{{ records_path }}/{{ row.record_id }}/edit">{{ icons.icon("pencil") }}{{ ui.EDIT_LINK }}</a>
           <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" class="c-inline-form"
                 onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
-            {{ forms.button(ui.DELETE_BUTTON, variant="danger-soft", size="sm") }}
+            {{ forms.button(ui.DELETE_BUTTON, variant="danger-soft", size="sm", icon="trash") }}
           </form>
         </div>
       </td>
