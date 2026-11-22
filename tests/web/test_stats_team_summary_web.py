@@ -38,7 +38,7 @@ CELL_PATTERN = re.compile(r"<t[hd][^>]*>(.*?)</t[hd]>", re.DOTALL)
 TAG_PATTERN = re.compile(r"<[^>]+>")
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 UNAVAILABLE_TEXT = "Jira no respondió."
-STORIES_NOT_CONFIGURED_TEXT = "Defina `JIRA_JQL_HISTORY` para ver las historias."
+STORIES_NOT_CONFIGURED_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
 NO_DATA_TEXT = "Sin datos en el período."
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
@@ -359,6 +359,7 @@ def test_jira_down_without_a_snapshot_shows_one_danger_alert_and_no_figures(
         "Tickets pendientes|—",
     ]
     assert DAY_ID not in response.text
+    assert SOURCE_ID not in response.text
 
 
 def test_stale_snapshot_shows_warning_alerts_in_the_block(
@@ -473,3 +474,12 @@ def test_names_from_jira_are_escaped(new_jira_client: JiraClientFactory, fake_ji
 
     assert SCRIPT_NAME not in response.text
     assert ESCAPED_SCRIPT in section_of(response.text, PERSON_ID)
+
+
+def test_warroom_descriptions_are_escaped(new_jira_client: JiraClientFactory, session: Session):
+    add_record(session, kind="emergency", description=SCRIPT_NAME)
+
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    assert SCRIPT_NAME not in response.text
+    assert ESCAPED_SCRIPT in section_of(response.text, WARROOM_ID)

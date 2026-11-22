@@ -345,5 +345,5 @@ def test_stats_pages_render_no_raw_colors_or_pico_classes(
     assert "c-alert--danger" in pages[2]
     assert "c-alert--warning" in pages[5]
     assert "stats-jira-summary-heading" in pages[4]
-    assert "Defina `JIRA_JQL_HISTORY`" in pages[0]
+    assert "Defina JIRA_JQL_HISTORY" in pages[0]
     assert "stats-resolved-day-heading" in pages[4]
