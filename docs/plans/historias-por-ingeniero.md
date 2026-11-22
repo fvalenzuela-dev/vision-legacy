@@ -258,7 +258,7 @@ guarda en la caché, así que el payload y `PAYLOAD_VERSION` no cambian.
   `README.md` sin cambios de documentación — sin pantalla todavía.
 
 ### Etapa 3 — Pantalla `/history`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 **Depende de:** etapas 1 y 2.
 
@@ -491,3 +491,5 @@ Incidencias. `MENU_HISTORY = "Historias"`. `/history` queda marcado como activo 
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261122_historias-por-ingeniero.md`.
 - Tanda 1 (etapas 1 y 2) · base `a6134b8` · E1 APROBADA (reviewer 0.85, test-reviewer 0.92) · E2 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 99.82 % · tiempos en el reporte.
+- SHA base de la tanda 2: `112cc94`.
+- Tanda 2 (etapa 3) · base `112cc94` · E3 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 99.82 % · menores: `Returns:` en `epic_cell`, `routes_history.py` mal ubicado en «Estructura» de AGENTS.md, `startOfMonth()`/`startOfYear()` sin distinguir en la prueba de filtros · `history.html` y `/history` ya entraron en las listas de `test_template_classes.py` (adelanto de E4) · tiempos en el reporte.
