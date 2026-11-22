@@ -29,7 +29,7 @@ TEXT_OCCURRENCES = 3  # the card, the alert of the Jira summary and the tickets 
 
 
 def cards(response_text: str) -> list[str]:
-    """Return the inner HTML of every ``<article>`` of the records grid (before the Jira summary)."""
+    """Return the inner HTML of every ``<article>`` before the Jira summary (the records grid)."""
     return ARTICLE_PATTERN.findall(response_text.split(JIRA_SUMMARY_MARKER)[0])
 
 
