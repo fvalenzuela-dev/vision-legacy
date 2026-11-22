@@ -296,7 +296,7 @@ MENU_ICON_NAMES = ("list", "alert", "chart", "gear", "radar")
 NAV_BLOCK = re.compile(r"<nav\b.*?</nav>", re.DOTALL)
 SVG_OPEN = r'<svg [^>]*data-icon="{icon}"[^>]*aria-hidden="true"[^>]*>.*?</svg>\s*'
 TITLE_WITH_LOGO = re.compile(
-    r"<strong>\s*" + SVG_OPEN.format(icon="radar") + r"Radar Equipo\s*</strong>", re.DOTALL
+    r"<strong class="c-app-title">\s*" + SVG_OPEN.format(icon="radar") + r"Radar Equipo\s*</strong>", re.DOTALL
 )
 
 
