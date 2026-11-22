@@ -432,9 +432,11 @@ Unas 200 líneas sin contar el compilado; 6 archivos.
 **Estado:** ⬜ Pendiente
 **Tanda:** 7
 
-**Qué vamos a hacer:** `records_list.html` extiende `layout.html`; el aviso pasa a `forms.alert("success", …)` y Filtrar a `forms.button`. En `records_table.html`, la tabla usa `c-table-wrap` + `c-table` y Eliminar pasa a `c-btn c-btn--danger c-btn--sm` (borra datos; conserva su `confirm`, ver ❓ 2). Filtro y paginación HTMX sin cambios.
+**Qué vamos a hacer:** primero creamos la macro de tabla (decisión del usuario, tras la etapa 7): `components/tables.html` con `table(headers, caption=none, attrs={})` usada con `{% call tables.table(headers) %}…filas…{% endcall %}`; dibuja `div.c-table-wrap > table.c-table` con `thead` (encabezados escapados; un encabezado puede ser texto o un par `(texto, attrs)` para enlaces de orden y `aria-sort`, sin `|safe`) y `tbody` con el contenido del `caller()`; sin `headers` no dibuja `thead`. `settings_people.html` pasa a usarla sin cambiar su HTML resultante salvo lo necesario (HTMX, `aria-sort` y enlaces de orden intactos). Luego `records_list.html` extiende `layout.html`; el aviso pasa a `forms.alert("success", …)` y Filtrar a `forms.button`. En `records_table.html`, la tabla usa la macro (`c-table-wrap` + `c-table`) y Eliminar pasa a `c-btn c-btn--danger c-btn--sm` (borra datos; conserva su `confirm`, ver ❓ 2). Filtro y paginación HTMX sin cambios.
 
 **Archivos que se tocan:**
+- `src/radar_equipo/web/templates/components/tables.html` — se crea (macro `table`).
+- `src/radar_equipo/web/templates/settings_people.html` — usa la macro.
 - `src/radar_equipo/web/templates/records_list.html`
 - `src/radar_equipo/web/templates/records_table.html`
 - `src/radar_equipo/web/static/app.css` — recompilado.
@@ -442,13 +444,15 @@ Unas 200 líneas sin contar el compilado; 6 archivos.
 - `tests/web/test_records_list_web.py` — clases nuevas.
 
 **Documentación (R-09):**
-- Sin cambios de documentación — `AGENTS.md` no describe el listado de registros y los componentes que usa ya están documentados; el README no describe el aspecto.
+- `AGENTS.md` — "Interfaz": la macro `tables.table` (firma, encabezados texto o `(texto, attrs)`, sin `|safe`, se importa con `{% import "components/tables.html" as tables %}`) y que toda tabla nueva la usa. El README no describe el aspecto.
 
 **Pruebas:**
 - TDD: sí.
 - Tipos exigidos: componente.
 - Crítica: no.
 - Casos de prueba (se escriben primero):
+  - Macro `tables.table`: dibuja `div.c-table-wrap > table.c-table` con `thead`/`tbody`; escapa los encabezados (`<script>`); un encabezado `(texto, attrs)` pasa sus atributos con `|xmlattr`; sin `headers` no hay `thead`; el contenido del `call` queda en `tbody`.
+  - `/settings` (página y parcial HTMX) sigue con la misma tabla, `aria-sort` y enlaces de orden, ahora dibujada por la macro.
   - `GET /records` enlaza solo `app.css`.
   - Volver al listado tras guardar → `c-alert--success[role=status]` con el aviso.
   - Eliminar → `c-btn c-btn--danger c-btn--sm` y conserva `onsubmit` con `confirm`; Editar sigue siendo enlace.
@@ -465,7 +469,8 @@ Unas 200 líneas sin contar el compilado; 6 archivos.
 - El listado se ve con Tailwind y funciona igual que antes.
 - Eliminar se distingue como acción de peligro y pide confirmación.
 - El usuario confirma la revisión visual.
-- Documentación al día: sin cambios de documentación — motivo indicado arriba.
+- Las dos tablas (Configuración y Registros) se dibujan con `tables.table`.
+- Documentación al día: `AGENTS.md` describe la macro `tables.table`.
 
 ### Etapa 9 — Formulario de registro en Tailwind
 **Estado:** ⬜ Pendiente
