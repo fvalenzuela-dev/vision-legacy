@@ -26,7 +26,7 @@ MIGRATED_TEMPLATES = [
 ]
 COLOR_CHECKED_TEMPLATES = [
     *MIGRATED_TEMPLATES,
-    "base.html",
+    "layout.html",
     "components/forms.html",
     "components/icons.html",
 ]

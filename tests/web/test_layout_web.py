@@ -16,6 +16,9 @@ STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
 COMPONENTS_LINK = '<link rel="stylesheet" href="/static/components.css">'
 APP_LINK = '<link rel="stylesheet" href="/static/app.css">'
 MAIN_CONTAINER = '<main class="container c-container">'
+TEMPLATES_DIR = Path(routes_settings.__file__).parent / "templates"
+REMOVED_LAYOUT_BASE = "base.html"
+STYLESHEET_LINK_PREFIX = '<link rel="stylesheet"'
 COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
 FONT_SIZE_PATTERN = re.compile(r"font-size:\s*([\d.]+)rem")
 STYLE_SETS = {
@@ -145,6 +148,30 @@ def test_layout_links_only_app_css_and_keeps_the_shell():
     assert len(menu_links) == MENU_LINK_COUNT
     buttons = parse_elements(html, "button")
     assert [has_class(b["attrs"], "c-theme-toggle") for b in buttons] == [True]
+
+
+def test_base_template_no_longer_exists():
+    assert not (TEMPLATES_DIR / REMOVED_LAYOUT_BASE).exists()
+
+
+def test_no_template_mentions_the_removed_base_template():
+    mentions = [
+        path.name
+        for path in TEMPLATES_DIR.rglob("*.html")
+        if REMOVED_LAYOUT_BASE in path.read_text(encoding="utf-8")
+    ]
+
+    assert mentions == []
+
+
+def test_layout_is_the_complete_skeleton_with_one_stylesheet():
+    source = (TEMPLATES_DIR / "layout.html").read_text(encoding="utf-8")
+
+    assert source.startswith("<!DOCTYPE html>")
+    assert "{% extends" not in source
+    assert "{% block styles %}" not in source
+    assert source.count(STYLESHEET_LINK_PREFIX) == 1
+    assert APP_LINK in source
 
 
 @pytest.mark.parametrize("path", PAGES)
