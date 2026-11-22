@@ -32,7 +32,7 @@ DELETE_WITH_TRASH = re.compile(
     re.DOTALL,
 )
 EXPORT_WITH_DOWNLOAD = re.compile(
-    r'<a class="c-btn c-btn--secondary c-btn--sm"[^>]*>\s*'
+    r'<a class="c-btn c-btn--success-soft c-btn--sm"[^>]*>\s*'
     r'<svg [^>]*data-icon="download"[^>]*aria-hidden="true"'
     r".*?</svg>\s*Exportar CSV\s*</a>",
     re.DOTALL,
@@ -117,11 +117,11 @@ def test_edit_link_is_a_small_info_soft_button(new_client: ClientFactory, sessio
     assert link["attrs"]["class"] == "c-btn c-btn--info-soft c-btn--sm"
 
 
-def test_export_link_is_a_small_secondary_button(new_client: ClientFactory):
+def test_export_link_is_a_small_success_soft_button(new_client: ClientFactory):
     html = new_client().get(LIST_PATH).text
 
     link = next(a for a in parse_elements(html, "a") if "export.csv" in a["attrs"]["href"])
-    assert link["attrs"]["class"] == "c-btn c-btn--secondary c-btn--sm"
+    assert link["attrs"]["class"] == "c-btn c-btn--success-soft c-btn--sm"
 
 
 def test_actions_column_is_centered(new_client: ClientFactory, session: Session):
