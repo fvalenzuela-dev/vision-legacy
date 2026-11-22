@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from css_rules import at_rule_body, one_rule
+from css_rules import at_rule_body, one_rule, rule_bodies
 from radar_equipo.web import routes_settings
 
 COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
@@ -269,7 +269,8 @@ def test_ticket_table_cells_are_painted_with_the_table_token():
 
 
 NAV_RULE = ".c-app-header > nav"
-MENU_RULE = ".c-app-menu"
+MENU_RULE = ".c-app-header .c-app-menu"
+ZERO_MARGIN = re.compile(r"(?<![-\w])margin:\s*0\s*(;|$)")
 MENU_LINK_RULE = ".c-app-menu a"
 HEX_ANYWHERE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 
@@ -296,7 +297,7 @@ def test_pico_menu_row_spans_the_grid_wraps_and_is_split_by_a_border_token():
 
 
 def test_pico_nav_lists_reset_the_margins_pico_sets_on_them():
-    assert "margin: 0" in one_rule(read_css(), ".c-app-header nav ul")
+    assert ZERO_MARGIN.search(one_rule(read_css(), ".c-app-header nav ul"))
 
 
 def test_pico_menu_links_keep_icon_and_text_on_one_line_without_pico_margin():
@@ -306,7 +307,14 @@ def test_pico_menu_links_keep_icon_and_text_on_one_line_without_pico_margin():
     assert "align-items: center" in body
     assert "gap:" in body
     assert "white-space: nowrap" in body
-    assert "margin: 0" in body
+    assert ZERO_MARGIN.search(body)
+
+
+def test_pico_menu_row_margin_top_beats_the_list_margin_reset():
+    css = read_css()
+
+    assert "margin-top: .75rem" in one_rule(css, MENU_RULE)
+    assert rule_bodies(css, ".c-app-menu") == []
 
 
 def test_pico_current_link_keeps_selection_colours_and_the_bottom_bar():

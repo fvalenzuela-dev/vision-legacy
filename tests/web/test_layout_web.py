@@ -29,6 +29,9 @@ LAYOUT_PROBE_TEMPLATE = (
 )
 PROBE_PATH = "/records"
 MENU_LINKS = ".c-app-menu a"
+MENU_ROW = ".c-app-header .c-app-menu"
+ROW_GAP = re.compile(r"(?<![-\w])gap:\s*([\d.]+)rem")
+COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
 NAV_LIST_CLASSES = ["c-app-brand", "c-app-tools", "c-app-menu"]
 MENU_LINK_COUNT = 5
 FONT_SIZE_PX_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
@@ -562,12 +565,31 @@ def test_compiled_nav_is_a_two_column_grid_at_every_width():
 
 
 def test_compiled_menu_row_spans_the_grid_wraps_and_is_split_by_a_border_token():
-    body = one_rule(compiled_css(), ".c-app-menu")
+    body = one_rule(compiled_css(), MENU_ROW)
 
     assert re.search(r"grid-column:1\s*/\s*-1", body)
     assert "display:flex" in body
     assert "flex-wrap:wrap" in body
     assert "border-top:1px solid var(--c-border)" in body
+
+
+def test_compiled_menu_row_margin_and_gap_beat_the_list_rule():
+    css = compiled_css()
+
+    assert "margin-top:.75rem" in one_rule(css, MENU_ROW)
+    assert rule_bodies(css, ".c-app-menu") == []
+
+
+def test_menu_row_gap_is_the_same_in_pico_and_tailwind():
+    pico = one_rule(COMMENT_PATTERN.sub("", COMPONENTS_CSS.read_text()), MENU_ROW)
+    tailwind = one_rule(compiled_css(), MENU_ROW)
+
+    pico_gap = ROW_GAP.search(pico)
+    tailwind_gap = ROW_GAP.search(tailwind)
+
+    assert pico_gap
+    assert tailwind_gap
+    assert float(pico_gap[1]) == float(tailwind_gap[1])
 
 
 def test_compiled_tools_list_sits_at_the_end_of_the_first_row():

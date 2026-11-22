@@ -332,8 +332,7 @@ def test_menu_other_links_do_not_override_the_focus_ring():
 def test_menu_link_has_no_negative_margin():
     body = one_rule(compiled_css(), LINKS)
 
-    assert "margin:-" not in body
-    assert "margin-inline:-" not in body
+    assert not re.search(r"margin[^:;]*:\s*-", body)
 
 
 def test_menu_link_rules_use_no_fixed_colors():
