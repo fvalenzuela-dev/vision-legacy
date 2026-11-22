@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/records-cards` (ya existe, con el PR #8 abierto; el plan se implementa en ella)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Terminado
 
 ## ¿Qué queremos lograr?
 
@@ -99,7 +99,7 @@ En **Registros** (`/records`) cambiamos los dos campos de fecha "Desde" y "Hasta
 - Documentación al día: `AGENTS.md` ("Dominio") describe `RecordPeriod`, `period_bounds` y `week_start`; `README.md` sin cambios de documentación — nada visible todavía.
 
 ### Etapa 2 — Selector de período en Registros
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 **Depende de:** etapa 1 (usa `RecordPeriod` y `period_bounds`).
 
@@ -180,3 +180,4 @@ En **Registros** (`/records`) cambiamos los dos campos de fecha "Desde" y "Hasta
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
 - Tanda 1 (E1) · base `7f49675` · E1: reviewer APROBADA (0.92, tras 1 rechazo por R-07), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_filtro-periodo-registros.md`.
+- Tanda 2 (E2) · base `e4c894c` · E2: reviewer APROBADA (0.90), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_filtro-periodo-registros.md`.
