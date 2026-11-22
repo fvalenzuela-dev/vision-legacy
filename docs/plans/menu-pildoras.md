@@ -183,7 +183,7 @@ Interpretación de "agrega una separación en medio": dos filas (título + tema 
 - Documentación al día: `AGENTS.md` ("Interfaz", menú) describe íconos y logo.
 
 ### Etapa 4 — Dos filas con separación
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 **Depende de:** etapa 3 (reordena su HTML).
 
@@ -308,3 +308,4 @@ Interpretación de "agrega una separación en medio": dos filas (título + tema 
 <!-- Se completa a medida que se aprueban etapas -->
 - Tanda 1 (E1) · base `5bb0e96` · E1: reviewer APROBADA (0.90), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
 - Tanda 2 (E2, E3) · base `a640ccc` · E2: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · E3: reviewer APROBADA (0.88), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
+- Tanda 3 (E4) · base `4167831` · E4: reviewer APROBADA (0.90, tras 1 rechazo por especificidad CSS en Pico), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
