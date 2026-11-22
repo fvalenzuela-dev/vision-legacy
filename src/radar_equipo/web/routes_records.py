@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from radar_equipo.domain import catalog, records
+from radar_equipo.domain import catalog, periods, records
 from radar_equipo.domain.records import Clock
 from radar_equipo.messages import INVALID_FILTER_MESSAGE
 from radar_equipo.models import Record, RecordPerson
@@ -325,6 +325,7 @@ def delete_record(session: SessionDep, clock: ClockDep, record_id: int) -> Respo
 class RecordFilters:
     """Validated filters and page of the records list."""
 
+    period: periods.RecordPeriod = periods.RecordPeriod.ALL
     date_from: dt.date | None = None
     date_to: dt.date | None = None
     kind: records.RecordKind | None = None
@@ -332,10 +333,12 @@ class RecordFilters:
     page: int = records.FIRST_PAGE
 
     def query_string(self, page: int | None = None) -> str:
-        """Encode the active filters (and ``page`` if given) as a URL query string."""
+        """Encode the active filters (and ``page`` if given) as a URL query string.
+
+        The period is written as its name, never as dates, and omitted for ``ALL``.
+        """
         values = {
-            "date_from": self.date_from,
-            "date_to": self.date_to,
+            "period": None if self.period is periods.RecordPeriod.ALL else self.period,
             "kind": self.kind,
             "person_id": self.person_id,
             "page": page,
@@ -378,21 +381,27 @@ def optional_date(raw: str) -> dt.date | None:
 
 
 def get_filters(
-    date_from: FilterQuery = "",
-    date_to: FilterQuery = "",
+    clock: ClockDep,
+    period: FilterQuery = "",
     kind: FilterQuery = "",
     person_id: FilterQuery = "",
     page: FilterQuery = "",
 ) -> RecordFilters:
     """Parse the query of the list and the export; blank values mean "no filter".
 
+    The period bounds are computed from the Santiago day of ``clock``.
+
     Raises:
         HTTPException: With status 400 if any value is invalid or the page is below 1.
     """
     try:
+        chosen = periods.RecordPeriod(period.strip() or periods.RecordPeriod.ALL)
+        bounds = periods.period_bounds(chosen, records.santiago_today(clock))
+        date_from, date_to = bounds or (None, None)
         return RecordFilters(
-            date_from=optional_date(date_from),
-            date_to=optional_date(date_to),
+            period=chosen,
+            date_from=date_from,
+            date_to=date_to,
             kind=records.RecordKind(kind) if kind.strip() else None,
             person_id=optional_int(person_id),
             page=_page_number(page),

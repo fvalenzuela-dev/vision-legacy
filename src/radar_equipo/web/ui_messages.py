@@ -1,6 +1,6 @@
 """Texts shown on screen, in formal Spanish (R-02, R-07)."""
 
-from radar_equipo.domain.periods import MAX_RANGE_DAYS
+from radar_equipo.domain.periods import MAX_RANGE_DAYS, RecordPeriod
 from radar_equipo.domain.records import (
     DESCRIPTION_MAX_LENGTH,
     IMPACT_MAX_LENGTH,
@@ -79,6 +79,13 @@ RECORDS_FILTERS_HEADING = "Filtros"
 RECORD_EDIT_TITLE = "Editar registro"
 DATE_FROM_LABEL = "Desde"
 DATE_TO_LABEL = "Hasta"
+PERIOD_FILTER_LABEL = "Período"
+RECORD_PERIOD_LABELS = {
+    RecordPeriod.CURRENT_WEEK: "Semana actual",
+    RecordPeriod.CURRENT_MONTH: "Mes actual",
+    RecordPeriod.CURRENT_YEAR: "Año actual",
+    RecordPeriod.ALL: "Todos",
+}
 PERSON_FILTER_LABEL = "Persona"
 ALL_OPTION = "Todos"
 FILTER_BUTTON = "Filtrar"
