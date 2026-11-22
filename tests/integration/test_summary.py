@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from area_sql import insert_area, set_record_area
 from issue_sql import insert_record_issue
-from jira_fakes import ANA_ACCOUNT, NOW, FakeJira, jira_settings
+from jira_fakes import ANA_ACCOUNT, NOW, FakeJira, issue_json, jira_settings
 from person_sql import set_account
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog, records, stats, summary
@@ -20,6 +20,7 @@ DATE_TO = dt.date(2026, 11, 30)
 LATER = NOW + dt.timedelta(minutes=10)
 SERVICE_UNAVAILABLE = 503
 UNAUTHORIZED = 401
+NEW_TICKET_FIELDS = {"links", "last_comment", "comment_unseen", "linked_total", "linked_open"}
 
 
 def make_service(
@@ -275,3 +276,37 @@ def test_summary_dump_has_no_issues_even_when_a_record_has_a_legacy_link(
         "OPS-2",
         "OPS-3",
     ]
+
+
+def collect_keys(value: object) -> set[str]:
+    if isinstance(value, dict):
+        return set(value) | {key for item in value.values() for key in collect_keys(item)}
+    if isinstance(value, list | tuple):
+        return {key for item in value for key in collect_keys(item)}
+    return set()
+
+
+def test_the_summary_does_not_expose_links_nor_comments_of_the_tickets(
+    session: Session, team: dict[str, int], fake_jira: FakeJira
+):
+    link = {
+        "type": {"name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
+        "outwardIssue": {
+            "key": "OPS-9",
+            "fields": {"summary": "Other", "status": {"name": "Open"}},
+        },
+    }
+    comment = {
+        "comments": [
+            {"created": "2026-11-19T12:21:54.473-0300", "author": {"accountId": "acc-zoe"}}
+        ],
+        "total": 1,
+        "startAt": 0,
+    }
+    fake_jira.search_body = {"issues": [issue_json("OPS-1", links=[link], comment=comment)]}
+
+    result = build(session, make_service(session, fake_jira))
+
+    assert result.jira is not None
+    assert result.jira.tickets
+    assert NEW_TICKET_FIELDS.isdisjoint(collect_keys(result.model_dump()))

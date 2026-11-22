@@ -217,6 +217,12 @@ def test_action_buttons_keep_the_width_of_their_text():
     assert "width: auto" in body
 
 
+def test_filter_button_inside_noscript_gets_the_same_width_rule():
+    body = declarations(top_level_rules(), ".c-actions > noscript > button")
+
+    assert "width: auto" in body
+
+
 def test_chips_fill_their_grid_cell_beating_the_pico_label_width():
     rules = top_level_rules()
 

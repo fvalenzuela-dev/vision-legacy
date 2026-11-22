@@ -1,7 +1,8 @@
 """Safe composition of the final JQL.
 
-No free text from the browser ever reaches the JQL: only ``JiraFilter`` members, parsed dates and
-a date field from a closed list are interpolated. The one configuration value that also enters a
+No free text from the browser ever reaches the JQL: only ``JiraFilter`` members, parsed dates,
+a date field from a closed list and the constant Jira calendar functions (``startOfMonth()``,
+``startOfYear()``) are interpolated. The one configuration value that also enters a
 JQL, besides the base JQL, is the ``JIRA_PROJECT`` key, and only through
 ``build_project_assignees_jql``, which validates it again and wraps it in double quotes.
 """
@@ -22,6 +23,7 @@ from radar_equipo.web import ui_messages
 DATE_FIELDS = frozenset({"created", "updated", "resolutiondate"})
 OPEN_CLAUSE = "statusCategory != Done"
 RELATIVE_CLAUSE = "{field} >= -{days}d"
+CALENDAR_CLAUSE = "{field} >= {start}"
 RANGE_CLAUSE = '{field} >= "{date_from}" AND {field} < "{date_to}"'
 FINAL_JQL = "({base}) AND {clause} ORDER BY priority DESC, {field} DESC"
 PROJECT_PEOPLE_WINDOW_DAYS = 90
@@ -34,13 +36,15 @@ ONE_DAY = dt.timedelta(days=1)
 
 
 class JiraFilter(StrEnum):
-    """Closed set of filters offered by the incidents screen."""
+    """Closed set of Jira filters; each screen offers its own subset."""
 
     OPEN = "open"
     WEEK = "week"
     MONTH = "month"
     YEAR = "year"
     RANGE = "range"
+    CURRENT_MONTH = "current_month"
+    CURRENT_YEAR = "current_year"
 
 
 RELATIVE_DAYS = {
@@ -48,11 +52,17 @@ RELATIVE_DAYS = {
     JiraFilter.MONTH: MONTH_DAYS,
     JiraFilter.YEAR: YEAR_DAYS,
 }
+CALENDAR_STARTS = {
+    JiraFilter.CURRENT_MONTH: "startOfMonth()",
+    JiraFilter.CURRENT_YEAR: "startOfYear()",
+}
 LABELS = {
     JiraFilter.OPEN: ui_messages.FILTER_LABEL_OPEN,
     JiraFilter.WEEK: ui_messages.FILTER_LABEL_WEEK,
     JiraFilter.MONTH: ui_messages.FILTER_LABEL_MONTH,
     JiraFilter.YEAR: ui_messages.FILTER_LABEL_YEAR,
+    JiraFilter.CURRENT_MONTH: ui_messages.FILTER_LABEL_CURRENT_MONTH,
+    JiraFilter.CURRENT_YEAR: ui_messages.FILTER_LABEL_CURRENT_YEAR,
 }
 
 
@@ -93,7 +103,7 @@ def build_filter_clause(
         date_to: Last day of the range (inclusive); only used by ``JiraFilter.RANGE``.
 
     Returns:
-        The clause to combine with the base JQL.
+        The clause (the calendar filters ignore both dates) to combine with the base JQL.
 
     Raises:
         InvalidDateFieldError: If ``date_field`` is not allowed.
@@ -112,6 +122,8 @@ def build_filter_clause(
         return RANGE_CLAUSE.format(
             field=date_field, date_from=first.isoformat(), date_to=exclusive_end.isoformat()
         )
+    if jira_filter in CALENDAR_STARTS:
+        return CALENDAR_CLAUSE.format(field=date_field, start=CALENDAR_STARTS[jira_filter])
     return RELATIVE_CLAUSE.format(field=date_field, days=RELATIVE_DAYS[jira_filter])
 
 

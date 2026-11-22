@@ -12,13 +12,16 @@ from radar_equipo.config import Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.records import LOCAL_TIME_ZONE, Clock
 from radar_equipo.jira.client import (
+    BLOCKS_LINK_TYPE,
     MAX_PAGES,
+    OUTWARD_SIDE,
     PAGE_SIZE,
     JiraAuthError,
     JiraClient,
     JiraError,
     JiraIssue,
     JiraQueryError,
+    LinkedIssue,
 )
 from radar_equipo.jira.jql import (
     JiraFilter,
@@ -32,9 +35,13 @@ from radar_equipo.models import JiraSnapshot, utc_now
 from radar_equipo.web import ui_messages
 
 MAX_CACHED_KEYS = 20
+PAYLOAD_VERSION = 5
 BROWSE_URL = "{base_url}/browse/{issue_key}"
 WARNING_TIME_FORMAT = "%d-%m-%Y %H:%M"
 MAX_TICKETS = MAX_PAGES * PAGE_SIZE
+PERSON_TAB_KEY = "person-{person_id}"
+UNASSIGNED_TAB_KEY = "unassigned"
+OUTSIDE_TAB_KEY = "outside"
 
 
 class IncidentsStatus(StrEnum):
@@ -53,10 +60,40 @@ class IncidentErrorKind(StrEnum):
     UNAVAILABLE = "unavailable"
 
 
-class IncidentTicket(JiraIssue):
-    """Issue with its link to the Jira site."""
+def browse_url(base_url: str, issue_key: str) -> str:
+    """Return the link to an issue on the Jira site, ignoring a trailing slash of the base URL."""
+    return BROWSE_URL.format(base_url=base_url.rstrip("/"), issue_key=issue_key)
+
+
+def is_origin(link: LinkedIssue) -> bool:
+    """Tell whether a link is the original request: type ``Blocks`` with the other issue outward.
+
+    It uses the link type name and the side, never the displayed text, which an administrator
+    can translate.
+    """
+    return link.link_type == BLOCKS_LINK_TYPE and link.side == OUTWARD_SIDE
+
+
+class IncidentLink(LinkedIssue):
+    """Linked issue with its link to the Jira site."""
 
     url: str
+
+
+class IncidentTicket(JiraIssue):
+    """Issue with its link to the Jira site, its origins, its linked issues and their counts.
+
+    ``origins`` are the issues this one blocks (the original requests), in Jira's order. ``links``
+    lists the other linked issues, the open ones first, and the counts cover only those.
+    ``comment_unseen`` is true when the last comment is from an account other than the viewer's.
+    """
+
+    url: str
+    origins: tuple[IncidentLink, ...] = ()
+    links: tuple[IncidentLink, ...] = ()
+    linked_total: int = 0
+    linked_open: int = 0
+    comment_unseen: bool = False
 
 
 class PersonIncidents(BaseModel):
@@ -91,6 +128,82 @@ class IncidentsView(BaseModel):
     outside: list[OutsideAssignee] = []
 
 
+class IncidentTabKind(StrEnum):
+    """Kind of tab shown on the incidents screen."""
+
+    PERSON = "person"
+    UNASSIGNED = "unassigned"
+    OUTSIDE = "outside"
+
+
+class IncidentTab(BaseModel):
+    """One tab of the incidents screen: its safe key, kind, ticket count and content."""
+
+    key: str
+    kind: IncidentTabKind
+    name: str
+    count: int
+    tickets: list[IncidentTicket]
+    groups: list[OutsideAssignee]
+
+
+def incident_tabs(view: IncidentsView) -> list[IncidentTab]:
+    """Build the tabs of a view: one per active person, then unassigned, then outside.
+
+    Inactive people never get a tab: their tickets join the outside groups (one group named after
+    the person), sorted by name ignoring case with the assignees outside the catalog. The outside
+    tab only exists when there is at least one such group. Keys are made of constants and integer
+    person ids only, so they are safe to use as HTML ids. A view that is not ``OK`` has no tabs.
+    """
+    if view.status is not IncidentsStatus.OK:
+        return []
+    tabs = [
+        IncidentTab(
+            key=PERSON_TAB_KEY.format(person_id=person.person_id),
+            kind=IncidentTabKind.PERSON,
+            name=person.name,
+            count=len(person.tickets),
+            tickets=person.tickets,
+            groups=[],
+        )
+        for person in view.people
+        if person.active
+    ]
+    tabs.append(
+        IncidentTab(
+            key=UNASSIGNED_TAB_KEY,
+            kind=IncidentTabKind.UNASSIGNED,
+            name="",
+            count=len(view.unassigned),
+            tickets=view.unassigned,
+            groups=[],
+        )
+    )
+    groups = sorted(
+        [
+            *view.outside,
+            *(
+                OutsideAssignee(name=person.name, tickets=person.tickets)
+                for person in view.people
+                if not person.active and person.tickets
+            ),
+        ],
+        key=lambda group: group.name.casefold(),
+    )
+    if groups:
+        tabs.append(
+            IncidentTab(
+                key=OUTSIDE_TAB_KEY,
+                kind=IncidentTabKind.OUTSIDE,
+                name="",
+                count=sum(len(group.tickets) for group in groups),
+                tickets=[],
+                groups=groups,
+            )
+        )
+    return tabs
+
+
 def all_tickets(view: IncidentsView) -> list[IncidentTicket]:
     """Flatten the tickets of every section of a view: unassigned, people and outside."""
     return [
@@ -110,6 +223,8 @@ def ticket_total(view: IncidentsView) -> int | None:
 class _Payload(BaseModel):
     """Content stored in ``JiraSnapshot.issues_json``."""
 
+    version: int = 1
+    viewer_account_id: str | None = None
     truncated: bool
     issues: list[JiraIssue]
 
@@ -223,15 +338,22 @@ class IncidentService:
         payload = _load_payload(snapshot)
         if snapshot is not None and payload is not None:
             age = now - snapshot.fetched_at
-            if not force_refresh and age < dt.timedelta(minutes=self._settings.jira_cache_ttl_min):
+            fresh = age < dt.timedelta(minutes=self._settings.jira_cache_ttl_min)
+            if not force_refresh and fresh and payload.version == PAYLOAD_VERSION:
                 snapshot.used_at = now
                 self._session.commit()
                 return self._build_view(label, snapshot.fetched_at, payload)
         try:
+            viewer_account_id = self._client.current_account_id()
             result = self._client.search_issues(final_jql)
         except JiraError as error:
             return self._handle_failure(error, key, label, final_jql, now, snapshot, payload)
-        stored = _Payload(truncated=result.truncated, issues=result.issues)
+        stored = _Payload(
+            version=PAYLOAD_VERSION,
+            viewer_account_id=viewer_account_id,
+            truncated=result.truncated,
+            issues=result.issues,
+        )
         self._save(key, label, final_jql, now, stored.model_dump_json(), None)
         return self._build_view(label, now, stored)
 
@@ -308,7 +430,7 @@ class IncidentService:
 
     def _build_view(self, label: str, fetched_at: dt.datetime, payload: _Payload) -> IncidentsView:
         """Build the view of a payload, distributing its tickets."""
-        tickets = [self._ticket(issue) for issue in payload.issues]
+        tickets = [self._ticket(issue, payload.viewer_account_id) for issue in payload.issues]
         unassigned, people, outside = self._distribute(tickets)
         warnings = [ui_messages.TRUNCATED_WARNING.format(max_tickets=MAX_TICKETS)]
         return IncidentsView(
@@ -322,11 +444,32 @@ class IncidentService:
             outside=outside,
         )
 
-    def _ticket(self, issue: JiraIssue) -> IncidentTicket:
-        """Attach the browse link to an issue."""
-        base_url = (self._settings.jira_base_url or "").rstrip("/")
-        url = BROWSE_URL.format(base_url=base_url, issue_key=issue.issue_key)
-        return IncidentTicket(**issue.model_dump(), url=url)
+    def _ticket(self, issue: JiraIssue, viewer_account_id: str | None) -> IncidentTicket:
+        """Attach the browse links, the linked-issue counts and the unseen-comment flag."""
+        last_comment = issue.last_comment
+        comment_unseen = (
+            last_comment is not None
+            and viewer_account_id is not None
+            and last_comment.author_account_id != viewer_account_id
+        )
+        base_url = self._settings.jira_base_url or ""
+        with_urls = [
+            IncidentLink(**link.model_dump(), url=browse_url(base_url, link.issue_key))
+            for link in issue.links
+        ]
+        origins = tuple(link for link in with_urls if is_origin(link))
+        links = tuple(
+            sorted((link for link in with_urls if not is_origin(link)), key=lambda link: link.done)
+        )
+        return IncidentTicket(
+            **issue.model_dump(exclude={"links"}),
+            url=browse_url(base_url, issue.issue_key),
+            origins=origins,
+            links=links,
+            linked_total=len(links),
+            linked_open=sum(1 for link in links if not link.done),
+            comment_unseen=comment_unseen,
+        )
 
     def _distribute(
         self, tickets: list[IncidentTicket]

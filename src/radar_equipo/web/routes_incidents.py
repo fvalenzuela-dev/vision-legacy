@@ -6,18 +6,21 @@ from typing import Annotated, NamedTuple
 from fastapi import APIRouter, Depends, Form, Query, Request, status
 from fastapi.responses import HTMLResponse
 
-from radar_equipo.domain import periods
+from radar_equipo.jira.client import LastComment
 from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import (
     IncidentService,
     IncidentsStatus,
     IncidentsView,
+    IncidentTab,
+    IncidentTabKind,
+    IncidentTicket,
+    incident_tabs,
     local_time_text,
 )
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import ui_messages
 from radar_equipo.web.deps import get_incident_service
-from radar_equipo.web.routes_records import optional_date
 from radar_equipo.web.routes_settings import templates
 
 INCIDENTS_PATH = "/incidents"
@@ -25,71 +28,47 @@ REFRESH_PATH = f"{INCIDENTS_PATH}/refresh"
 INCIDENTS_TEMPLATE = "incidents.html"
 DEFAULT_FILTER = JiraFilter.OPEN.value
 MISSING_VALUE = ""
-FILTER_OPTION_LABELS = {**LABELS, JiraFilter.RANGE: ui_messages.FILTER_OPTION_RANGE}
+TABS_NAME = "incidents-tab"
+FIXED_TAB_NAMES = {
+    IncidentTabKind.UNASSIGNED: ui_messages.UNASSIGNED_HEADING,
+    IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
+}
+INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
+SHORT_NAME_MIN_WORDS = 3
+SINGLE_OPEN_LINK = 1
+PENULTIMATE_WORD = -2
+COMMENT_EXCERPT_LENGTH = 140
+ELLIPSIS = "…"
+WORD_SEPARATOR = " "
 
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
-RawQuery = Annotated[str, Query()]
-RawFromQuery = Annotated[str, Query(alias="from")]
-RawForm = Annotated[str, Form()]
-RawFromForm = Annotated[str, Form(alias="from")]
 
 
 class JiraRequestError(Exception):
     """Raised when the filter or the dates of a Jira request are not valid; the text is Spanish."""
 
 
-class JiraSelection(NamedTuple):
-    """Filter and range chosen on a screen that shows Jira data."""
-
-    jira_filter: JiraFilter
-    date_from: dt.date | None
-    date_to: dt.date | None
-
-
-def parse_selection(raw_filter: str, raw_from: str, raw_to: str) -> JiraSelection:
-    """Read the Jira filter and range of a request.
+def parse_offered_filter(raw_filter: str, offered: tuple[JiraFilter, ...]) -> JiraFilter:
+    """Read the Jira filter of a request, accepting only the ones a screen offers.
 
     Args:
         raw_filter: Value of the filter parameter; blank means ``open``.
-        raw_from: First day of the range, ISO text or blank.
-        raw_to: Last day of the range, ISO text or blank.
+        offered: Filters the screen offers.
 
     Returns:
-        The selection; the dates are only meaningful for the ``range`` filter.
+        The matching member of ``offered``.
 
     Raises:
-        JiraRequestError: With a Spanish text if the filter is not one of the closed set or a
-            date is not valid.
+        JiraRequestError: With a Spanish text if the value is not one of ``offered``.
     """
     try:
         jira_filter = JiraFilter(raw_filter or DEFAULT_FILTER)
     except ValueError as error:
         raise JiraRequestError(ui_messages.INVALID_INCIDENTS_FILTER_ERROR) from error
-    try:
-        return JiraSelection(jira_filter, optional_date(raw_from), optional_date(raw_to))
-    except ValueError as error:
-        raise JiraRequestError(ui_messages.INVALID_STATS_DATE_ERROR) from error
-
-
-def load_view(
-    service: IncidentService, selection: JiraSelection, force_refresh: bool = False
-) -> IncidentsView:
-    """Ask the service for the incidents of a selection.
-
-    Raises:
-        JiraRequestError: With a Spanish text if a range is missing, reversed or too long.
-    """
-    try:
-        return service.get_incidents(
-            selection.jira_filter, selection.date_from, selection.date_to, force_refresh
-        )
-    except periods.PeriodTooLongError as error:
-        raise JiraRequestError(ui_messages.PERIOD_TOO_LONG_ERROR) from error
-    except periods.PeriodOrderError as error:
-        raise JiraRequestError(ui_messages.PERIOD_ORDER_ERROR) from error
-    except periods.InvalidPeriodError as error:
-        raise JiraRequestError(ui_messages.INVALID_STATS_DATE_ERROR) from error
+    if jira_filter not in offered:
+        raise JiraRequestError(ui_messages.INVALID_INCIDENTS_FILTER_ERROR)
+    return jira_filter
 
 
 def format_ticket_date(raw: str | None) -> str:
@@ -104,13 +83,81 @@ def format_ticket_date(raw: str | None) -> str:
     return local_time_text(utc_moment, ui_messages.TICKET_DATE_FORMAT)
 
 
+def short_person_name(full_name: str) -> str:
+    """Shorten a person name to first name and surname for a tab label.
+
+    With three or more words it keeps the first and the penultimate one (``Fernando Andrés
+    Valenzuela Soto`` becomes ``Fernando Valenzuela``); with fewer it keeps them all. Repeated
+    and surrounding spaces are collapsed.
+    """
+    words = full_name.split()
+    if len(words) < SHORT_NAME_MIN_WORDS:
+        return " ".join(words)
+    return f"{words[0]} {words[PENULTIMATE_WORD]}"
+
+
+def tab_label(tab: IncidentTab) -> str:
+    """Write the label of a tab: its name and its ticket count, in Spanish.
+
+    Persons use their short name; the unassigned and outside tabs use fixed texts.
+    """
+    name = FIXED_TAB_NAMES.get(tab.kind) or short_person_name(tab.name)
+    return ui_messages.TAB_LABEL_TEXT.format(name=name, count=tab.count)
+
+
+def links_summary(ticket: IncidentTicket) -> str:
+    """Write the summary of the linked issues of a ticket, such as ``3 · 2 abiertos``.
+
+    The counts come from the domain; the open word is singular only for exactly one open issue.
+    """
+    open_word = (
+        ui_messages.OPEN_LINK_WORD
+        if ticket.linked_open == SINGLE_OPEN_LINK
+        else ui_messages.OPEN_LINKS_WORD
+    )
+    return ui_messages.LINKS_SUMMARY_TEXT.format(
+        total=ticket.linked_total, open=ticket.linked_open, open_word=open_word
+    )
+
+
+def comment_text(comment: LastComment) -> str:
+    """Write the author and the Santiago date of the last comment of a ticket.
+
+    The author falls back to a fixed text when Jira gave no display name.
+    """
+    return ui_messages.COMMENT_CELL_TEXT.format(
+        author=comment.author_name or ui_messages.COMMENT_UNKNOWN_AUTHOR_TEXT,
+        date=format_ticket_date(comment.created),
+    )
+
+
+class CommentExcerpt(NamedTuple):
+    """One-line excerpt of a comment text and whether the full text has more to show."""
+
+    text: str
+    has_more: bool
+
+
+def comment_excerpt(text: str) -> CommentExcerpt:
+    """Shorten a comment text to one line of at most ``COMMENT_EXCERPT_LENGTH`` characters.
+
+    Line breaks become spaces. A longer text is cut at a word boundary (or at the limit if the
+    first word is longer) and ends with an ellipsis.
+    """
+    flat = WORD_SEPARATOR.join(text.split())
+    if len(flat) <= COMMENT_EXCERPT_LENGTH:
+        return CommentExcerpt(flat, False)
+    head = flat[:COMMENT_EXCERPT_LENGTH]
+    if flat[COMMENT_EXCERPT_LENGTH] != WORD_SEPARATOR and WORD_SEPARATOR in head:
+        head = head.rsplit(WORD_SEPARATOR, 1)[0]
+    return CommentExcerpt(head.rstrip() + ELLIPSIS, True)
+
+
 def _render(
     request: Request,
     *,
     view: IncidentsView | None,
     raw_filter: str,
-    raw_from: str,
-    raw_to: str,
     error: str | None = None,
 ) -> HTMLResponse:
     """Render the screen with a view or with an error message."""
@@ -122,20 +169,24 @@ def _render(
     problem = error
     if view is not None and view.status is IncidentsStatus.ERROR:
         problem = error_text(view.error_kind, view.error_message) if view.error_kind else None
+    tabs = incident_tabs(view) if view is not None else []
     context = {
         "view": view,
         "error": problem,
         "updated_at": updated_at,
         "selected_filter": raw_filter or DEFAULT_FILTER,
-        "from_value": raw_from,
-        "to_value": raw_to,
-        "filters": list(JiraFilter),
-        "filter_labels": FILTER_OPTION_LABELS,
+        "filters": INCIDENT_FILTERS,
+        "filter_labels": LABELS,
         "has_data": view is not None and view.status is IncidentsStatus.OK,
-        "range_value": JiraFilter.RANGE.value,
+        "tabs_name": TABS_NAME,
+        "tab_items": [(tab.key, tab_label(tab), tab) for tab in tabs],
+        "outside_kind": IncidentTabKind.OUTSIDE,
         "incidents_path": INCIDENTS_PATH,
         "refresh_path": REFRESH_PATH,
         "format_date": format_ticket_date,
+        "links_summary": links_summary,
+        "comment_text": comment_text,
+        "comment_excerpt": comment_excerpt,
         "not_configured": view is not None and view.status is IncidentsStatus.NOT_CONFIGURED,
         "ui": ui_messages,
     }
@@ -144,27 +195,15 @@ def _render(
 
 
 def _show(
-    request: Request,
-    service: IncidentService,
-    raw_filter: str,
-    raw_from: str,
-    raw_to: str,
-    force_refresh: bool,
+    request: Request, service: IncidentService, raw_filter: str, force_refresh: bool
 ) -> HTMLResponse:
-    """Parse the selection, query the service and render the screen (400 if invalid)."""
+    """Parse the filter, query the service and render the screen (400 if invalid)."""
     try:
-        selection = parse_selection(raw_filter, raw_from, raw_to)
-        view = load_view(service, selection, force_refresh)
+        jira_filter = parse_offered_filter(raw_filter, INCIDENT_FILTERS)
     except JiraRequestError as error:
-        return _render(
-            request,
-            view=None,
-            raw_filter=raw_filter,
-            raw_from=raw_from,
-            raw_to=raw_to,
-            error=str(error),
-        )
-    return _render(request, view=view, raw_filter=raw_filter, raw_from=raw_from, raw_to=raw_to)
+        return _render(request, view=None, raw_filter=raw_filter, error=str(error))
+    view = service.get_incidents(jira_filter, None, None, force_refresh)
+    return _render(request, view=view, raw_filter=raw_filter)
 
 
 @router.get(INCIDENTS_PATH, response_class=HTMLResponse)
@@ -172,11 +211,9 @@ def show_incidents(
     request: Request,
     service: ServiceDep,
     filter_: Annotated[str, Query(alias="filter")] = "",
-    from_: RawFromQuery = "",
-    to: RawQuery = "",
 ) -> HTMLResponse:
-    """Show the Jira incidents of a filter; invalid filters or ranges give status 400."""
-    return _show(request, service, filter_, from_, to, force_refresh=False)
+    """Show the Jira incidents of a filter; a filter that is not offered gives status 400."""
+    return _show(request, service, filter_, force_refresh=False)
 
 
 @router.post(REFRESH_PATH, response_class=HTMLResponse)
@@ -184,8 +221,6 @@ def refresh_incidents(
     request: Request,
     service: ServiceDep,
     filter_: Annotated[str, Form(alias="filter")] = "",
-    from_: RawFromForm = "",
-    to: RawForm = "",
 ) -> HTMLResponse:
     """Ask Jira again, skipping the cache, and show the result."""
-    return _show(request, service, filter_, from_, to, force_refresh=True)
+    return _show(request, service, filter_, force_refresh=True)

@@ -17,8 +17,10 @@ BASE_URL = "https://acme.atlassian.net"
 SEARCH_PATH = "/rest/api/3/search/jql"
 REMOVED_ROUTE = "/rest/api/3/jql/parse"
 USERS_PATH = "/rest/api/3/user/search"
+MYSELF_PATH = "/rest/api/3/myself"
 ALLOWED = {
     ("POST", SEARCH_PATH),
+    ("GET", MYSELF_PATH),
 }
 JQL = "(project = OPS) AND statusCategory != Done ORDER BY priority DESC, created DESC"
 EXPECTED_FIELDS = [
@@ -29,6 +31,8 @@ EXPECTED_FIELDS = [
     "created",
     "updated",
     "resolutiondate",
+    "issuelinks",
+    "comment",
 ]
 MAX_PAGES = 20
 PAGE_SIZE = 100
@@ -38,9 +42,11 @@ EMAIL_MAX_LENGTH = 254
 PUBLIC_METHODS = {
     "search_issues",
     "list_project_assignees",
+    "current_account_id",
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
 PEOPLE_FIELDS = ["assignee"]
+SCRIPT_SUMMARY = "<script>alert(1)</script>"
 
 type Reply = httpx.Response | Exception
 
@@ -716,3 +722,580 @@ def test_private_request_methods_take_no_params_argument(name: str):
     method = getattr(JiraClient, name)
 
     assert "params" not in inspect.signature(method).parameters
+
+
+def link_json(
+    side: str = "outwardIssue",
+    issue_key: str = "OPS-9",
+    status: dict[str, Any] | None = None,
+    **type_overrides: Any,
+) -> dict[str, Any]:
+    link_type: dict[str, Any] = {"name": "Blocks", "inward": "is blocked by", "outward": "blocks"}
+    link_type.update(type_overrides)
+    linked: dict[str, Any] = {
+        "key": issue_key,
+        "fields": {
+            "summary": f"Summary of {issue_key}",
+            "status": status
+            if status is not None
+            else {"name": "In Progress", "statusCategory": {"key": "indeterminate"}},
+        },
+    }
+    return {"type": link_type, side: linked}
+
+
+def links_of(*links: Any, **fields: Any) -> tuple[Any, ...]:
+    reply = httpx.Response(
+        200, json={"issues": [issue_json("OPS-1", issuelinks=list(links), **fields)]}
+    )
+    issue = make_client(FakeJira([reply])).search_issues(JQL).issues[0]
+    return tuple(issue.links)
+
+
+def test_outward_link_becomes_a_linked_issue_with_the_outward_text():
+    links = links_of(link_json("outwardIssue"))
+
+    assert links == (
+        jira_client.LinkedIssue(
+            relation="blocks",
+            issue_key="OPS-9",
+            summary="Summary of OPS-9",
+            status="In Progress",
+            done=False,
+            link_type="Blocks",
+            side="outward",
+        ),
+    )
+
+
+def test_a_link_keeps_the_type_name_and_the_side_of_the_other_issue():
+    links = links_of(
+        link_json("outwardIssue", "OPS-1", name="Duplicate"),
+        link_json("inwardIssue", "OPS-2"),
+    )
+
+    assert [(link.link_type, link.side) for link in links] == [
+        ("Duplicate", "outward"),
+        ("Blocks", "inward"),
+    ]
+
+
+def test_a_type_without_name_gets_an_empty_link_type():
+    links = links_of(link_json("outwardIssue", name=None))
+
+    assert len(links) == 1
+    assert links[0].link_type == ""
+    assert links[0].side == "outward"
+
+
+def test_a_linked_issue_of_the_previous_format_has_empty_type_and_side():
+    old = {"relation": "blocks", "issue_key": "OPS-1", "summary": "s", "status": "x", "done": False}
+
+    link = jira_client.LinkedIssue.model_validate(old)
+
+    assert (link.link_type, link.side) == ("", "")
+
+
+def test_inward_link_uses_the_inward_text():
+    links = links_of(link_json("inwardIssue"))
+
+    assert len(links) == 1
+    assert links[0].relation == "is blocked by"
+    assert links[0].issue_key == "OPS-9"
+
+
+@pytest.mark.parametrize(
+    ("category", "done"),
+    [("done", True), ("new", False), ("indeterminate", False)],
+)
+def test_done_comes_from_the_status_category(category: str, done: bool):
+    status = {"name": "Whatever", "statusCategory": {"key": category}}
+
+    links = links_of(link_json(status=status))
+
+    assert len(links) == 1
+    assert links[0].done is done
+
+
+def test_a_status_named_done_in_an_open_category_is_not_done():
+    status = {"name": "Done", "statusCategory": {"key": "indeterminate"}}
+
+    links = links_of(link_json(status=status))
+
+    assert len(links) == 1
+    assert links[0].status == "Done"
+    assert links[0].done is False
+
+
+@pytest.mark.parametrize(
+    "overrides", [{"inward": None, "outward": None}, {"inward": "", "outward": ""}]
+)
+def test_a_type_without_direction_texts_falls_back_to_its_name(overrides: dict[str, Any]):
+    links = links_of(link_json("outwardIssue", **overrides), link_json("inwardIssue", **overrides))
+
+    assert [link.relation for link in links] == ["Blocks", "Blocks"]
+
+
+@pytest.mark.parametrize("missing", ["absent", "null", "empty"])
+def test_missing_null_or_empty_issuelinks_gives_no_links(missing: str):
+    fields: dict[str, Any] = {}
+    if missing == "null":
+        fields["issuelinks"] = None
+    reply_issue = issue_json("OPS-1", **fields)
+    if missing == "empty":
+        reply_issue["fields"]["issuelinks"] = []
+    reply = httpx.Response(200, json={"issues": [reply_issue]})
+
+    issue = make_client(FakeJira([reply])).search_issues(JQL).issues[0]
+
+    assert issue.links == ()
+
+
+@pytest.mark.parametrize("value", ["x", {"a": 1}, 5])
+def test_issuelinks_that_is_not_a_list_raises_unavailable(value: Any):
+    reply = httpx.Response(200, json={"issues": [issue_json("OPS-1", issuelinks=value)]})
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(FakeJira([reply])).search_issues(JQL)
+
+
+def test_unusable_links_are_skipped_and_the_valid_one_is_kept():
+    keyless = link_json("outwardIssue")
+    del keyless["outwardIssue"]["key"]
+    sideless = {"type": {"name": "Blocks"}}
+
+    links = links_of(keyless, sideless, "text", link_json("inwardIssue", "OPS-7"))
+
+    assert [link.issue_key for link in links] == ["OPS-7"]
+
+
+def test_a_linked_issue_without_status_or_summary_gets_empty_values():
+    link = link_json("outwardIssue")
+    del link["outwardIssue"]["fields"]["status"]
+    del link["outwardIssue"]["fields"]["summary"]
+
+    links = links_of(link)
+
+    assert len(links) == 1
+    assert links[0].status == ""
+    assert links[0].summary == ""
+    assert links[0].done is False
+
+
+def test_a_linked_issue_without_fields_gets_empty_values():
+    link = link_json("outwardIssue")
+    del link["outwardIssue"]["fields"]
+
+    links = links_of(link)
+
+    assert len(links) == 1
+    assert links[0].summary == ""
+    assert links[0].done is False
+
+
+def test_a_linked_summary_is_stored_verbatim():
+    link = link_json("outwardIssue")
+    link["outwardIssue"]["fields"]["summary"] = SCRIPT_SUMMARY
+
+    links = links_of(link)
+
+    assert len(links) == 1
+    assert links[0].summary == SCRIPT_SUMMARY
+
+
+def test_an_issue_json_of_the_previous_format_still_validates():
+    old = {
+        "issue_key": "OPS-1",
+        "summary": "s",
+        "status": "Open",
+        "assignee_account_id": None,
+        "assignee_name": None,
+        "priority": None,
+        "created": None,
+        "updated": None,
+        "resolved": None,
+    }
+
+    issue = jira_client.JiraIssue.model_validate(old)
+
+    assert issue.links == ()
+
+
+COMMENT_BODY_TEXT = "private text of the comment"
+LEAD_ACCOUNT = "acc-lead"
+
+
+def comment_json(
+    account_id: str | None = "acc-zoe",
+    name: str = "Zoe",
+    created: str = "2026-11-19T12:21:54.473-0300",
+    account_type: str = "atlassian",
+) -> dict[str, Any]:
+    comment: dict[str, Any] = {
+        "created": created,
+        "body": {
+            "type": "doc",
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": COMMENT_BODY_TEXT}]}
+            ],
+        },
+    }
+    if account_id is not None:
+        comment["author"] = {
+            "accountId": account_id,
+            "displayName": name,
+            "accountType": account_type,
+        }
+    return comment
+
+
+def comment_field(comments: list[dict[str, Any]], **overrides: Any) -> dict[str, Any]:
+    field: dict[str, Any] = {
+        "comments": comments,
+        "total": len(comments),
+        "startAt": 0,
+        "maxResults": 20,
+    }
+    field.update(overrides)
+    return field
+
+
+def issue_with_comment(*comment: Any) -> jira_client.JiraIssue:
+    fields = {"comment": comment[0]} if comment else {}
+    reply = httpx.Response(200, json={"issues": [issue_json("OPS-1", **fields)]})
+    return make_client(FakeJira([reply])).search_issues(JQL).issues[0]
+
+
+def test_the_last_comment_is_the_newest_of_the_list():
+    comments = [
+        comment_json("acc-ana", "Ana", "2026-11-17T10:00:00.000-0300"),
+        comment_json("acc-bea", "Bea", "2026-11-18T10:00:00.000-0300"),
+        comment_json("acc-zoe", "Zoe", "2026-11-19T12:21:54.473-0300"),
+    ]
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment == jira_client.LastComment(
+        author_account_id="acc-zoe",
+        author_name="Zoe",
+        created="2026-11-19T12:21:54.473-0300",
+        text=COMMENT_BODY_TEXT,
+    )
+    assert issue.comments_incomplete is False
+
+
+def test_comments_of_app_accounts_are_skipped():
+    comments = [
+        comment_json("acc-ana", "Ana"),
+        comment_json("acc-bot", "Bot", account_type="app"),
+    ]
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment is not None
+    assert issue.last_comment.author_account_id == "acc-ana"
+
+
+def test_a_list_made_only_of_app_comments_has_no_last_comment():
+    comments = [comment_json("acc-bot", "Bot", account_type="app")] * 2
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is False
+
+
+def test_a_comment_that_is_not_an_object_is_skipped_like_an_app_comment():
+    comments = [comment_json("acc-ana", "Ana"), "not-an-object", None, 7]
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment is not None
+    assert issue.last_comment.author_account_id == "acc-ana"
+
+
+def test_a_list_made_only_of_non_object_comments_has_no_last_comment():
+    issue = issue_with_comment(comment_field(["not-an-object", None]))
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is False
+
+
+def test_a_customer_comment_counts_as_a_person():
+    comments = [
+        comment_json("acc-ana", "Ana"),
+        comment_json("acc-cus", "Cliente", account_type="customer"),
+    ]
+
+    issue = issue_with_comment(comment_field(comments))
+
+    assert issue.last_comment is not None
+    assert issue.last_comment.author_account_id == "acc-cus"
+
+
+@pytest.mark.parametrize(
+    "field",
+    [None, comment_field([]), {"total": 0}, "x"],
+    ids=["null", "empty", "no-list", "not-an-object"],
+)
+def test_a_missing_or_empty_comment_field_has_no_last_comment(field: Any):
+    issue = issue_with_comment(field)
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is False
+
+
+def test_an_absent_comment_field_has_no_last_comment():
+    issue = issue_with_comment()
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is False
+
+
+def test_a_comment_without_author_keeps_the_date_with_no_author():
+    issue = issue_with_comment(comment_field([comment_json(None)]))
+
+    assert issue.last_comment == jira_client.LastComment(
+        author_account_id=None,
+        author_name=None,
+        created="2026-11-19T12:21:54.473-0300",
+        text=COMMENT_BODY_TEXT,
+    )
+
+
+def test_a_cut_list_is_incomplete_and_never_gives_a_wrong_last_comment():
+    comments = [comment_json() for _ in range(20)]
+
+    issue = issue_with_comment(comment_field(comments, total=25))
+
+    assert issue.last_comment is None
+    assert issue.comments_incomplete is True
+
+
+def test_a_list_with_the_total_received_is_complete():
+    comments = [comment_json() for _ in range(20)]
+
+    issue = issue_with_comment(comment_field(comments, total=20))
+
+    assert issue.last_comment is not None
+    assert issue.comments_incomplete is False
+
+
+def adf(*blocks: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "doc", "version": 1, "content": list(blocks)}
+
+
+def paragraph(*inline: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "paragraph", "content": list(inline)}
+
+
+def text_node(text: str) -> dict[str, Any]:
+    return {"type": "text", "text": text}
+
+
+def comment_with_body(body: Any) -> dict[str, Any]:
+    comment = comment_json()
+    if body is ABSENT:
+        del comment["body"]
+    else:
+        comment["body"] = body
+    return comment
+
+
+ABSENT = object()
+
+
+def last_text(body: Any) -> str:
+    issue = issue_with_comment(comment_field([comment_with_body(body)]))
+    assert issue.last_comment is not None
+    return issue.last_comment.text
+
+
+def test_the_comment_text_joins_paragraphs_mentions_and_list_items_with_line_breaks():
+    body = adf(
+        paragraph(text_node("Hello"), {"type": "mention", "attrs": {"text": "@Ana", "id": "x"}}),
+        paragraph(text_node("one"), {"type": "hardBreak"}, text_node("two")),
+        {"type": "heading", "attrs": {"level": 2}, "content": [text_node("Title")]},
+        {
+            "type": "bulletList",
+            "content": [
+                {"type": "listItem", "content": [paragraph(text_node("first"))]},
+                {"type": "listItem", "content": [paragraph(text_node("second"))]},
+            ],
+        },
+    )
+
+    assert last_text(body) == "Hello@Ana\none\ntwo\nTitle\nfirst\nsecond"
+
+
+def test_the_comment_text_skips_images_tables_and_unknown_nodes_without_text():
+    body = adf(
+        paragraph(text_node("before")),
+        {"type": "mediaSingle", "content": [{"type": "media", "attrs": {"id": "img"}}]},
+        {
+            "type": "table",
+            "content": [{"type": "tableRow", "content": [paragraph(text_node("cell"))]}],
+        },
+        {"type": "somethingNew", "attrs": {"a": 1}},
+        paragraph(text_node("after")),
+    )
+
+    assert last_text(body) == "before\nafter"
+
+
+def test_the_comment_text_keeps_the_text_inside_an_unknown_container():
+    body = adf({"type": "panel", "content": [paragraph(text_node("inside"))]})
+
+    assert last_text(body) == "inside"
+
+
+def test_the_comment_text_collapses_spaces_and_blank_lines():
+    body = adf(paragraph(text_node("  a   b\t c  ")), paragraph(), paragraph(text_node("d")))
+
+    assert last_text(body) == "a b c\nd"
+
+
+def nested_text(levels: int, text: str = "deep") -> dict[str, Any]:
+    node: dict[str, Any] = text_node(text)
+    for _ in range(levels):
+        node = {"type": "panel", "content": [node]}
+    return node
+
+
+def test_the_comment_text_at_the_deepest_allowed_level_is_kept():
+    assert last_text(nested_text(jira_client.MAX_ADF_DEPTH)) == "deep"
+
+
+def test_the_comment_text_one_level_past_the_limit_is_omitted():
+    assert last_text(nested_text(jira_client.MAX_ADF_DEPTH + 1)) == ""
+
+
+def test_a_body_nested_two_thousand_levels_deep_does_not_raise():
+    body = nested_text(2000)
+
+    assert last_text(body) == ""
+
+
+@pytest.mark.parametrize(
+    "body",
+    [ABSENT, None, "plain string", 7, ["list"], {"type": "doc"}, {"type": "doc", "content": "x"}],
+    ids=["absent", "null", "string", "number", "list", "no-content", "content-not-list"],
+)
+def test_a_body_that_is_not_an_adf_document_gives_an_empty_text(body: Any):
+    assert last_text(body) == ""
+
+
+def test_the_comment_text_is_cut_at_the_maximum_length():
+    body = adf(paragraph(text_node("x" * (jira_client.MAX_COMMENT_TEXT + 50))))
+
+    assert last_text(body) == "x" * jira_client.MAX_COMMENT_TEXT
+
+
+def test_the_comment_text_at_the_maximum_length_is_kept_whole():
+    body = adf(paragraph(text_node("x" * jira_client.MAX_COMMENT_TEXT)))
+
+    assert len(last_text(body)) == jira_client.MAX_COMMENT_TEXT
+
+
+def test_only_the_text_of_the_last_comment_is_kept_never_the_raw_body_or_the_others():
+    older = comment_with_body(adf(paragraph(text_node("older secret"))))
+    newest = comment_with_body(adf(paragraph(text_node("newest"))))
+
+    issue = issue_with_comment(comment_field([older, newest]))
+
+    assert issue.last_comment is not None
+    dumped = json.dumps(issue.model_dump())
+    assert issue.last_comment.text == "newest"
+    assert "older secret" not in dumped
+    assert '"body"' not in dumped
+    assert '"doc"' not in dumped
+
+
+def test_the_search_does_not_ask_for_rendered_fields():
+    fake = FakeJira([httpx.Response(200, json={"issues": []})])
+
+    make_client(fake).search_issues(JQL)
+
+    assert "expand" not in fake.body(0)
+    assert "renderedFields" not in json.dumps(fake.body(0))
+
+
+def test_a_comment_of_an_app_account_is_skipped_even_with_text():
+    bot = comment_with_body(adf(paragraph(text_node("bot text"))))
+    bot["author"]["accountType"] = "app"
+    person = comment_with_body(adf(paragraph(text_node("person text"))))
+
+    issue = issue_with_comment(comment_field([person, bot]))
+
+    assert issue.last_comment is not None
+    assert issue.last_comment.text == "person text"
+
+
+def myself_reply(account_id: Any = LEAD_ACCOUNT) -> httpx.Response:
+    return httpx.Response(200, json={"accountId": account_id, "accountType": "atlassian"})
+
+
+def test_current_account_id_reads_myself_once_and_remembers_it():
+    fake = FakeJira([myself_reply()])
+    client = make_client(fake)
+
+    first = client.current_account_id()
+    second = client.current_account_id()
+
+    assert first == second == LEAD_ACCOUNT
+    assert len(fake.requests) == 1
+    assert fake.requests[0].method == "GET"
+    assert fake.requests[0].url.path == MYSELF_PATH
+
+
+def test_current_account_id_with_a_rejected_login_raises_auth_error():
+    fake = FakeJira([httpx.Response(401)])
+
+    with pytest.raises(jira_client.JiraAuthError):
+        make_client(fake).current_account_id()
+
+
+def test_current_account_id_with_two_server_errors_raises_unavailable_after_one_wait():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(500), httpx.Response(500)])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(fake, waits).current_account_id()
+
+    assert waits == [DEFAULT_WAIT]
+
+
+@pytest.mark.parametrize("account_id", [None, "", 5], ids=["absent", "empty", "number"])
+def test_current_account_id_without_a_usable_account_id_raises_unavailable(account_id: Any):
+    body: dict[str, Any] = {} if account_id is None else {"accountId": account_id}
+    fake = FakeJira([httpx.Response(200, json=body)])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(fake).current_account_id()
+
+
+@pytest.mark.parametrize(
+    "reply", [httpx.Response(200, content=b"<html>"), httpx.Response(200, json=[1])]
+)
+def test_current_account_id_with_a_malformed_body_raises_unavailable(reply: httpx.Response):
+    with pytest.raises(jira_client.JiraUnavailableError):
+        make_client(FakeJira([reply])).current_account_id()
+
+
+def test_a_failure_of_myself_is_not_remembered():
+    fake = FakeJira([httpx.Response(401), myself_reply()])
+    client = make_client(fake)
+
+    with pytest.raises(jira_client.JiraAuthError):
+        client.current_account_id()
+    account_id = client.current_account_id()
+
+    assert account_id == LEAD_ACCOUNT
+    assert len(fake.requests) == 2
+
+
+def test_the_fake_still_rejects_writes_to_myself():
+    fake = FakeJira([myself_reply()])
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("PUT", f"{BASE_URL}{MYSELF_PATH}"))

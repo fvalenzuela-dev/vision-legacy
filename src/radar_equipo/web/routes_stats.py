@@ -19,7 +19,7 @@ from radar_equipo.jira.incidents import (
     IncidentsView,
     ticket_total,
 )
-from radar_equipo.jira.jql import JiraFilter
+from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import csv_export, ui_messages
 from radar_equipo.web.deps import (
     HTMX_REQUEST_HEADER,
@@ -29,9 +29,8 @@ from radar_equipo.web.deps import (
 )
 from radar_equipo.web.routes_incidents import (
     DEFAULT_FILTER,
-    FILTER_OPTION_LABELS,
     JiraRequestError,
-    parse_selection,
+    parse_offered_filter,
 )
 from radar_equipo.web.routes_records import optional_date, optional_int
 from radar_equipo.web.routes_settings import templates
@@ -52,6 +51,17 @@ SessionDep = Annotated[Session, Depends(get_session)]
 ClockDep = Annotated[records.Clock, Depends(get_clock)]
 RawQuery = Annotated[str, Query()]
 RawFrom = Annotated[str, Query(alias="from")]
+STATS_FILTERS = (
+    JiraFilter.OPEN,
+    JiraFilter.WEEK,
+    JiraFilter.MONTH,
+    JiraFilter.YEAR,
+    JiraFilter.RANGE,
+)
+FILTER_OPTION_LABELS = {
+    jira_filter: LABELS.get(jira_filter, ui_messages.FILTER_OPTION_RANGE)
+    for jira_filter in STATS_FILTERS
+}
 JiraFilterQuery = Annotated[str, Query()]
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 
@@ -152,7 +162,7 @@ def _jira_filter(raw_filter: str) -> JiraFilter:
         StatsRequestError: With a Spanish text if it is not one of the closed set.
     """
     try:
-        return parse_selection(raw_filter, "", "").jira_filter
+        return parse_offered_filter(raw_filter, STATS_FILTERS)
     except JiraRequestError as error:
         raise StatsRequestError(str(error)) from error
 
@@ -316,7 +326,7 @@ def _context(
     """Build the template context shared by the full page and the member partial."""
     return {
         "jira_filter": jira_filter,
-        "jira_filters": list(JiraFilter),
+        "jira_filters": STATS_FILTERS,
         "filter_labels": FILTER_OPTION_LABELS,
         "jira_counts": jira_counts,
         "totals": stats.period_totals(report) if report else None,

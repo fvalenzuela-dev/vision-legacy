@@ -230,3 +230,57 @@ def test_member_partial_does_not_query_jira(
     assert response.status_code == OK_STATUS
     assert TICKETS_HEADING not in response.text
     assert fake_jira.requests == []
+
+
+STATS_FILTER_VALUES = ["open", "week", "month", "year", "range"]
+STATS_FILTER_LABELS = [
+    "Incidencias abiertas",
+    "Últimos 7 días",
+    "Últimos 30 días",
+    "Últimos 365 días",
+    "Rango de fechas",
+]
+CALENDAR_FILTERS = ["current_month", "current_year"]
+JIRA_SELECT_PATTERN = re.compile(r'<select[^>]*name="jira_filter"[^>]*>(.*?)</select>', re.DOTALL)
+OPTION_VALUE_PATTERN = re.compile(r'<option value="([^"]*)"[^>]*>(.*?)</option>', re.DOTALL)
+
+
+def test_stats_jira_selector_offers_exactly_its_five_filters(new_jira_client: JiraClientFactory):
+    html = new_jira_client().get(STATS_PATH, params=PERIOD).text
+
+    options = OPTION_VALUE_PATTERN.findall(JIRA_SELECT_PATTERN.search(html).group(1))
+    assert [value for value, _ in options] == STATS_FILTER_VALUES
+    assert [label.strip() for _, label in options] == STATS_FILTER_LABELS
+
+
+def test_stats_page_rejects_the_calendar_filters(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    for value in CALENDAR_FILTERS:
+        response = client.get(STATS_PATH, params={**PERIOD, "jira_filter": value})
+
+        assert response.status_code == BAD_REQUEST_STATUS
+    assert fake_jira.requests == []
+
+
+def test_summary_json_rejects_the_calendar_filters(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    for value in CALENDAR_FILTERS:
+        response = client.get(SUMMARY_PATH, params={**PERIOD, "jira_filter": value})
+
+        assert response.status_code == BAD_REQUEST_STATUS
+    assert fake_jira.requests == []
+
+
+def test_stats_page_still_accepts_week_and_range(new_jira_client: JiraClientFactory):
+    client = new_jira_client()
+
+    for value in ("week", "range"):
+        response = client.get(STATS_PATH, params={**PERIOD, "jira_filter": value})
+
+        assert response.status_code == OK_STATUS

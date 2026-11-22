@@ -124,7 +124,15 @@ def test_unknown_filter_value_is_rejected_by_the_enum():
 
 
 def test_filter_enum_values():
-    assert [member.value for member in JiraFilter] == ["open", "week", "month", "year", "range"]
+    assert [member.value for member in JiraFilter] == [
+        "open",
+        "week",
+        "month",
+        "year",
+        "range",
+        "current_month",
+        "current_year",
+    ]
 
 
 @pytest.mark.parametrize("field", ["summary", "", "Created", "created OR 1=1"])
@@ -266,3 +274,66 @@ def test_project_assignees_jql_has_no_ordering_nor_base_jql():
 def test_project_assignees_jql_rejects_an_invalid_key(key: str):
     with pytest.raises(ValueError, match=re.escape(INVALID_PROJECT_KEY_MESSAGE)):
         jql.build_project_assignees_jql(key)
+
+
+CALENDAR_FIELDS = ["created", "updated", "resolutiondate"]
+MONTH_FINAL_JQL = (
+    "(project = A OR project = B) AND created >= startOfMonth() "
+    "ORDER BY priority DESC, created DESC"
+)
+
+
+def test_current_month_clause_starts_at_the_start_of_the_month():
+    assert clause(JiraFilter.CURRENT_MONTH) == "created >= startOfMonth()"
+
+
+def test_current_year_clause_starts_at_the_start_of_the_year():
+    assert clause(JiraFilter.CURRENT_YEAR) == "created >= startOfYear()"
+
+
+@pytest.mark.parametrize("field", CALENDAR_FIELDS)
+def test_calendar_filters_use_the_configured_field(field: str):
+    assert clause(JiraFilter.CURRENT_MONTH, field) == f"{field} >= startOfMonth()"
+    assert clause(JiraFilter.CURRENT_YEAR, field) == f"{field} >= startOfYear()"
+
+
+def test_calendar_filters_ignore_the_application_dates():
+    for jira_filter in (JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR):
+        with_dates = clause(jira_filter, "created", JAN_1, JAN_31)
+
+        assert with_dates == clause(jira_filter)
+        assert "20" not in with_dates
+        assert '"' not in with_dates
+
+
+@pytest.mark.parametrize("field", ["summary", "created OR 1=1"])
+def test_calendar_filters_reject_a_date_field_outside_the_closed_list(field: str):
+    for jira_filter in (JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR):
+        with pytest.raises(jql.InvalidDateFieldError):
+            clause(jira_filter, field)
+
+
+def test_final_jql_of_the_current_month():
+    final_jql = jql.build_final_jql(BASE_JQL, clause(JiraFilter.CURRENT_MONTH), "created")
+
+    assert final_jql == MONTH_FINAL_JQL
+
+
+def test_cache_keys_of_the_screen_filters_are_distinct_and_fixed_for_calendar_text():
+    keys = {
+        jira_filter: jql.cache_key(jql.build_final_jql(BASE_JQL, clause(jira_filter), "created"))
+        for jira_filter in (
+            JiraFilter.OPEN,
+            JiraFilter.CURRENT_MONTH,
+            JiraFilter.CURRENT_YEAR,
+            JiraFilter.WEEK,
+        )
+    }
+
+    assert len(set(keys.values())) == len(keys)
+    assert keys[JiraFilter.CURRENT_MONTH] == jql.cache_key(MONTH_FINAL_JQL)
+
+
+def test_filter_label_of_the_calendar_filters_is_in_spanish():
+    assert jql.filter_label(JiraFilter.CURRENT_MONTH, None, None) == "Mes en curso"
+    assert jql.filter_label(JiraFilter.CURRENT_YEAR, None, None) == "Año en curso"

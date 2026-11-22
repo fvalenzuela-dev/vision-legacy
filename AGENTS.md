@@ -60,6 +60,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `segmented` y `chips` son radios y checkboxes reales estilizados con `:has()`, sin JS.
   `button_group` usa el único `onclick` permitido: una constante que copia `data-value` al campo
   `data-target` del mismo formulario y no interpola datos.
+- `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
+  `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
+  `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
+  `<name>-<key>`, con claves seguras (constantes o enteros), y la barra de etiquetas se envuelve en
+  varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada.
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
@@ -91,8 +96,46 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   El filtro (`field`, `id="status-filter"`) y los campos ocultos de cada fila salen de `field` y
   `hidden_fields` de `components/forms.html`; los formularios de fila llevan `c-inline-form` y
   Sincronizar va dentro de `actions()`.
-- En Incidencias, el texto "Incidencias abiertas · Actualizado …" y el botón Refrescar (`secondary
-  outline`) comparten la fila `.c-status-bar` (texto a la izquierda, botón a la derecha).
+- En Incidencias, `.c-status-bar` lleva solo el texto "Incidencias abiertas · Actualizado …". El
+  botón Refrescar (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
+  de `#incident-results`, con `formmethod="post"` y `formaction` a `/incidents/refresh`: envía el
+  `filter` elegido en el selector y, como el formulario solo escucha `change`, htmx no lo intercepta
+  (`POST` nativo). Se muestra siempre que Jira esté configurado (`not_configured` falso); no
+  depende de la vista, así que un cambio por HTMX no lo desfasa.
+- En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. La
+  tabla va en `.overflow-auto` (Pico) y las celdas de resumen (`th` y `td`) llevan
+  `.c-ticket-summary` (`min-width` en `rem`), así que la tabla se desplaza dentro de su contenedor
+  y no comprime el resumen, sin depender del número de columnas; la página no se desplaza.
+  La columna Comentario (antes de Enlazados) sale de `IncidentTicket`: la insignia
+  `<strong class="c-badge">` solo depende de `comment_unseen` (la plantilla no compara cuentas ni
+  fechas), el texto "autor · fecha" lo arma `routes_incidents.comment_text` (fecha con
+  `format_ticket_date`), `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
+  `EMPTY_CELL_TEXT`. Bajo el autor, `routes_incidents.comment_excerpt` (largo `COMMENT_EXCERPT_LENGTH`,
+  corte en palabra y "…") da el extracto y `has_more`; la plantilla no recorta. Si hay más, un
+  `<details class="c-comment-full">` nativo ("Ver completo", `ui_messages`) lleva el texto entero con
+  `white-space: pre-line`; todo escapado, sin `|safe` ni JS. La celda es `.c-comment-cell` (ancho
+  mínimo y máximo en `rem`, ya no `c-nowrap`); un autor sin nombre muestra
+  `COMMENT_UNKNOWN_AUTHOR_TEXT`. `.c-badge` usa `--pico-primary-inverse` sobre
+  `--pico-primary-background` (par ya probado AA) y dice "Nuevo" con texto, no solo con color.
+  La columna Origen (`c-origin-cell`, antes de Enlazados) lista `IncidentTicket.origins` en una
+  `<ul class="c-origin-list">` (clave con enlace seguro, `ORIGIN_TEXT_SEPARATOR` y estado, uno por
+  línea) o `EMPTY_CELL_TEXT`; la plantilla no filtra ni cuenta.
+  La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
+  extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
+  primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.
+  El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
+  `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
+  página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no
+  configurado", barra de estado y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza.
+  El botón Filtrar queda dentro de `<noscript>`.
+- Los tickets de Incidencias se muestran con `forms.tabs` alimentado por `incident_tabs`
+  (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label`, que acorta
+  los nombres de persona con `short_person_name` (3 o más palabras: la primera y la penúltima), y la
+  plantilla no cuenta ni suma tickets. El filtro de Incidencias ofrece solo `INCIDENT_FILTERS`
+  (`open`, `current_month`, `current_year`; sin fechas). Ambas pantallas validan con
+  `parse_offered_filter`: Incidencias responde `400` ante `week`, `month`, `year` y `range`, que
+  siguen en `JiraFilter` para Estadísticas, y Estadísticas, que ofrece `STATS_FILTERS`, ante
+  `current_month` y `current_year`.
 
 ## Configuración
 
@@ -136,28 +179,69 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Los totales de la pantalla salen de `period_totals` (`domain/stats.py`) y de `ticket_total`
   (`jira/incidents.py`); la web y las plantillas no suman cifras. `period_totals` deriva de
   `StatsReport` sin cambiar `PeriodSummary`.
+- Las pestañas de Incidencias salen de `incident_tabs(view)` (`jira/incidents.py`): una por persona
+  activa (en el orden de `view.people`; las inactivas nunca tienen pestaña), `unassigned` siempre y
+  `outside` solo si hay tickets fuera del catálogo o de personas inactivas (estas entran como un
+  `OutsideAssignee` con su nombre y los grupos van ordenados por nombre); `[]` si la vista no está en `OK`. Las claves son `person-<person_id>`, `unassigned` y
+  `outside` (nunca texto libre) y `count` es la cifra de cada pestaña. No cambia `IncidentsView` ni
+  `ticket_total`.
 - `sync_people` (`domain/people_sync.py`) hace upsert de personas solo por `jira_account_id`, en una
   transacción: las cuentas nuevas nacen inactivas y no se borra ni se desactiva a nadie. Un nombre
   ocupado lleva el sufijo `(<últimos 6 del accountId>)` y luego `(<accountId>)`; si también choca,
   se omite. No se vincula a personas manuales.
 - La grilla de personas filtra y ordena en `catalog.people_grid` con valores de `StrEnum` cerrados
   (`PeopleStatus`, `PeopleSort`, `SortOrder`).
+- `IncidentTicket` (`jira/incidents.py`) trae `origins` (los `IncidentLink` que cumplen `is_origin`:
+  tipo `Blocks` y el otro issue en el lado `outward`; el orden de Jira) y `links` (el resto, con URL,
+  los abiertos primero y el orden de Jira dentro de cada grupo), `linked_total` y `linked_open`, que
+  cuentan solo `links`; las URL salen de
+  `browse_url` y la web no cuenta. `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
+  el payload gana datos: un snapshot de otra versión no se reutiliza dentro del TTL, pero sí se
+  sirve como dato viejo si Jira falla (con los datos nuevos vacíos).
+- `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
+  `_Payload.viewer_account_id` (un autor sin cuenta cuenta como otra persona; sin comentario, con
+  la lista incompleta o sin `viewer_account_id` es falso). El dominio lo calcula y nunca se guarda
+  estado de lectura. `PAYLOAD_VERSION` vale 5 (la 5 agregó `LinkedIssue.link_type` y `side`, la 4
+  `LastComment.text`; un snapshot anterior se pide de nuevo dentro del TTL y, servido como dato
+  viejo, no trae texto ni orígenes).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante.
 
 ## Jira
 
 - Ningún texto del navegador entra en la JQL: `jira/jql.py` solo interpola valores del enum
-  `JiraFilter`, fechas ya parseadas (`date`), un campo de fecha de la lista cerrada y la clave
+  `JiraFilter`, fechas ya parseadas (`date`), un campo de fecha de la lista cerrada, las funciones
+  constantes `startOfMonth()`/`startOfYear()` (solo para `current_month`/`current_year`, siempre
+  sobre ese campo) y la clave
   `JIRA_PROJECT`, esta última solo en `build_project_assignees_jql`: la valida otra vez con
   `PROJECT_KEY_PATTERN`, la pone siempre entre comillas dobles y lanza `ValueError` antes de armar
   nada. Al cambiar esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el
   `ORDER BY` lo agrega la app. La ventana de Sincronizar es `PROJECT_PEOPLE_WINDOW_DAYS`
   (su valor vive en `jira/jql.py`).
-- `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`
-  y `list_project_assignees` (lectura, `POST` a la búsqueda con
-  `fields=["assignee"]`; comparte con `search_issues` la paginación). No se agregan métodos que
-  escriban en Jira.
+- `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
+  `current_account_id` (lectura: `GET /rest/api/3/myself`) y `list_project_assignees` (lectura,
+  `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación). No
+  se agregan métodos que escriban en Jira.
+- La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
+  cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
+  (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado
+  (`DONE_CATEGORY_KEY`), nunca de su nombre. `LinkedIssue` guarda además `link_type` (`type.name`)
+  y `side` (`outward`/`inward`); el origen se reconoce con `BLOCKS_LINK_TYPE` y `OUTWARD_SIDE`, no
+  por el texto de la relación. Un enlace inutilizable se omite; si `issuelinks` no es
+  una lista, la respuesta es inesperada (`JiraUnavailableError`).
+- `current_account_id()` devuelve el `accountId` del usuario del token con un solo `GET`
+  (misma autenticación, reintentos y errores que la búsqueda); se memoriza por instancia y un
+  fallo no se memoriza. `IncidentService` lo llama justo antes de `search_issues`, solo al pedir
+  datos frescos y dentro del mismo `try`, así que un fallo se trata como un fallo de la búsqueda.
+- La búsqueda también pide `comment`, pero solo se conservan autor, fecha y el texto plano del
+  último comentario que no sea de una cuenta `app` (`LastComment`). `adf_to_text` convierte el `body`
+  ADF (texto, menciones, saltos; omite imágenes, tablas, nodos sin texto y todo nodo más hondo que
+  `MAX_ADF_DEPTH`, para que un `body` muy anidado no agote la recursión), normaliza espacios y
+  recorta a `MAX_COMMENT_TEXT`; no se pide `renderedFields`, no se guarda el ADF ni HTML y los demás
+  comentarios no se leen. Un `body` que no es un objeto da texto vacío. Si la lista
+  llegó cortada (`total` mayor que lo recibido) no hay "último" y `comments_incomplete` queda en
+  verdadero. Los dobles de prueba responden `/myself` aparte de las búsquedas (`myself_calls`,
+  `myself_requests`), así que `requests` sigue contando solo búsquedas.
 - `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
   configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
   `tests/jira_fakes.py`). El arranque no llama a Jira (sin `lifespan`); un error de la JQL base se

@@ -14,7 +14,9 @@ JIRA_EMAIL = "lead@acme.com"
 BASE_JQL = "project = OPS"
 NOW = dt.datetime(2026, 11, 20, 15, 0)
 SEARCH_PATH = "/rest/api/3/search/jql"
-JIRA_ROUTES = {SEARCH_PATH}
+MYSELF_PATH = "/rest/api/3/myself"
+JIRA_ROUTES = {SEARCH_PATH, MYSELF_PATH}
+LEAD_ACCOUNT = "acc-lead"
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
 
@@ -26,10 +28,13 @@ def issue_json(
     summary: str | None = None,
     account_type: str | None = "atlassian",
     email: str | None = None,
+    links: list[dict[str, Any]] | None = None,
+    comment: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a Jira issue as returned by the search endpoint.
 
-    ``account_type`` and ``email`` are left out of the assignee when they are ``None``.
+    ``account_type`` and ``email`` are left out of the assignee when they are ``None``; ``links``
+    and ``comment`` are the raw ``issuelinks`` and ``comment`` fields, left out when ``None``.
     """
     assignee: dict[str, Any] | None = None
     if account_id is not None:
@@ -38,25 +43,32 @@ def issue_json(
             assignee["accountType"] = account_type
         if email is not None:
             assignee["emailAddress"] = email
-    return {
-        "key": issue_key,
-        "fields": {
-            "summary": summary or f"Summary of {issue_key}",
-            "status": {"name": "Open"},
-            "assignee": assignee,
-            "priority": {"name": "High"},
-            "created": "2026-11-01T10:00:00.000-0300",
-            "updated": "2026-11-02T10:00:00.000-0300",
-            "resolutiondate": None,
-        },
+    fields: dict[str, Any] = {
+        "summary": summary or f"Summary of {issue_key}",
+        "status": {"name": "Open"},
+        "assignee": assignee,
+        "priority": {"name": "High"},
+        "created": "2026-11-01T10:00:00.000-0300",
+        "updated": "2026-11-02T10:00:00.000-0300",
+        "resolutiondate": None,
     }
+    if links is not None:
+        fields["issuelinks"] = links
+    if comment is not None:
+        fields["comment"] = comment
+    return {"key": issue_key, "fields": fields}
 
 
 class FakeJira:
-    """HTTP double of the read endpoints; anything else fails the test."""
+    """HTTP double of the read endpoints; anything else fails the test.
+
+    ``requests`` only holds the searches: ``GET /myself`` is answered apart and recorded in
+    ``myself_requests``.
+    """
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
+        self.myself_requests: list[httpx.Request] = []
         self.search_status = 200
         self.search_body: Any = {
             "issues": [
@@ -69,6 +81,10 @@ class FakeJira:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         assert request.url.path in JIRA_ROUTES, request.url.path
+        if request.url.path == MYSELF_PATH:
+            assert request.method == "GET"
+            self.myself_requests.append(request)
+            return httpx.Response(200, json={"accountId": LEAD_ACCOUNT, "accountType": "atlassian"})
         self.requests.append(request)
         if self.search_pages:
             return httpx.Response(self.search_status, json=self.search_pages.pop(0))

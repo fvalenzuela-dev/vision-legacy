@@ -382,3 +382,168 @@ def test_components_stylesheet_highlights_selection_with_has():
         assert any(":has(" in rule.split("{")[0] for rule in rules), selector
     assert ":has(:checked)" in css
     assert ":has(:focus-visible)" in css
+
+
+TAB_ITEMS = '[("a","Uno","p1"),("b","Dos","p2"),("c","Tres","p3")]'
+TABS_CALL = (
+    '{% call(payload) forms.tabs("Responsable", "t", ITEMS) %}<i>{{ payload }}</i>{% endcall %}'
+)
+PANEL_SELECTOR = ".c-tabs__radio:checked + .c-tabs__tab + .c-tabs__panel"
+FOCUS_SELECTOR = ".c-tabs__radio:focus-visible + .c-tabs__tab"
+
+
+def render_tabs(items: str = TAB_ITEMS, legend: str = "Responsable") -> str:
+    source = TABS_CALL.replace("ITEMS", items).replace('"Responsable"', f'"{legend}"')
+    return render(source)
+
+
+def css_body(selector: str) -> str:
+    """Return the declarations of the rule whose selector list contains ``selector`` exactly."""
+    css = COMPONENTS_CSS.read_text().split(PALETTE_MARKER, 1)[0]
+    for rule in css.split("}"):
+        head, _, body = rule.partition("{")
+        if selector in [part.strip() for part in head.split(",")]:
+            return body
+    raise AssertionError(selector)
+
+
+def test_tabs_render_fieldset_legend_and_radio_label_panel_per_item():
+    html = render_tabs()
+
+    assert tags_of(html, "fieldset") == [{"class": "c-tabs"}]
+    assert "<legend>Responsable</legend>" in html
+    radios = tags_of(html, "input")
+    assert [(r["type"], r["name"], r["id"], r["value"]) for r in radios] == [
+        ("radio", "t", "t-a", "a"),
+        ("radio", "t", "t-b", "b"),
+        ("radio", "t", "t-c", "c"),
+    ]
+    assert all(r["class"] == "c-tabs__radio" for r in radios)
+    labels = tags_of(html, "label")
+    assert [(lb["class"], lb["for"], lb["id"]) for lb in labels] == [
+        ("c-tabs__tab", "t-a", "t-a-tab"),
+        ("c-tabs__tab", "t-b", "t-b-tab"),
+        ("c-tabs__tab", "t-c", "t-c-tab"),
+    ]
+    panels = tags_of(html, "div")
+    assert [(p["class"], p["role"], p["aria-labelledby"]) for p in panels] == [
+        ("c-tabs__panel", "region", "t-a-tab"),
+        ("c-tabs__panel", "region", "t-b-tab"),
+        ("c-tabs__panel", "region", "t-c-tab"),
+    ]
+
+
+def test_tabs_texts_and_order_are_radio_label_panel():
+    html = compact(render_tabs())
+
+    assert re.findall(r"<label[^>]*>([^<]*)</label>", html) == ["Uno", "Dos", "Tres"]
+    assert re.findall(r"<i>([^<]*)</i>", html) == ["p1", "p2", "p3"]
+    pattern = r'<input[^>]*id="t-a"[^>]*><label[^>]*>Uno</label><div[^>]*><i>p1</i></div>'
+    assert re.search(pattern, html)
+    assert html.index('id="t-a"') < html.index('id="t-b"')
+
+
+def test_tabs_only_first_radio_is_checked():
+    radios = tags_of(render_tabs(), "input")
+
+    assert ["checked" in radio for radio in radios] == [True, False, False]
+
+
+def test_tabs_single_item_is_checked():
+    radios = tags_of(render_tabs('[("a","Uno","p1")]'), "input")
+
+    assert len(radios) == 1
+    assert "checked" in radios[0]
+
+
+def test_tabs_without_items_render_nothing():
+    html = render_tabs("[]")
+
+    assert html.strip() == ""
+    assert "fieldset" not in html
+
+
+def test_tabs_with_an_empty_generator_render_nothing():
+    source = '{% call(payload) forms.tabs("Responsable", "t", items) %}{{ payload }}{% endcall %}'
+
+    html = render(source, items=(item for item in []))
+
+    assert "fieldset" not in html
+
+
+def test_tabs_with_a_generator_render_every_item():
+    source = '{% call(payload) forms.tabs("Responsable", "t", items) %}{{ payload }}{% endcall %}'
+
+    html = render(source, items=((str(index), "L", "P") for index in range(2)))
+
+    assert len(tags_of(html, "input")) == 2
+
+
+def test_tabs_escape_legend_label_key_and_payload():
+    source = '{% call(payload) forms.tabs(legend, "t", items) %}<i>{{ payload }}</i>{% endcall %}'
+    items = [(QUOTE_PAYLOAD, SCRIPT_PAYLOAD, SCRIPT_PAYLOAD)]
+
+    html = render(source, legend=SCRIPT_PAYLOAD, items=items)
+
+    assert "<script>" not in html
+    assert "alert(1)</script>" not in html
+    escaped = "&lt;script&gt;alert(1)&lt;/script&gt;"
+    assert f"<legend>{escaped}</legend>" in html
+    assert f">{escaped}</label>" in html
+    assert f"<i>{escaped}</i>" in html
+    assert tags_of(html, "input")[0]["value"] == QUOTE_PAYLOAD
+
+
+def test_tabs_html_has_no_script_handlers_or_htmx():
+    html = render_tabs()
+
+    assert "onclick" not in html
+    assert "<script" not in html
+    assert "hx-" not in html
+
+
+def test_tabs_stylesheet_defines_the_four_classes_outside_the_palette():
+    rules = COMPONENTS_CSS.read_text().split(PALETTE_MARKER, 1)[0]
+
+    for name in ("c-tabs", "c-tabs__radio", "c-tabs__tab", "c-tabs__panel"):
+        assert f".{name}" in rules
+
+
+def test_tabs_stylesheet_hides_panels_and_shows_the_selected_one_with_siblings():
+    assert "display: none" in css_body(".c-tabs__panel")
+    assert "display: block" in css_body(PANEL_SELECTOR)
+    assert ":has(" not in PANEL_SELECTOR
+
+
+def test_tabs_stylesheet_wraps_the_bar_and_allows_shrinking():
+    body = css_body(".c-tabs")
+
+    assert "flex-wrap: wrap" in body
+    assert "min-width: 0" in body
+    assert "min-width: 0" in css_body(".c-tabs__panel")
+
+
+def test_tabs_stylesheet_marks_the_selected_tab_with_selected_tokens():
+    body = css_body(".c-tabs__radio:checked + .c-tabs__tab")
+
+    assert "background: var(--c-selected-background)" in body
+    assert "color: var(--c-selected-color)" in body
+    assert "var(--pico-primary)" in body
+
+
+def test_tabs_stylesheet_shows_focus_on_the_label():
+    assert "outline: 2px solid var(--pico-primary)" in css_body(FOCUS_SELECTOR)
+
+
+def test_links_stylesheet_styles_the_summary_and_gives_the_open_cell_a_minimum_width():
+    closed = css_body(".c-links")
+    opened = css_body(".c-links[open]")
+
+    assert "cursor: pointer" in css_body(".c-links summary")
+    assert "margin" in closed
+    assert re.search(r"min-width:\s*[\d.]+rem\s*;", opened)
+    assert "list-style: none" in css_body(".c-links ul")
+
+
+def test_links_stylesheet_shows_focus_on_the_summary():
+    assert "outline: 2px solid var(--pico-primary)" in css_body(".c-links summary:focus-visible")
