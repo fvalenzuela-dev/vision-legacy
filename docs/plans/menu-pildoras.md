@@ -60,7 +60,7 @@ Interpretación de "agrega una separación en medio": dos filas (título + tema 
 ## Etapas
 
 ### Etapa 1 — Íconos nuevos en la macro
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos a `icon(name)` los íconos `list`, `alert`, `chart`, `gear` y `radar` (decisión 2). La macro pasa a comparar contra una tupla de nombres. Todavía nadie los usa.
@@ -306,3 +306,4 @@ Interpretación de "agrega una separación en medio": dos filas (título + tema 
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Tanda 1 (E1) · base `5bb0e96` · E1: reviewer APROBADA (0.90), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
