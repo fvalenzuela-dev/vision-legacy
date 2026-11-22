@@ -56,6 +56,13 @@ def is_tracked_candidate(path: Path, templates_dir: Path) -> bool:
 
     Hidden files (``.DS_Store``) are ignored by git, so hashing them would break the stamp in a
     clean clone.
+
+    Args:
+        path: Candidate path found while walking the templates.
+        templates_dir: Folder the templates live in; ``path`` must be inside it.
+
+    Returns:
+        True if the file counts toward the inputs hash.
     """
     relative = path.relative_to(templates_dir)
     return path.is_file() and not any(part.startswith(HIDDEN_PREFIX) for part in relative.parts)
