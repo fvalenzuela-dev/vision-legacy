@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/estadisticas-tarjetas-historias` (ya creada y activa, PR #14; el trabajo sigue en ella)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Terminado
 
 ## ¿Qué queremos lograr?
 En Estadísticas, la tarjeta **Warroom** muestra las emergencias del período: la cifra y una tabla con
@@ -136,7 +136,7 @@ mismo, con el mismo id y el mismo título. Es la base para sumar las otras dos t
   `kind_records_card`; `README.md` sin cambios — la pantalla no cambia.
 
 ### Etapa 2 — Tarjetas Reunión y Tarea no oficial
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 **Depende de:** etapa 1 aprobada.
 
@@ -234,3 +234,5 @@ planeadas». Se ven con y sin Jira.
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261122_tarjetas-reunion-tarea-no-oficial.md`
 - Tanda 1 (E1): base `9e90e1b` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte. Menores: borde exacto de PAGE_SIZE / PAGE_SIZE+1 sin prueba; docstring de show_stats (para E2).
+- SHA base de la tanda 2: `2e1f11d`
+- Tanda 2 (E2): base `2e1f11d` · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte.
