@@ -272,9 +272,9 @@ def test_warroom_lists_the_emergencies_of_the_period(
     section = section_of(response.text, WARROOM_ID)
     assert '<strong class="c-stat__value">2</strong>' in section
     assert table_rows(section) == [
-        ["Fecha", "Duración", "Personas", "Descripción"],
-        ["12/11/2026", "45 min", "Person 2", "Falla de pago"],
-        ["10/11/2026", "30 min", "Person 1", "Caída del servicio"],
+        ["Nombre", "Fecha", "Duración", "Descripción"],
+        ["Person 2", "12/11/2026", "45 min", "Falla de pago"],
+        ["Person 1", "10/11/2026", "30 min", "Caída del servicio"],
     ]
     assert " más" not in section
 
@@ -513,7 +513,7 @@ def test_warroom_shows_every_participant_ordered_by_name(
     response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
 
     rows = table_rows(section_of(response.text, WARROOM_ID))
-    assert rows[1][2] == "Ana Pérez, Zoe"
+    assert rows[1][0] == "Ana Pérez, Zoe"
 
 
 def test_warroom_participant_names_are_escaped(
