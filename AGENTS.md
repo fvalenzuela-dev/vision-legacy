@@ -26,7 +26,7 @@ src/radar_equipo/
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
            `components/tables.html`, macro de tabla;
-           `history.html` (pantalla Historias, `/history`),
+           `history.html` (pantalla Historias, `/history`);
            `components/jira_issues.html`, macros de las tablas de Jira: celdas de clave y comentario y bloque de resultados con pestañas)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            stats_jira_view.py (resumen de Jira y Warroom de Estadísticas, ya formateados para la plantilla)
