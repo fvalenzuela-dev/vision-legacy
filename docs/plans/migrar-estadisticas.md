@@ -769,7 +769,7 @@ Sin `JIRA_JQL_HISTORY`, las secciones de historias quedan en `not_configured` co
 - Documentación al día: `AGENTS.md` describe `get_summary_issues`.
 
 ### Etapa 12 — Resumen de Jira: clasificación y cifras
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 10
 
 **Qué vamos a hacer:** creamos `jira/team_summary.py` con `build_team_summary(issues, date_from, date_to, today, people) -> TeamSummary` y las listas cerradas de la decisión 17 (revisables). Son funciones puras, sin base ni Jira.
@@ -1007,3 +1007,8 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
 - Tanda 9 (base `2b18f35`): E10 APROBADA — reviewer 0.92, test-reviewer 0.92; E11 APROBADA — reviewer 0.88, test-reviewer 0.93. Cobertura global 99.80 %. Tiempos en el reporte.
   - Para E12: las `SummarySection` sin Jira / sin `JIRA_JQL_HISTORY` comparten instancia; no mutarlas (o crear una por campo).
   - Menores: `assert client is not None` en `_cached_payload`; sin Jira, `get_summary_issues` no valida el período (sin prueba que lo fije).
+- SHA base tanda 10: `236f2a6`
+- Tanda 10 (base `236f2a6`): E12 APROBADA tras 1 rechazo (R-07) — reviewer 0.92, test-reviewer 0.95; mutación 93.9 %. Cobertura global 99.81 %. Tiempos en el reporte.
+  - Para E13: pasar el período (`RecordPeriod`) a `build_team_summary` en vez de inferirlo por duración si es barato; `SectionState` no trae `stale`/`warnings` (leerlos de `SummaryIssues`); sumar `status_category`/`parent` a `issue_json` de `tests/jira_fakes.py`.
+  - Para E14: `StoryRow.epic` no guarda `epic_key` (falta si se enlaza la épica).
+  - Menores: `status_category` sin `strip`/`casefold`; persona del catálogo y de fuera con el mismo nombre se juntan.
