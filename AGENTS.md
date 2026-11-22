@@ -65,9 +65,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `{% block styles %}` (por defecto `pico.min.css` y `components.css`) y `layout.html` extiende
   `base.html` y solo cambia ese bloque por `app.css`. Migrar una página es cambiar su
   `{% extends "base.html" %}` por `{% extends "layout.html" %}`; hasta entonces ninguna lo hace. Lo
-  común (menú, `main`, botón de tema) usa solo clases `c-*` y `container c-container`, que
-  entienden los dos juegos; al final `layout.html` pasa a ser el esqueleto completo y `base.html`
-  se borra.
+  común (menú, `main`, botón de tema) usa solo clases `c-*` y `container c-container`
+  (`c-container` solo lo define `app.css`; con Pico basta `container`); al final
+  `layout.html` pasa a ser el esqueleto completo y `base.html` se borra.
 - Densidad en Tailwind: la capa `base` de `styles/app.css` fija `html { font-size: 93.75% }`
   (porcentaje, nunca px, para respetar la letra del usuario) y todo el espaciado en `rem` queda
   compacto; los títulos cumplen `h1 > h2 > h3`, los enlaces usan `primary` y el foco visible usa

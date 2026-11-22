@@ -299,15 +299,16 @@ label.c-chip { width: 100%; }
   padding: .3rem .45rem;
   line-height: 1;
   background-color: transparent;
-  border-color: var(--pico-secondary-border);
+  border-color: var(--pico-secondary);
   color: var(--pico-secondary);
 }
 
 .c-theme-toggle:hover {
-  border-color: var(--pico-secondary-hover-border);
+  border-color: var(--pico-secondary-hover);
   color: var(--pico-secondary-hover);
 }
 
+.c-theme-toggle:focus,
 .c-theme-toggle:focus-visible { box-shadow: 0 0 0 var(--pico-outline-width) var(--pico-secondary-focus); }
 
 .c-theme-toggle svg { display: block; }
