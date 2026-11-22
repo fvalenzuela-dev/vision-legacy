@@ -124,3 +124,25 @@ def test_more_than_one_page_lists_a_page_and_counts_the_rest(session: Session, p
     assert len(card.rows) == records.PAGE_SIZE
     assert card.total == records.PAGE_SIZE + EXTRA_MEETINGS
     assert card.more == "y 2 más"
+
+
+def test_exactly_one_page_has_no_more_text(session: Session, people: list[int]):
+    """Characterization: the page boundary shows no "more" text."""
+    for number in range(records.PAGE_SIZE):
+        add(session, people, MEETING, f"meeting {number}")
+
+    card = build(session, MEETING)
+
+    assert len(card.rows) == records.PAGE_SIZE
+    assert card.more is None
+
+
+def test_one_record_beyond_a_page_counts_one_more(session: Session, people: list[int]):
+    """Characterization: one record over the page boundary says "y 1 más"."""
+    for number in range(records.PAGE_SIZE + 1):
+        add(session, people, MEETING, f"meeting {number}")
+
+    card = build(session, MEETING)
+
+    assert len(card.rows) == records.PAGE_SIZE
+    assert card.more == "y 1 más"
