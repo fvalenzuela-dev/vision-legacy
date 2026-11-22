@@ -773,3 +773,50 @@ def test_posting_the_edit_delete_form_soft_deletes_and_redirects_like_the_list(
     assert response.status_code == SEE_OTHER_STATUS
     assert response.headers["location"] == f"{RECORDS_PATH}?done=deleted"
     assert stored_records(session)[0].deleted_at is not None
+
+
+def chip_label(html: str, person_id: int) -> str:
+    """Return the text of the chip whose checkbox value is ``person_id``."""
+    match = re.search(rf'value="{person_id}"(?: checked)?> ([^<]*)</label>', html)
+    assert match, f"no chip for person {person_id}"
+    return match.group(1)
+
+
+def test_new_form_chips_show_first_name_and_surname(new_client: ClientFactory, session: Session):
+    client = new_client()
+    person = catalog.create_person(session, "Fernando Andrés Valenzuela Soto")
+
+    html = client.get(FORM_PATH).text
+
+    assert chip_label(html, person.id) == "Fernando Valenzuela"
+    assert "Fernando Andrés Valenzuela Soto" not in html
+
+
+def test_edit_form_chips_show_first_name_and_surname_and_keep_the_id_value(
+    new_client: ClientFactory, session: Session
+):
+    client = new_client()
+    person = catalog.create_person(session, "Fernando Andrés Valenzuela Soto")
+    record = make_record(session, [person.id])
+
+    html = client.get(f"{RECORDS_PATH}/{record.id}/edit").text
+
+    assert chip_label(html, person.id) == "Fernando Valenzuela"
+    assert f'value="{person.id}" checked' in html
+    assert "Fernando Andrés Valenzuela Soto" not in html
+
+
+def test_form_chips_show_full_names_when_short_names_collide(
+    new_client: ClientFactory, session: Session
+):
+    client = new_client()
+    first = catalog.create_person(session, "Ana María Gómez Soto")
+    second = catalog.create_person(session, "Ana Luisa Gómez Rojas")
+    other = catalog.create_person(session, "Bea Andrea Soto Pérez")
+
+    html = client.get(FORM_PATH).text
+
+    assert chip_label(html, first.id) == "Ana María Gómez Soto"
+    assert chip_label(html, second.id) == "Ana Luisa Gómez Rojas"
+    assert chip_label(html, other.id) == "Bea Soto"
+    assert f'value="{first.id}"' in html
