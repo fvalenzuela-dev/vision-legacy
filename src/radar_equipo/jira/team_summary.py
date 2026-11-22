@@ -34,7 +34,6 @@ IN_PROGRESS_CATEGORY = "indeterminate"
 TO_DO_CATEGORY = "new"
 MONTH_MAX_DAYS = 31
 FIRST_WEEKEND_WEEKDAY = 5
-TOTAL_ROW_NAME = "Total"
 DEVELOPMENT_BUCKET = "development"
 QA_BUCKET = "qa"
 OTHER_BUCKET = "other"
@@ -239,20 +238,22 @@ def _resolved_by_day(
 
 def _pending(section: SummarySection) -> PendingCounts:
     """Group open tickets: by name (deploy, blocked) first, then by status category."""
-    counts: Counter[str] = Counter()
+    deploy = blocked = in_progress = todo = other = 0
     for issue in section.issues:
         status = _normalized(issue.status)
         if status in DEPLOY_STATUS_NAMES:
-            counts["deploy"] += 1
+            deploy += 1
         elif status in BLOCKED_STATUS_NAMES:
-            counts["blocked"] += 1
+            blocked += 1
         elif issue.status_category == IN_PROGRESS_CATEGORY:
-            counts["in_progress"] += 1
+            in_progress += 1
         elif issue.status_category == TO_DO_CATEGORY:
-            counts["todo"] += 1
+            todo += 1
         else:
-            counts["other"] += 1
-    return PendingCounts(**counts)
+            other += 1
+    return PendingCounts(
+        deploy=deploy, blocked=blocked, in_progress=in_progress, todo=todo, other=other
+    )
 
 
 def _story_bucket(issue: JiraIssue) -> str:
@@ -308,7 +309,7 @@ def _in_progress(
         other=overall[OTHER_BUCKET],
         total=overall.total(),
         rows=rows,
-        total_row=_progress_row(TOTAL_ROW_NAME, overall, total_finished),
+        total_row=_progress_row(ui_messages.TOTAL_HEADING, overall, total_finished),
     )
 
 
