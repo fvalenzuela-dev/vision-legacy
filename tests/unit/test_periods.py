@@ -66,6 +66,7 @@ def test_week_start_returns_the_monday_of_the_iso_week(day):
         ("current_week", date(2026, 11, 22), (date(2026, 11, 16), date(2026, 11, 22))),
         ("current_week", date(2026, 12, 31), (date(2026, 12, 28), date(2027, 1, 3))),
         ("current_week", date(2027, 1, 1), (date(2026, 12, 28), date(2027, 1, 3))),
+        ("current_week", date(2026, 4, 1), (date(2026, 3, 30), date(2026, 4, 5))),
         ("current_month", date(2026, 11, 1), (date(2026, 11, 1), date(2026, 11, 30))),
         ("current_month", date(2026, 11, 30), (date(2026, 11, 1), date(2026, 11, 30))),
         ("current_month", date(2026, 12, 31), (date(2026, 12, 1), date(2026, 12, 31))),
