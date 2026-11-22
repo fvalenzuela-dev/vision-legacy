@@ -165,7 +165,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-stat__note` (`muted`, `.875rem`), `c-stats-results` (columna `flex` con `gap` de `1.5rem`) y
   `c-stats-toolbar` (`flex` alineado al final). `c-stat` es solo una marca sobre `c-card`: no redefine `padding`,
   `border` ni `background`. `tests/web/test_app_css.py` lo vigila.
-- Resumen de Jira en `stats.html` (dentro de `#stats-results`, bajo la grilla de registros, con piezas existentes y sin CSS
+- Resumen de Jira en `stats.html` (dentro de `#stats-results`, justo bajo la barra de exportar, con piezas existentes y sin CSS
   nuevo): `section[aria-labelledby=stats-jira-summary-heading]` con un `h2`, las alertas (`forms.alert`: error →
   `danger`; avisos de dato viejo o truncado → `warning`, sin repetidos) y una `c-card-grid` de 4 `c-stat` (Tickets resueltos,
   Historias finalizadas, Tickets desestimados y Tickets pendientes con la nota "N en deploy · … · N otros" y "foto del
@@ -255,9 +255,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
   (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período y Persona, sin selector de Jira, y Filtrar
   como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
-  `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), un
-  `c-card-grid` de cuatro `article.c-card.c-stat` (`c-stat__label`, `c-stat__value`, `c-stat__note`; sin cifra de Jira
-  la nota trae el motivo) y una `section.c-card` por tabla (`stats-<sección>-heading`), con `c-card-header` (`h2` y
+  `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), el
+  resumen de Jira (abajo; sus cuatro `article.c-card.c-stat` son lo primero tras la barra: ya no hay tarjetas de horas-persona,
+  registros, personas ni tickets de Jira) y una `section.c-card` por tabla (`stats-<sección>-heading`), con `c-card-header` (`h2` y
   Exportar CSV `c-btn--success-soft`) salvo Tickets de Jira, que no tiene CSV. Las cinco tablas usan `tables.table`;
   `stats_member.html` (la tabla de miembros, un `include` dentro de la tarjeta de miembros) pone `text-muted` en la fila de un inactivo y
   las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`.
@@ -375,9 +375,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   actualizada). Cambiar sus campos exige actualizar esa arquitectura y el plan de la fase 2.
   Reutiliza `compute_stats` (no recalcula cifras) y lee Jira vía `IncidentService` (con su
   caché).
-- Los totales de la pantalla salen de `period_totals` (`domain/stats.py`) y de `ticket_total`
-  (`jira/incidents.py`); la web y las plantillas no suman cifras. `period_totals` deriva de
-  `StatsReport` sin cambiar `PeriodSummary`.
+- `period_totals` (`domain/stats.py`) y `ticket_total` (`jira/incidents.py`) ya no los usa la pantalla de Estadísticas (sin
+  tarjetas de totales); siguen con sus pruebas. La web y las plantillas no suman cifras.
 - Las pestañas de Incidencias salen de `incident_tabs(view)` (`jira/incidents.py`): una por persona
   activa (en el orden de `view.people`; las inactivas nunca tienen pestaña), `unassigned` siempre y
   `outside` solo si hay tickets fuera del catálogo o de personas inactivas (estas entran como un

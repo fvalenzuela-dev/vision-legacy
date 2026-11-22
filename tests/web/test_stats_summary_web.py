@@ -180,7 +180,6 @@ def test_stats_page_range_filter_uses_the_selected_period(
 
     assert response.status_code == OK_STATUS
     assert YEAR_RANGE_JQL in fake_jira.jqls()[0]
-    assert "Del 2026-01-01 al 2026-12-31" in response.text
 
 
 def test_stats_page_shows_ticket_counts_per_person(

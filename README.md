@@ -100,16 +100,14 @@ Filtrar). El selector de persona muestra las personas del período elegido; si l
 está en él, la pantalla vuelve a "Todos".
 Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
 participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
-pantalla abre con cuatro tarjetas (las horas-persona, los registros con sus minutos de reloj, las
-personas con registros y los tickets de Jira cuyo campo de fecha (`JIRA_CAMPO_FECHA`) cae en el período elegido; sin Jira, la tarjeta dice el
-motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona, los 5 solicitantes principales (sin distinguir mayúsculas)
+pantalla abre con las cuatro tarjetas del Resumen de Jira (abajo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona, los 5 solicitantes principales (sin distinguir mayúsculas)
 y la serie semanal por semana ISO (de lunes a domingo,
 con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
 **Exportar CSV** (`/stats/export.csv?section=<sección>&period=<período>`, con `section` igual a `by_kind`,
 `by_member`, `requesters` o `weekly`), con el mismo formato que Registros. Un
 período fuera de la lista (también `all`) o una sección inválida responde `400` con un mensaje claro.
 
-Bajo las tarjetas de registros, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
+Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
 **Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su
 desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla
 reconoce). Los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; sin esta última, la
