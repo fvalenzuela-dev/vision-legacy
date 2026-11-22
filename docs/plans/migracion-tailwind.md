@@ -33,7 +33,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
    - Por tipo `T` en `primary`, `secondary`, `success`, `danger`, `warning`, `info`: `--c-T` (fondo sólido), `--c-T-foreground` (texto sobre el sólido), `--c-T-soft` (fondo suave de alertas e insignias) y `--c-T-soft-foreground` (texto sobre el suave).
    - Superficies y texto: `--c-background`, `--c-surface` (tablas y tarjetas), `--c-surface-alt` (franja del menú y campos), `--c-border`, `--c-text`, `--c-muted`, `--c-selected`, `--c-selected-foreground`, `--c-focus` (8 dígitos, translúcido) y `--c-shadow` (capas cortas con hex de 8 dígitos, como la sombra de hoy).
    - `@theme inline` mapea cada una a `--color-<nombre>: var(--c-<nombre>)`; Tailwind genera así `bg-primary`, `text-danger-soft-foreground`, `border-border`, `bg-surface`, `text-muted`… El mismo `@theme` anula la paleta por defecto con `--color-*: initial` (y `--shadow-*: initial`): `bg-red-500` ni siquiera se genera.
-   - Valores iniciales: "Grafito y ámbar" de hoy (`primary` `#b45309`/`#f59e0b`, `background` `#ffffff`/`#121212`, `surface-alt` `#f6f5f3`/`#1c1b19`, `surface` `#faf9f7`/`#1a1917`, `border` `#dcd9d3`/`#34312c`, `text` `#1f1d1a`/`#ece9e4`, `muted` `#625d55`/`#a39d93`, `selected` y su texto como `--c-selected-*` de hoy; `success` y `danger` desde `notice`/`error`). `warning`, `info` y los "soft" los propone la etapa 2 y deben pasar AA (❓ 1).
+   - Valores iniciales: "Grafito y ámbar" de hoy (`primary` `#b45309`/`#f59e0b`, `background` `#ffffff`/`#121212`, `surface-alt` `#f6f5f3`/`#1c1b19`, `surface` `#faf9f7`/`#1a1917`, `border` `#dcd9d3`/`#34312c`, `text` `#1f1d1a`/`#ece9e4`, `muted` `#625d55`/`#a39d93`, `selected` y su texto como `--c-selected-*` de hoy; `success` y `danger` desde `notice`/`error`). `warning`, `info` y los "soft" los propone la etapa 2 y deben pasar AA (❓ 1). La etapa 7 reemplaza estos valores por la paleta "Piedra y ámbar" (decisión del usuario tras la etapa 6), sin cambiar nombres de tokens ni selectores.
 4. **Breakpoint y densidad.** `@theme` fija `--breakpoint-sm: 36rem` (576 px), el mismo corte que hoy. La capa `base` fija `html { font-size: 93.75% }`: porcentaje, nunca px, así respeta la letra del usuario, y todo el espaciado en `rem` de Tailwind queda compacto. Los títulos cumplen `h1 > h2 > h3`.
 5. **Componentes `c-*` en `@layer components`.** Lo repetido se define una vez con `@apply` sobre utilidades semánticas. Se conservan los nombres `c-*` que ya existen (`c-field`, `c-row--*`, `c-actions`, `c-tabs`, `c-chip`, `c-badge`…), así las macros casi no cambian. Se agregan: `c-btn` con `c-btn--primary|secondary|danger` y `c-btn--sm`; `c-alert` con `c-alert--success|danger|warning|info`; `c-badge--<tipo>`; `c-table` y `c-table-wrap` (reemplaza a `overflow-auto`); `c-card` y `c-card-grid` (reemplazan a `<article>` y `grid`); `c-container`. Las plantillas pueden usar utilidades de maquetación (`flex`, `gap-2`), pero para color solo utilidades semánticas.
 6. **Convivencia con `layout.html`.** Una página no puede cargar Pico y Tailwind a la vez: la base de Tailwind (preflight) borra los estilos de Pico y Pico, sin capa, les gana a las utilidades. Por eso, desde la etapa 3, `base.html` pone sus enlaces dentro de `{% block styles %}` (por defecto, Pico + `components.css`) y una plantilla nueva `layout.html` extiende `base.html` y cambia ese bloque por `app.css`. Migrar una página es cambiar su `{% extends "base.html" %}` por `{% extends "layout.html" %}`. El menú y `main` son comunes: usan solo clases `c-*` (definidas en los dos archivos mientras convivan) y `container`, que Tailwind también entiende (acompañada de `c-container` para centrar). Al final, `layout.html` pasa a ser el esqueleto completo y `base.html` se borra, sin tocar las páginas otra vez.
@@ -49,12 +49,13 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 | 3 | 3 | Va sola por el tope de tamaño: ya usa 8 archivos. |
 | 4 | 4, 5 | Las dos solo agregan componentes y macros que ninguna pantalla usa todavía, con el diseño fijado en las decisiones 5, 7 y 8. Suman 7 archivos y unas 400 líneas sin contar el CSS compilado. |
 | 5 | 6 | Va sola: primera pantalla visible con Tailwind; pide revisión visual manual en escritorio y móvil, en los tres temas. |
-| 6 | 7 | Va sola: revisión visual manual del listado de registros. |
-| 7 | 8 | Va sola: revisión visual manual del formulario (`segmented`, `chips`, atajos). |
-| 8 | 9 | Va sola: revisión visual manual de tarjetas y tablas de Estadísticas. |
-| 9 | 10 | Va sola: revisión visual manual de pestañas, tabla de tickets y celdas con `details`. |
-| 10 | 11 | Va sola: retira el layout de Pico y pide una prueba de humo manual de todas las pantallas. |
-| 11 | 12 | Va sola: con la etapa 11 suma 10 archivos. |
+| 6 | 7 | Va sola: cambia la paleta de todo el sitio y pide revisión visual manual de `/settings` (claro y oscuro, escritorio y 375 px). |
+| 7 | 8 | Va sola: revisión visual manual del listado de registros. |
+| 8 | 9 | Va sola: revisión visual manual del formulario (`segmented`, `chips`, atajos). |
+| 9 | 10 | Va sola: revisión visual manual de tarjetas y tablas de Estadísticas. |
+| 10 | 11 | Va sola: revisión visual manual de pestañas, tabla de tickets y celdas con `details`. |
+| 11 | 12 | Va sola: retira el layout de Pico y pide una prueba de humo manual de todas las pantallas. |
+| 12 | 13 | Va sola: con la etapa 12 suma 10 archivos. |
 
 ## Etapas
 
@@ -110,7 +111,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 **Estado:** ✅ Aprobada
 **Tanda:** 2
 
-**Qué vamos a hacer:** escribimos en `styles/app.css` el bloque "Palette" con los tres selectores de tema y todos los tokens de la decisión 3, el `@theme inline` que los mapea, los reseteos `--color-*: initial` y `--shadow-*: initial`, el breakpoint `sm` y `color-scheme`. Proponemos `warning`, `info` y los pares "soft". Llevamos a una prueba nueva las comprobaciones de `test_palette_css.py` (que sigue mirando `components.css` hasta la etapa 11). Recompilamos. Sigue sin enlazarse.
+**Qué vamos a hacer:** escribimos en `styles/app.css` el bloque "Palette" con los tres selectores de tema y todos los tokens de la decisión 3, el `@theme inline` que los mapea, los reseteos `--color-*: initial` y `--shadow-*: initial`, el breakpoint `sm` y `color-scheme`. Proponemos `warning`, `info` y los pares "soft". Llevamos a una prueba nueva las comprobaciones de `test_palette_css.py` (que sigue mirando `components.css` hasta la etapa 12). Recompilamos. Sigue sin enlazarse.
 
 **Archivos que se tocan:**
 - `src/radar_equipo/web/styles/app.css` — bloque "Palette", `@theme inline`, reseteos y breakpoint.
@@ -120,7 +121,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - `AGENTS.md`.
 
 **Documentación (R-09):**
-- `AGENTS.md` — "Interfaz": párrafo nuevo de tokens (dónde viven, nombres, `@theme inline`, `--color-*: initial`, `color-scheme`, breakpoint de 36rem, pares AA vigilados por `test_tokens_css.py`) y `.gitattributes`. El párrafo de la paleta de Pico se queda hasta la etapa 11.
+- `AGENTS.md` — "Interfaz": párrafo nuevo de tokens (dónde viven, nombres, `@theme inline`, `--color-*: initial`, `color-scheme`, breakpoint de 36rem, pares AA vigilados por `test_tokens_css.py`) y `.gitattributes`. El párrafo de la paleta de Pico se queda hasta la etapa 12.
 - `README.md` — sin cambios de documentación: nada cambia para quien usa la app.
 
 **Pruebas:**
@@ -178,7 +179,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - Casos de prueba (se escriben primero):
   - Cada una de las cinco páginas enlaza **exactamente uno** de los dos juegos: `pico.min.css` seguido de `components.css`, o `app.css` solo; nunca los dos, y sin `<style>`. (Esta forma no cambia cuando las páginas migren.)
   - Una plantilla de prueba que extiende `layout.html`, renderizada con el entorno Jinja de la app, enlaza solo `/static/app.css` y conserva menú, `htmx-config` y botón de tema.
-  - La envoltura de tablas acepta `overflow-auto` o `c-table-wrap` como padre directo (transitorio; la etapa 11 exige solo `c-table-wrap`).
+  - La envoltura de tablas acepta `overflow-auto` o `c-table-wrap` como padre directo (transitorio; la etapa 12 exige solo `c-table-wrap`).
   - `main` y el `nav` del menú llevan `container` y `c-container`; el `header` sigue sin `container`.
   - El botón de tema lleva `c-theme-toggle` y no lleva `secondary` ni `outline`; `aria-label`, `title`, `next` e ícono siguen iguales en los tres estados de `ThemeChoice`.
   - Compilado: `html` tiene `font-size:93.75%`; ninguna regla usa `font-size` en `px`.
@@ -328,9 +329,108 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - El usuario confirma la revisión visual en los dos anchos y los tres temas.
 - Documentación al día: `AGENTS.md` describe la grilla con las clases nuevas y la regla de colores semánticos.
 
-### Etapa 7 — Listado de Registros en Tailwind
+### Etapa 7 — Paleta Piedra y ámbar y tabla de datos
 **Estado:** ⬜ Pendiente
 **Tanda:** 6
+
+**Qué vamos a hacer:** cambiamos los valores del bloque "Palette" de `styles/app.css` por la paleta "Piedra y ámbar" (stone + amber de Tailwind) que el usuario aprobó en la propuesta B del artifact de estilos, en los cuatro contextos de tema. Los nombres de los tokens y los selectores no cambian (decisión 3), así que ninguna plantilla se toca. Agregamos dos tokens para la tabla, `--c-table-stripe` (filas alternas) y `--c-table-hover` (fila bajo el puntero), con su mapeo en `@theme inline`. Y le damos a `c-table` el aspecto de tabla de datos: encabezado sombreado, zebra, hover, bordes suaves y contenedor con borde y radio; los botones de fila pasan a un `secondary` con borde. Solo CSS y tokens, sin JavaScript. Se ve en `/settings` y lo heredan las pantallas que faltan, que ya usan `c-table` y `c-btn`.
+
+"Lógicas de datatable" lo interpretamos como el **aspecto visual**: no hay paginación, búsqueda ni orden en el cliente (la grilla de personas ya ordena y filtra en el servidor con HTMX). Ver ❓ 5.
+
+**Valores de la paleta** (claro / oscuro). Los del usuario, tal cual:
+
+| Token | Claro | Oscuro |
+|---|---|---|
+| `background` | `#fafaf9` | `#121110` |
+| `surface` | `#ffffff` | `#1c1a18` |
+| `surface-alt` | `#f5f5f4` | `#262321` |
+| `border` | `#e7e5e4` | `#33302c` |
+| `text` | `#1c1917` | `#ece9e4` |
+| `muted` | `#57534e` | `#a8a29e` |
+| `primary` / `primary-foreground` | `#b45309` / `#ffffff` | `#f59e0b` / `#1c1917` |
+| `selected` / `selected-foreground` | `#fef3c7` / `#92400e` | `#3a2a12` / `#fcd9a0` |
+| `danger` / `danger-foreground` | `#b91c1c` / `#ffffff` | `#f87171` / `#1f0707` |
+| `danger-soft` / `danger-soft-foreground` | `#fee2e2` / `#7f1d1d` | `#7f1d1d` / `#fee2e2` |
+| `success-soft` / `success-soft-foreground` | `#dcfce7` / `#14532d` | `#14532d` / `#dcfce7` |
+| `warning-soft` / `warning-soft-foreground` | `#fef9c3` / `#713f12` | `#3f2e05` / `#fef08a` |
+| `info-soft` / `info-soft-foreground` | `#dbeafe` / `#1e3a8a` | `#1e3a8a` / `#dbeafe` |
+| `shadow` | `0 1px 2px #1c19170f, 0 2px 8px #1c19170a` | `0 1px 2px #00000099` |
+
+Propuesta para los que el usuario no fijó (misma familia de Tailwind; contraste calculado con la fórmula de `test_tokens_css.py`, todos ≥ 4.5:1). La implementación puede ajustarlos si alguno no pasa, pero los deja fijados en `APPROVED_VALUES`:
+
+| Token | Claro | Oscuro | Contraste (claro / oscuro) |
+|---|---|---|---|
+| `secondary` / `-foreground` (stone) | `#57534e` / `#ffffff` | `#a8a29e` / `#1c1917` | 7.6 / 6.9 |
+| `secondary-soft` / `-soft-foreground` | `#f5f5f4` / `#1c1917` | `#292524` / `#ece9e4` | 16.0 / 12.5 |
+| `primary-soft` / `-soft-foreground` (amber) | `#fef3c7` / `#92400e` | `#3a2a12` / `#fcd9a0` | 6.4 / 10.3 |
+| `success` / `-foreground` (green) | `#15803d` / `#ffffff` | `#4ade80` / `#052e16` | 5.0 / 8.6 |
+| `warning` / `-foreground` (yellow) | `#a16207` / `#ffffff` | `#facc15` / `#422006` | 4.9 / 9.5 |
+| `info` / `-foreground` (blue) | `#1d4ed8` / `#ffffff` | `#60a5fa` / `#172554` | 6.7 / 5.8 |
+| `focus` (8 dígitos) | `#b4530966` | `#f59e0b66` | — |
+| `table-stripe` (nuevo) | `#fafaf9` (stone-50) | `#211f1c` | `text` 16.7 / 13.6 · `muted` 7.3 / 6.5 · `primary` 4.8 / 7.7 |
+| `table-hover` (nuevo) | `#fffbeb` (amber-50) | `#2c2721` | `text` 16.9 / 12.2 · `muted` 7.4 / 5.9 · `primary` 4.8 / 6.9 |
+
+Por qué el hover es ámbar muy claro y no otro gris: en claro, la franja (stone-50) y un gris más oscuro casi no se distinguen por luminancia; el tinte cálido lo separa de la franja y queda más claro que `selected` (amber-100), así no se confunde con una fila elegida. En oscuro el hover es más claro que la franja.
+
+**Cómo queda la tabla** (todo en `@layer components`, solo `var(--c-*)`):
+- `c-table-wrap`: conserva `overflow-x: auto` y suma `border: 1px solid var(--c-border)` y `border-radius: .625rem` (el desplazamiento recorta las esquinas).
+- `c-table th`: fondo `var(--c-surface-alt)`, texto `var(--c-muted)`, mayúsculas pequeñas (`text-transform: uppercase`, `font-size` en `rem` menor que 1 rem, `letter-spacing` leve), línea inferior `var(--c-border)`. Los enlaces de orden del encabezado heredan ese color (`color: inherit`) y se subrayan en `:hover`; `aria-sort` no cambia.
+- Filas: `tbody tr:nth-child(even)` con `var(--c-table-stripe)`; `tbody tr:hover` con `var(--c-table-hover)`, **declarado después** de la franja (misma especificidad: el orden decide que el hover gane en las filas pares). La última fila no lleva línea inferior (el borde del contenedor ya cierra).
+- Radios: tarjeta `.625rem` (era `.5rem`), botones `.5rem` (levemente menor), insignias en píldora (`border-radius: 9999px`). Son medidas de forma, no colores: van en las reglas de componentes, no en "Palette".
+- `c-btn--secondary` pasa a botón con borde: fondo `var(--c-surface)`, texto `var(--c-text)`, borde `var(--c-border)`; en `:hover`, fondo `var(--c-surface-alt)` y borde `var(--c-muted)`. Es el estilo de los botones de fila (Activar/Desactivar) y, más adelante, de Refrescar y de los atajos de duración, que hoy con Pico son `secondary outline` (ver ❓ 4). `c-btn--danger` (Eliminar, etapa 8) conserva sus tokens y suma el radio nuevo.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/styles/app.css` — valores de "Palette" (comentario `/* Palette "Stone and amber" … */`, sigue empezando por `/* Palette`), tokens `table-stripe` y `table-hover` en los cuatro contextos y en `@theme inline`, reglas de `c-table`, `c-table-wrap`, `c-btn`, `c-btn--secondary`, `c-badge` y `c-card`.
+- `src/radar_equipo/web/static/app.css` — recompilado con `uv run python tools/build_css.py`.
+- `tests/web/test_tokens_css.py` — tokens nuevos, `APPROVED_VALUES` con todos los valores de arriba, pares AA nuevos y `MAX_SHADOW_BLUR_PX` de 6 a 8 (la sombra aprobada usa 8 px de desenfoque).
+- `tests/web/test_app_css.py` — reglas de tabla, radios y `c-btn--secondary` en el compilado.
+- `tests/web/test_settings_web.py` — la tabla de `/settings` tiene `thead` y `tbody` (de eso dependen la zebra y el encabezado).
+- `AGENTS.md`.
+
+Unas 200 líneas sin contar el compilado; 6 archivos.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Interfaz", párrafo de tokens: la paleta se llama "Piedra y ámbar", se suman `--c-table-stripe` y `--c-table-hover` (y sus `--color-*`), y `test_tokens_css.py` vigila además los valores aprobados de todos los tokens y el contraste sobre la franja y el hover. Párrafo de `c-table`/`c-badge`/`c-card`: encabezado sombreado en `surface-alt` con texto `muted` en mayúsculas pequeñas, zebra y hover con sus tokens (el hover gana por orden), contenedor con borde y radio, insignias en píldora, radios de tarjeta y botón. Párrafo de botones: `c-btn--secondary` es un botón con borde sobre `surface`.
+- `README.md` — sin cambios de documentación: el README no describe colores ni aspecto.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias (tokens y CSS compilado) y componente (marcado de la tabla de `/settings`).
+- Crítica: no.
+- Casos de prueba (se escriben primero):
+  - Valores aprobados en claro y oscuro (parametrizada por token): todos los de las dos tablas de arriba. Las filas de `APPROVED_VALUES` que hoy fijan "Grafito y ámbar" se modifican y deben fallar en el rojo.
+  - `--c-table-stripe` y `--c-table-hover` existen en los cuatro contextos, son hex de 6 dígitos y la media query oscura y `[data-theme=dark]` los declaran igual (los casos actuales, al sumarlos a la lista de tokens).
+  - `@theme inline` tiene `--color-table-stripe: var(--c-table-stripe)` y `--color-table-hover: var(--c-table-hover)`.
+  - Contraste ≥ 4.5:1 en los dos temas (pares nuevos): `text`, `muted` y `primary` sobre `table-stripe` y sobre `table-hover`; `muted` sobre `surface-alt` (texto del encabezado); `primary` sobre `surface` (enlaces en celdas). Los pares que ya existen siguen pasando.
+  - Distinguibles: en cada tema, `surface`, `table-stripe`, `table-hover` y `selected` son cuatro valores distintos.
+  - Sombra: la clara tiene 2 capas con desenfoque ≤ 8 px y la oscura 1 capa; todas con hex de 8 dígitos.
+  - Compilado: `.c-table th` usa `var(--c-surface-alt)` y `var(--c-muted)`, tiene `text-transform:uppercase` y un `font-size` en `rem` menor que `1rem`.
+  - Compilado: existe la regla de filas pares de `.c-table tbody tr` (`:nth-child(2n)` o `:nth-child(even)`, según minifique Tailwind) con `var(--c-table-stripe)` y la de `.c-table tbody tr:hover` con `var(--c-table-hover)`, y la de hover aparece **después** que la de la franja.
+  - Compilado: `.c-table-wrap` tiene `overflow-x:auto`, borde `1px solid var(--c-border)` y `border-radius:.625rem`; la última fila de `tbody` no tiene `border-bottom`.
+  - Compilado: `.c-btn` tiene `border-radius:.5rem`, `.c-card` `.625rem` y `.c-badge` `9999px`.
+  - Compilado: `.c-btn--secondary` usa `var(--c-surface)`, `var(--c-text)` y `var(--c-border)`, y `.c-btn--secondary:hover` usa `var(--c-surface-alt)` y `var(--c-muted)` (se modifica el caso parametrizado de variantes de la etapa 4 para `secondary`); `primary` y `danger` siguen con sus tokens.
+  - Compilado: ninguna regla nueva usa colores que no sean `var(--c-*)` (la prueba existente de colores fuera de "Palette" sigue pasando).
+  - Componente: cada `table.c-table` de `/settings` tiene un `thead` con `th` y un `tbody`; los botones de fila siguen siendo `c-btn c-btn--secondary c-btn--sm` (siguen las pruebas de la etapa 6).
+  - Borde: el analizador de la paleta detecta un CSS de ejemplo al que le falta `--c-table-hover` en un contexto.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas (no hay código Python de producción nuevo; el CSS se valida con estas pruebas).
+
+**Cómo lo comprobamos:**
+- `uv run python tools/build_css.py` y `uv run python -m pytest tests/web/test_tokens_css.py tests/web/test_app_css.py tests/web/test_settings_web.py tests/unit/test_build_css.py`.
+- Suite completa, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` y `uv run diff-cover coverage.xml --compare-branch=<SHA base de la tanda 6> --fail-under=80`.
+- Manual: `uv run radar-equipo`, abrir `/settings` en tema claro y oscuro, en escritorio y a 375 px. Mirar la grilla con varias personas: encabezado sombreado en mayúsculas, filas alternas, hover distinto de la franja, botones de fila con borde y hover visible, tabla con borde y esquinas redondeadas que se desplaza dentro de su contenedor a 375 px; alertas y tarjetas con la paleta nueva. Comparar con la propuesta B del artifact.
+
+**Lista para aprobar cuando:**
+- Los cuatro contextos de tema tienen exactamente los valores aprobados (los del usuario y los propuestos, o los ajustes que la implementación justifique) y todos los pares AA pasan.
+- `--c-table-stripe` y `--c-table-hover` existen en los cuatro contextos, mapeados en `@theme inline`, distintos de `surface`, de `selected` y entre sí.
+- El compilado trae encabezado sombreado en `surface-alt`/`muted` en mayúsculas, zebra, hover que gana a la franja, contenedor con borde y radio, y `c-btn--secondary` con borde y hover; todo con `var(--c-*)`.
+- Ninguna plantilla cambia y el sello está al día.
+- Las pantallas que siguen con Pico no cambian (no cargan `app.css`).
+- El usuario confirma la revisión visual de `/settings` en claro y oscuro, escritorio y 375 px.
+- Documentación al día: `AGENTS.md` nombra la paleta "Piedra y ámbar", los tokens de tabla y el aspecto de `c-table` y `c-btn--secondary`.
+
+### Etapa 8 — Listado de Registros en Tailwind
+**Estado:** ⬜ Pendiente
+**Tanda:** 7
 
 **Qué vamos a hacer:** `records_list.html` extiende `layout.html`; el aviso pasa a `forms.alert("success", …)` y Filtrar a `forms.button`. En `records_table.html`, la tabla usa `c-table-wrap` + `c-table` y Eliminar pasa a `c-btn c-btn--danger c-btn--sm` (borra datos; conserva su `confirm`, ver ❓ 2). Filtro y paginación HTMX sin cambios.
 
@@ -367,9 +467,9 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - El usuario confirma la revisión visual.
 - Documentación al día: sin cambios de documentación — motivo indicado arriba.
 
-### Etapa 8 — Formulario de registro en Tailwind
+### Etapa 9 — Formulario de registro en Tailwind
 **Estado:** ⬜ Pendiente
-**Tanda:** 7
+**Tanda:** 8
 
 **Qué vamos a hacer:** `record_form.html` extiende `layout.html`; aviso → `success`, errores → un `danger` por error, Guardar → `forms.button`. `button_group` cambia `secondary outline` por `c-btn c-btn--secondary`; como su única página migra en esta misma etapa, ninguna pantalla con Pico pierde ese estilo. `segmented` y `chips` no cambian de marcado.
 
@@ -408,9 +508,9 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - El usuario confirma la revisión visual.
 - Documentación al día: `AGENTS.md` describe `button_group` con sus clases nuevas.
 
-### Etapa 9 — Estadísticas en Tailwind
+### Etapa 10 — Estadísticas en Tailwind
 **Estado:** ⬜ Pendiente
-**Tanda:** 8
+**Tanda:** 9
 
 **Qué vamos a hacer:** `stats.html` extiende `layout.html`. Las tarjetas pasan de `<div class="grid"><article>` a `c-card-grid` con `c-card` (título, cifra grande, pie en `text-muted`). Todas las tablas (también la de `stats_member.html`) usan `c-table-wrap` + `c-table`; los miembros inactivos, `text-muted`. Los avisos de Jira pasan a `forms.alert("warning", …)`, el error a `danger` y Filtrar a `forms.button`. El filtro de persona con HTMX no cambia.
 
@@ -422,7 +522,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - `tests/web/test_stats_cards_web.py` y `tests/web/test_stats_web.py` — clases nuevas.
 
 **Documentación (R-09):**
-- Sin cambios de documentación — `AGENTS.md` no describe las tarjetas ni las tablas de Estadísticas y los componentes ya quedaron documentados en la etapa 5; el README no describe el aspecto.
+- Sin cambios de documentación — `AGENTS.md` no describe las tarjetas ni las tablas de Estadísticas y los componentes ya quedaron documentados en las etapas 5 y 7; el README no describe el aspecto.
 
 **Pruebas:**
 - TDD: sí.
@@ -449,9 +549,9 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - El usuario confirma la revisión visual.
 - Documentación al día: sin cambios de documentación — motivo indicado arriba.
 
-### Etapa 10 — Incidencias en Tailwind
+### Etapa 11 — Incidencias en Tailwind
 **Estado:** ⬜ Pendiente
-**Tanda:** 9
+**Tanda:** 10
 
 **Qué vamos a hacer:** `incidents.html` extiende `layout.html`. La tabla de tickets pasa a `c-table-wrap` + `c-table c-ticket-table` y conserva su fondo propio (`--c-surface`) y el ancho mínimo del resumen. Refrescar pasa a `c-btn c-btn--secondary` (mismo `formmethod`/`formaction`). La insignia "Nuevo" usa `c-badge c-badge--primary`. Error → `danger`, avisos → `warning`. Definimos en `app.css` las clases propias de la pantalla: `c-ticket-table`, `c-ticket-summary`, `c-comment-cell`, `c-comment-excerpt`, `c-comment-full(-text)`, `c-origin-cell`, `c-origin-list`, `c-links`, `c-nowrap`, y reapuntamos sus pruebas de CSS. Se mantienen el rótulo de las pestañas, la ausencia de barra de estado (cambios de la rama anterior) y `hx-select="#incident-results"`.
 
@@ -495,11 +595,11 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - El usuario confirma la revisión visual.
 - Documentación al día: `AGENTS.md` describe Incidencias con las clases nuevas.
 
-### Etapa 11 — Layout definitivo sin Pico
+### Etapa 12 — Layout definitivo sin Pico
 **Estado:** ⬜ Pendiente
-**Tanda:** 10
+**Tanda:** 11
 
-**Qué vamos a hacer:** `layout.html` pasa a ser el esqueleto completo (lo que hoy tiene `base.html`), con un solo enlace a `app.css`, sin bloque `styles` y sin la clase `container` (basta `c-container`). Borramos `base.html`, `components.css` y `test_palette_css.py` (todo lo que valía está en `test_tokens_css.py`). `test_layout_web.py` exige un solo juego de estilos y solo `c-table-wrap`. Las páginas no se tocan: ya extienden `layout.html`. `pico.min.css` sigue en el repo, sin uso, hasta la etapa 12.
+**Qué vamos a hacer:** `layout.html` pasa a ser el esqueleto completo (lo que hoy tiene `base.html`), con un solo enlace a `app.css`, sin bloque `styles` y sin la clase `container` (basta `c-container`). Borramos `base.html`, `components.css` y `test_palette_css.py` (todo lo que valía está en `test_tokens_css.py`). `test_layout_web.py` exige un solo juego de estilos y solo `c-table-wrap`. Las páginas no se tocan: ya extienden `layout.html`. `pico.min.css` sigue en el repo, sin uso, hasta la etapa 13.
 
 **Archivos que se tocan:**
 - `src/radar_equipo/web/templates/layout.html` — esqueleto completo.
@@ -512,7 +612,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 
 **Documentación (R-09):**
 - `AGENTS.md` — "Estructura" (sin `base.html` ni `components.css`) e "Interfaz": se quitan los párrafos de la paleta en `components.css`, de la densidad de Pico y de la convivencia; donde decía `base.html` dice `layout.html` (configuración de htmx, tema, menú).
-- `README.md` — sin cambios de documentación: la línea de Pico se quita en la etapa 12, junto con el archivo.
+- `README.md` — sin cambios de documentación: la línea de Pico se quita en la etapa 13, junto con el archivo.
 
 **Pruebas:**
 - TDD: sí.
@@ -532,13 +632,13 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 
 **Lista para aprobar cuando:**
 - No existen `base.html` ni `components.css`, y nada los nombra en código, pruebas ni `AGENTS.md`.
-- Todas las pantallas se ven y funcionan igual que al final de la etapa 10.
+- Todas las pantallas se ven y funcionan igual que al final de la etapa 11.
 - El usuario confirma la prueba de humo.
 - Documentación al día: `AGENTS.md` describe `layout.html` como único layout, sin convivencia.
 
-### Etapa 12 — Borrar Pico y cerrar la regla de colores
+### Etapa 13 — Borrar Pico y cerrar la regla de colores
 **Estado:** ⬜ Pendiente
-**Tanda:** 11
+**Tanda:** 12
 
 **Qué vamos a hacer:** borramos `pico.min.css` y su prueba de versión. `test_template_classes.py` pasa a recorrer **todas** las plantillas (ya no hay lista de migradas). Actualizamos README y AGENTS para que solo hablen de Tailwind.
 
@@ -577,19 +677,23 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - **La versión de Tailwind no queda fija** si `pytailwindcss` ignora `TAILWINDCSS_VERSION` → la etapa 1 lo comprueba; si falla, ❓ 3.
 - **La primera compilación necesita red** (descarga el ejecutable desde GitHub) → las pruebas no lo necesitan gracias al sello; el README lo avisa.
 - **Olvidar recompilar** tras tocar una plantilla → la prueba del sello falla y su mensaje dice qué comando correr. Vale también para trabajos futuros: queda en "Comandos" de `AGENTS.md`.
-- **Choque de nombres Pico/Tailwind** (`outline`, `container`, `grid` existen en los dos) → lo común usa solo `c-*`, el botón de tema pierde `secondary outline` en la etapa 3 y `button_group` cambia junto con su única página (etapa 8).
-- **`components.css` queda sin pruebas** a medida que sus componentes se migran (decisión 7) → no se edita después de la etapa 3 y se borra en la 11.
+- **Choque de nombres Pico/Tailwind** (`outline`, `container`, `grid` existen en los dos) → lo común usa solo `c-*`, el botón de tema pierde `secondary outline` en la etapa 3 y `button_group` cambia junto con su única página (etapa 9).
+- **`components.css` queda sin pruebas** a medida que sus componentes se migran (decisión 7) → no se edita después de la etapa 3 y se borra en la 12.
 - **Navegadores viejos**: Tailwind v4 pide Safari 16.4+, Chrome 111+ o Firefox 128+ → app local; se asume navegador al día.
 - **Controles nativos en oscuro** (calendario, `select`) → `color-scheme` en cada bloque de tema (etapa 2) y revisión manual.
 - **Regresiones de accesibilidad** al perder los estilos de Pico (foco, contraste de enlaces, `details`) → foco y pares AA probados en las etapas 2 a 5 y recorrido con teclado en cada pantalla.
+- **El cambio de paleta afecta pantallas ya aprobadas** (`/settings`) y los pares AA probados → la etapa 7 fija todos los valores en `APPROVED_VALUES`, amplía los pares AA y termina con revisión visual de `/settings`; las pantallas con Pico no cargan `app.css` y no cambian.
+- **Hover poco visible en claro** (la franja y el hover difieren poco en luminancia) → el hover usa un tinte ámbar distinto de la franja y de `selected`; la revisión visual de la etapa 7 decide, y el valor se ajusta en `APPROVED_VALUES` sin cambiar el plan.
 - **Diff del compilado ilegible** → `.gitattributes` lo marca como generado; los revisores juzgan la fuente y las pruebas del compilado, no el minificado. Las estimaciones de líneas por tanda no lo cuentan.
-- **Muchas tandas con revisión manual** (seis) → es el precio de ver cada pantalla antes de seguir; si el usuario prefiere, las etapas 7 y 8 (Registros) pueden revisarse juntas aunque sumen 10 archivos.
+- **Muchas tandas con revisión manual** (siete) → es el precio de ver cada pantalla antes de seguir; si el usuario prefiere, las etapas 8 y 9 (Registros) pueden revisarse juntas aunque sumen 10 archivos.
 
 ## Preguntas abiertas para el usuario
 
 - ❓ **1. Paleta inicial.** Recomendación: partir de "Grafito y ámbar" (ámbar como `primary`, el verde y el rojo actuales para `success` y `danger`) y que la etapa 2 proponga `warning` (amarillo oscuro) e `info` (azul) que pasen AA. Si tiene una referencia de estilo (por ejemplo GitHub, Linear o shadcn/ui) o colores de marca, se cargan en la etapa 2 sin cambiar el plan. Sin respuesta, se sigue con la recomendación.
 - ❓ **2. Botón Eliminar en rojo.** Recomendación: `c-btn--danger` en Registros, porque borra datos. Alternativa: dejarlo `secondary` como hoy.
 - ❓ **3. Si `pytailwindcss` no permite fijar la versión del ejecutable.** Recomendación: que el script descargue el ejecutable de la versión exacta a una carpeta ignorada por git y verifique su SHA-256 publicado. Solo se decide si la etapa 1 encuentra el problema.
+- ❓ **4. `c-btn--secondary` con borde en todo el sitio.** Recomendación: cambiar la variante `secondary` en sí (fondo `surface`, borde, hover), no solo dentro de `c-table`: hoy solo la usan los botones de fila de `/settings`, y Refrescar y los atajos de duración, que la usarán después, son `secondary outline` con Pico, o sea, el mismo aspecto con borde. Alternativa: limitarlo a `.c-table .c-btn--secondary` y dejar `secondary` sólido fuera de las tablas. Sin respuesta, se sigue con la recomendación.
+- ❓ **5. Alcance de "lógicas de datatable".** Recomendación: solo el aspecto (encabezado, zebra, hover, bordes, botones). Lo funcional que podría entrar más adelante, cada cosa en su propio trabajo: encabezado fijo al desplazar (`position: sticky`, sin JS) y orden por columna en Registros y Estadísticas (en el servidor, como la grilla de personas). Paginación o búsqueda en el cliente quedan descartadas porque exigirían JavaScript propio.
 
 ## Fuera de alcance
 
@@ -607,3 +711,4 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - Tanda 3 (E3): base `3091670` · E3 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.79 % · tiempos en el reporte. `.c-inline-form` se adelantó de E4 a E3 (lo necesita el botón de tema). El CSS propio usa `var(--c-*)` (con `@theme inline` no existen `--color-*` en ejecución): se reemplazó en el plan `var(--color-…)` por `var(--c-…)`. Menores: pruebas con varias aserciones en un cuerpo; `test_compiled_headings_shrink_from_h1_to_h3` depende del orden del compilado.
 - Tanda 4 (E4, E5): base `efac5b7` · E4 APROBADA (reviewer 0.86, test-reviewer 0.93) · E5 APROBADA (reviewer 0.88, test-reviewer 0.95) · cobertura global 99.79 % · tiempos en el reporte. Menores: regex `\bwhite\b` de `test_tokens_css.py` confunde `white-space` (corregir la regex); regla de entradas ocultas repetida en segmented/chips y `c-tabs__radio` (R-10); AGENTS.md ambiguo sobre `c-badge` por defecto (sólido) vs `c-badge--primary` (soft); `button_group` debe dejar `secondary outline` al migrar `record_form.html` (E8); aserciones de tokens por subcadena.
 - Tanda 5 (E6): base `3bd6230` · E6 APROBADA (reviewer 0.88, test-reviewer 0.95) tras dos ajustes pedidos por el usuario en la revisión visual (Personas y Jira en tarjetas `c-card` dentro de `c-card-stack`; más espacio: `gap`/`margin-top` 1.5rem, `padding` 1.25→1.5rem, `h2` con `margin-bottom` 1rem) · cobertura global 99.79 % · el usuario confirmó la revisión visual · tiempos en el reporte. Decisiones del usuario: paleta "Piedra y ámbar" (propuesta B del artifact de estilos) y tabla de datos con hover, filas alternas y botones con estilo; se agregan al plan antes de Registros. Menores: `layout.html` hereda `container` de Pico desde `base.html` (se resuelve en E11).
+- Replanificación tras la tanda 5: se inserta la etapa 7 "Paleta Piedra y ámbar y tabla de datos" (tanda 6). Las etapas 7 a 12 pasan a ser 8 a 13 y las tandas 6 a 11, 7 a 12. En las líneas anteriores de esta bitácora, "E8" y "E11" se refieren a la numeración vieja: hoy son E9 (formulario de registro) y E12 (layout definitivo).
