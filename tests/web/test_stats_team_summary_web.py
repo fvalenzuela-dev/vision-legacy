@@ -1004,3 +1004,32 @@ def test_story_cards_without_open_stories_show_zeros(
         f"Pendientes|0|{PENDING_NOTE_TEXT}",
         "Bloqueados|0",
     ]
+
+
+STORIES_SUMMARY_ID = "stats-stories-summary-heading"
+STORIES_SUMMARY_TITLE = "Resumen de Historias"
+
+
+def test_story_cards_sit_under_the_stories_summary_title(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    section = section_of(html, STORIES_SUMMARY_ID)
+    heading = f'<h2 id="{STORIES_SUMMARY_ID}">{STORIES_SUMMARY_TITLE}</h2>'
+    assert heading in section
+    assert section.index(heading) < section.index(f'id="{STORY_CARDS_ID}"')
+    assert len(ARTICLE_PATTERN.findall(section)) == len(STORY_CARD_LABELS)
+    assert html.index(STORIES_SUMMARY_ID) < html.index(f'id="{FINISHED_ID}"')
+    assert html.index(f'aria-labelledby="{STORIES_SUMMARY_ID}"') < html.index(
+        f'id="{STORY_CARDS_ID}"'
+    )
+
+
+def test_stories_summary_title_is_absent_without_jira(new_jira_client: JiraClientFactory):
+    html = new_jira_client(configured=False).get(STATS_PATH, params=WEEK).text
+
+    assert STORIES_SUMMARY_ID not in html
+    assert STORIES_SUMMARY_TITLE not in html
