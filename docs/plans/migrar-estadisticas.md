@@ -231,7 +231,7 @@ Excede el tope de 8 archivos (son 9): uno es el CSS compilado. Partirla dejaría
 - Documentación al día: `AGENTS.md` describe el bloque "Stats".
 
 ### Etapa 4 — Estadísticas extiende `layout.html`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** cambiamos `stats.html` a `{% extends "layout.html" %}` y la armamos según las decisiones 4 a 7: tarjeta de filtros (Período, Persona y Filtro de Jira), `#stats-results` con el error, Exportar resumen, las 4 tarjetas de cifras y una tarjeta por tabla con `tables.table` y su CSV como botón. Migramos `stats_member.html`. Filtrar pasa a `forms.button` visible; el selector de persona conserva sus `hx-*` y `#member-detail` (el cambio de HTMX es la etapa 5). No cambian rutas, contexto, textos ni URLs.
@@ -476,3 +476,5 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
 - Tanda 1 (base `cb3ff82`): E1 APROBADA — reviewer 0.88, test-reviewer 0.95. Cobertura global 99.70 % (base 99.79 %; baja por `optional_date` muerto, la E2 lo borra). Tiempos en el reporte.
 - SHA base tanda 2: `8fe3294`
 - Tanda 2 (base `8fe3294`): E2 APROBADA — reviewer 0.93, test-reviewer 0.95; E3 APROBADA — reviewer 0.90, test-reviewer 0.92. Cobertura global 99.79 %. Tiempos en el reporte.
+- SHA base tanda 3: `2f64ee4`
+- Tanda 3 (base `2f64ee4`): E4 APROBADA tras 1 rechazo (R-09) — reviewer 0.90, test-reviewer 0.92. Cobertura global 99.79 %. El usuario aprobó la base visual y pidió sumar contenido de Jira (se replanifica). Tiempos en el reporte.
