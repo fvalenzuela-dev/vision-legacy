@@ -229,15 +229,11 @@ def test_cache_at_or_past_ttl_queries_jira_again(session: Session, minutes: int)
     assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-2"]
 
 
-def test_force_refresh_queries_jira_inside_the_ttl(session: Session):
-    fake = FakeJira([ok(issue_json("OPS-1")), ok(issue_json("OPS-2"))])
-    service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
+def test_get_incidents_no_longer_accepts_force_refresh(session: Session):
+    service = make_service(session, FakeJira([ok(issue_json("OPS-1"))]))
 
-    view = service.get_incidents(OPEN, None, None, force_refresh=True)
-
-    assert len(fake.requests) == 2
-    assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-2"]
+    with pytest.raises(TypeError, match="force_refresh"):
+        service.get_incidents(OPEN, None, None, force_refresh=True)  # type: ignore[call-arg]
 
 
 def test_failure_with_a_previous_success_serves_the_snapshot_as_stale(session: Session):
@@ -273,10 +269,12 @@ def test_errors_with_a_previous_success_never_overwrite_it(
     session: Session, reply: httpx.Response, kind: IncidentErrorKind
 ):
     fake = FakeJira([ok(issue_json("OPS-1")), reply])
-    service = make_service(session, fake)
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
     service.get_incidents(OPEN, None, None)
+    clock.advance(TTL_MIN + 1)
 
-    view = service.get_incidents(OPEN, None, None, force_refresh=True)
+    view = service.get_incidents(OPEN, None, None)
 
     assert view.stale is True
     assert view.error_kind is kind
@@ -911,7 +909,8 @@ def test_links_do_not_change_the_ticket_counts(session: Session):
     with_links = FakeJira([ok(*linked_issues)])
 
     plain_view = make_service(session, plain).get_incidents(OPEN, None, None)
-    linked_view = make_service(session, with_links).get_incidents(OPEN, None, None, True)
+    later = FakeClock(NOW + dt.timedelta(minutes=TTL_MIN + 1))
+    linked_view = make_service(session, with_links, later).get_incidents(OPEN, None, None)
 
     assert incidents.ticket_total(linked_view) == incidents.ticket_total(plain_view) == 2
     assert len(incidents.all_tickets(linked_view)) == len(incidents.all_tickets(plain_view))
@@ -1071,10 +1070,12 @@ def test_two_services_sharing_a_client_read_myself_once_across_refreshes(session
     settings = make_settings()
     client = JiraClient(settings, transport=httpx.MockTransport(fake), sleep=lambda seconds: None)
     first = IncidentService(session, settings, client, FakeClock())
-    second = IncidentService(session, settings, client, FakeClock())
+    second = IncidentService(
+        session, settings, client, FakeClock(NOW + dt.timedelta(minutes=TTL_MIN + 1))
+    )
 
-    first.get_incidents(OPEN, None, None, force_refresh=True)
-    second.get_incidents(OPEN, None, None, force_refresh=True)
+    first.get_incidents(OPEN, None, None)
+    second.get_incidents(OPEN, None, None)
 
     assert len(fake.requests) == 2
     assert fake.myself_calls == 1
