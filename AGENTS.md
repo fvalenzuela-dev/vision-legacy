@@ -127,7 +127,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `danger`, `success-soft`, `danger-soft`, `info-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
   los atributos extra pasan por `attrs`.
 - `web/templates/components/icons.html` define `icon(name)` (`{% import "components/icons.html" as icons %}`):
-  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear`, `radar` y `refresh`; un nombre desconocido no dibuja nada. Dibuja un SVG con
+  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear` y `radar`; un nombre desconocido no dibuja nada. Dibuja un SVG con
   `class="c-icon"`, `data-icon`, `viewBox="0 0 24 24"`, `width`/`height` de `1em`, `fill="none"` y
   `stroke="currentColor"` (toma el color del botón, también en `:hover`), `aria-hidden="true"` y
   `focusable="false"`; sin colores fijos, sin `|safe` y sin CSS propio (el `gap` de `.c-btn` lo
