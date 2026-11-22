@@ -637,7 +637,7 @@ def test_in_progress_stories_show_the_note_the_rows_and_the_total_row(
     assert "c-table-wrap" in section
 
 
-BASE_OPEN_STORIES = ("HIST-10", "HIST-11", "HIST-12", "HIST-13", "HIST-14")
+BASE_OPEN_STORIES = ("HIST-10", "HIST-11")
 
 
 def test_in_progress_stories_without_blocked_ones_show_zeros_in_the_blocked_column(
@@ -647,7 +647,7 @@ def test_in_progress_stories_without_blocked_ones_show_zeros_in_the_blocked_colu
     open_stories = [
         issue
         for issue in story_replies()[STORIES_OPEN]["issues"]
-        if issue["key"] in BASE_OPEN_STORIES[:2]
+        if issue["key"] in BASE_OPEN_STORIES
     ]
     fake_jira.search_by_jql = story_replies(**{STORIES_OPEN: body(*open_stories)})
 
