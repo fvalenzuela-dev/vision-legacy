@@ -9,7 +9,7 @@
 .c-app-header nav li { padding: 0; }
 .c-app-brand { justify-self: start; }
 .c-app-tools { justify-self: end; }
-.c-app-menu {
+.c-app-header .c-app-menu {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;

@@ -193,8 +193,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   contenedor (`grid-column: 1 / -1`), con `border-top: 1px solid` (`--c-border` en `app.css`,
   `--c-header-border` en `components.css`). Los enlaces son `inline-flex` con `white-space: nowrap`
   y la fila usa `flex-wrap: wrap`: en móvil se envuelven, sin desplazamiento de la página. No hay
-  `nth-of-type` ni media queries de la franja; en Pico los `ul` y los `li` del `nav` llevan
-  `margin: 0` y `padding: 0`, y el enlace `margin: 0`, para anular los márgenes de Pico. Los
+  `nth-of-type` ni media queries de la franja; en Pico los `ul` del `nav` llevan
+  `margin: 0` y los `li` `padding: 0`, y el enlace `margin: 0`, para anular lo que Pico les pone;
+  la regla de la fila es `.c-app-header .c-app-menu` (mayor especificidad que el reinicio de los
+  `ul`) para que su `margin-top` y su `gap` (`.5rem`, igual en `app.css`) se apliquen. Los
   enlaces usan `--c-selected-background` en `:hover` y, en `aria-current="page"`, además
   `--c-selected-color`, `font-weight: 600` y una barra inferior de 2 px en `--pico-primary`. En
   `app.css` (layout de Tailwind) usa `--c-surface-alt` y `--c-border` en la franja, `--c-selected`
