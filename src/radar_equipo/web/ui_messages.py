@@ -233,7 +233,7 @@ PENDING_NOTE = (
     "{blocked} bloqueados · {other} otros"
 )
 PENDING_SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
-STORIES_NOT_CONFIGURED_TEXT = "Defina `JIRA_JQL_HISTORY` para ver las historias."
+STORIES_NOT_CONFIGURED_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
 RESOLVED_BY_DAY_HEADING = "Tickets resueltos por día"
 RESOLVED_BY_PERSON_HEADING = "Tickets resueltos por persona"
 DAY_HEADING = "Día"
@@ -249,8 +249,6 @@ SOURCE_TEXT = (
 )
 DISMISSED_LABEL = "Desestimados:"
 WARROOM_HEADING = "Warroom"
-DATE_HEADING = "Fecha"
 DURATION_HEADING = "Duración"
-DESCRIPTION_HEADING = "Descripción"
 DURATION_FORMAT = "{minutes} min"
 WARROOM_MORE_TEXT = "y {count} más"

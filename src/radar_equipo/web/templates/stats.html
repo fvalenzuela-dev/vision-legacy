@@ -110,10 +110,12 @@
     {% endif %}
 
     <section class="c-card" aria-labelledby="stats-warroom-heading">
-      <h2 id="stats-warroom-heading">{{ ui.WARROOM_HEADING }}</h2>
-      <div class="mb-3"><strong class="c-stat__value">{{ warroom.total }}</strong></div>
+      <div class="c-card-header">
+        <h2 id="stats-warroom-heading">{{ ui.WARROOM_HEADING }}</h2>
+        <strong class="c-stat__value">{{ warroom.total }}</strong>
+      </div>
       {% if warroom.rows %}
-      {% set warroom_headers = [ui.DATE_HEADING, ui.DURATION_HEADING, ui.DESCRIPTION_HEADING] %}
+      {% set warroom_headers = [ui.DATE_LABEL, ui.DURATION_HEADING, ui.DESCRIPTION_LABEL] %}
       {% call tables.table(warroom_headers) %}
         {% for row in warroom.rows %}
         <tr>
