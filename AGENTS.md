@@ -108,10 +108,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-btn c-btn--secondary`.
 - `record_form.html` (alta y edición) extiende `layout.html`: el aviso es `forms.alert("success")`,
   cada error un `forms.alert("danger")` y el formulario va en una `c-card`, con Guardar
-  (`forms.button`) en `actions()`. En edición, `routes_records._render_form` pasa `delete_action`
-  y la plantilla agrega bajo el formulario, en otro `actions()`, un formulario propio (no anidado)
-  con `POST` a `/records/{id}/delete`, el mismo `confirm` que el listado y `forms.button` `danger`;
-  en alta no aparece.
+  (`forms.button`) en `actions()`. En edición tampoco hay Eliminar: un registro
+  solo se borra desde el listado (`POST /records/{id}/delete`).
 - Los componentes de formulario para Tailwind viven en `styles/app.css` (`@layer components`,
   mobile-first con el corte `sm` de 36rem, solo `var(--c-*)`): `c-form`, `c-field` (`--narrow`,
   `--date`), `c-row--auto|split|inline|toolbar`, `c-actions`, `c-row-actions`, `c-segmented`,

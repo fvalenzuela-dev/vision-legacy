@@ -30,13 +30,5 @@
     {{ forms.button(ui.SAVE_RECORD_BUTTON) }}
   {% endcall %}
 </form>
-{% if delete_action %}
-{% call forms.actions() %}
-  <form method="post" action="{{ delete_action }}" class="c-inline-form"
-        onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
-    {{ forms.button(ui.DELETE_BUTTON, variant="danger") }}
-  </form>
-{% endcall %}
-{% endif %}
 </section>
 {% endblock %}
