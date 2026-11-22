@@ -171,7 +171,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Historias finalizadas, Tickets desestimados y Tickets pendientes con la nota "N en deploy · … · N otros" y "foto del
   momento"); una tarjeta sin datos muestra "—", y sin `JIRA_JQL_HISTORY` la de historias muestra
   `STORIES_NOT_CONFIGURED_TEXT` sin cifra. Sin Jira, el bloque es solo `JIRA_NOT_CONFIGURED_TEXT`. Siguen "Tickets resueltos por día"
-  (`stats-resolved-day-heading`; por semana ISO solo con `current_year`) y "…por persona", una fila
+  (`stats-resolved-day-heading`; por semana ISO solo con `current_year`) y "…por persona", una
+  `section[aria-labelledby=stats-stories-summary-heading]` con un `h2` «Resumen de Historias» (`STORIES_SUMMARY_HEADING`) y su fila
   `div.c-card-grid#stats-stories-cards` con 5 `article.c-card.c-stat` armados por `_story_cards` (`JiraSummaryView.story_cards`;
   Finalizados de `finished_count`, En QA y En Desarrollo de `in_progress.qa`/`development`, Pendientes de
   `unassigned_todo_stories` con la nota `STORY_CARD_PENDING_NOTE` y Bloqueados de `blocked_stories`, al final; títulos en `ui_messages.py`, En QA reutiliza `QA_HEADING`; sin

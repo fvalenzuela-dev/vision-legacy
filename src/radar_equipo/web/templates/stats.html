@@ -92,11 +92,14 @@
     {% endif %}
 
     {% if not jira_summary.problem %}
-    <div class="c-card-grid" id="stats-stories-cards">
-      {% for card in jira_summary.story_cards %}
-      {{ stat_card(card) }}
-      {% endfor %}
-    </div>
+    <section aria-labelledby="stats-stories-summary-heading">
+      <h2 id="stats-stories-summary-heading">{{ ui.STORIES_SUMMARY_HEADING }}</h2>
+      <div class="c-card-grid" id="stats-stories-cards">
+        {% for card in jira_summary.story_cards %}
+        {{ stat_card(card) }}
+        {% endfor %}
+      </div>
+    </section>
     {% set stories = jira_summary.stories %}
     {% call story_card("stats-stories-finished-heading", ui.STORIES_FINISHED_CARD_TITLE, stories.finished_problem, stories.finished_alert) %}
       {% if stories.finished_rows %}

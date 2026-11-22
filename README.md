@@ -116,7 +116,7 @@ estado "Desestimado" o "Rechazado" no cuenta como resuelto: aparece en **Desesti
 Jira, en la línea **Fuente**. Los pendientes son una foto del momento de la consulta, no del período.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
-y, justo debajo, una fila de cinco tarjetas de historias: **Finalizados** (las del período),
+y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),
 **En QA**, **En Desarrollo** (estados "En desarrollo" y "En curso"; cuentan también las historias sin asignar, por lo que pueden superar la fila Total de **Historias en curso**), **Pendientes** (historias
 en estado "Por hacer" y sin persona asignada; es una foto del momento de la consulta) y **Bloqueados** (historias en estado
 "Bloqueado" o "Bloqueada", de cualquier categoría). Sin `JIRA_JQL_HISTORY` las

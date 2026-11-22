@@ -223,6 +223,7 @@ def sync_result_text(created: int, updated: int, unchanged: int, skipped: int) -
 
 JIRA_SUMMARY_HEADING = "Resumen de Jira"
 TICKETS_RESOLVED_CARD_TITLE = "Tickets resueltos"
+STORIES_SUMMARY_HEADING = "Resumen de Historias"
 STORIES_FINISHED_CARD_TITLE = "Historias finalizadas"
 TICKETS_DISMISSED_CARD_TITLE = "Tickets desestimados"
 TICKETS_PENDING_CARD_TITLE = "Tickets pendientes"
