@@ -75,7 +75,7 @@ def test_settings_with_jira_shows_only_the_title_and_the_sync_form(
     response = new_jira_client().get(SETTINGS_PATH)
 
     assert response.status_code == OK_STATUS
-    assert "<h2>Jira</h2>" in response.text
+    assert ">Jira</h2>" in response.text
     assert SYNC_FORM in response.text
     for absent in (*REMOVED_STATE_TEXTS, NOT_CONFIGURED_TEXT):
         assert absent not in response.text

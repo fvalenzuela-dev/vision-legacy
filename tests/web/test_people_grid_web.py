@@ -606,7 +606,7 @@ def test_only_inactive_people_rows_are_muted(
     page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS, headers=headers).text
 
     rows = {
-        name: "text-muted" in classes.split()
-        for classes, name in re.findall(r'<tr class="([^"]*)">\s*<td>([^<]*)</td>', page)
+        name: "text-muted" in classes.removeprefix(" class=").strip('"').split()
+        for classes, name in re.findall(r"<tr((?: class=\"[^\"]*\")?)>\s*<td>([^<]*)</td>", page)
     }
     assert rows == {"Ana": False, "beto": True, "Ca": False}
