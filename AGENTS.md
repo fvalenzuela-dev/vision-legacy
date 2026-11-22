@@ -174,6 +174,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
   clases de Pico, `style=` ni `<style>`; esa prueba lo vigila.
+  `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
+  dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
+  título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`
+  de `1.25rem` (`1.5rem` desde `sm`) y su `h2` `margin-bottom: 1rem`. Las alertas quedan arriba,
+  fuera de las tarjetas, y el parcial `#people-grid` sigue siendo solo la grilla (la tabla se
+  desplaza en su `c-table-wrap`). Las filas activas de la grilla no llevan atributo `class`.
 - En Incidencias no hay barra de estado ni texto "Actualizado". El botón Refrescar
   (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
   de `#incident-results`, con `formmethod="post"` y `formaction` a `/incidents/refresh`: envía el
@@ -226,10 +232,6 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `POST /settings/jira/sync` avisa y no llama a Jira.
 - No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
 - Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
-- `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
-  dentro de `.c-card-stack` (columna con separación `1rem`); las alertas quedan arriba, fuera de las
-  tarjetas, y el parcial `#people-grid` sigue siendo solo la grilla (la tabla se desplaza en su
-  `c-table-wrap`). Las filas activas de la grilla no llevan atributo `class`.
 
 ## Base de datos
 

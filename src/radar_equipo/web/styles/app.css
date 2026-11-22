@@ -584,7 +584,7 @@
 
   .c-card {
     @apply bg-surface;
-    padding: 1rem;
+    padding: 1.25rem;
     border: 1px solid var(--c-border);
     border-radius: 0.5rem;
     box-shadow: var(--c-shadow);
@@ -594,19 +594,28 @@
     margin-top: 0;
   }
 
+  .c-card h2 {
+    margin-bottom: 1rem;
+  }
+
   .c-card-stack {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.5rem;
+    margin-top: 1.5rem;
   }
 
   .c-card-grid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1rem;
+    gap: 1.5rem;
   }
 
   @media (min-width: theme(--breakpoint-sm)) {
+    .c-card {
+      padding: 1.5rem;
+    }
+
     .c-card-grid {
       grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
     }
