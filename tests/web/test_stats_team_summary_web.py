@@ -612,8 +612,8 @@ def test_in_progress_stories_show_the_note_the_rows_and_the_total_row(
     assert table_rows(section) == [
         PROGRESS_HEADERS,
         ["Ana Pérez", "1", "1", "0", "2", "1"],
-        ["Zoe", "0", "0", "1", "1", "1"],
-        ["Total", "1", "1", "1", "3", "2"],
+        ["Zoe", "0", "0", "1", "0", "1"],
+        ["Total", "1", "1", "1", "2", "2"],
     ]
     assert '<th scope="row">Total</th>' in section
     assert section.count('scope="row"') == 1

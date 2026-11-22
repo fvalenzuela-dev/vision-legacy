@@ -358,31 +358,131 @@ def in_progress_issues() -> SummaryIssues:
     )
 
 
+def progress_issues() -> SummaryIssues:
+    ana = {"account": ANA_ACCOUNT}
+    bruno = {"account": BRUNO_ACCOUNT}
+    zoe = {"name": "Zoe", "account": "acc-zoe"}
+    return make_issues(
+        stories_open=section(
+            issue("ST-1", "En Desarrollo", category="indeterminate", **ana),
+            issue("ST-2", "En QA", category="indeterminate", **ana),
+            issue("ST-3", "QA", category="indeterminate", **ana),
+            issue("ST-4", "Backlog", category="new", **ana),
+            issue("ST-5", "En QA", category="new", **ana),
+            issue("ST-6", "En desarrollo", category="done", **ana),
+            issue("ST-7", "Bloqueado", category="new", **ana),
+            issue("ST-8", " en desarrollo ", category="indeterminate", **bruno),
+            issue("ST-9", "EN QA", category="indeterminate", **bruno),
+            issue("ST-10", "Revisión", category="indeterminate", **bruno),
+            issue("ST-11", " BLOQUEADA ", category="indeterminate", **bruno),
+            issue("ST-12", "Bloqueado", category="done", **zoe),
+            issue("ST-13", "bloqueada", category="indeterminate", **zoe),
+        ),
+        stories_resolved=section(
+            issue("ST-20", resolved=MONDAY_RESOLVED, **ana),
+            issue("ST-21", resolved=TUESDAY_RESOLVED, **ana),
+            issue("ST-22", resolved=TUESDAY_RESOLVED, **bruno),
+        ),
+    )
+
+
+def progress_row(
+    name: str,
+    figures: tuple[int, int, int],
+    other: int,
+    total: int,
+    finished: int | None,
+) -> team_summary.StoryProgressRow:
+    development, qa, blocked = figures
+    return team_summary.StoryProgressRow(
+        name=name,
+        development=development,
+        qa=qa,
+        blocked=blocked,
+        other=other,
+        total=total,
+        finished=finished,
+    )
+
+
 def test_stories_in_progress_are_split_by_status_name():
-    summary = week_summary(in_progress_issues())
+    summary = week_summary(progress_issues())
 
     assert summary.in_progress is not None
     assert summary.in_progress.development == 2
     assert summary.in_progress.qa == 3
+    assert summary.in_progress.blocked == 4
     assert summary.in_progress.other == 1
-    assert summary.in_progress.total == 6
+    assert summary.in_progress.total == 9
 
 
 def test_in_progress_rows_by_assignee_have_a_total_row():
-    summary = week_summary(in_progress_issues())
+    summary = week_summary(progress_issues())
 
     assert summary.in_progress is not None
     assert summary.in_progress.rows == [
-        team_summary.StoryProgressRow(
-            name="Ana Gómez", development=1, qa=2, other=0, total=3, finished=2
-        ),
-        team_summary.StoryProgressRow(
-            name="Bruno Díaz", development=1, qa=1, other=1, total=3, finished=1
-        ),
+        progress_row("Ana Gómez", (1, 2, 1), other=0, total=4, finished=2),
+        progress_row("Bruno Díaz", (1, 1, 1), other=1, total=3, finished=1),
+        progress_row("Zoe", (0, 0, 2), other=0, total=2, finished=0),
     ]
-    assert summary.in_progress.total_row == team_summary.StoryProgressRow(
-        name="Total", development=2, qa=2 + 1, other=1, total=6, finished=3
+    assert summary.in_progress.total_row == progress_row(
+        "Total", (2, 3, 4), other=1, total=9, finished=3
     )
+
+
+def test_blocked_stories_card_figure_matches_the_in_progress_blocked_columns():
+    summary = week_summary(progress_issues())
+
+    assert summary.in_progress is not None
+    assert summary.blocked_stories == 4
+    assert summary.in_progress.blocked == 4
+    assert summary.in_progress.total_row.blocked == 4
+
+
+def test_a_new_category_blocked_story_gives_its_assignee_a_blocked_row():
+    summary = week_summary(
+        make_issues(
+            stories_open=section(issue("ST-1", "Bloqueado", category="new", account=ANA_ACCOUNT))
+        )
+    )
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.rows == [
+        progress_row("Ana Gómez", (0, 0, 1), other=0, total=1, finished=0)
+    ]
+
+
+def test_an_indeterminate_blocked_story_is_blocked_and_not_other():
+    summary = week_summary(
+        make_issues(stories_open=section(issue("ST-1", "Bloqueado", category="indeterminate")))
+    )
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.blocked == 1
+    assert summary.in_progress.other == 0
+
+
+def test_an_unrecognized_story_status_is_other_and_not_in_the_total():
+    summary = week_summary(
+        make_issues(stories_open=section(issue("ST-1", "Revisión", category="indeterminate")))
+    )
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.total == 0
+    assert summary.in_progress.other == 1
+    assert summary.in_progress.total_row.total == 0
+
+
+def test_story_status_name_lists_are_pairwise_disjoint():
+    names = [
+        team_summary.BLOCKED_STATUS_NAMES,
+        team_summary.DEV_STATUS_NAMES,
+        team_summary.QA_STATUS_NAMES,
+    ]
+
+    assert names[0].isdisjoint(names[1])
+    assert names[0].isdisjoint(names[2])
+    assert names[1].isdisjoint(names[2])
 
 
 def test_in_progress_rows_are_ordered_by_total_then_name_and_include_finishers():
@@ -409,13 +509,30 @@ def test_in_progress_rows_are_ordered_by_total_then_name_and_include_finishers()
     ]
 
 
+def test_blocked_is_computed_without_usable_finished_stories():
+    issues = make_issues(
+        stories_open=section(issue("ST-1", "Bloqueado", category="new", account=ANA_ACCOUNT)),
+        stories_resolved=error_section(),
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.rows == [
+        progress_row("Ana Gómez", (0, 0, 1), other=0, total=1, finished=None)
+    ]
+    assert summary.in_progress.total_row == progress_row(
+        "Total", (0, 0, 1), other=0, total=1, finished=None
+    )
+
+
 def test_in_progress_total_row_is_zero_without_stories():
     summary = week_summary(make_issues())
 
     assert summary.in_progress is not None
     assert summary.in_progress.rows == []
-    assert summary.in_progress.total_row == team_summary.StoryProgressRow(
-        name="Total", development=0, qa=0, other=0, total=0, finished=0
+    assert summary.in_progress.total_row == progress_row(
+        "Total", (0, 0, 0), other=0, total=0, finished=0
     )
 
 
@@ -679,9 +796,7 @@ def test_open_stories_without_finished_stories_have_unknown_finished_counts():
 
     assert summary.in_progress is not None
     assert summary.in_progress.rows == [
-        team_summary.StoryProgressRow(
-            name="Ana Gómez", development=0, qa=1, other=0, total=1, finished=None
-        )
+        progress_row("Ana Gómez", (0, 1, 0), other=0, total=1, finished=None)
     ]
     assert summary.in_progress.total_row.finished is None
     assert summary.finished_count is None
