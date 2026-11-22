@@ -302,9 +302,44 @@ def test_option_focus_ring_uses_the_solid_primary_color(selector):
     assert "--pico-primary-focus" not in body
 
 
-def test_status_bar_puts_the_text_left_and_the_action_right():
-    body = declarations(top_level_rules(), ".c-status-bar")
+def test_status_bar_rule_is_gone_from_the_css():
+    assert ".c-status-bar" not in read_css()
 
-    assert "display: flex" in body
-    assert "justify-content: space-between" in body
-    assert "align-items: center" in body
+
+def test_tabs_legend_is_a_small_muted_label_on_its_own_row():
+    body = declarations(top_level_rules(), ".c-tabs legend")
+
+    assert "font-size: .8rem" in body
+    assert "text-transform: uppercase" in body
+    assert "letter-spacing:" in body
+    assert "font-weight: 600" in body
+    assert "color: var(--pico-muted-color)" in body
+    assert "flex-basis: 100%" in body
+    assert "margin-bottom:" in body
+
+
+def test_tabs_tab_has_a_bottom_line_and_rounded_top_corners():
+    body = declarations(top_level_rules(), ".c-tabs__tab")
+
+    assert "border-bottom: 1px solid var(--pico-muted-border-color)" in body
+    assert "border-radius: var(--pico-border-radius) var(--pico-border-radius) 0 0" in body
+
+
+def test_tabs_bar_line_fills_the_rest_of_the_row():
+    body = declarations(top_level_rules(), ".c-tabs::after")
+
+    assert 'content: ""' in body
+    assert "flex: 1 1 0" in body
+    assert "border-bottom: 1px solid var(--pico-muted-border-color)" in body
+
+
+def test_tabs_panel_leaves_room_above_the_table():
+    body = declarations(top_level_rules(), ".c-tabs__panel")
+
+    assert "padding-top: calc(var(--pico-spacing) * 1.25)" in body
+
+
+def test_tabs_fieldset_keeps_a_gap_below():
+    body = declarations(top_level_rules(), ".c-tabs")
+
+    assert "margin: 0 0 var(--pico-spacing)" in body
