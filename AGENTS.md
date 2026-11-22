@@ -164,6 +164,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
   (`aria-labelledby` ↔ `h2`) dentro de `.c-card-stack`; `#records-table` va en la tarjeta del listado y el
   parcial `records_table.html` no trae tarjeta.
+  Los filtros de Registros se aplican al cambiar un campo (`hx-get` con `hx-trigger="change"`); el botón
+  Filtrar (`actions()` completo) queda dentro de `<noscript>` como respaldo sin JS, con el formulario en `GET`.
   El filtro de período es un `forms.field(control="select")` con `period` (`RecordPeriod`, por defecto
   `all`; otro valor responde `400`, vacío cuenta como `all`). `get_filters` calcula los extremos con
   `period_bounds` y el día de `records.santiago_today(clock)`; el router no hace aritmética de

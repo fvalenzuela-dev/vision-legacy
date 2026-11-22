@@ -17,9 +17,11 @@
       {{ forms.field(ui.PERIOD_FILTER_LABEL, "period", value=filters.period, control="select", options=ui.RECORD_PERIOD_LABELS.items()) }}
       {{ forms.field(ui.KIND_LEGEND, "kind", value=filters.kind or "", control="select", options=kind_options) }}
       {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=filters.person_id, control="select", options=person_options) }}
+      <noscript>
       {% call forms.actions() %}
       {{ forms.button(ui.FILTER_BUTTON) }}
       {% endcall %}
+      </noscript>
       {% endcall %}
     </form>
   </section>
