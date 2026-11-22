@@ -23,7 +23,7 @@ MEDIA_PATTERN = re.compile(
 DARK_PATTERN = re.compile(r"^\[data-theme=dark\]\s*\{([^{}]*)\}", re.MULTILINE)
 THEME_PATTERN = re.compile(r"@theme\s*\{([^{}]*)\}")
 THEME_INLINE_PATTERN = re.compile(r"@theme inline\s*\{([^{}]*)\}")
-DECLARATION_PATTERN = re.compile(r"([\w-]+)\s*:\s*([^;]+);")
+DECLARATION_PATTERN = re.compile(r"([\w*-]+)\s*:\s*([^;]+);")
 HEX_PATTERN = re.compile(r"^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 EIGHT_DIGIT_HEX_PATTERN = re.compile(r"^#[0-9a-fA-F]{8}$")
 ANY_HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")

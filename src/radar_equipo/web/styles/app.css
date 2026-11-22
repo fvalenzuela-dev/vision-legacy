@@ -1,2 +1,164 @@
 @import "tailwindcss" source(none);
 @source "../templates";
+
+/* Semantic tokens: utilities such as bg-primary or text-danger-soft-foreground read these colors. */
+@theme {
+  --color-*: initial;
+  --shadow-*: initial;
+  --breakpoint-sm: 36rem;
+}
+
+@theme inline {
+  --color-primary: var(--c-primary);
+  --color-primary-foreground: var(--c-primary-foreground);
+  --color-primary-soft: var(--c-primary-soft);
+  --color-primary-soft-foreground: var(--c-primary-soft-foreground);
+  --color-secondary: var(--c-secondary);
+  --color-secondary-foreground: var(--c-secondary-foreground);
+  --color-secondary-soft: var(--c-secondary-soft);
+  --color-secondary-soft-foreground: var(--c-secondary-soft-foreground);
+  --color-success: var(--c-success);
+  --color-success-foreground: var(--c-success-foreground);
+  --color-success-soft: var(--c-success-soft);
+  --color-success-soft-foreground: var(--c-success-soft-foreground);
+  --color-danger: var(--c-danger);
+  --color-danger-foreground: var(--c-danger-foreground);
+  --color-danger-soft: var(--c-danger-soft);
+  --color-danger-soft-foreground: var(--c-danger-soft-foreground);
+  --color-warning: var(--c-warning);
+  --color-warning-foreground: var(--c-warning-foreground);
+  --color-warning-soft: var(--c-warning-soft);
+  --color-warning-soft-foreground: var(--c-warning-soft-foreground);
+  --color-info: var(--c-info);
+  --color-info-foreground: var(--c-info-foreground);
+  --color-info-soft: var(--c-info-soft);
+  --color-info-soft-foreground: var(--c-info-soft-foreground);
+  --color-background: var(--c-background);
+  --color-surface: var(--c-surface);
+  --color-surface-alt: var(--c-surface-alt);
+  --color-border: var(--c-border);
+  --color-text: var(--c-text);
+  --color-muted: var(--c-muted);
+  --color-selected: var(--c-selected);
+  --color-selected-foreground: var(--c-selected-foreground);
+  --color-focus: var(--c-focus);
+  --shadow-card: var(--c-shadow);
+}
+
+/* Palette "Graphite and amber": the only place with fixed colors (hex, in --c-* variables). */
+:root:not([data-theme=dark]),
+[data-theme=light] {
+  color-scheme: light;
+  --c-primary: #b45309;
+  --c-primary-foreground: #ffffff;
+  --c-primary-soft: #fdf3e7;
+  --c-primary-soft-foreground: #92400e;
+  --c-secondary: #625d55;
+  --c-secondary-foreground: #ffffff;
+  --c-secondary-soft: #ece9e4;
+  --c-secondary-soft-foreground: #1f1d1a;
+  --c-success: #166534;
+  --c-success-foreground: #ffffff;
+  --c-success-soft: #dcfce7;
+  --c-success-soft-foreground: #14532d;
+  --c-danger: #b91c1c;
+  --c-danger-foreground: #ffffff;
+  --c-danger-soft: #fee2e2;
+  --c-danger-soft-foreground: #7f1d1d;
+  --c-warning: #a16207;
+  --c-warning-foreground: #ffffff;
+  --c-warning-soft: #fef9c3;
+  --c-warning-soft-foreground: #713f12;
+  --c-info: #1d4ed8;
+  --c-info-foreground: #ffffff;
+  --c-info-soft: #dbeafe;
+  --c-info-soft-foreground: #1e3a8a;
+  --c-background: #ffffff;
+  --c-surface: #faf9f7;
+  --c-surface-alt: #f6f5f3;
+  --c-border: #dcd9d3;
+  --c-text: #1f1d1a;
+  --c-muted: #625d55;
+  --c-selected: #fdf3e7;
+  --c-selected-foreground: #92400e;
+  --c-focus: #b4530966;
+  --c-shadow: 0 1px 2px #1f1d1a1f, 0 1px 3px #1f1d1a14;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --c-primary: #f59e0b;
+    --c-primary-foreground: #121212;
+    --c-primary-soft: #3a2a12;
+    --c-primary-soft-foreground: #fcd9a0;
+    --c-secondary: #a39d93;
+    --c-secondary-foreground: #121212;
+    --c-secondary-soft: #2a2824;
+    --c-secondary-soft-foreground: #ece9e4;
+    --c-success: #4ade80;
+    --c-success-foreground: #052e16;
+    --c-success-soft: #14532d;
+    --c-success-soft-foreground: #dcfce7;
+    --c-danger: #f87171;
+    --c-danger-foreground: #450a0a;
+    --c-danger-soft: #7f1d1d;
+    --c-danger-soft-foreground: #fee2e2;
+    --c-warning: #facc15;
+    --c-warning-foreground: #422006;
+    --c-warning-soft: #3f2e05;
+    --c-warning-soft-foreground: #fef08a;
+    --c-info: #60a5fa;
+    --c-info-foreground: #172554;
+    --c-info-soft: #1e3a8a;
+    --c-info-soft-foreground: #dbeafe;
+    --c-background: #121212;
+    --c-surface: #1a1917;
+    --c-surface-alt: #1c1b19;
+    --c-border: #34312c;
+    --c-text: #ece9e4;
+    --c-muted: #a39d93;
+    --c-selected: #3a2a12;
+    --c-selected-foreground: #fcd9a0;
+    --c-focus: #f59e0b66;
+    --c-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
+  }
+}
+
+[data-theme=dark] {
+  color-scheme: dark;
+  --c-primary: #f59e0b;
+  --c-primary-foreground: #121212;
+  --c-primary-soft: #3a2a12;
+  --c-primary-soft-foreground: #fcd9a0;
+  --c-secondary: #a39d93;
+  --c-secondary-foreground: #121212;
+  --c-secondary-soft: #2a2824;
+  --c-secondary-soft-foreground: #ece9e4;
+  --c-success: #4ade80;
+  --c-success-foreground: #052e16;
+  --c-success-soft: #14532d;
+  --c-success-soft-foreground: #dcfce7;
+  --c-danger: #f87171;
+  --c-danger-foreground: #450a0a;
+  --c-danger-soft: #7f1d1d;
+  --c-danger-soft-foreground: #fee2e2;
+  --c-warning: #facc15;
+  --c-warning-foreground: #422006;
+  --c-warning-soft: #3f2e05;
+  --c-warning-soft-foreground: #fef08a;
+  --c-info: #60a5fa;
+  --c-info-foreground: #172554;
+  --c-info-soft: #1e3a8a;
+  --c-info-soft-foreground: #dbeafe;
+  --c-background: #121212;
+  --c-surface: #1a1917;
+  --c-surface-alt: #1c1b19;
+  --c-border: #34312c;
+  --c-text: #ece9e4;
+  --c-muted: #a39d93;
+  --c-selected: #3a2a12;
+  --c-selected-foreground: #fcd9a0;
+  --c-focus: #f59e0b66;
+  --c-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
+}

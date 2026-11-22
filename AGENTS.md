@@ -44,6 +44,21 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `inputs` hashea la fuente, todas las plantillas y la versión; `output`, el CSS generado.
   `tests/unit/test_build_css.py` recalcula ambos hashes sin ejecutar Tailwind y falla si alguien
   tocó una plantilla o la fuente sin recompilar, o editó el compilado a mano.
+  Los hashes ignoran los archivos ocultos de las plantillas (`.DS_Store`), que git no versiona.
+  `.gitattributes` marca `static/app.css` como `-diff linguist-generated`: se revisa la fuente, no el
+  minificado.
+- Los colores de Tailwind son tokens semánticos y viven solo en el bloque "Palette" al final de
+  `styles/app.css`, con los selectores de Pico (`:root:not([data-theme=dark]), [data-theme=light]`,
+  la media query `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`);
+  cada bloque declara `color-scheme`. Por cada tipo (`primary`, `secondary`, `success`, `danger`,
+  `warning`, `info`) hay `--c-<tipo>`, `-foreground`, `-soft` y `-soft-foreground`; además
+  `--c-background`, `surface`, `surface-alt`, `border`, `text`, `muted`, `selected`,
+  `selected-foreground`, `focus` y `shadow`. `@theme inline` los mapea a `--color-<nombre>` (clases
+  `bg-primary`, `text-danger-soft-foreground`, `bg-surface`…) y `--shadow-card`; `--color-*: initial`
+  y `--shadow-*: initial` quitan la paleta por defecto, y `--breakpoint-sm` vale `36rem`. Fuera de
+  ese bloque no hay colores fijos. `tests/web/test_tokens_css.py` vigila que cada token exista en los
+  cuatro contextos, los valores base, el contraste AA (4.5:1) de texto sobre fondo y de cada
+  `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
 - `web/static/pico.min.css` es Pico CSS 2.1.1 (MIT), copia exacta de `css/pico.min.css` del paquete
   npm `@picocss/pico@2.1.1`, comprobada contra su `dist.integrity`. No se edita ni se reemplaza por
   un CDN.
