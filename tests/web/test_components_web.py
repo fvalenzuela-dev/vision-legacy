@@ -539,7 +539,7 @@ def test_alert_with_an_unknown_kind_renders_nothing(kind):
 
 IMPORT_ICONS = '{% import "components/icons.html" as icons %}'
 ICONS_TEMPLATE = Path(routes_settings.__file__).parent / "templates" / "components" / "icons.html"
-ICON_NAMES = ["pencil", "trash", "download", "list", "alert", "chart", "gear", "radar"]
+ICON_NAMES = ["pencil", "trash", "download", "list", "alert", "chart", "gear", "radar", "book"]
 UNKNOWN_ICON_NAMES = [
     "refresh",
     "",

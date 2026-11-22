@@ -6,7 +6,7 @@ from jinja2 import Environment
 from radar_equipo.web import navigation, routes_settings
 
 ICON_IMPORT = '{% import "components/icons.html" as icons %}'
-EXPECTED_MENU_ICONS = ["list", "pencil", "alert", "chart", "gear"]
+EXPECTED_MENU_ICONS = ["list", "pencil", "alert", "book", "chart", "gear"]
 LOGO_ICON = "radar"
 
 
@@ -44,7 +44,14 @@ def test_current_menu_path_uses_given_items():
 def test_menu_items_keep_the_order_of_the_menu():
     paths = [item.path for item in navigation.MENU_ITEMS]
 
-    assert paths == ["/records", "/records/new", "/incidents", "/stats", "/settings"]
+    assert paths == [
+        "/records",
+        "/records/new",
+        "/incidents",
+        "/history",
+        "/stats",
+        "/settings",
+    ]
 
 
 def test_menu_items_declare_their_icons_in_order():
@@ -74,6 +81,7 @@ def test_menu_icon_names_come_from_the_navigation_constants():
         navigation.RECORDS_ICON,
         navigation.RECORD_FORM_ICON,
         navigation.INCIDENTS_ICON,
+        navigation.HISTORY_ICON,
         navigation.STATS_ICON,
         navigation.SETTINGS_ICON,
     ]
@@ -92,3 +100,11 @@ def test_install_publishes_app_icon_and_menu_globals():
 def test_nav_item_requires_an_icon():
     with pytest.raises(TypeError, match="icon"):
         navigation.NavItem(path="/a", label="A")
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [("/history", "/history"), ("/history/x", "/history"), ("/historyx", None)],
+)
+def test_current_menu_path_matches_history_by_full_segment(path, expected):
+    assert navigation.current_menu_path(path) == expected

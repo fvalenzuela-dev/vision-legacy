@@ -1,7 +1,7 @@
 """Jira incidents screen: tickets per team member, unassigned and outside the catalog."""
 
 import datetime as dt
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import HTMLResponse
@@ -113,6 +113,44 @@ def link_aria_label(link: IncidentLink) -> str:
     return ui_messages.LINKED_ISSUE_LABEL.format(key=link.issue_key, status=link_status_text(link))
 
 
+def issues_page_context(
+    view: IncidentsView | None, raw_filter: str, error: str | None = None
+) -> dict[str, Any]:
+    """Build the template context shared by the Jira issue screens.
+
+    Args:
+        view: The view to draw, or ``None`` when the request was not valid.
+        raw_filter: The filter parameter as received; blank means ``open``.
+        error: Error text to show when there is no view.
+
+    Returns:
+        The common context keys; each screen adds its own.
+    """
+    problem = error
+    if view is not None and view.status is IncidentsStatus.ERROR:
+        problem = error_text(view.error_kind, view.error_message) if view.error_kind else None
+    tabs = incident_tabs(view) if view is not None else []
+    return {
+        "view": view,
+        "error": problem,
+        "selected_filter": raw_filter or DEFAULT_FILTER,
+        "filters": INCIDENT_FILTERS,
+        "filter_labels": LABELS,
+        "has_data": view is not None and view.status is IncidentsStatus.OK,
+        "tab_items": [(tab.key, tab_label(tab), tab) for tab in tabs],
+        "outside_kind": IncidentTabKind.OUTSIDE,
+        "format_date": format_ticket_date,
+        "not_configured": view is not None and view.status is IncidentsStatus.NOT_CONFIGURED,
+        "not_configured_text": ui_messages.JIRA_NOT_CONFIGURED_TEXT,
+        "ui": ui_messages,
+    }
+
+
+def issues_status_code(view: IncidentsView | None) -> int:
+    """Return the HTTP status of a Jira issue screen: 400 without a view, otherwise 200."""
+    return status.HTTP_400_BAD_REQUEST if view is None else status.HTTP_200_OK
+
+
 def _render(
     request: Request,
     *,
@@ -121,30 +159,17 @@ def _render(
     error: str | None = None,
 ) -> HTMLResponse:
     """Render the screen with a view or with an error message."""
-    problem = error
-    if view is not None and view.status is IncidentsStatus.ERROR:
-        problem = error_text(view.error_kind, view.error_message) if view.error_kind else None
-    tabs = incident_tabs(view) if view is not None else []
     context = {
-        "view": view,
-        "error": problem,
-        "selected_filter": raw_filter or DEFAULT_FILTER,
-        "filters": INCIDENT_FILTERS,
-        "filter_labels": LABELS,
-        "has_data": view is not None and view.status is IncidentsStatus.OK,
+        **issues_page_context(view, raw_filter, error),
         "tabs_name": TABS_NAME,
-        "tab_items": [(tab.key, tab_label(tab), tab) for tab in tabs],
-        "outside_kind": IncidentTabKind.OUTSIDE,
         "incidents_path": INCIDENTS_PATH,
-        "format_date": format_ticket_date,
         "link_badge_class": link_badge_class,
         "link_status_text": link_status_text,
         "link_aria_label": link_aria_label,
-        "not_configured": view is not None and view.status is IncidentsStatus.NOT_CONFIGURED,
-        "ui": ui_messages,
     }
-    code = status.HTTP_400_BAD_REQUEST if view is None else status.HTTP_200_OK
-    return templates.TemplateResponse(request, INCIDENTS_TEMPLATE, context, status_code=code)
+    return templates.TemplateResponse(
+        request, INCIDENTS_TEMPLATE, context, status_code=issues_status_code(view)
+    )
 
 
 @router.get(INCIDENTS_PATH, response_class=HTMLResponse)

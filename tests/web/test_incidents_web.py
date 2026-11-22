@@ -1225,6 +1225,7 @@ TAG_PATTERN = re.compile(r"<[^>]+>")
 OFFSET_COMMENT_DATE = "2026-11-19T10:21:54.473-0500"
 CELL_PATTERN = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
 TEMPLATE_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/templates/incidents.html"
+JIRA_ISSUES_COMPONENT_PATH = TEMPLATE_PATH.parent / "components/jira_issues.html"
 
 
 def comment_json(
@@ -1377,7 +1378,7 @@ def test_a_stale_snapshot_without_viewer_shows_the_author_but_no_badge(
 
 
 def test_the_template_takes_the_badge_from_the_domain_flag_and_compares_no_accounts():
-    template = TEMPLATE_PATH.read_text()
+    template = TEMPLATE_PATH.read_text() + JIRA_ISSUES_COMPONENT_PATH.read_text()
 
     assert "comment_unseen" in template
     assert "author_account_id" not in template

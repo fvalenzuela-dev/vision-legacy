@@ -21,11 +21,13 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira)
-  web/     routes_*.py · csv_export.py · static/htmx.min.js · app.css
+  web/     routes_*.py (incl. `routes_history.py`, Historias) · csv_export.py · static/htmx.min.js · app.css
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
-           `components/tables.html`, macro de tabla)
+           `components/tables.html`, macro de tabla;
+           `history.html` (pantalla Historias, `/history`);
+           `components/jira_issues.html`, macros de las tablas de Jira: celdas de clave y comentario y bloque de resultados con pestañas)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            stats_jira_view.py (resumen de Jira y Warroom de Estadísticas, ya formateados para la plantilla)
            names.py (nombres cortos de personas) · ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
@@ -103,7 +105,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `danger`, `success-soft`, `danger-soft`, `info-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
   los atributos extra pasan por `attrs`.
 - `web/templates/components/icons.html` define `icon(name)` (`{% import "components/icons.html" as icons %}`):
-  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear` y `radar`; un nombre desconocido no dibuja nada. Dibuja un SVG con
+  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear`, `radar` y `book`; un nombre desconocido no dibuja nada. Dibuja un SVG con
   `class="c-icon"`, `data-icon`, `viewBox="0 0 24 24"`, `width`/`height` de `1em`, `fill="none"` y
   `stroke="currentColor"` (toma el color del botón, también en `:hover`), `aria-hidden="true"` y
   `focusable="false"`; sin colores fijos, sin `|safe` y sin CSS propio (el `gap` de `.c-btn` lo
@@ -213,7 +215,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. Cada `NavItem` lleva `icon` (obligatorio: un nombre del
-  conjunto de `icons.html`, como constante de módulo) y el logo sale de `APP_ICON`, que `install`
+  conjunto de `icons.html`, como constante de módulo; Historias usa `book` y va después de Incidencias Jira) y el logo sale de `APP_ICON`, que `install`
   publica como global `app_icon`. `layout.html` importa `icons`: cada enlace dibuja su ícono antes del
   texto y el título lleva el logo (`app_icon`); `layout.html` está en `COLOR_CHECKED_TEMPLATES`. El
   enlace activo (`aria-current="page"`) es el de mayor prefijo de ruta por segmento completo.
@@ -241,7 +243,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
   `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
   `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
-  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `stats.html` y `stats_member.html`)
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `history.html`, `stats.html` y `stats_member.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
   clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
@@ -274,6 +276,17 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   refresco (`POST /incidents/refresh` responde `404`): los datos se renuevan cuando vence
   `JIRA_CACHE_TTL_MIN`. Filtrar es `forms.button` `primary` con todo `actions()` dentro de `<noscript>`,
   como en Registros, así que con JavaScript la fila del selector no deja ningún hueco.
+- Las celdas de clave y de comentario de Incidencias y el bloque de resultados (error, no configurado, avisos, pestañas y grupos `outside`) salen de las macros de `components/jira_issues.html` (`key_cell`, `comment_cell`, `results`; no leen el contexto, los textos entran por parámetro, y `results` llama al bloque de la página solo con listas no vacías). `routes_incidents.issues_page_context` arma el contexto común (con `not_configured_text`) y `issues_status_code` el código de estado.
+- `history.html` (`/history`, `routes_history.py`) extiende `layout.html` y copia la estructura de Incidencias con las
+  macros de `components/jira_issues.html`: `h1` «Historias», `div.c-card-stack` con la tarjeta de filtros
+  (`history-filters-heading`, formulario `GET` con `hx-get="/history"`, `hx-trigger="change"`, `hx-target` y `hx-select`
+  `#history-results`, `hx-swap="outerHTML"`, `hx-push-url="true"` y Filtrar en `<noscript>`) y la tarjeta «Historias de Jira»
+  (`history-stories-heading`) con el único `div#history-results`; sin parcial. Ofrece `INCIDENT_FILTERS` y valida con
+  `parse_offered_filter` (`400` con otro valor); llama a `IncidentService.get_stories`, con ids de pestaña `history-tab-…`.
+  Tabla de 5 columnas: Clave, Resumen (`c-ticket-summary`), Épica, Estado y Creación (sin Comentario). La celda Épica sale de
+  `routes_history.epic_cell` (enlace `browse_url(epic_key)` con solo la clave, sin el resumen; `EMPTY_CELL_TEXT` sin épica) y el texto
+  sin datos de `_not_configured_text` según `view.reason` (`STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`).
+  Vacío: `NO_STORIES_TEXT`. Está en `MIGRATED_TEMPLATES`.
 - En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. Cada
   tabla se dibuja con la macro `tables.table` (`c-table-wrap` > `c-table`, sin `.overflow-auto`, sin
   `c-ticket-table` y sin `--c-table-background`), con los `th` en `scope="col"`; las celdas de resumen
@@ -387,6 +400,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   agregó `LastComment.text`, que se quitó después sin subir la versión: un snapshot v5 con `text`
   se lee igual y el campo se ignora; uno anterior a la 5 se pide de nuevo dentro del TTL y, servido
   como dato viejo, no trae orígenes).
+- `IncidentService.get_stories(jira_filter, date_from, date_to)` es `get_incidents` sobre `JIRA_JQL_HISTORY` (comparten un método interno): mismos filtros, caché y TTL; con `open` comparte snapshot con `stories_open` del resumen. Sin `JIRA_JQL_HISTORY` devuelve `NOT_CONFIGURED` con `reason=NO_HISTORY_JQL` sin llamar a Jira (ni `/myself`). `IncidentsView.reason` (`SummaryReason`, por defecto `None`) vale `NO_JIRA` cuando no hay Jira. `PAYLOAD_VERSION` sigue en 6.
 - `IncidentService.get_summary_issues(date_from, date_to)` devuelve `SummaryIssues` con cuatro
   `SummarySection` (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`): los
   tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`, con `build_resolved_jql` y
