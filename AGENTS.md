@@ -242,8 +242,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
 - `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
-  (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período y Persona (un solo filtro de tiempo; sin selector de Jira) y Filtrar como
-  `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
+  (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período y Persona, sin selector de Jira, y Filtrar
+  como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
   `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), un
   `c-card-grid` de cuatro `article.c-card.c-stat` (`c-stat__label`, `c-stat__value`, `c-stat__note`; sin cifra de Jira
   la nota trae el motivo) y una `section.c-card` por tabla (`stats-<sección>-heading`), con `c-card-header` (`h2` y
@@ -256,7 +256,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   con `hx-select-oob="#stats-person-filter"` y lista las personas del período elegido. `/stats` no tiene parcial
   (ni `#member-detail`): responde siempre la página completa, y cambiar de persona sale de la caché de Jira dentro del TTL.
   Un `person_id` entero que no está en el período deja la pantalla en "Todos" (`200`); uno que no es entero, un período
-  no ofrecido o un filtro de Jira desconocido responden `400`, también con HTMX (htmx no intercambia ese `400`).
+  no ofrecido responden `400`, también con HTMX (htmx no intercambia ese `400`).
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
   título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`
@@ -388,7 +388,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`, con `build_resolved_jql` y
   `build_open_jql`. Cada sección pasa por `_cached_payload` (el mismo ciclo, TTL y `fetch` con
   `/myself` que `get_incidents`), así que `tickets_open` comparte snapshot con el filtro `open` de
-  Incidencias (misma JQL) y `comment_unseen` sigue valiendo. No depende del filtro de Jira. Cada
+  Incidencias (misma JQL) y `comment_unseen` sigue valiendo. Cada
   sección trae su `status` (`ok`, `not_configured` o `error`), `reason` (`SummaryReason`: `no_jira`
   o `no_history_jql`), `issues` (`JiraIssue`), `fetched_at`, `stale`, `truncated`, `warnings`
   (aviso de dato viejo primero) y su error: si una falla, las demás se muestran igual. Sin
