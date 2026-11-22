@@ -99,7 +99,7 @@ Interpretación de "agrega una separación en medio": dos filas (título + tema 
 - Documentación al día: `AGENTS.md` ("Interfaz", viñeta de `icons.html`) lista el conjunto nuevo.
 
 ### Etapa 2 — Cada entrada del menú declara su ícono
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** agregamos `icon: str` (obligatorio) a `NavItem`, las constantes de nombre en `navigation.py` y `APP_ICON = "radar"`, que `install` publica como `app_icon`. La plantilla todavía no los usa.
@@ -139,7 +139,7 @@ Interpretación de "agrega una separación en medio": dos filas (título + tema 
 - Documentación al día: `AGENTS.md` ("Interfaz", viñeta del menú) menciona `icon` y `APP_ICON`.
 
 ### Etapa 3 — Íconos y logo dibujados en el menú
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** `base.html` importa `components/icons.html` y dibuja `icons.icon(item.icon)` antes del texto de cada enlace y `icons.icon(app_icon)` antes del título. No cambia el orden ni las clases ni el CSS: el ícono y el texto quedan separados por un espacio en el flujo del enlace (`inline-block`), así que se ve bien desde ya. El enlace conserva su texto como nombre accesible.
@@ -307,3 +307,4 @@ Interpretación de "agrega una separación en medio": dos filas (título + tema 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
 - Tanda 1 (E1) · base `5bb0e96` · E1: reviewer APROBADA (0.90), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
+- Tanda 2 (E2, E3) · base `a640ccc` · E2: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · E3: reviewer APROBADA (0.88), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_menu-pildoras.md`.
