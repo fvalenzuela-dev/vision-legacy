@@ -196,7 +196,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `:focus-visible` suma el anillo `--c-focus`). `nav` y `main` llevan `container c-container`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
-  ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
+  ningún `routes_*` importa `navigation`. Cada `NavItem` lleva `icon` (obligatorio: un nombre del
+  conjunto de `icons.html`, como constante de módulo) y el logo sale de `APP_ICON`, que `install`
+  publica como global `app_icon`. El enlace activo (`aria-current="page"`) es el de mayor
   prefijo de ruta por segmento completo.
 - El tema claro/oscuro sale de `theme_toggle(request)` (`web/routes_theme.py`), que `create_app`
   registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `base.html`

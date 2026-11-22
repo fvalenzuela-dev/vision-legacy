@@ -16,21 +16,35 @@ from radar_equipo.web.routes_stats import STATS_PATH
 
 PATH_SEPARATOR = "/"
 
+RECORDS_ICON = "list"
+RECORD_FORM_ICON = "pencil"
+INCIDENTS_ICON = "alert"
+STATS_ICON = "chart"
+SETTINGS_ICON = "gear"
+APP_ICON = "radar"
+
 
 @dataclass(frozen=True)
 class NavItem:
-    """One entry of the main menu."""
+    """One entry of the main menu.
+
+    Attributes:
+        path: Route of the screen.
+        label: Text shown in the menu.
+        icon: Name of an icon of ``components/icons.html`` drawn before the label.
+    """
 
     path: str
     label: str
+    icon: str
 
 
 MENU_ITEMS: tuple[NavItem, ...] = (
-    NavItem(path=RECORDS_PATH, label=ui_messages.MENU_RECORDS),
-    NavItem(path=NEW_RECORD_PATH, label=ui_messages.MENU_RECORD_FORM),
-    NavItem(path=INCIDENTS_PATH, label=ui_messages.MENU_INCIDENTS),
-    NavItem(path=STATS_PATH, label=ui_messages.MENU_STATS),
-    NavItem(path=SETTINGS_PATH, label=ui_messages.MENU_SETTINGS),
+    NavItem(path=RECORDS_PATH, label=ui_messages.MENU_RECORDS, icon=RECORDS_ICON),
+    NavItem(path=NEW_RECORD_PATH, label=ui_messages.MENU_RECORD_FORM, icon=RECORD_FORM_ICON),
+    NavItem(path=INCIDENTS_PATH, label=ui_messages.MENU_INCIDENTS, icon=INCIDENTS_ICON),
+    NavItem(path=STATS_PATH, label=ui_messages.MENU_STATS, icon=STATS_ICON),
+    NavItem(path=SETTINGS_PATH, label=ui_messages.MENU_SETTINGS, icon=SETTINGS_ICON),
 )
 
 
@@ -56,10 +70,13 @@ def current_menu_path(path: str, items: tuple[NavItem, ...] = MENU_ITEMS) -> str
 
 
 def install(jinja_env: Environment) -> None:
-    """Expose ``menu_items`` and ``current_menu_path`` to the templates of an environment.
+    """Expose the menu and the logo icon name to the templates of an environment.
+
+    Registers ``menu_items``, ``current_menu_path`` and ``app_icon`` (``APP_ICON``).
 
     Args:
         jinja_env: Jinja environment to register the menu in.
     """
     jinja_env.globals["menu_items"] = MENU_ITEMS
     jinja_env.globals["current_menu_path"] = current_menu_path
+    jinja_env.globals["app_icon"] = APP_ICON
