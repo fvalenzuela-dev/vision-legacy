@@ -66,7 +66,7 @@ y después sumamos las dos nuevas.
 ## Etapas
 
 ### Etapa 1 — Generalizar Warroom por tipo de registro
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** cambiamos `build_warroom` por `build_kind_records(session, report, kind)` y la
@@ -232,3 +232,5 @@ planeadas». Se ven con y sin Jira.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261122_tarjetas-reunion-tarea-no-oficial.md`
+- Tanda 1 (E1): base `9e90e1b` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte. Menores: borde exacto de PAGE_SIZE / PAGE_SIZE+1 sin prueba; docstring de show_stats (para E2).
