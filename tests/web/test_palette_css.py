@@ -54,6 +54,7 @@ KEY_VARIABLES = [
     "--c-error-color",
     "--c-header-background",
     "--c-header-border",
+    "--c-table-background",
     *HEADING_VARIABLES,
 ]
 APPROVED_VALUES = [
@@ -63,6 +64,7 @@ APPROVED_VALUES = [
     ("--pico-primary-hover", "#92400e", "#fbbf24"),
     ("--c-header-background", "#f6f5f3", "#1c1b19"),
     ("--c-header-border", "#dcd9d3", "#34312c"),
+    ("--c-table-background", "#faf9f7", "#1a1917"),
 ]
 CONTRAST_PAIRS = [
     ("--pico-color", "--pico-background-color"),
@@ -76,6 +78,9 @@ CONTRAST_PAIRS = [
     ("--pico-primary", "--pico-background-color"),
     ("--pico-primary", "--c-header-background"),
     ("--pico-color", "--c-header-background"),
+    ("--pico-color", "--c-table-background"),
+    ("--pico-muted-color", "--c-table-background"),
+    ("--pico-primary", "--c-table-background"),
 ]
 TRANSLUCENT_VARIABLES = ["--pico-secondary-focus", "--pico-text-selection-color"]
 EIGHT_DIGIT_HEX_PATTERN = re.compile(r"^#[0-9a-fA-F]{8}$")
@@ -247,4 +252,14 @@ def test_app_header_rule_paints_a_full_width_strip_with_palette_tokens():
     assert "background: var(--c-header-background)" in rule[1]
     assert "border-bottom: 1px solid var(--c-header-border)" in rule[1]
     assert "margin-bottom: var(--pico-spacing)" in rule[1]
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", rule[1])
+
+
+def test_ticket_table_cells_are_painted_with_the_table_token():
+    css = read_css()
+
+    rule = re.search(r"^\.c-ticket-table th,\s*\.c-ticket-table td\s*\{([^{}]*)\}", css, re.MULTILINE)
+
+    assert rule
+    assert "background-color: var(--c-table-background)" in rule[1]
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", rule[1])

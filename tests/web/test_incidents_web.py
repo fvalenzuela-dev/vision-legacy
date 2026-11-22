@@ -57,6 +57,8 @@ FILTER_LABELS = [
 ]
 INACTIVE_ACCOUNT = "acc-old"
 SUMMARY_CLASS = "c-ticket-summary"
+TABLE_CLASS = "c-ticket-table"
+TICKET_TABLE_TAG = f'<table class="{TABLE_CLASS}">'
 CSS_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/static/components.css"
 PANEL_PATTERN = re.compile(
     r'<div class="c-tabs__panel"[^>]*>(.*?)(?=<input type="radio"|</fieldset>)', re.DOTALL
@@ -137,7 +139,7 @@ def test_incidents_tables_have_no_empty_header(
     text = new_jira_client().get(INCIDENTS_PATH).text
 
     assert "<th></th>" not in text
-    assert len(parse_elements(text, "th")) == text.count("<table>") * EXPECTED_COLUMNS
+    assert len(parse_elements(text, "th")) == text.count(TICKET_TABLE_TAG) * EXPECTED_COLUMNS
 
 
 def test_register_time_link_text_was_removed():
@@ -612,6 +614,7 @@ def test_ticket_tables_scroll_sideways_and_give_the_summary_a_minimum_width(
     tables = parse_elements(response.text, "table")
     assert tables
     for table in tables:
+        assert has_class(table["attrs"], TABLE_CLASS)
         assert ("div", {"class": "overflow-auto"}) in [
             (tag, {"class": attrs.get("class")}) for tag, attrs in table["ancestors"]
         ]
@@ -774,7 +777,7 @@ def test_incidents_outside_panel_has_an_h2_per_group_and_no_old_heading(
 
     outside = "".join(panels_of(html)[-1:])
     assert "<h2>Zoe</h2>" in outside
-    assert "<table>" in outside
+    assert TICKET_TABLE_TAG in outside
     assert "<h3>" not in html
     assert OUTSIDE_HEADING not in html
 
@@ -1018,7 +1021,7 @@ LINKED_HEADING = "Enlazados"
 EMPTY_CELL = "—"
 SCRIPT_PAYLOAD = "<script>alert(7)</script>"
 ESCAPED_SCRIPT_PAYLOAD = "&lt;script&gt;alert(7)&lt;/script&gt;"
-TABLE_PATTERN = re.compile(r"<table>.*?</table>", re.DOTALL)
+TABLE_PATTERN = re.compile(r"<table class=\"c-ticket-table\">.*?</table>", re.DOTALL)
 LINKED_CELL_PATTERN = re.compile(r"<td[^>]*>((?:(?!</td>).)*?)</td>\s*</tr>", re.DOTALL)
 DETAILS_PATTERN = re.compile(r"<details.*?</details>", re.DOTALL)
 LIST_ITEM_PATTERN = re.compile(r"<li[^>]*>(.*?)</li>", re.DOTALL)
