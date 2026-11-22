@@ -646,53 +646,22 @@ INCIDENTS_MARKER = "/* Incidents"
 PALETTE_MARKER = "/* Palette"
 INCIDENT_SELECTORS = [
     ".c-ticket-summary",
-    ".c-comment-cell",
-    ".c-comment-excerpt",
-    ".c-comment-full",
-    ".c-comment-full-text",
     ".c-origin-cell .c-origin-list",
     ".c-origin-status-cell .c-origin-list",
-    ".c-links[open]",
-    ".c-links ul",
-    ".c-links summary",
-    ".c-comment-full summary",
     ".c-ticket-group+.c-ticket-group",
 ]
 INCIDENT_CLASSES = [
     "c-ticket-summary",
-    "c-comment-cell",
-    "c-comment-excerpt",
-    "c-comment-full",
-    "c-comment-full-text",
     "c-origin-list",
     "c-origin-status-cell",
-    "c-links",
     "c-ticket-group",
 ]
+REMOVED_INCIDENT_CLASSES = ["c-comment-", "c-links"]
 TABLE_CELL_PROPERTIES = ["padding", "border-bottom", "vertical-align", "background"]
 
 
 def test_ticket_summary_column_keeps_a_minimum_width_in_rem():
     assert "min-width:24rem" in one_rule(compiled_css(), ".c-ticket-summary")
-
-
-def test_comment_cell_limits_its_width_in_rem():
-    body = one_rule(compiled_css(), ".c-comment-cell")
-
-    assert "min-width:14rem" in body
-    assert "max-width:24rem" in body
-
-
-@pytest.mark.parametrize("selector", [".c-comment-excerpt", ".c-comment-full"])
-def test_comment_blocks_are_separated_from_what_is_above_in_rem(selector):
-    assert re.search(r"margin-top:[\d.]+rem", one_rule(compiled_css(), selector))
-
-
-def test_comment_full_text_keeps_line_breaks_and_leaves_room_above():
-    body = one_rule(compiled_css(), ".c-comment-full-text")
-
-    assert "white-space:pre-line" in body
-    assert re.search(r"margin-top:[\d.]+rem", body)
 
 
 @pytest.mark.parametrize(
@@ -713,28 +682,6 @@ def test_both_origin_lists_use_the_same_gap_so_lines_align():
     }
 
     assert len(gaps) == 1
-
-
-def test_open_links_keep_a_minimum_width_in_rem():
-    assert "min-width:20rem" in one_rule(compiled_css(), ".c-links[open]")
-
-
-def test_links_list_is_a_spaced_column():
-    body = one_rule(compiled_css(), ".c-links ul")
-
-    assert "flex-direction:column" in body
-    assert re.search(r"gap:[\d.]+rem", body)
-    assert re.search(r"margin-top:[\d.]+rem", body)
-
-
-@pytest.mark.parametrize("selector", [".c-links summary", ".c-comment-full summary"])
-def test_details_summaries_look_like_links_and_keep_the_global_focus(selector):
-    body = one_rule(compiled_css(), selector)
-
-    assert "color:var(--c-primary)" in body
-    assert "white-space:nowrap" in body
-    assert "outline:none" not in body
-    assert "outline:0" not in body
 
 
 def test_consecutive_ticket_groups_are_separated_by_one_and_a_half_rem():
@@ -772,3 +719,16 @@ def test_incidents_source_block_has_no_literal_breakpoint():
     block = source[source.index(INCIDENTS_MARKER) : source.index(PALETTE_MARKER)]
     assert "36rem" not in block
     assert ".c-ticket-summary" in block
+
+
+@pytest.mark.parametrize("name", REMOVED_INCIDENT_CLASSES)
+def test_compiled_css_has_no_rule_for_the_removed_comment_and_link_classes(name):
+    assert name not in compiled_css()
+
+
+@pytest.mark.parametrize("name", REMOVED_INCIDENT_CLASSES)
+def test_incidents_source_block_has_no_rule_for_the_removed_classes(name):
+    source = SOURCE_CSS.read_text(encoding="utf-8")
+
+    block = source[source.index(INCIDENTS_MARKER) : source.index(PALETTE_MARKER)]
+    assert name not in block
