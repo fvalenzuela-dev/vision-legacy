@@ -94,7 +94,7 @@ Tarea no oficial. El JSON (`/stats/summary.json`) no cambia.
 ## Etapas
 
 ### Etapa 1 — Quitar el filtro Persona
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** quitamos el `select` Persona del formulario de Estadísticas y el
@@ -303,3 +303,5 @@ dominio no cambian.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261122_estadisticas-sin-tablas-de-registros.md`
+- Tanda 1 (E1): base `76d5838` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte. Menores: PERSON_SELECT_ID declarado tras su uso en tests/web/test_stats_web.py.
