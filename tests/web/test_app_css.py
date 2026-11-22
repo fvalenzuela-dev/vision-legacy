@@ -47,7 +47,8 @@ DYNAMIC_CLASSES = [
     *[f"c-alert--{kind}" for kind in ALERT_KINDS],
     *[f"c-badge--{kind}" for kind in BADGE_KINDS],
 ]
-BUTTON_VARIANTS = ["primary", "secondary", "danger"]
+SOLID_BUTTON_VARIANTS = ["primary", "danger"]
+EVEN_FORMS = ("nth-child(2n)", "nth-child(even)")
 FOCUS_SELECTORS = [
     ".c-btn:focus-visible",
     ".c-segmented__option:has(:focus-visible)",
@@ -80,12 +81,85 @@ def test_every_form_class_is_defined_in_the_compiled_bundle():
     assert missing == []
 
 
-@pytest.mark.parametrize("variant", BUTTON_VARIANTS)
+@pytest.mark.parametrize("variant", SOLID_BUTTON_VARIANTS)
 def test_button_variant_uses_its_solid_and_foreground_tokens(variant):
     body = one_rule(compiled_css(), f".c-btn--{variant}")
 
     assert f"var(--c-{variant})" in body
     assert f"var(--c-{variant}-foreground)" in body
+
+
+def test_secondary_button_is_outlined_on_the_surface_and_darkens_its_border_on_hover():
+    css = compiled_css()
+    base = one_rule(css, ".c-btn--secondary")
+    hover = one_rule(css, ".c-btn--secondary:hover")
+
+    for token in ("surface", "text", "border"):
+        assert f"var(--c-{token})" in base
+    assert "var(--c-surface-alt)" in hover
+    assert "var(--c-muted)" in hover
+
+
+def test_button_card_and_badge_radii():
+    css = compiled_css()
+
+    assert "border-radius:.5rem" in one_rule(css, ".c-btn")
+    assert "border-radius:.625rem" in one_rule(css, ".c-card")
+    assert "border-radius:9999px" in one_rule(css, ".c-badge")
+
+
+def test_table_header_is_a_shaded_muted_uppercase_small_label():
+    body = one_rule(compiled_css(), ".c-table th")
+    size = re.search(r"font-size:([\d.]+)rem", body)
+
+    assert "var(--c-surface-alt)" in body
+    assert "var(--c-muted)" in body
+    assert "text-transform:uppercase" in body
+    assert size
+    assert float(size[1]) < 1
+
+
+def test_table_header_links_inherit_the_header_color_and_underline_on_hover():
+    css = compiled_css()
+
+    assert "color:inherit" in one_rule(css, ".c-table th a")
+    assert "text-decoration:underline" in one_rule(css, ".c-table th a:hover")
+
+
+def last_rule_index(css: str, selectors: tuple[str, ...], token: str) -> int:
+    """Return the offset of the last rule for any of ``selectors`` that uses ``token``."""
+    indexes = [
+        match.start()
+        for match in RULE_PATTERN.finditer(css)
+        if token in match[2]
+        and normalize_selector(match[1]) in {normalize_selector(item) for item in selectors}
+    ]
+    assert indexes, (selectors, token)
+    return indexes[-1]
+
+
+def test_even_rows_use_the_stripe_token_and_hover_comes_after_so_it_wins():
+    css = compiled_css()
+    even = tuple(f".c-table tbody tr:{form}" for form in EVEN_FORMS)
+
+    stripe_at = last_rule_index(css, even, "var(--c-table-stripe)")
+    hover_at = last_rule_index(css, (".c-table tbody tr:hover",), "var(--c-table-hover)")
+
+    assert hover_at > stripe_at
+
+
+def test_table_wrap_has_a_rounded_border_that_clips_its_corners():
+    body = one_rule(compiled_css(), ".c-table-wrap")
+
+    assert "border:1px solid var(--c-border)" in body
+    assert "border-radius:.625rem" in body
+
+
+@pytest.mark.parametrize("cell", ["td", "th"])
+def test_last_body_row_has_no_bottom_line(cell):
+    body = one_rule(compiled_css(), f".c-table tbody tr:last-child {cell}")
+
+    assert "border-bottom:0" in body
 
 
 def test_button_is_a_clickable_centered_flex_box_and_small_size_is_tighter():

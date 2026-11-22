@@ -37,8 +37,10 @@ DEFAULT_PALETTE_PATTERN = re.compile(
 )
 SHADOW_LAYER_PATTERN = re.compile(r"^0 (\d+)px (\d+)px (#[0-9a-fA-F]{8})$")
 MAX_SHADOW_OFFSET_PX = 2
-MAX_SHADOW_BLUR_PX = 6
+MAX_SHADOW_BLUR_PX = 8
 MAX_SHADOW_LAYERS = 3
+EXPECTED_LIGHT_LAYERS = 2
+EXPECTED_DARK_LAYERS = 1
 
 LIGHT = "light"
 DARK = "dark"
@@ -62,6 +64,8 @@ SURFACE_TOKENS = [
     "muted",
     "selected",
     "selected-foreground",
+    "table-stripe",
+    "table-hover",
 ]
 FOCUS_TOKEN = "focus"
 SHADOW_TOKEN = "shadow"
@@ -69,13 +73,47 @@ HEX_TOKENS = [*TYPE_TOKENS, *SURFACE_TOKENS, FOCUS_TOKEN]
 ALL_TOKENS = [*HEX_TOKENS, SHADOW_TOKEN]
 
 APPROVED_VALUES = [
+    ("background", "#fafaf9", "#121110"),
+    ("surface", "#ffffff", "#1c1a18"),
+    ("surface-alt", "#f5f5f4", "#262321"),
+    ("border", "#e7e5e4", "#33302c"),
+    ("text", "#1c1917", "#ece9e4"),
+    ("muted", "#57534e", "#a8a29e"),
     ("primary", "#b45309", "#f59e0b"),
-    ("background", "#ffffff", "#121212"),
-    ("text", "#1f1d1a", "#ece9e4"),
-    ("surface", "#faf9f7", "#1a1917"),
-    ("surface-alt", "#f6f5f3", "#1c1b19"),
-    ("border", "#dcd9d3", "#34312c"),
+    ("primary-foreground", "#ffffff", "#1c1917"),
+    ("primary-soft", "#fef3c7", "#3a2a12"),
+    ("primary-soft-foreground", "#92400e", "#fcd9a0"),
+    ("selected", "#fef3c7", "#3a2a12"),
+    ("selected-foreground", "#92400e", "#fcd9a0"),
+    ("secondary", "#57534e", "#a8a29e"),
+    ("secondary-foreground", "#ffffff", "#1c1917"),
+    ("secondary-soft", "#f5f5f4", "#292524"),
+    ("secondary-soft-foreground", "#1c1917", "#ece9e4"),
+    ("success", "#15803d", "#4ade80"),
+    ("success-foreground", "#ffffff", "#052e16"),
+    ("success-soft", "#dcfce7", "#14532d"),
+    ("success-soft-foreground", "#14532d", "#dcfce7"),
+    ("danger", "#b91c1c", "#f87171"),
+    ("danger-foreground", "#ffffff", "#1f0707"),
+    ("danger-soft", "#fee2e2", "#7f1d1d"),
+    ("danger-soft-foreground", "#7f1d1d", "#fee2e2"),
+    ("warning", "#a16207", "#facc15"),
+    ("warning-foreground", "#ffffff", "#422006"),
+    ("warning-soft", "#fef9c3", "#3f2e05"),
+    ("warning-soft-foreground", "#713f12", "#fef08a"),
+    ("info", "#1d4ed8", "#60a5fa"),
+    ("info-foreground", "#ffffff", "#172554"),
+    ("info-soft", "#dbeafe", "#1e3a8a"),
+    ("info-soft-foreground", "#1e3a8a", "#dbeafe"),
+    ("focus", "#b4530966", "#f59e0b66"),
+    ("table-stripe", "#fafaf9", "#211f1c"),
+    ("table-hover", "#fffbeb", "#2c2721"),
 ]
+APPROVED_SHADOWS = {
+    LIGHT: "0 1px 2px #1c19170f, 0 2px 8px #1c19170a",
+    DARK: "0 1px 2px #00000099",
+}
+TABLE_ROW_TOKENS = ("table-stripe", "table-hover")
 CONTRAST_PAIRS = [
     ("text", "background"),
     ("text", "surface"),
@@ -84,6 +122,9 @@ CONTRAST_PAIRS = [
     ("muted", "surface"),
     ("primary", "background"),
     ("primary", "surface-alt"),
+    ("primary", "surface"),
+    ("muted", "surface-alt"),
+    *[(foreground, row) for row in TABLE_ROW_TOKENS for foreground in ("text", "muted", "primary")],
     ("selected-foreground", "selected"),
     *[(f"{kind}-foreground", kind) for kind in TYPES],
     *[(f"{kind}-soft-foreground", f"{kind}-soft") for kind in TYPES],
@@ -195,6 +236,23 @@ def test_missing_token_is_detected_in_a_sample_css():
     assert ("media", "primary") not in missing
 
 
+def test_missing_table_hover_is_detected_in_one_context():
+    sample = (
+        f"{PALETTE_MARKER} */\n"
+        ":root:not([data-theme=dark]), [data-theme=light] { --c-table-hover: #fffbeb; }\n"
+        "@media (prefers-color-scheme: dark) {\n"
+        "  :root:not([data-theme]) { --c-table-stripe: #211f1c; }\n"
+        "}\n"
+        "[data-theme=dark] { --c-table-hover: #2c2721; }\n"
+    )
+
+    missing = missing_tokens(parse_blocks(sample))
+
+    assert ("media", "table-hover") in missing
+    assert ("light", "table-hover") not in missing
+    assert ("dark", "table-hover") not in missing
+
+
 def test_media_dark_and_data_theme_dark_declare_the_same_variables(blocks):
     assert blocks["media"]
     assert blocks["media"] == blocks["dark"]
@@ -204,6 +262,28 @@ def test_media_dark_and_data_theme_dark_declare_the_same_variables(blocks):
 def test_approved_values(blocks, token, light, dark):
     assert theme_value(blocks, LIGHT, token) == light
     assert theme_value(blocks, DARK, token) == dark
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_surface_stripe_hover_and_selected_are_four_distinct_colors(blocks, theme):
+    names = ("surface", *TABLE_ROW_TOKENS, "selected")
+
+    colors = {theme_value(blocks, theme, name) for name in names}
+
+    assert len(colors) == len(names)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_approved_shadow_values(blocks, theme):
+    assert theme_value(blocks, theme, SHADOW_TOKEN) == APPROVED_SHADOWS[theme]
+
+
+def test_light_shadow_has_two_layers_and_dark_has_one(blocks):
+    light = theme_value(blocks, LIGHT, SHADOW_TOKEN).split(",")
+    dark = theme_value(blocks, DARK, SHADOW_TOKEN).split(",")
+
+    assert len(light) == EXPECTED_LIGHT_LAYERS
+    assert len(dark) == EXPECTED_DARK_LAYERS
 
 
 @pytest.mark.parametrize("theme", THEMES)

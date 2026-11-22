@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from html_tree import has_class, parse_elements
 from radar_equipo.domain import catalog
 
 type ClientFactory = Callable[[], TestClient]
@@ -203,3 +204,20 @@ def test_person_name_with_script_is_rendered_escaped(new_client: ClientFactory, 
 
     assert ESCAPED_SCRIPT_NAME in page
     assert SCRIPT_NAME not in page
+
+
+def test_people_table_has_a_header_and_a_body_for_the_data_table_styles(
+    new_client: ClientFactory, session: Session
+):
+    catalog.create_person(session, "Ana Pérez")
+    html = new_client().get(SETTINGS_PATH).text
+
+    tables = [t for t in parse_elements(html, "table") if has_class(t["attrs"], "c-table")]
+    heads = [e for e in parse_elements(html, "thead") if e["parent"][0] == "table"]
+    bodies = [e for e in parse_elements(html, "tbody") if e["parent"][0] == "table"]
+    header_cells = [e for e in parse_elements(html, "th") if e["parent"][0] == "tr"]
+
+    assert len(tables) == 1
+    assert len(heads) == 1
+    assert len(bodies) == 1
+    assert header_cells
