@@ -5,7 +5,7 @@ from collections.abc import Callable
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from jira_fakes import FakeJira, issue_json
+from jira_fakes import FakeJira
 from radar_equipo.domain import catalog, records
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -18,26 +18,30 @@ NOW = dt.datetime(2026, 11, 20, 15, 0)
 PERIOD = {"period": "current_month"}
 ARTICLE_PATTERN = re.compile(r'<article class="c-card c-stat">(.*?)</article>', re.DOTALL)
 JIRA_SUMMARY_MARKER = 'aria-labelledby="stats-jira-summary-heading"'
-GRID_MARKUP = '<div class="c-card-grid">'
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 OLD_TOTALS_TEXT = "Registros: 3 · Minutos"
-TRUNCATED_NOTICE = "Puede haber más tickets"
+RESULTS_MARKER = 'id="stats-results"'
+TOOLBAR_MARKUP = 'class="c-stats-toolbar"'
+LABEL_PATTERN = re.compile(r'<p class="c-stat__label">(.*?)</p>', re.DOTALL)
+JIRA_CARD_LABELS = [
+    "Tickets resueltos",
+    "Historias finalizadas",
+    "Tickets desestimados",
+    "Tickets pendientes",
+]
+REMOVED_LABELS = ["Horas-persona", "Registros", "Personas con registros", "Tickets de Jira"]
 CARD_COUNT = 4
 JIRA_QUERIES_WITHOUT_HISTORY = 3  # the period range, the open snapshot and the resolved tickets
-JIRA_CARD = -1
-TEXT_OCCURRENCES = 3  # the card, the alert of the Jira summary and the tickets table
 
 
-def cards(response_text: str) -> list[str]:
-    """Return the inner HTML of every ``<article>`` before the Jira summary (the records grid)."""
-    return ARTICLE_PATTERN.findall(response_text.split(JIRA_SUMMARY_MARKER)[0])
+def results_html(response_text: str) -> str:
+    """Return the page markup from ``#stats-results`` on."""
+    return response_text.split(RESULTS_MARKER, 1)[1]
 
 
-def jira_card(response_text: str) -> str:
-    """Return the Jira card, after checking that the page shows all four cards."""
-    found = cards(response_text)
-    assert len(found) == CARD_COUNT
-    return found[JIRA_CARD]
+def stat_labels(response_text: str) -> list[str]:
+    """Return the label of every stat card of ``#stats-results``, in page order."""
+    return [label.strip() for label in LABEL_PATTERN.findall(results_html(response_text))]
 
 
 def add_record(session: Session, person_ids: list[int], duration_min: int) -> None:
@@ -62,110 +66,47 @@ def create_totals_case(session: Session) -> None:
     add_record(session, [ana], 15)
 
 
-def test_cards_show_the_totals_of_the_period_in_a_grid(
+def test_first_cards_are_the_jira_ones_in_order(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    assert stat_labels(response.text)[:CARD_COUNT] == JIRA_CARD_LABELS
+
+
+def test_jira_cards_are_the_first_content_after_the_toolbar(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
+
+    after_toolbar = results_html(response.text).split(TOOLBAR_MARKUP, 1)[1]
+    assert after_toolbar.index(JIRA_SUMMARY_MARKER) < after_toolbar.index("c-card-grid")
+    assert after_toolbar.index("c-card-grid") < after_toolbar.index("c-stat__label")
+    assert after_toolbar.split(JIRA_SUMMARY_MARKER, 1)[0].count("<article") == 0
+
+
+def test_records_cards_are_gone(new_jira_client: JiraClientFactory, session: Session):
+    create_totals_case(session)
+
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
+
+    labels = stat_labels(response.text)
+    assert not set(labels) & set(REMOVED_LABELS)
+    assert len(labels) == CARD_COUNT
+    assert "Personas con registros" not in response.text
+    assert "165 minutos-persona" not in response.text
+    assert "105 minutos de reloj" not in response.text
+
+
+def test_without_jira_the_summary_block_comes_first_after_the_toolbar(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_totals_case(session)
 
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
-    found = cards(response.text)
-    assert response.status_code == OK_STATUS
-    assert GRID_MARKUP in response.text
-    assert len(found) == CARD_COUNT
-    assert "Horas-persona" in found[0] and "2,8" in found[0]
-    assert "165 minutos-persona" in found[0]
-    assert "Registros" in found[1] and '<strong class="c-stat__value">3</strong>' in found[1]
-    assert "105 minutos de reloj" in found[1]
-    assert "Personas con registros" in found[2]
-    assert '<strong class="c-stat__value">3</strong>' in found[2]
-
-
-def test_cards_of_an_empty_period_show_zeros(new_jira_client: JiraClientFactory):
-    response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
-
-    found = cards(response.text)
-    assert len(found) == CARD_COUNT
-    assert '<strong class="c-stat__value">0,0</strong>' in found[0]
-    assert '<strong class="c-stat__value">0</strong>' in found[1]
-    assert '<strong class="c-stat__value">0</strong>' in found[2]
-
-
-def test_jira_card_shows_the_period_ticket_count_and_dates(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    fake_jira.search_body = {"issues": [issue_json(f"OPS-{n}") for n in range(4)]}
-
-    response = new_jira_client().get(STATS_PATH, params={**PERIOD, "jira_filter": "open"})
-
-    card = jira_card(response.text)
-    assert "Tickets de Jira" in card
-    assert '<strong class="c-stat__value">4</strong>' in card
-    assert "Del 2026-11-01 al 2026-11-30" in card
-    assert "Incidencias abiertas" not in card
-    assert TRUNCATED_NOTICE not in card
-
-
-def test_jira_card_shows_the_period_dates_without_a_filter_parameter(
-    new_jira_client: JiraClientFactory,
-):
-    response = new_jira_client().get(STATS_PATH, params=PERIOD)
-
-    card = jira_card(response.text)
-    assert "Del 2026-11-01 al 2026-11-30" in card
-
-
-def test_jira_card_without_jira_shows_the_reason_and_no_count(
-    new_jira_client: JiraClientFactory,
-):
-    response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
-
-    card = jira_card(response.text)
-    assert NOT_CONFIGURED_TEXT in card
-    assert "c-stat__value" not in card
-
-
-def test_jira_card_with_an_error_shows_the_text_of_the_table(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    fake_jira.search_status = BAD_REQUEST_STATUS
-    fake_jira.search_body = {"errorMessages": ["Field foo does not exist"]}
-
-    response = new_jira_client().get(STATS_PATH, params=PERIOD)
-
-    card = jira_card(response.text)
-    assert "La JQL no es válida: Field foo does not exist" in card
-    assert "c-stat__value" not in card
-    assert response.text.count("La JQL no es válida: Field foo does not exist") == TEXT_OCCURRENCES
-
-
-def test_jira_card_of_a_truncated_snapshot_shows_the_count_and_the_notice(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    fake_jira.search_pages = [
-        {"issues": [issue_json("OPS-1")], "nextPageToken": "same"},
-        {"issues": [issue_json("OPS-2")], "nextPageToken": "same"},
-    ]
-
-    response = new_jira_client().get(STATS_PATH, params=PERIOD)
-
-    card = jira_card(response.text)
-    assert '<strong class="c-stat__value">2</strong>' in card
-    assert TRUNCATED_NOTICE in card
-
-
-def test_jira_card_with_zero_tickets_shows_the_zero_and_no_error(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    fake_jira.search_body = {"issues": []}
-
-    response = new_jira_client().get(STATS_PATH, params=PERIOD)
-
-    card = jira_card(response.text)
-    assert '<strong class="c-stat__value">0</strong>' in card
-    assert NOT_CONFIGURED_TEXT not in card
-    assert "La JQL no es válida" not in card
-    assert TRUNCATED_NOTICE not in card
+    after_toolbar = results_html(response.text).split(TOOLBAR_MARKUP, 1)[1]
+    summary_start = after_toolbar.index(JIRA_SUMMARY_MARKER)
+    assert after_toolbar[:summary_start].count("c-stat") == 0
+    assert NOT_CONFIGURED_TEXT in after_toolbar[summary_start:].split("</section>", 1)[0]
+    assert not set(stat_labels(response.text)) & set(REMOVED_LABELS)
 
 
 def test_each_jira_query_runs_once_per_page_load(
@@ -177,7 +118,7 @@ def test_each_jira_query_runs_once_per_page_load(
     assert len(jqls) == len(set(jqls)) == JIRA_QUERIES_WITHOUT_HISTORY
 
 
-def test_htmx_request_with_person_shows_the_four_cards(
+def test_htmx_request_with_person_shows_the_jira_cards(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_totals_case(session)
@@ -188,7 +129,7 @@ def test_htmx_request_with_person_shows_the_four_cards(
     )
 
     assert response.status_code == OK_STATUS
-    assert len(cards(response.text)) == CARD_COUNT
+    assert stat_labels(response.text)[:CARD_COUNT] == JIRA_CARD_LABELS
 
 
 def test_invalid_period_page_has_no_cards(new_jira_client: JiraClientFactory):
