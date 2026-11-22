@@ -146,7 +146,7 @@ todos. Borramos `_pick_members`, el import de `optional_int` y `selected_person_
 - Documentación al día: `README.md` (Estadísticas) dice que solo se filtra por Período y que `person_id` se ignora; `AGENTS.md` (Interfaz → `stats.html`) describe el formulario sin Persona y sin `hx-select-oob`, y ya no menciona el selector de persona.
 
 ### Etapa 2 — Quitar Equipo por tipo, Solicitantes principales y Serie semanal
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** borramos de `stats.html` las tarjetas `stats-team-heading`,
@@ -305,3 +305,5 @@ dominio no cambian.
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261122_estadisticas-sin-tablas-de-registros.md`
 - Tanda 1 (E1): base `76d5838` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte. Menores: PERSON_SELECT_ID declarado tras su uso en tests/web/test_stats_web.py.
+- SHA base de la tanda 2: `04c1f15`
+- Tanda 2 (E2): base `04c1f15` · E2 APROBADA (reviewer 0.90, test-reviewer 0.92) · cobertura global 99.75 % · tiempos en el reporte. Cobertura baja temporal: format_percent/format_hours sin uso hasta E4. Menores: renombrar test_stats_page_shows_every_table_with_decimal_comma_percentages; línea en blanco sobrante en stats.html:183; ajustes de 9d1b6bc debieron ir en el 🔴.
