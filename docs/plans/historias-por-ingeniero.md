@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/historias-por-ingeniero` (ya creada, base `main` en `2060abd`)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -415,7 +415,7 @@ colores, `style=`, clases de componentes y el CSS enlazado.
   `README.md` sin cambios de documentación — sin efecto visible.
 
 ### Etapa 5 — Historias en el menú
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 **Depende de:** etapas 3 y 4.
 
@@ -495,3 +495,5 @@ Incidencias. `MENU_HISTORY = "Historias"`. `/history` queda marcado como activo 
 - Tanda 2 (etapa 3) · base `112cc94` · E3 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 99.82 % · menores: `Returns:` en `epic_cell`, `routes_history.py` mal ubicado en «Estructura» de AGENTS.md, `startOfMonth()`/`startOfYear()` sin distinguir en la prueba de filtros · `history.html` y `/history` ya entraron en las listas de `test_template_classes.py` (adelanto de E4) · tiempos en el reporte.
 - SHA base de la tanda 3: `51c32ea`.
 - Tanda 3 (etapa 4) · base `51c32ea` · E4 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99.82 % · menores de E3 corregidos en `6490f01`, `82e4633`, `8157693` · menores nuevos: el ícono `book` es un libro cerrado (el plan decía abierto), separadores mixtos en «Estructura» de AGENTS.md · tiempos en el reporte.
+- SHA base de la tanda 4: `49a0c61`.
+- Tanda 4 (etapa 5) · base `49a0c61` · E5 APROBADA (reviewer 0.93, test-reviewer 0.95) · cobertura global 99.82 % · menor de E3 corregido en `1218e08` · menor nuevo: la nota de Historias en el párrafo de `NavItem` de AGENTS.md se leería mejor como oración aparte · tiempos en el reporte.
