@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from html_tree import has_class
-from jira_fakes import NOW, FakeJira, issue_json
+from jira_fakes import NOW
 from radar_equipo.domain import catalog, records
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -23,15 +23,15 @@ PERIOD = {"period": "current_month"}
 LATER = NOW + dt.timedelta(minutes=10)
 SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
-SECTION_COUNT = 5
+SECTION_COUNT = 4
 SECTION_HEADINGS = {
     "stats-team-heading": "by_kind",
     "stats-members-heading": "by_member",
     "stats-requesters-heading": "requesters",
     "stats-weekly-heading": "weekly",
-    "stats-jira-heading": None,
 }
-JIRA_NOT_CONFIGURED_TEXT = "Jira no está configurado."
+REMOVED_JIRA_HEADING_ID = "stats-jira-heading"
+REMOVED_JIRA_HEADING_TEXT = "Tickets de Jira por persona"
 EXPORT_PATH = "/stats/export.csv"
 SUMMARY_PATH = "/stats/summary.json"
 NO_DATA_TEXT = "Sin datos en el período."
@@ -145,7 +145,7 @@ def results_of(html: str) -> Node:
 
 
 def record_sections(results: Node) -> list[Node]:
-    """Return the five cards of the records and Jira tickets tables, in page order."""
+    """Return the four cards of the records tables, in page order."""
     return [
         section
         for section in results.find_all("section", "c-card")
@@ -189,7 +189,7 @@ def test_filters_card_and_results_are_the_two_children_of_the_card_stack(
     assert len(main.find_all("div", "c-stats-results")) == 1
 
 
-def test_results_hold_toolbar_cards_and_five_sections_in_order(
+def test_results_hold_toolbar_cards_and_four_sections_in_order(
     new_jira_client: JiraClientFactory, team: dict[str, int]
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
@@ -228,10 +228,6 @@ def test_every_section_points_to_its_heading_and_csv_buttons_have_the_download_i
         sections, SECTION_HEADINGS.items(), strict=True
     ):
         assert section.find("h2").attrs["id"] == heading_id
-        if export_section is None:
-            assert section.find_all("a") == []
-            assert section.find_all("div", "c-card-header") == []
-            continue
         header = section.find("div", "c-card-header")
         assert header.children[0].tag == "h2"
         button = header.find("a")
@@ -292,38 +288,15 @@ def test_invalid_period_shows_the_danger_alert_inside_the_results_and_nothing_el
     assert 'class="error"' not in response.text
 
 
-def test_stale_snapshot_warnings_are_warning_alerts(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, team: dict[str, int]
+@pytest.mark.parametrize("configured", [True, False])
+def test_page_has_no_jira_tickets_per_person_card(
+    new_jira_client: JiraClientFactory, team: dict[str, int], configured: bool
 ):
-    fake_jira.search_body = {"issues": [issue_json("OPS-1")]}
-    assert new_jira_client(now=NOW).get(STATS_PATH, params=PERIOD).status_code == OK_STATUS
-    fake_jira.search_status = SERVICE_UNAVAILABLE
-    fake_jira.search_body = {}
+    response = new_jira_client(configured=configured).get(STATS_PATH, params=PERIOD)
 
-    response = new_jira_client(now=LATER).get(STATS_PATH, params=PERIOD)
-
-    jira_section = results_of(response.text).by_id("stats-jira-heading").parent
-    assert jira_section is not None
-    warnings = jira_section.find_all("p", "c-alert--warning")
-    assert warnings
-    for warning in warnings:
-        assert warning.classes() == ["c-alert", "c-alert--warning"]
-        assert warning.attrs["role"] == "alert"
-    assert 'class="error"' not in response.text
-
-
-def test_without_jira_the_summary_section_shows_the_reason_in_a_plain_paragraph(
-    new_jira_client: JiraClientFactory, team: dict[str, int]
-):
-    response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
-
-    results = results_of(response.text)
-    jira_section = results.by_id("stats-jira-heading").parent
-    assert jira_section is not None
-    paragraphs = jira_section.find_all("p")
-    assert [p.full_text() for p in paragraphs] == [JIRA_NOT_CONFIGURED_TEXT]
-    assert paragraphs[0].classes() == []
-    assert jira_section.find_all("table") == []
+    assert response.status_code == OK_STATUS
+    assert REMOVED_JIRA_HEADING_ID not in response.text
+    assert REMOVED_JIRA_HEADING_TEXT not in response.text
 
 
 def test_without_people_members_and_requesters_say_there_is_no_data_without_a_table(

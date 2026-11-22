@@ -32,7 +32,7 @@ JIRA_CARD_LABELS = [
 REMOVED_LABELS = ["Horas-persona", "Registros", "Personas con registros", "Tickets de Jira"]
 CARD_COUNT = 4
 STORY_CARD_COUNT = 5
-JIRA_QUERIES_WITHOUT_HISTORY = 3  # the period range, the open snapshot and the resolved tickets
+JIRA_QUERIES_WITHOUT_HISTORY = 2  # the open snapshot and the resolved tickets
 
 
 def results_html(response_text: str) -> str:
