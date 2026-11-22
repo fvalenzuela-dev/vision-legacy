@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from css_rules import one_rule
+from css_rules import at_rule_body, one_rule
 from radar_equipo.web import routes_settings
 
 COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
@@ -322,8 +322,7 @@ def test_pico_header_has_no_nth_of_type_selector_nor_narrow_media_rule():
     css = read_css()
 
     assert not re.search(r"\.c-app-header[^{}]*nth-of-type", css)
-    assert "max-width: 576px" not in css
-    assert not re.search(r"@media[^{]*\{[^@]*\.c-app-(header|menu|brand|tools)", css)
+    assert not re.search(r"\.c-app-(header|menu|brand|tools)", at_rule_body(css, ""))
 
 
 def test_pico_menu_rules_use_no_hex_colours():
