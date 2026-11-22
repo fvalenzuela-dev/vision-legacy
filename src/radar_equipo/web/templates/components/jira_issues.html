@@ -1,0 +1,40 @@
+{#- Shared pieces of the Jira issue tables (Incidents and Stories). Macros never read the page
+    context: texts come in through `ui` or other parameters. Output is always escaped. -#}
+{% import "components/forms.html" as forms %}
+
+{#- Key cell: a safe link to the issue. -#}
+{%- macro key_cell(ticket) -%}
+<td class="c-nowrap"><a href="{{ ticket.url }}" target="_blank" rel="noopener noreferrer">{{ ticket.issue_key }}</a></td>
+{%- endmacro -%}
+
+{#- Comment cell: unknown, "Last" badge plus author, or empty. -#}
+{%- macro comment_cell(ticket, ui) -%}
+<td class="c-nowrap">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.LAST_COMMENT_BADGE }}</strong> {% endif %}{{ ticket.last_comment.author_name or ui.COMMENT_UNKNOWN_AUTHOR_TEXT }}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
+{%- endmacro -%}
+
+{#- Results container content: error, not-configured text, warnings and tabs. The call block
+    receives the list of issues of a tab or outside group; it is only called when the list is not
+    empty, otherwise `empty_text` is drawn. -#}
+{%- macro results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, empty_text) -%}
+{% set rows = caller %}
+{% if error %}{{ forms.alert("danger", error) }}{% endif %}
+{% if not_configured %}
+<p>{{ not_configured_text }}</p>
+{% elif view %}
+{% for warning in view.warnings %}{{ forms.alert("warning", warning) }}{% endfor %}
+{% if has_data %}
+{% call(tab) forms.tabs(ui.INCIDENT_TABS_LEGEND, tabs_name, tab_items) %}
+{% if tab.kind == outside_kind %}
+{% for group in tab.groups %}
+<div class="c-ticket-group">
+  <h3>{{ group.name }}</h3>
+  {% if group.tickets %}{{ rows(group.tickets) }}{% else %}<p>{{ empty_text }}</p>{% endif %}
+</div>
+{% endfor %}
+{% else %}
+{% if tab.tickets %}{{ rows(tab.tickets) }}{% else %}<p>{{ empty_text }}</p>{% endif %}
+{% endif %}
+{% endcall %}
+{% endif %}
+{% endif %}
+{%- endmacro -%}

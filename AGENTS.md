@@ -25,7 +25,8 @@ src/radar_equipo/
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
-           `components/tables.html`, macro de tabla)
+           `components/tables.html`, macro de tabla;
+           `components/jira_issues.html`, macros de las tablas de Jira: celdas de clave y comentario y bloque de resultados con pestañas)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            stats_jira_view.py (resumen de Jira y Warroom de Estadísticas, ya formateados para la plantilla)
            names.py (nombres cortos de personas) · ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
@@ -274,6 +275,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   refresco (`POST /incidents/refresh` responde `404`): los datos se renuevan cuando vence
   `JIRA_CACHE_TTL_MIN`. Filtrar es `forms.button` `primary` con todo `actions()` dentro de `<noscript>`,
   como en Registros, así que con JavaScript la fila del selector no deja ningún hueco.
+- Las celdas de clave y de comentario de Incidencias y el bloque de resultados (error, no configurado, avisos, pestañas y grupos `outside`) salen de las macros de `components/jira_issues.html` (`key_cell`, `comment_cell`, `results`; no leen el contexto, los textos entran por parámetro, y `results` llama al bloque de la página solo con listas no vacías). `routes_incidents.issues_page_context` arma el contexto común (con `not_configured_text`) y `issues_status_code` el código de estado.
 - En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. Cada
   tabla se dibuja con la macro `tables.table` (`c-table-wrap` > `c-table`, sin `.overflow-auto`, sin
   `c-ticket-table` y sin `--c-table-background`), con los `th` en `scope="col"`; las celdas de resumen

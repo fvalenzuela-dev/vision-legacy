@@ -1,9 +1,9 @@
 {% extends "layout.html" %}
 {% import "components/forms.html" as forms %}
 {% import "components/tables.html" as tables %}
+{% import "components/jira_issues.html" as jira_issues %}
 {% block title %}{{ ui.INCIDENTS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% macro ticket_rows(tickets) %}
-{% if not tickets %}<p>{{ ui.NO_TICKETS_TEXT }}</p>{% else %}
 {% set headers = [
   ui.KEY_HEADING,
   {"text": ui.SUMMARY_HEADING, "class": "c-ticket-summary"},
@@ -17,7 +17,7 @@
 {% call tables.table(headers) %}
     {% for ticket in tickets %}
     <tr>
-      <td class="c-nowrap"><a href="{{ ticket.url }}" target="_blank" rel="noopener noreferrer">{{ ticket.issue_key }}</a></td>
+      {{ jira_issues.key_cell(ticket) }}
       <td class="c-ticket-summary">{{ ticket.summary }}</td>
       <td class="c-nowrap">{{ ticket.status }}</td>
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
@@ -32,11 +32,10 @@
         {% endfor %}
       </ul>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td class="c-nowrap">{% for link in ticket.links %}<a class="c-badge {{ link_badge_class(link) }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer" title="{{ link_status_text(link) }}" aria-label="{{ link_aria_label(link) }}">{{ link.issue_key }}</a>{% if not loop.last %} {% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endfor %}</td>
-      <td class="c-nowrap">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.LAST_COMMENT_BADGE }}</strong> {% endif %}{{ ticket.last_comment.author_name or ui.COMMENT_UNKNOWN_AUTHOR_TEXT }}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
+      {{ jira_issues.comment_cell(ticket, ui) }}
     </tr>
     {% endfor %}
 {% endcall %}
-{% endif %}
 {% endmacro %}
 {% block content %}
 <h1>{{ ui.INCIDENTS_TITLE }}</h1>
@@ -59,26 +58,9 @@
   <section class="c-card" aria-labelledby="incidents-tickets-heading">
     <h2 id="incidents-tickets-heading">{{ ui.JIRA_TICKETS_CARD_TITLE }}</h2>
     <div id="incident-results">
-    {% if error %}{{ forms.alert("danger", error) }}{% endif %}
-    {% if not_configured %}
-    <p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>
-    {% elif view %}
-    {% for warning in view.warnings %}{{ forms.alert("warning", warning) }}{% endfor %}
-    {% if has_data %}
-    {% call(tab) forms.tabs(ui.INCIDENT_TABS_LEGEND, tabs_name, tab_items) %}
-    {% if tab.kind == outside_kind %}
-    {% for group in tab.groups %}
-    <div class="c-ticket-group">
-      <h3>{{ group.name }}</h3>
-      {{ ticket_rows(group.tickets) }}
-    </div>
-    {% endfor %}
-    {% else %}
-    {{ ticket_rows(tab.tickets) }}
-    {% endif %}
+    {% call(tickets) jira_issues.results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, ui.NO_TICKETS_TEXT) %}
+    {{ ticket_rows(tickets) }}
     {% endcall %}
-    {% endif %}
-    {% endif %}
     </div>
   </section>
 </div>
