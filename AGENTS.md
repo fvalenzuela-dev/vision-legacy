@@ -184,11 +184,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Incidencias también tiene sus reglas en `styles/app.css` (`@layer components`, bloque "Incidents" antes de la
   Palette; solo `var(--c-*)` y `rem`, sin media queries; si hiciera falta un corte, `theme(--breakpoint-sm)`):
   `c-ticket-summary` (`min-width: 24rem`, el resumen no se comprime y la tabla se desplaza en `c-table-wrap`),
-  `c-comment-cell` (ancho entre `14rem` y `24rem`), `c-comment-excerpt` y `c-comment-full` (separados `.25rem`),
-  `c-comment-full-text` (`white-space: pre-line`), `c-origin-cell .c-origin-list` y `c-origin-status-cell .c-origin-list` (una columna, un origen por línea),
-  `c-links` (abierto, `min-width: 20rem`; su `ul` es una columna con `gap`), `summary` de `c-links` y
-  `c-comment-full` (color `primary`, sin `outline` propio: el foco es el global) y `c-ticket-group` (`1.5rem`
-  entre grupos consecutivos). Ninguna fija `padding`, `border-bottom`, `vertical-align` ni fondo, que son de
+  `c-origin-cell .c-origin-list` y `c-origin-status-cell .c-origin-list` (una columna, un origen por línea),
+  `c-ticket-group` (`1.5rem` entre grupos consecutivos). Ninguna fija `padding`, `border-bottom`, `vertical-align` ni fondo, que son de
   `.c-table th/td`; si hiciera falta, el selector debe ser `.c-table .c-…` para ganarles en especificidad.
   `tests/web/test_app_css.py` lo vigila.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
