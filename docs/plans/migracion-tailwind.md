@@ -152,7 +152,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - Documentación al día: `AGENTS.md` describe los tokens, dónde viven y qué prueba los vigila.
 
 ### Etapa 3 — Layout en Tailwind, menú, tema y convivencia
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** agregamos a `styles/app.css` la capa `base` (letra al 93.75 %, fondo y texto de los tokens, enlaces en `primary`, foco visible con `--c-focus`, títulos `h1 > h2 > h3`, `details`/`summary`) y los componentes del layout: `c-container`, `c-app-header` (grilla `1fr auto 1fr` desde `sm`, apilado debajo; enlace activo con `aria-current="page"` en `selected`, negrita y barra inferior de 2 px en `primary`; `hover` en `selected`) y `c-theme-toggle`. Aplicamos la decisión 6: `base.html` pone sus enlaces en `{% block styles %}` y creamos `layout.html`. Quitamos `secondary outline` del botón de tema (en Tailwind `outline` es una utilidad que dibujaría un borde) y dejamos en `components.css` lo mínimo para que con Pico se vea igual. `main` y `nav` pasan a `container c-container`. Ninguna página extiende `layout.html` todavía.
@@ -182,8 +182,8 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
   - `main` y el `nav` del menú llevan `container` y `c-container`; el `header` sigue sin `container`.
   - El botón de tema lleva `c-theme-toggle` y no lleva `secondary` ni `outline`; `aria-label`, `title`, `next` e ícono siguen iguales en los tres estados de `ThemeChoice`.
   - Compilado: `html` tiene `font-size:93.75%`; ninguna regla usa `font-size` en `px`.
-  - Compilado: `.c-app-header` usa `var(--color-surface-alt)` y `var(--color-border)`; la grilla `1fr auto 1fr` está dentro de la media query de 36rem.
-  - Compilado: el enlace `[aria-current=page]` del menú usa `var(--color-selected)`, `var(--color-selected-foreground)` y `var(--color-primary)`, y su `:focus-visible` mantiene la barra y suma el anillo de `var(--color-focus)`.
+  - Compilado: `.c-app-header` usa `var(--c-surface-alt)` y `var(--c-border)`; la grilla `1fr auto 1fr` está dentro de la media query de 36rem.
+  - Compilado: el enlace `[aria-current=page]` del menú usa `var(--c-selected)`, `var(--c-selected-foreground)` y `var(--c-primary)`, y su `:focus-visible` mantiene la barra y suma el anillo de `var(--c-focus)`.
 - Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
 
 **Cómo lo comprobamos:**
@@ -222,12 +222,12 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
   - `forms.button("Guardar")` → `<button type="submit" class="c-btn c-btn--primary">Guardar</button>`.
   - `variant="danger"`, `size="sm"`, `type="button"` → `class="c-btn c-btn--danger c-btn--sm"` y `type="button"`.
   - `attrs={"formaction": "/x", "formmethod": "post"}` salen como atributos; un texto o atributo con `<script>` sale escapado.
-  - Compilado: `.c-btn--primary` usa `var(--color-primary)` y `var(--color-primary-foreground)`; `--secondary` y `--danger`, sus tokens (parametrizada).
+  - Compilado: `.c-btn--primary` usa `var(--c-primary)` y `var(--c-primary-foreground)`; `--secondary` y `--danger`, sus tokens (parametrizada).
   - Compilado: `.c-segmented__option:has(:checked)` y `.c-chip:has(:checked)` existen y usan tokens; las entradas ocultas miden 1 px con `opacity:0` (no `display:none`).
-  - Compilado: `:focus-visible` en `c-segmented__option`, `c-chip` y `c-btn` dibuja contorno con `var(--color-focus)` o `var(--color-primary)`.
+  - Compilado: `:focus-visible` en `c-segmented__option`, `c-chip` y `c-btn` dibuja contorno con `var(--c-focus)` o `var(--c-primary)`.
   - Compilado: los inputs de `c-field`, `.c-segmented__option` y `.c-button-group>button` comparten `height:2.4rem`; etiqueta `.8667rem`, opción `.9333rem`, control `1rem`; ningún `font-size` en px.
   - Compilado: por debajo de 36rem `c-row--auto` y `c-row--split` van en una columna y `c-chips--3|4` en dos (mobile-first: las columnas anchas solo dentro de la media query `sm`).
-  - Compilado: ninguna regla de componentes usa colores que no sean `var(--color-*)` o `var(--c-*)`.
+  - Compilado: ninguna regla de componentes usa colores que no sean `var(--c-*)` o `var(--c-*)`.
 - Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
 
 **Cómo lo comprobamos:**
@@ -266,10 +266,10 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
   - `forms.alert("danger", "Falló")` → `<p class="c-alert c-alert--danger" role="alert">Falló</p>`; `warning` → `role="alert"`; `success` e `info` → `role="status"`.
   - Un texto con `<b>` sale escapado.
   - `forms.alert("otro", "x")` → no dibuja nada (borde).
-  - Compilado: cada `.c-alert--T` usa `var(--color-T-soft)`, `var(--color-T-soft-foreground)` y `var(--color-T)`; igual cada `.c-badge--T` (parametrizada por los cuatro tipos y `primary`).
+  - Compilado: cada `.c-alert--T` usa `var(--c-T-soft)`, `var(--c-T-soft-foreground)` y `var(--c-T)`; igual cada `.c-badge--T` (parametrizada por los cuatro tipos y `primary`).
   - Compilado: el panel de `c-tabs` está oculto por defecto y `.c-tabs__radio:checked+.c-tabs__tab+.c-tabs__panel` lo muestra; la pestaña marcada usa `selected`, `selected-foreground` y la barra en `primary`; `:focus-visible+.c-tabs__tab` dibuja contorno.
-  - Compilado: `.c-table-wrap` tiene `overflow-x:auto`; las celdas de `.c-table` usan `var(--color-border)`.
-  - Compilado: `.c-card` usa `var(--color-surface)`, `var(--color-border)` y `var(--c-shadow)`; `.c-card-grid` es una columna bajo 36rem y varias desde 36rem.
+  - Compilado: `.c-table-wrap` tiene `overflow-x:auto`; las celdas de `.c-table` usan `var(--c-border)`.
+  - Compilado: `.c-card` usa `var(--c-surface)`, `var(--c-border)` y `var(--c-shadow)`; `.c-card-grid` es una columna bajo 36rem y varias desde 36rem.
   - Las pruebas actuales de `forms.tabs` (ids, primer radio marcado, sin `items` no dibuja nada) siguen pasando sin cambios.
 - Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
 
@@ -479,7 +479,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
   - Refrescar → `c-btn c-btn--secondary`, `formmethod="post"`, `formaction` a `/incidents/refresh`, fuera de `#incident-results`; no aparece si Jira no está configurado.
   - Comentario no visto → `strong.c-badge.c-badge--primary` con "Nuevo"; visto → sin insignia.
   - Aviso de la vista → `c-alert--warning[role=alert]`; error → `c-alert--danger[role=alert]`.
-  - Compilado: `.c-ticket-table` usa `var(--color-surface)`; `.c-ticket-summary` tiene `min-width` en `rem`; `.c-comment-cell`, `min-width` y `max-width` en `rem`; `.c-comment-full-text`, `white-space:pre-line`; `.c-links summary:focus-visible` dibuja contorno.
+  - Compilado: `.c-ticket-table` usa `var(--c-surface)`; `.c-ticket-summary` tiene `min-width` en `rem`; `.c-comment-cell`, `min-width` y `max-width` en `rem`; `.c-comment-full-text`, `white-space:pre-line`; `.c-links summary:focus-visible` dibuja contorno.
   - Siguen pasando las pruebas de pestañas, enlaces `target="_blank"` con `rel`, `details` de enlazados y comentario, y orígenes.
   - Plantillas migradas sin colores crudos ni clases de Pico.
 - Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
@@ -604,3 +604,4 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - Reporte de telemetría: `<dir>/vision-legacy/20261122_migracion-tailwind.md`.
 - Tanda 1 (E1): base `bac155b` · E1 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % (`src`; `tools/build_css.py` 93 % medido aparte) · tiempos en el reporte. Menores anotados: `tools` fuera de `[tool.coverage.run] source`; `inputs_digest` incluye archivos ocultos (`.DS_Store`); `STAMP_PATTERN` repite `STAMP_PREFIX`; pruebas de orden/primera línea mejorables.
 - Tanda 2 (E2): base `82a6dd7` · E2 APROBADA (reviewer 0.88, test-reviewer 0.95) · cobertura global 99 % (con `tools`; `src` 100 %) · tiempos en el reporte. Incluye menores de E1 corregidos (cobertura de `tools`, archivos ocultos). Menores anotados: prueba del compilado débil hasta que haya utilidades de color; en oscuro las alertas deben usar la variante `soft` para verse como hoy; docstring de `is_tracked_candidate` sin `Args`/`Returns`.
+- Tanda 3 (E3): base `3091670` · E3 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.79 % · tiempos en el reporte. `.c-inline-form` se adelantó de E4 a E3 (lo necesita el botón de tema). El CSS propio usa `var(--c-*)` (con `@theme inline` no existen `--color-*` en ejecución): se reemplazó en el plan `var(--color-…)` por `var(--c-…)`. Menores: pruebas con varias aserciones en un cuerpo; `test_compiled_headings_shrink_from_h1_to_h3` depende del orden del compilado.
