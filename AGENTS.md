@@ -21,7 +21,7 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
-  web/     routes_*.py · csv_export.py · static/htmx.min.js · pico.min.css · components.css
+  web/     routes_*.py · csv_export.py · static/htmx.min.js · app.css
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
@@ -50,7 +50,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `.gitattributes` marca `static/app.css` como `-diff linguist-generated`: se revisa la fuente, no el
   minificado.
 - Los colores de Tailwind son tokens semánticos y viven solo en el bloque "Palette" al final de
-  `styles/app.css`, con los selectores de Pico (`:root:not([data-theme=dark]), [data-theme=light]`,
+  `styles/app.css`, con los selectores de tema (`:root:not([data-theme=dark]), [data-theme=light]`,
   la media query `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`);
   cada bloque declara `color-scheme`. Por cada tipo (`primary`, `secondary`, `success`, `danger`,
   `warning`, `info`) hay `--c-<tipo>`, `-foreground`, `-soft` y `-soft-foreground`; además
@@ -63,39 +63,14 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   cuatro contextos, los valores aprobados de todos los tokens, el contraste AA (4.5:1) de texto sobre fondo,
   sobre la franja y el hover de la tabla y de cada `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
 - `layout.html` es el único esqueleto de las páginas (menú, `main`, botón de tema) y enlaza solo
-  `app.css`: Pico y Tailwind no pueden convivir en una página (el preflight de Tailwind borra los
-  estilos de Pico y Pico, sin capa, les gana a las utilidades). Usa clases `c-*` y
-  `container c-container`.
+  `app.css`. Usa clases `c-*` y `container c-container`. `static/` solo contiene `htmx.min.js` y
+  `app.css`.
 - Densidad en Tailwind: la capa `base` de `styles/app.css` fija `html { font-size: 93.75% }`
   (porcentaje, nunca px, para respetar la letra del usuario) y todo el espaciado en `rem` queda
   compacto; los títulos cumplen `h1 > h2 > h3`, los enlaces usan `primary` y el foco visible usa
   `--c-focus`. El CSS de las clases de layout (`c-container`, `c-app-header`, `c-theme-toggle`) está
   en `@layer components` y solo usa tokens (`var(--c-*)`; con `@theme inline` las variables
   `--color-*` no existen en tiempo de ejecución, así que el CSS propio lee `--c-*`).
-- `web/static/pico.min.css` es Pico CSS 2.1.1 (MIT), copia exacta de `css/pico.min.css` del paquete
-  npm `@picocss/pico@2.1.1`, comprobada contra su `dist.integrity`. No se edita ni se reemplaza por
-  un CDN.
-- Para actualizarlo: cambiar el archivo, la versión en `README.md` y la prueba de versión en
-  `tests/web/test_layout_web.py`.
-- Los estilos propios viven en `web/static/components.css` (sin `<style>` en `layout.html`), se enlazan
-  después de Pico, sus clases nuevas llevan el prefijo `c-` y solo usan variables (el tema
-  claro/oscuro sigue al sistema).
-- La paleta "Grafito y ámbar" vive en el bloque "Palette" al final de `components.css`, con los
-  selectores de tema de Pico (`:root:not([data-theme=dark]), [data-theme=light]`, la media query
-  `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`). Es el único
-  lugar con colores fijos: hex de 6 u 8 dígitos y solo en variables `--pico-*` o `--c-*`. La sombra
-  de las tarjetas (`--pico-card-box-shadow`) es corta y graduada, con capas de hex de 8 dígitos. Ninguna
-  regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
-  cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`. La Palette incluye
-  `--c-primary-soft` y `--c-primary-soft-foreground` (los valores de Tailwind) para la píldora activa del menú.
-- `components.css` ya no lo carga ninguna página (se borra en la etapa 7 de `migrar-estadisticas`) y ya no define nada de
-  Incidencias: ni `c-ticket-*`, `c-comment-*`, `c-origin-list`, `c-links`, `c-badge` y `c-tabs*`, ni
-  `--c-table-background` en su Palette. Conserva `--c-selected-background` (chips y segmented). Lo que quedó sin
-  uso por migraciones anteriores (chips, segmented, `c-row-actions`, `.notice`…) sale al borrar Pico, en la etapa 7.
-- `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
-  la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
-  escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
-  la preferencia de letra del usuario; los títulos cumplen `h1 > h2 > h3`.
 - Las macros de formulario están en `web/templates/components/forms.html` y se importan con
   `{% import "components/forms.html" as forms %}`. No leen el contexto (los textos entran por
   parámetro, desde `ui_messages.py`), los atributos extra pasan por `attrs` con `|xmlattr` y está
@@ -194,38 +169,29 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada. Aspecto: el `legend` es
   un rótulo chico, atenuado y en mayúsculas en su propia fila; cada pestaña lleva una línea inferior
   (`--c-border`) que un `::after` del `fieldset` completa a todo el ancho, y el panel deja espacio
-  arriba para que la tabla no quede pegada. Sus reglas `c-tabs*` viven solo en `styles/app.css`
-  (`components.css` ya no las define: ninguna página de Pico dibuja pestañas).
+  arriba para que la tabla no quede pegada. Sus reglas `c-tabs*` viven en `styles/app.css`.
 - `layout.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
-  ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border`
-  del bloque "Palette" de `components.css`, en los cuatro contextos de tema.
+  ancho, línea inferior); `app.css` usa `--c-surface-alt` y `--c-border`.
 - El `nav` de la franja tiene tres `ul` con clase, en el orden del foco (marca, enlaces, tema):
   `c-app-brand` (logo y título), `c-app-menu` (enlaces) y `c-app-tools` (botón de tema). Desde `sm`
-  (36rem; 576px en Pico) es una sola fila, grilla `auto 1fr auto`: marca, enlaces con una línea
+  (36rem) es una sola fila, grilla `auto 1fr auto`: marca, enlaces con una línea
   vertical (`border-left: 1px solid` y `padding-left: 1rem`) y tema a la derecha. En móvil es una
   grilla `1fr auto`: marca y tema en la fila 1 y `c-app-menu` en la fila 2, a todo el ancho
-  (`grid-column: 1 / -1`), con `border-top: 1px solid` (`--c-border` en `app.css`,
-  `--c-header-border` en `components.css`) y sin línea vertical. Las posiciones salen de
+  (`grid-column: 1 / -1`), con `border-top: 1px solid` (`--c-border`) y sin línea vertical. Las posiciones salen de
   `grid-row`/`grid-column` explícitos en `.c-app-header .c-app-brand|menu|tools`, así que en móvil
   el tema se ve antes que los enlaces aunque el foco pase por ellos primero. Los enlaces son `inline-flex` con `white-space: nowrap`
   y la fila usa `flex-wrap: wrap`: en móvil se envuelven, sin desplazamiento de la página. No hay
-  `nth-of-type`; la única media query de la franja es la de `sm`; en Pico los `ul` del `nav` llevan
-  `margin: 0` y los `li` `padding: 0`, y el enlace `margin: 0`, para anular lo que Pico les pone;
+  `nth-of-type`; la única media query de la franja es la de `sm`;
   la regla de la fila es `.c-app-header .c-app-menu` (mayor especificidad que el reinicio de los
   `ul`) para que su `margin-top` y su `gap` (`.5rem`, igual en `app.css`) se apliquen. Los
   enlaces son píldoras (`border-radius: 9999px`) con texto neutro y sin subrayado; en `:hover`
-  muestran un fondo `--c-surface` (`app.css`) o `--c-menu-hover-background` (Pico), y el activo
+  muestran un fondo `--c-surface`, y el activo
   (`aria-current="page"`) usa `--c-primary-soft` / `--c-primary-soft-foreground`, `font-weight: 600`
-  y ninguna barra inferior; su regla va después de `:hover` para conservar el fondo. En Pico el
-  enlace redefine `--pico-color` y `--pico-background-color` (primario y transparente), así que el
-  `ul.c-app-menu` declara `--c-menu-color: var(--pico-color)` y
-  `--c-menu-hover-background: var(--pico-background-color)` y los enlaces los leen de ahí. El foco
-  es el global `:focus-visible` (`--c-focus`) en `app.css`, sin regla propia; en Pico, `box-shadow`
-  con `--pico-primary-focus`. El logo del título (`<strong class="c-app-title">`) es `inline-flex`
-  con `gap`, y su SVG mide `1.25em` y usa `--c-primary` (`app.css`) o `--pico-primary` (Pico).
-  `app.css` (layout de Tailwind) usa `--c-surface-alt` y `--c-border` en la franja. `nav` y `main` llevan
+  y ninguna barra inferior; su regla va después de `:hover` para conservar el fondo. El foco
+  es el global `:focus-visible` (`--c-focus`) en `app.css`, sin regla propia. El logo del título (`<strong class="c-app-title">`) es `inline-flex`
+  con `gap`, y su SVG mide `1.25em` y usa `--c-primary`. `nav` y `main` llevan
   `container c-container`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
@@ -241,8 +207,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   omite en `system` (el sistema decide). El botón del menú es un `<form method="post"
   action="/theme">` sin `hx-*` ni JavaScript; el ícono (SVG inline sin colores fijos) y su
   `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El botón lleva solo
-  `c-theme-toggle` (sin `secondary` ni `outline`: en Tailwind `outline` es una utilidad); con Pico,
-  `components.css` le da fondo transparente y borde con variables de Pico, y en `app.css` usa
+  `c-theme-toggle` (sin `secondary` ni `outline`: en Tailwind `outline` es una utilidad); `app.css` usa
   `--c-border`, `--c-muted` y `--c-selected`. El campo oculto `next` repite la
   URL de la página al renderizarla solo si responde a un `GET` (en otro método vale `/`), así que
   las pruebas que miran el texto de toda la página usan
@@ -261,7 +226,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
   `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `stats.html` y `stats_member.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
-  clases de Pico, `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
+  clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
 - `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
   (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período, Persona y Filtro de Jira y Filtrar como
