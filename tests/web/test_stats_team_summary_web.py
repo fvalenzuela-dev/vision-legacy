@@ -32,6 +32,8 @@ DAY_ID = "stats-resolved-day-heading"
 PERSON_ID = "stats-resolved-person-heading"
 WARROOM_ID = "stats-warroom-heading"
 SOURCE_ID = "stats-source"
+FINISHED_ID = "stats-stories-finished-heading"
+PROGRESS_ID = "stats-stories-progress-heading"
 ARTICLE_PATTERN = re.compile(r"<article class=\"c-card c-stat\">(.*?)</article>", re.DOTALL)
 ROW_PATTERN = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 CELL_PATTERN = re.compile(r"<t[hd][^>]*>(.*?)</t[hd]>", re.DOTALL)
@@ -45,6 +47,18 @@ PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 ot
 SOURCE_TEXT = (
     "Fuente: Jira · tickets e historias con fecha de resolución entre el 09/11 y el 15/11/2026"
 )
+EMPTY_CELL_TEXT = "—"
+STORY_URL = f"{JIRA_URL}/browse/HIST-1"
+PROGRESS_NOTE = "1 En desarrollo · 1 En QA · 1 otros"
+FINISHED_HEADERS = ["Clave", "Resumen", "Épica", "Asignado", "Finalizada"]
+PROGRESS_HEADERS = [
+    "Asignado",
+    "En desarrollo",
+    "En QA",
+    "Otros",
+    "Total en curso",
+    "Finalizadas (período)",
+]
 SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 DISMISSED_URL = f"{JIRA_URL}/browse/OPS-13"
@@ -487,3 +501,219 @@ def test_warroom_descriptions_are_escaped(new_jira_client: JiraClientFactory, se
 
     assert SCRIPT_NAME not in response.text
     assert ESCAPED_SCRIPT in section_of(response.text, WARROOM_ID)
+
+
+def epic(summary: str) -> dict[str, Any]:
+    """Return the ``parent`` field of an issue whose parent is an epic."""
+    return {"key": "EP-1", "fields": {"summary": summary, "issuetype": {"hierarchyLevel": 1}}}
+
+
+def story_replies(**overrides: dict[str, Any]) -> dict[str, Any]:
+    """Return the summary replies with finished and in-progress stories."""
+    replies = summary_replies(
+        **{
+            STORIES_RESOLVED: body(
+                issue_json(
+                    "HIST-1",
+                    summary="Pay online",
+                    status="Done",
+                    status_category="done",
+                    resolved=resolved_on(12),
+                    parent=epic("Payments"),
+                ),
+                issue_json(
+                    "HIST-2",
+                    ZOE_ACCOUNT,
+                    "Zoe",
+                    status="Done",
+                    status_category="done",
+                    resolved=resolved_on(10),
+                ),
+                issue_json(
+                    "HIST-3", status="Rechazado", status_category="done", resolved=resolved_on(11)
+                ),
+            ),
+            STORIES_OPEN: body(
+                issue_json("HIST-10", status="En Desarrollo", status_category="indeterminate"),
+                issue_json("HIST-11", status=" en qa ", status_category="indeterminate"),
+                issue_json(
+                    "HIST-12", ZOE_ACCOUNT, "Zoe", status="Review", status_category="indeterminate"
+                ),
+                issue_json("HIST-13", ZOE_ACCOUNT, "Zoe", status="To do", status_category="new"),
+            ),
+        }
+    )
+    replies.update(overrides)
+    return replies
+
+
+def test_finished_stories_table_has_a_row_per_story_with_link_epic_and_date(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = story_replies()
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, FINISHED_ID)
+    assert table_rows(section) == [
+        FINISHED_HEADERS,
+        ["HIST-1", "Pay online", "Payments", "Ana Pérez", "12/11"],
+        ["HIST-2", "Summary of HIST-2", EMPTY_CELL_TEXT, "Zoe", "10/11"],
+    ]
+    assert f'<a href="{STORY_URL}" target="_blank" rel="noopener noreferrer">HIST-1</a>' in section
+    assert "c-table-wrap" in section
+
+
+def test_an_epic_without_summary_shows_the_empty_cell_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{
+            STORIES_RESOLVED: body(
+                issue_json(
+                    "HIST-1",
+                    status="Done",
+                    status_category="done",
+                    resolved=resolved_on(12),
+                    parent=epic(""),
+                )
+            )
+        }
+    )
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    assert table_rows(section_of(response.text, FINISHED_ID))[1][2] == EMPTY_CELL_TEXT
+
+
+def test_without_finished_stories_the_card_says_there_is_no_data_and_draws_no_table(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(**{STORIES_RESOLVED: body()})
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, FINISHED_ID)
+    assert NO_DATA_TEXT in section
+    assert "<table" not in section
+
+
+def test_in_progress_stories_show_the_note_the_rows_and_the_total_row(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = story_replies()
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, PROGRESS_ID)
+    assert PROGRESS_NOTE in TAG_PATTERN.sub("", section)
+    assert table_rows(section) == [
+        PROGRESS_HEADERS,
+        ["Ana Pérez", "1", "1", "0", "2", "1"],
+        ["Zoe", "0", "0", "1", "1", "1"],
+        ["Total", "1", "1", "1", "3", "2"],
+    ]
+    assert '<th scope="row">Total</th>' in section
+    assert section.count('scope="row"') == 1
+    assert "c-table-wrap" in section
+
+
+def test_without_in_progress_stories_the_card_says_there_is_no_data(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(**{STORIES_OPEN: body(), STORIES_RESOLVED: body()})
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, PROGRESS_ID)
+    assert NO_DATA_TEXT in section
+    assert "<table" not in section
+
+
+def test_story_texts_are_escaped(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
+    fake_jira.search_by_jql = story_replies(
+        **{
+            STORIES_RESOLVED: body(
+                issue_json(
+                    "HIST-1",
+                    "acc-evil",
+                    SCRIPT_NAME,
+                    summary=SCRIPT_NAME,
+                    status="Done",
+                    status_category="done",
+                    resolved=resolved_on(12),
+                    parent=epic(SCRIPT_NAME),
+                )
+            ),
+            STORIES_OPEN: body(
+                issue_json(
+                    "HIST-10",
+                    "acc-evil",
+                    SCRIPT_NAME,
+                    status="En Desarrollo",
+                    status_category="indeterminate",
+                )
+            ),
+        }
+    )
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    assert SCRIPT_NAME not in response.text
+    assert table_rows(section_of(response.text, FINISHED_ID))[1][1:4] == [
+        SCRIPT_NAME,
+        SCRIPT_NAME,
+        SCRIPT_NAME,
+    ]
+    assert ESCAPED_SCRIPT in section_of(response.text, FINISHED_ID)
+    assert ESCAPED_SCRIPT in section_of(response.text, PROGRESS_ID)
+
+
+def test_failing_open_stories_show_the_alert_and_finished_stories_remain(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})}
+    )
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    progress = section_of(response.text, PROGRESS_ID)
+    assert 'class="c-alert c-alert--danger"' in progress
+    assert "<table" not in progress
+    assert table_rows(section_of(response.text, FINISHED_ID))[1][0] == "HIST-1"
+
+
+def test_without_history_jql_both_story_cards_say_so(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    response = new_jira_client(now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    for heading in (FINISHED_ID, PROGRESS_ID):
+        section = section_of(response.text, heading)
+        assert STORIES_NOT_CONFIGURED_TEXT in section
+        assert "<table" not in section
+
+
+def test_without_jira_the_story_cards_are_not_drawn(new_jira_client: JiraClientFactory):
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    assert FINISHED_ID not in response.text
+    assert PROGRESS_ID not in response.text
+
+
+def test_the_source_line_comes_after_the_story_cards(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    positions = [html.find(f'id="{item}"') for item in (WARROOM_ID, FINISHED_ID, PROGRESS_ID)]
+    positions.append(html.find(f'id="{SOURCE_ID}"'))
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
