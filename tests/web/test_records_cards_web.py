@@ -89,13 +89,13 @@ def test_htmx_partial_has_no_card(new_client: ClientFactory, session: Session):
     assert parse_elements(html, "table")
 
 
-def test_edit_link_is_a_small_secondary_button(new_client: ClientFactory, session: Session):
+def test_edit_link_is_a_small_info_soft_button(new_client: ClientFactory, session: Session):
     add_record(session)
 
     html = new_client().get(LIST_PATH).text
 
     link = next(a for a in parse_elements(html, "a") if a["attrs"]["href"].endswith("/edit"))
-    assert link["attrs"]["class"] == "c-btn c-btn--secondary c-btn--sm"
+    assert link["attrs"]["class"] == "c-btn c-btn--info-soft c-btn--sm"
 
 
 def test_export_link_is_a_small_secondary_button(new_client: ClientFactory):

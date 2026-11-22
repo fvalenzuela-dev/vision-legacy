@@ -46,6 +46,7 @@ DYNAMIC_CLASSES = [
     "c-btn--danger",
     "c-btn--success-soft",
     "c-btn--danger-soft",
+    "c-btn--info-soft",
     "c-cell-center",
     "c-btn--sm",
     *[f"c-alert--{kind}" for kind in ALERT_KINDS],
@@ -603,7 +604,7 @@ def test_nowrap_keeps_a_cell_on_one_line():
     assert "white-space:nowrap" in one_rule(compiled_css(), ".c-nowrap")
 
 
-@pytest.mark.parametrize("kind", ["success", "danger"])
+@pytest.mark.parametrize("kind", ["success", "danger", "info"])
 def test_soft_button_uses_the_soft_tokens_and_the_solid_border(kind):
     css = compiled_css()
     body = one_rule(css, f".c-btn--{kind}-soft")
@@ -620,7 +621,7 @@ def test_soft_buttons_share_one_minimum_width_in_rem():
     css = compiled_css()
     widths = {
         re.search(r"min-width:([\d.]+rem)", one_rule(css, f".c-btn--{kind}-soft")).group(1)
-        for kind in ("success", "danger")
+        for kind in ("success", "danger", "info")
     }
 
     assert len(widths) == 1

@@ -924,7 +924,6 @@ def test_delete_button_is_a_small_danger_soft_button_and_keeps_its_confirmation(
     )
     assert CONFIRM_TEXT in delete["attrs"]["onsubmit"]
     assert button["attrs"]["class"] == "c-btn c-btn--danger-soft c-btn--sm"
-    assert not has_class(button["attrs"], "c-btn--secondary")
 
 
 @pytest.mark.parametrize("headers", [{}, {"HX-Request": "true"}], ids=["full-page", "htmx-partial"])
