@@ -66,7 +66,7 @@ class ProgressRowView(NamedTuple):
     name: str
     development: str
     qa: str
-    other: str
+    blocked: str
     total: str
     finished: str
 
@@ -232,7 +232,7 @@ def _progress_row(row: StoryProgressRow) -> ProgressRowView:
         row.name,
         str(row.development),
         str(row.qa),
-        str(row.other),
+        str(row.blocked),
         str(row.total),
         _figure(row.finished),
     )
@@ -260,7 +260,9 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
         progress_problem=not_configured,
         progress_alert=_error_alert(issues.stories_open),
         progress_note=ui_messages.STORIES_PROGRESS_NOTE.format(
-            development=in_progress.development, qa=in_progress.qa, other=in_progress.other
+            development=in_progress.development,
+            qa=in_progress.qa,
+            blocked=in_progress.blocked,
         )
         if in_progress
         else None,

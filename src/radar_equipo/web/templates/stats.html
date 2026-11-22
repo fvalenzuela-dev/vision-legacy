@@ -138,14 +138,14 @@
     {% call story_card("stats-stories-progress-heading", ui.STORIES_IN_PROGRESS_HEADING, stories.progress_problem, stories.progress_alert) %}
       {% if stories.progress_rows %}
       <p class="c-stat__note">{{ stories.progress_note }}</p>
-      {% set progress_headers = [ui.ASSIGNEE_HEADING, ui.DEVELOPMENT_HEADING, ui.QA_HEADING, ui.OTHERS_TAB_LABEL, ui.IN_PROGRESS_TOTAL_HEADING, ui.FINISHED_IN_PERIOD_HEADING] %}
+      {% set progress_headers = [ui.ASSIGNEE_HEADING, ui.DEVELOPMENT_HEADING, ui.QA_HEADING, ui.BLOCKED_STORIES_HEADING, ui.TOTAL_HEADING, ui.FINISHED_IN_PERIOD_HEADING] %}
       {% call tables.table(progress_headers) %}
         {% for row in stories.progress_rows %}
         <tr>
           <td>{{ row.name }}</td>
           <td class="c-nowrap">{{ row.development }}</td>
           <td class="c-nowrap">{{ row.qa }}</td>
-          <td class="c-nowrap">{{ row.other }}</td>
+          <td class="c-nowrap">{{ row.blocked }}</td>
           <td class="c-nowrap">{{ row.total }}</td>
           <td class="c-nowrap">{{ row.finished }}</td>
         </tr>
@@ -155,7 +155,7 @@
           <th scope="row">{{ total.name }}</th>
           <td class="c-nowrap">{{ total.development }}</td>
           <td class="c-nowrap">{{ total.qa }}</td>
-          <td class="c-nowrap">{{ total.other }}</td>
+          <td class="c-nowrap">{{ total.blocked }}</td>
           <td class="c-nowrap">{{ total.total }}</td>
           <td class="c-nowrap">{{ total.finished }}</td>
         </tr>

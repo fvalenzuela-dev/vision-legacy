@@ -123,8 +123,8 @@ en estado "Por hacer" y sin persona asignada; es una foto del momento de la cons
 "Bloqueado" o "Bloqueada", de cualquier categoría). Sin `JIRA_JQL_HISTORY` las
 cinco lo dicen y no llevan cifra, con una sección caída solo las tarjetas que dependen de ella muestran "—", y sin Jira la
 fila no aparece. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
-asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y en otros estados, y su desglose por
-asignado con una fila **Total** y las finalizadas del período), antes de la línea **Fuente**. El selector de persona no filtra este resumen. Sin Jira
+asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y bloqueadas, y su desglose por
+asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; las de otros estados no se muestran), antes de la línea **Fuente**. El selector de persona no filtra este resumen. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona

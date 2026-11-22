@@ -179,8 +179,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `JIRA_JQL_HISTORY` las cinco van sin cifra y con `STORIES_NOT_CONFIGURED_TEXT`, una sección caída deja "—" solo en sus
   tarjetas y sin Jira no se dibuja), que comparte con la grilla del Resumen la macro `stat_card` de `stats.html`, y las
   tarjetas de historias (`stats-stories-finished-heading`: clave con enlace `browse_url`, resumen, épica o `EMPTY_CELL_TEXT`,
-  asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N otros" y el desglose por
-  asignado con la fila Total como `th scope="row"`, "Otros" siempre visible; cada una, con `tables.table`, muestra
+  asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N Bloqueadas" y el desglose por
+  asignado (Asignado · En desarrollo · En QA · Bloqueadas · Total · Finalizadas (período), sin "Otros") con la fila Total como
+  `th scope="row"`, cuya columna Bloqueadas coincide con la tarjeta Bloqueados; cada una, con `tables.table`, muestra
   `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`, una `forms.alert("danger")` si su sección falla y "Sin datos" si
   no hay filas) y, después de ellas, la línea `#stats-source` con las fechas y los desestimados como enlaces `browse_url` (`target="_blank"`, `rel="noopener noreferrer"`).
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
