@@ -374,12 +374,6 @@ def _page_number(raw: str) -> int:
     return page
 
 
-def optional_date(raw: str) -> dt.date | None:
-    """Return the ISO date in ``raw``, ``None`` if blank (``ValueError`` if invalid)."""
-    text = raw.strip()
-    return dt.date.fromisoformat(text) if text else None
-
-
 def get_filters(
     clock: ClockDep,
     period: FilterQuery = "",

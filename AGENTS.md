@@ -180,7 +180,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   fechas. `RecordFilters.query_string` escribe `period` y omite `all`, así que sin filtro la URL y el
   enlace del CSV quedan sin parámetros. El CSV se nombra con las fechas reales del período
   (`registros_inicio_fin.csv` con `all`). `date_from` y `date_to` en la URL de `/records` y del CSV
-  se ignoran (`200`, como período `all`); `optional_date` queda para Estadísticas.
+  se ignoran (`200`, como período `all`).
 - Incidencias también tiene sus reglas en `styles/app.css` (`@layer components`, bloque "Incidents" antes de la
   Palette; solo `var(--c-*)` y `rem`, sin media queries; si hiciera falta un corte, `theme(--breakpoint-sm)`):
   `c-ticket-summary` (`min-width: 24rem`, el resumen no se comprime y la tabla se desplaza en `c-table-wrap`),
