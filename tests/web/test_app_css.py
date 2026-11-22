@@ -28,6 +28,8 @@ FORMS_TEMPLATE = (
 CLASS_PATTERN = re.compile(r"\bc-[a-z]+(?:__[a-z]+)?(?:--?[a-z0-9]+)*")
 FIXED_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(|color-mix")
 FIXED_FONT_PIXELS_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
+ALERT_KINDS = ["success", "danger", "warning", "info"]
+BADGE_KINDS = [*ALERT_KINDS, "primary"]
 DYNAMIC_CLASSES = [
     "c-field--narrow",
     "c-field--date",
@@ -42,8 +44,9 @@ DYNAMIC_CLASSES = [
     "c-btn--secondary",
     "c-btn--danger",
     "c-btn--sm",
+    *[f"c-alert--{kind}" for kind in ALERT_KINDS],
+    *[f"c-badge--{kind}" for kind in BADGE_KINDS],
 ]
-DEFERRED_PREFIXES = ("c-tabs",)
 BUTTON_VARIANTS = ["primary", "secondary", "danger"]
 FOCUS_SELECTORS = [
     ".c-btn:focus-visible",
@@ -72,11 +75,7 @@ def used_classes(template: Path) -> set[str]:
 def test_every_form_class_is_defined_in_the_compiled_bundle():
     wanted = used_classes(FORMS_TEMPLATE) | set(DYNAMIC_CLASSES)
 
-    missing = sorted(
-        name
-        for name in wanted
-        if name not in defined_classes(compiled_css()) and not name.startswith(DEFERRED_PREFIXES)
-    )
+    missing = sorted(name for name in wanted if name not in defined_classes(compiled_css()))
 
     assert missing == []
 
@@ -325,3 +324,149 @@ def test_component_rules_use_no_fixed_colors():
 
 def test_status_bar_rule_is_gone_from_the_compiled_bundle():
     assert ".c-status-bar" not in compiled_css()
+
+
+@pytest.mark.parametrize("kind", ALERT_KINDS)
+def test_alert_kind_uses_its_soft_tokens_and_a_solid_left_border(kind):
+    body = one_rule(compiled_css(), f".c-alert--{kind}")
+
+    assert f"var(--c-{kind}-soft)" in body
+    assert f"var(--c-{kind}-soft-foreground)" in body
+    assert f"var(--c-{kind})" in body
+
+
+def test_alert_has_padding_rounded_corners_and_a_left_border():
+    body = one_rule(compiled_css(), ".c-alert")
+
+    assert "padding" in body
+    assert "border-radius" in body
+    assert "border-left-width" in body
+
+
+@pytest.mark.parametrize("kind", BADGE_KINDS)
+def test_badge_kind_uses_its_soft_tokens_and_its_solid_border(kind):
+    body = one_rule(compiled_css(), f".c-badge--{kind}")
+
+    assert f"var(--c-{kind}-soft)" in body
+    assert f"var(--c-{kind}-soft-foreground)" in body
+    assert f"var(--c-{kind})" in body
+
+
+def test_badge_is_a_small_inline_semibold_label():
+    body = one_rule(compiled_css(), ".c-badge")
+
+    assert "display:inline-block" in body
+    assert "font-weight:600" in body
+
+
+def test_tabs_panel_is_hidden_by_default_and_shown_for_the_checked_radio():
+    css = compiled_css()
+
+    assert "display:none" in one_rule(css, ".c-tabs__panel")
+    shown = one_rule(css, ".c-tabs__radio:checked+.c-tabs__tab+.c-tabs__panel")
+    assert "display:block" in shown
+
+
+def test_checked_tab_uses_selected_tokens_and_a_primary_bar():
+    body = one_rule(compiled_css(), ".c-tabs__radio:checked+.c-tabs__tab")
+
+    assert "var(--c-selected)" in body
+    assert "var(--c-selected-foreground)" in body
+    assert "inset 0 -2px 0 var(--c-primary)" in body
+    assert "font-weight:600" in body
+
+
+def test_tab_label_shows_a_focus_outline_when_its_radio_has_keyboard_focus():
+    body = one_rule(compiled_css(), ".c-tabs__radio:focus-visible+.c-tabs__tab")
+
+    assert "outline:2px solid" in body
+    assert "var(--c-primary)" in body or "var(--c-focus)" in body
+
+
+def test_tabs_bar_wraps_and_allows_shrinking():
+    css = compiled_css()
+
+    assert "wrap" in one_rule(css, ".c-tabs")
+    assert "min-width:0" in one_rule(css, ".c-tabs")
+    assert "min-width:0" in one_rule(css, ".c-tabs__panel")
+
+
+def test_tabs_legend_is_a_small_muted_uppercase_label_on_its_own_row():
+    body = one_rule(compiled_css(), ".c-tabs legend")
+
+    assert "font-size:.8rem" in body
+    assert "text-transform:uppercase" in body
+    assert "letter-spacing:" in body
+    assert "font-weight:600" in body
+    assert "var(--c-muted)" in body
+    assert "flex-basis:100%" in body
+    assert "margin-bottom:" in body
+
+
+def test_tab_has_a_bottom_line_and_rounded_top_corners():
+    body = one_rule(compiled_css(), ".c-tabs__tab")
+
+    assert "var(--c-border)" in body
+    assert "border-radius:.25rem .25rem 0 0" in body
+    assert "white-space:nowrap" in body
+    assert "cursor:pointer" in body
+
+
+def test_tabs_bar_line_fills_the_rest_of_the_row():
+    body = one_rule(compiled_css(), ".c-tabs:after")
+
+    assert 'content:""' in body
+    assert "flex:1" in body
+    assert "var(--c-border)" in body
+
+
+def test_tabs_panel_leaves_room_above_the_table_and_hides_the_radio_inputs():
+    css = compiled_css()
+
+    assert "padding-top:" in one_rule(css, ".c-tabs__panel")
+    radio = one_rule(css, ".c-tabs__radio")
+    assert "opacity:0" in radio
+    assert "display:none" not in radio
+
+
+def test_tabs_fieldset_keeps_a_gap_below():
+    assert "margin-bottom:" in one_rule(compiled_css(), ".c-tabs")
+
+
+def test_table_wrap_scrolls_horizontally_on_its_own():
+    assert "overflow-x:auto" in one_rule(compiled_css(), ".c-table-wrap")
+
+
+def test_table_cells_are_compact_with_a_bottom_line_and_bold_headers():
+    css = compiled_css()
+
+    for selector in (".c-table th", ".c-table td"):
+        body = one_rule(css, selector)
+        assert "var(--c-border)" in body
+        assert "padding" in body
+    assert "font-weight:600" in one_rule(css, ".c-table th")
+
+
+def test_table_collapses_borders_and_fills_its_wrapper():
+    body = one_rule(compiled_css(), ".c-table")
+
+    assert "border-collapse:collapse" in body
+    assert "width:100%" in body
+
+
+def test_card_uses_surface_border_and_shadow_tokens():
+    body = one_rule(compiled_css(), ".c-card")
+
+    assert "var(--c-surface)" in body
+    assert "var(--c-border)" in body
+    assert "var(--c-shadow)" in body
+
+
+def test_card_grid_is_one_column_below_sm_and_several_from_sm():
+    css = compiled_css()
+    mobile = one_rule(strip_at_rule(css, SM_MEDIA), ".c-card-grid")
+    desktop = one_rule(at_rule_body(css, SM_MEDIA), ".c-card-grid")
+
+    assert "display:grid" in mobile
+    assert "grid-template-columns:1fr" in mobile
+    assert "repeat(" in desktop

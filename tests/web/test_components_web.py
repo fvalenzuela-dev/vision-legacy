@@ -384,8 +384,6 @@ TAB_ITEMS = '[("a","Uno","p1"),("b","Dos","p2"),("c","Tres","p3")]'
 TABS_CALL = (
     '{% call(payload) forms.tabs("Responsable", "t", ITEMS) %}<i>{{ payload }}</i>{% endcall %}'
 )
-PANEL_SELECTOR = ".c-tabs__radio:checked + .c-tabs__tab + .c-tabs__panel"
-FOCUS_SELECTOR = ".c-tabs__radio:focus-visible + .c-tabs__tab"
 
 
 def render_tabs(items: str = TAB_ITEMS, legend: str = "Responsable") -> str:
@@ -498,39 +496,6 @@ def test_tabs_html_has_no_script_handlers_or_htmx():
     assert "hx-" not in html
 
 
-def test_tabs_stylesheet_defines_the_four_classes_outside_the_palette():
-    rules = COMPONENTS_CSS.read_text().split(PALETTE_MARKER, 1)[0]
-
-    for name in ("c-tabs", "c-tabs__radio", "c-tabs__tab", "c-tabs__panel"):
-        assert f".{name}" in rules
-
-
-def test_tabs_stylesheet_hides_panels_and_shows_the_selected_one_with_siblings():
-    assert "display: none" in css_body(".c-tabs__panel")
-    assert "display: block" in css_body(PANEL_SELECTOR)
-    assert ":has(" not in PANEL_SELECTOR
-
-
-def test_tabs_stylesheet_wraps_the_bar_and_allows_shrinking():
-    body = css_body(".c-tabs")
-
-    assert "flex-wrap: wrap" in body
-    assert "min-width: 0" in body
-    assert "min-width: 0" in css_body(".c-tabs__panel")
-
-
-def test_tabs_stylesheet_marks_the_selected_tab_with_selected_tokens():
-    body = css_body(".c-tabs__radio:checked + .c-tabs__tab")
-
-    assert "background: var(--c-selected-background)" in body
-    assert "color: var(--c-selected-color)" in body
-    assert "var(--pico-primary)" in body
-
-
-def test_tabs_stylesheet_shows_focus_on_the_label():
-    assert "outline: 2px solid var(--pico-primary)" in css_body(FOCUS_SELECTOR)
-
-
 def test_links_stylesheet_styles_the_summary_and_gives_the_open_cell_a_minimum_width():
     closed = css_body(".c-links")
     opened = css_body(".c-links[open]")
@@ -576,3 +541,27 @@ def test_button_escapes_text_and_attributes():
     assert "<script>" not in html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;</button>" in html
     assert tags_of(html, "button")[0]["data-x"] == QUOTE_PAYLOAD
+
+
+@pytest.mark.parametrize(
+    ("kind", "role"),
+    [("danger", "alert"), ("warning", "alert"), ("success", "status"), ("info", "status")],
+)
+def test_alert_is_a_paragraph_with_its_kind_class_and_role(kind, role):
+    html = render("{{ forms.alert(kind, 'Falló') }}", kind=kind)
+
+    assert html.strip() == f'<p class="c-alert c-alert--{kind}" role="{role}">Falló</p>'
+
+
+def test_alert_escapes_the_text():
+    html = render("{{ forms.alert('danger', payload) }}", payload=SCRIPT_PAYLOAD)
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;</p>" in html
+
+
+@pytest.mark.parametrize("kind", ["otro", "primary", "", "Danger"])
+def test_alert_with_an_unknown_kind_renders_nothing(kind):
+    html = render("{{ forms.alert(kind, 'x') }}", kind=kind)
+
+    assert html.strip() == ""
