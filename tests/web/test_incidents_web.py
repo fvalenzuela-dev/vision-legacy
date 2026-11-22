@@ -861,7 +861,7 @@ ORIGIN_STATUS_HEADING = "Estado origen"
 ORIGIN_STATUS_PATTERN = re.compile(
     r'<td[^>]*class="[^"]*\bc-origin-status-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
 )
-COMMENT_HEADING = "Último comentario"
+COMMENT_HEADING = "Comentario"
 ORIGIN_HEADING = "Origen"
 LINKED_HEADING = "Enlazados"
 EMPTY_CELL = "—"
@@ -1259,7 +1259,7 @@ def serve_comment(fake_jira: FakeJira, comment: dict | None) -> None:
 
 
 def comment_cells(html: str) -> list[str]:
-    """Return the inner HTML of the Último comentario cell of every row."""
+    """Return the inner HTML of the Comentario cell of every row."""
     return [cells[COMMENT_COLUMN] for cells in row_cells(html)]
 
 
