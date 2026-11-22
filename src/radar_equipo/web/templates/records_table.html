@@ -14,7 +14,7 @@
       <td>{{ row.description }}</td>
       <td class="c-cell-center">
         <div class="c-row-actions">
-          <a class="c-btn c-btn--secondary c-btn--sm" href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
+          <a class="c-btn c-btn--info-soft c-btn--sm" href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
           <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" class="c-inline-form"
                 onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
             {{ forms.button(ui.DELETE_BUTTON, variant="danger-soft", size="sm") }}

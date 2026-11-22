@@ -116,16 +116,16 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   mobile-first con el corte `sm` de 36rem, solo `var(--c-*)`): `c-form`, `c-field` (`--narrow`,
   `--date`), `c-row--auto|split|inline|toolbar`, `c-actions`, `c-row-actions`, `c-segmented`,
   `c-chips`/`c-chip`, `c-button-group` y `c-btn` (`c-btn--primary|secondary|danger|success-soft|`
-  `danger-soft` y `c-btn--sm`; las variantes `soft` usan `--c-<tipo>-soft`, `-soft-foreground` y
+  `danger-soft|info-soft` y `c-btn--sm`; las variantes `soft` usan `--c-<tipo>-soft`, `-soft-foreground` y
   borde `--c-<tipo>`, con el tipo sólido en `:hover`, y comparten `min-width: 7rem` para que Activar
-  y Desactivar midan igual; la grilla de personas usa `danger-soft` en Desactivar y `success-soft`
+  y Desactivar (y Editar y Eliminar en Registros) midan igual; la grilla de personas usa `danger-soft` en Desactivar y `success-soft`
   en Activar; `c-btn--secondary` es un botón con borde sobre `surface`, con `surface-alt` y borde
   `muted` en `:hover`). Los campos usan `border`, `surface-alt` y `focus` con altura común de
   2.4rem. Las pruebas de estos estilos leen el compilado con `tests/css_rules.py`
   (`tests/web/test_app_css.py`).
 - `forms.button(text, variant="primary", type="submit", size=none, attrs={})` dibuja
   `<button type=… class="c-btn c-btn--<variant>[ c-btn--sm]">`; `variant` (`primary`, `secondary`,
-  `danger`, `success-soft`, `danger-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
+  `danger`, `success-soft`, `danger-soft`, `info-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
   los atributos extra pasan por `attrs`.
 - `forms.alert(kind, text)` dibuja `<p class="c-alert c-alert--<kind>">`: `danger` y `warning` llevan
   `role="alert"`, `success` e `info` llevan `role="status"`, y un tipo distinto no dibuja nada. Cada tipo usa
@@ -153,8 +153,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no
   escribe `<table>` a mano. Configuración (grilla de personas) y Registros (`records_list.html`,
   `records_table.html`, sobre `layout.html`) ya la usan; en Registros, Eliminar es `c-btn
-  c-btn--danger-soft c-btn--sm` (conserva su `confirm`), y Editar y Exportar CSV son enlaces
-  `c-btn c-btn--secondary c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
+  c-btn--danger-soft c-btn--sm` (conserva su `confirm`), Editar es un enlace `c-btn c-btn--info-soft c-btn--sm` y Exportar CSV
+  un enlace `c-btn c-btn--secondary c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
   `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
   (`aria-labelledby` ↔ `h2`) dentro de `.c-card-stack`; `#records-table` va en la tarjeta del listado y el
   parcial `records_table.html` no trae tarjeta.

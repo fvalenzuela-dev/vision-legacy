@@ -232,7 +232,8 @@
   }
 
   .c-btn--success-soft,
-  .c-btn--danger-soft {
+  .c-btn--danger-soft,
+  .c-btn--info-soft {
     min-width: 7rem;
   }
 
@@ -251,6 +252,15 @@
 
   .c-btn--danger-soft:hover {
     @apply bg-danger text-danger-foreground;
+    opacity: 1;
+  }
+
+  .c-btn--info-soft {
+    @apply bg-info-soft text-info-soft-foreground border-info;
+  }
+
+  .c-btn--info-soft:hover {
+    @apply bg-info text-info-foreground;
     opacity: 1;
   }
 
