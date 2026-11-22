@@ -872,3 +872,61 @@ def test_unassigned_new_tickets_do_not_count_as_stories():
     issues = make_issues(tickets_open=section(issue("OPS-1", category="new")))
 
     assert week_summary(issues).unassigned_todo_stories == 0
+
+
+def development_of(*issues: JiraIssue) -> int:
+    summary = week_summary(make_issues(stories_open=section(*issues)))
+    assert summary.in_progress is not None
+    return summary.in_progress.development
+
+
+@pytest.mark.parametrize("status", ["En curso", " EN CURSO ", "En desarrollo"])
+def test_story_in_progress_status_counts_as_development(status):
+    assert development_of(issue("ST-1", status, category="indeterminate")) == 1
+
+
+def blocked_of(*issues: JiraIssue, tickets: tuple[JiraIssue, ...] = ()) -> int | None:
+    summary = week_summary(
+        make_issues(stories_open=section(*issues), tickets_open=section(*tickets))
+    )
+    return summary.blocked_stories
+
+
+@pytest.mark.parametrize("category", ["indeterminate", "new"])
+@pytest.mark.parametrize("status", ["Bloqueado", "Bloqueada", " BLOQUEADA "])
+def test_blocked_stories_count_in_any_category(status, category):
+    assert blocked_of(issue("ST-1", status, category=category)) == 1
+
+
+def test_other_statuses_are_not_blocked_stories():
+    assert blocked_of(issue("ST-1", "En curso", category="indeterminate")) == 0
+
+
+def test_blocked_tickets_are_not_blocked_stories():
+    assert blocked_of(tickets=(issue("OPS-1", "Bloqueado", category="indeterminate"),)) == 0
+
+
+def test_blocked_story_does_not_change_in_progress_buckets():
+    base = in_progress_issues()
+    extra = issue("ST-90", "Bloqueado", category="indeterminate")
+    mixed = make_issues(
+        stories_open=section(*base.stories_open.issues, extra),
+        stories_resolved=base.stories_resolved,
+    )
+
+    assert week_summary(mixed).in_progress == week_summary(base).in_progress
+
+
+def test_without_open_stories_blocked_count_is_zero():
+    assert blocked_of() == 0
+
+
+@pytest.mark.parametrize(
+    "open_stories",
+    [error_section("boom"), skipped_section(SummaryReason.NO_HISTORY_JQL)],
+    ids=["error", "no-history-jql"],
+)
+def test_unavailable_open_stories_have_no_blocked_count(open_stories):
+    summary = week_summary(make_issues(stories_open=open_stories))
+
+    assert summary.blocked_stories is None

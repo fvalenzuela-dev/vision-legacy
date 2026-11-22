@@ -716,7 +716,7 @@ def test_the_source_line_comes_after_the_story_cards(
 
 
 STORY_CARDS_ID = "stats-stories-cards"
-STORY_CARD_LABELS = ["Finalizados", "En QA", "En Desarrollo", "Pendientes"]
+STORY_CARD_LABELS = ["Finalizados", "En QA", "En Desarrollo", "Pendientes", "Bloqueados"]
 PENDING_NOTE_TEXT = "Por hacer y sin persona asignada."
 EXTRA_QA_STORY = issue_json("HIST-14", status="En QA", status_category="indeterminate")
 TOTAL_DEVELOPMENT_COLUMN = 1
@@ -743,19 +743,31 @@ def open_stories_with_unassigned() -> dict[str, Any]:
     return story_replies(**{STORIES_OPEN: body(*open_stories, *UNASSIGNED_TODO_STORIES)})
 
 
-def test_story_cards_show_the_four_figures_in_order(
+EXTRA_IN_PROGRESS_STORIES = (
+    issue_json("HIST-30", status="En curso", status_category="indeterminate"),
+    issue_json("HIST-31", status=" EN CURSO ", status_category="indeterminate"),
+    issue_json("HIST-32", status="En QA", status_category="indeterminate"),
+    issue_json("HIST-33", ZOE_ACCOUNT, "Zoe", status="Bloqueado", status_category="new"),
+)
+
+
+def test_story_cards_show_the_five_figures_in_order_and_all_different(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
-    fake_jira.search_by_jql = open_stories_with_unassigned()
+    open_stories = open_stories_with_unassigned()[STORIES_OPEN]["issues"]
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_OPEN: body(*open_stories, *EXTRA_IN_PROGRESS_STORIES)}
+    )
 
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
     assert response.status_code == OK_STATUS
     assert story_cards(response.text) == [
         "Finalizados|2",
-        "En QA|1",
-        "En Desarrollo|1",
+        "En QA|2",
+        "En Desarrollo|3",
         f"Pendientes|2|{PENDING_NOTE_TEXT}",
+        "Bloqueados|1",
     ]
     assert 'class="c-card-grid" id="stats-stories-cards"' in response.text
 
@@ -820,6 +832,7 @@ def test_story_cards_with_failing_open_stories_show_dashes_but_finished(
         f"En QA|{EMPTY_CELL_TEXT}",
         f"En Desarrollo|{EMPTY_CELL_TEXT}",
         f"Pendientes|{EMPTY_CELL_TEXT}|{PENDING_NOTE_TEXT}",
+        f"Bloqueados|{EMPTY_CELL_TEXT}",
     ]
 
 
@@ -837,6 +850,7 @@ def test_story_cards_with_failing_finished_stories_show_only_finished_as_a_dash(
         "En QA|1",
         "En Desarrollo|1",
         f"Pendientes|0|{PENDING_NOTE_TEXT}",
+        "Bloqueados|0",
     ]
 
 
@@ -860,4 +874,5 @@ def test_story_cards_without_open_stories_show_zeros(
         "En QA|0",
         "En Desarrollo|0",
         f"Pendientes|0|{PENDING_NOTE_TEXT}",
+        "Bloqueados|0",
     ]
