@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+{% import "components/icons.html" as icons %}
 {% set toggle = theme_toggle(request) %}
 <html lang="es"{% if toggle.data_theme %} data-theme="{{ toggle.data_theme }}"{% endif %}>
 <head>
@@ -17,11 +18,11 @@
   <header class="c-app-header">
     <nav class="container c-container">
       <ul>
-        <li><strong>{{ ui.APP_TITLE }}</strong></li>
+        <li><strong>{{ icons.icon(app_icon) }} {{ ui.APP_TITLE }}</strong></li>
       </ul>
       <ul>
         {% for item in menu_items %}
-        <li><a href="{{ item.path }}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        <li><a href="{{ item.path }}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ icons.icon(item.icon) }} {{ item.label }}</a></li>
         {% endfor %}
       </ul>
       <ul>

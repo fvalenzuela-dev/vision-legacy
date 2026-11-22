@@ -198,7 +198,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. Cada `NavItem` lleva `icon` (obligatorio: un nombre del
   conjunto de `icons.html`, como constante de módulo) y el logo sale de `APP_ICON`, que `install`
-  publica como global `app_icon`. El enlace activo (`aria-current="page"`) es el de mayor
+  publica como global `app_icon`. `base.html` importa `icons`: cada enlace dibuja su ícono antes del
+  texto y el título lleva el logo (`app_icon`); `base.html` está en `COLOR_CHECKED_TEMPLATES`. El enlace activo (`aria-current="page"`) es el de mayor
   prefijo de ruta por segmento completo.
 - El tema claro/oscuro sale de `theme_toggle(request)` (`web/routes_theme.py`), que `create_app`
   registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `base.html`
