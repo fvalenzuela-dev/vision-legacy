@@ -136,8 +136,8 @@ def build_period_summary(
 ) -> PeriodSummary:
     """Gather the statistics, records and Jira snapshot of a period.
 
-    The figures are those of ``compute_stats``; Jira is read through the incident service without
-    forcing a refresh, and with ``JiraFilter.RANGE`` it uses the dates of the period.
+    The figures are those of ``compute_stats``; Jira is read through the incident service (and its
+    cache), and with ``JiraFilter.RANGE`` it uses the dates of the period.
 
     Args:
         session: Database session.
