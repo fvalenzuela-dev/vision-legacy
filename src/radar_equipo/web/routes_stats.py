@@ -261,7 +261,7 @@ def _context(
     selected_person_id: int | None = None,
     error: str | None = None,
     jira_summary: stats_jira_view.JiraSummaryView | None = None,
-    warroom: stats_jira_view.Warroom | None = None,
+    warroom: stats_jira_view.KindRecords | None = None,
 ) -> dict[str, object]:
     """Build the template context of the stats page."""
     return {
@@ -338,7 +338,7 @@ def show_stats(
             report.date_to,
             settings.jira_base_url or "",
         ),
-        warroom=stats_jira_view.build_warroom(session, report),
+        warroom=stats_jira_view.build_kind_records(session, report, records.RecordKind.EMERGENCY),
     )
     return templates.TemplateResponse(request, STATS_TEMPLATE, context)
 

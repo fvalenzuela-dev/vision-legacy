@@ -22,6 +22,28 @@
   {% if card.footnote %}<p class="c-stat__note">{{ card.footnote }}</p>{% endif %}
 </article>
 {% endmacro %}
+{% macro kind_records_card(card) %}
+<section class="c-card" aria-labelledby="{{ card.heading_id }}">
+  <div class="c-card-header">
+    <h2 id="{{ card.heading_id }}">{{ card.heading }}</h2>
+    <strong class="c-stat__value">{{ card.total }}</strong>
+  </div>
+  {% if card.rows %}
+  {% set headers = [ui.NAME_COLUMN, ui.DATE_LABEL, ui.DURATION_HEADING, ui.DESCRIPTION_LABEL] %}
+  {% call tables.table(headers) %}
+    {% for row in card.rows %}
+    <tr>
+      <td>{{ row.people | join(', ') }}</td>
+      <td class="c-nowrap">{{ row.date }}</td>
+      <td class="c-nowrap">{{ row.duration }}</td>
+      <td>{{ row.description }}</td>
+    </tr>
+    {% endfor %}
+  {% endcall %}
+  {% if card.more %}<p class="c-stat__note">{{ card.more }}</p>{% endif %}
+  {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+</section>
+{% endmacro %}
 {% block content %}
 <h1>{{ ui.STATS_TITLE }}</h1>
 
@@ -149,26 +171,7 @@
 
     <section aria-labelledby="stats-unplanned-heading">
       <h2 id="stats-unplanned-heading">{{ ui.UNPLANNED_HEADING }}</h2>
-      <section class="c-card" aria-labelledby="stats-warroom-heading">
-        <div class="c-card-header">
-          <h2 id="stats-warroom-heading">{{ ui.WARROOM_HEADING }}</h2>
-          <strong class="c-stat__value">{{ warroom.total }}</strong>
-        </div>
-        {% if warroom.rows %}
-        {% set warroom_headers = [ui.NAME_COLUMN, ui.DATE_LABEL, ui.DURATION_HEADING, ui.DESCRIPTION_LABEL] %}
-        {% call tables.table(warroom_headers) %}
-          {% for row in warroom.rows %}
-          <tr>
-            <td>{{ row.people | join(', ') }}</td>
-            <td class="c-nowrap">{{ row.date }}</td>
-            <td class="c-nowrap">{{ row.duration }}</td>
-            <td>{{ row.description }}</td>
-          </tr>
-          {% endfor %}
-        {% endcall %}
-        {% if warroom.more %}<p class="c-stat__note">{{ warroom.more }}</p>{% endif %}
-        {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
-      </section>
+      {{ kind_records_card(warroom) }}
     </section>
 
     <section class="c-card" aria-labelledby="stats-team-heading">

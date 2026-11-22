@@ -29,7 +29,7 @@ src/radar_equipo/
            `history.html` (pantalla Historias, `/history`);
            `components/jira_issues.html`, macros de las tablas de Jira: celdas de clave y comentario y bloque de resultados con pestañas)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
-           stats_jira_view.py (resumen de Jira y Warroom de Estadísticas, ya formateados para la plantilla)
+           stats_jira_view.py (resumen de Jira y tarjetas por tipo de registro de Estadísticas, ya formateados para la plantilla)
            names.py (nombres cortos de personas) · ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
   web/styles/app.css          # Tailwind source (stamped build input)
   web/static/app.css          # compiled, minified, stamped CSS (committed)
@@ -185,7 +185,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`, una `forms.alert("danger")` si su sección falla y "Sin datos" si
   no hay filas), después de ellas
   `section[aria-labelledby=stats-unplanned-heading]` con un `h2` «Incidencias no planeadas» (`ui_messages.UNPLANNED_HEADING`, también sin Jira) y dentro la tarjeta Warroom
-  (`stats-warroom-heading`, tras Historias en curso: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records` con sus personas, de `people_names_by_record` como en Registros, con "y N más"; columnas Nombre (las personas) · Fecha · Duración · Descripción); es lo último del bloque de Jira: no hay línea de fuente ni enlaces de desestimados (la cifra vive en la tarjeta «Tickets desestimados»).
+  (`stats-warroom-heading`, tras Historias en curso; la arma `build_kind_records(session, report, EMERGENCY)` y la dibuja la macro `kind_records_card` de `stats.html`, que recibe un `KindRecords` con `heading_id`, `heading`, `total`, `rows` y `more`, con id y título de la constante `KIND_CARD_HEADINGS`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` registros del tipo de `list_records` con sus personas, de `people_names_by_record` como en Registros, con "y N más"; columnas Nombre (las personas) · Fecha · Duración · Descripción); es lo último del bloque de Jira: no hay línea de fuente ni enlaces de desestimados (la cifra vive en la tarjeta «Tickets desestimados»).
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
   `show_stats` pasa `jira_summary` y `warroom`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con
   `JIRA_JQL_HISTORY` y 2 sin historias (abiertos y resueltos); en ambos casos una menos si la de abiertos ya está en la caché de Incidencias. Estadísticas no consulta el rango de Jira: solo lo hace `/stats/summary.json`.

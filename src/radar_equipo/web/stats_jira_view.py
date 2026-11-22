@@ -1,4 +1,4 @@
-"""View models of the Jira summary and the Warroom of the stats screen.
+"""View models of the Jira summary and the per-kind record cards of the stats screen.
 
 The templates only draw what is built here: every figure comes from ``TeamSummary`` or from the
 statistics report, and every text is already formatted.
@@ -24,6 +24,17 @@ from radar_equipo.web import ui_messages
 ALERT_DANGER = "danger"
 ALERT_WARNING = "warning"
 WEEKLY_PERIOD = periods.RecordPeriod.CURRENT_YEAR
+KIND_CARD_HEADINGS = {
+    records.RecordKind.EMERGENCY: ("stats-warroom-heading", ui_messages.WARROOM_HEADING),
+    records.RecordKind.MEETING: (
+        "stats-meeting-heading",
+        ui_messages.KIND_LABELS[records.RecordKind.MEETING.value],
+    ),
+    records.RecordKind.UNOFFICIAL: (
+        "stats-unofficial-heading",
+        ui_messages.KIND_LABELS[records.RecordKind.UNOFFICIAL.value],
+    ),
+}
 
 
 class SummaryCard(NamedTuple):
@@ -91,8 +102,8 @@ class JiraSummaryView(NamedTuple):
     story_cards: list[SummaryCard]
 
 
-class WarroomRow(NamedTuple):
-    """An emergency record: date, duration, people names and description, already formatted."""
+class KindRecordsRow(NamedTuple):
+    """A record of one kind: date, duration, people names and description, already formatted."""
 
     date: str
     duration: str
@@ -100,11 +111,13 @@ class WarroomRow(NamedTuple):
     description: str
 
 
-class Warroom(NamedTuple):
-    """The emergencies of the period: their count, the first ones and how many are not listed."""
+class KindRecords(NamedTuple):
+    """The records of one kind in the period: heading, count, first rows and the unlisted rest."""
 
+    heading_id: str
+    heading: str
     total: int
-    rows: list[WarroomRow]
+    rows: list[KindRecordsRow]
     more: str | None
 
 
@@ -311,29 +324,27 @@ def build_jira_summary(
     )
 
 
-def build_warroom(session: Session, report: stats.StatsReport) -> Warroom:
-    """Build the emergencies card: the count of the report and the newest records of the period.
+def build_kind_records(
+    session: Session, report: stats.StatsReport, kind: records.RecordKind
+) -> KindRecords:
+    """Build the card of one record kind: the report count and the newest records of the period.
 
     Args:
         session: Database session.
-        report: Statistics of the period; its count of emergencies is the figure shown.
+        report: Statistics of the period; its count for ``kind`` is the figure shown.
+        kind: Kind of record of the card.
 
     Returns:
-        The count, up to one page of emergencies and, if there are more, the "y N más" text.
+        The heading, the count, up to one page of records and, if there are more, the "y N más"
+        text.
     """
-    count = next(
-        (item.count for item in report.team.by_kind if item.kind is records.RecordKind.EMERGENCY),
-        0,
-    )
+    count = next((item.count for item in report.team.by_kind if item.kind is kind), 0)
     found = records.list_records(
-        session,
-        date_from=report.date_from,
-        date_to=report.date_to,
-        kind=records.RecordKind.EMERGENCY,
+        session, date_from=report.date_from, date_to=report.date_to, kind=kind
     )
     people = records.people_names_by_record(session, [record.id for record in found])
     rows = [
-        WarroomRow(
+        KindRecordsRow(
             record.date.strftime(ui_messages.LONG_DATE_FORMAT),
             ui_messages.DURATION_FORMAT.format(minutes=record.duration_min),
             people[record.id],
@@ -342,5 +353,6 @@ def build_warroom(session: Session, report: stats.StatsReport) -> Warroom:
         for record in found
     ]
     remaining = count - len(rows)
-    more = ui_messages.WARROOM_MORE_TEXT.format(count=remaining) if remaining > 0 else None
-    return Warroom(count, rows, more)
+    more = ui_messages.KIND_RECORDS_MORE_TEXT.format(count=remaining) if remaining > 0 else None
+    heading_id, heading = KIND_CARD_HEADINGS[kind]
+    return KindRecords(heading_id, heading, count, rows, more)
