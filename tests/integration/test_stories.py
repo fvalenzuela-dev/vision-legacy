@@ -278,7 +278,7 @@ def test_the_payload_version_stays_at_six_in_the_stored_snapshot(session: Sessio
     assert incidents.PAYLOAD_VERSION == EXPECTED_PAYLOAD_VERSION
     assert json.loads(row.issues_json or "")["version"] == EXPECTED_PAYLOAD_VERSION
     assert story_keys(make_service(session, FakeJira()).get_stories(OPEN, None, None)) == [
-        "DEV-1",
-        "DEV-2",
-        "DEV-3",
+        "OPS-1",
+        "OPS-2",
+        "OPS-3",
     ]

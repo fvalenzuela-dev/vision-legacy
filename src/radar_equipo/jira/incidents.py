@@ -147,6 +147,13 @@ class OutsideAssignee(BaseModel):
     tickets: list[IncidentTicket]
 
 
+class SummaryReason(StrEnum):
+    """Why a summary section was not queried."""
+
+    NO_JIRA = "no_jira"
+    NO_HISTORY_JQL = "no_history_jql"
+
+
 class IncidentsView(BaseModel):
     """Result of an incidents query, ready for the screen."""
 
@@ -161,13 +168,7 @@ class IncidentsView(BaseModel):
     unassigned: list[IncidentTicket] = []
     people: list[PersonIncidents] = []
     outside: list[OutsideAssignee] = []
-
-
-class SummaryReason(StrEnum):
-    """Why a summary section was not queried."""
-
-    NO_JIRA = "no_jira"
-    NO_HISTORY_JQL = "no_history_jql"
+    reason: SummaryReason | None = None
 
 
 class SummarySection(BaseModel):
@@ -409,9 +410,50 @@ class IncidentService:
             InvalidDateFieldError: If the configured date field is not allowed.
             InvalidPeriodError: If a range is missing a date, is reversed or too long.
         """
-        base_jql = self._settings.jira_jql
-        if self._client is None or base_jql is None:
-            return IncidentsView(status=IncidentsStatus.NOT_CONFIGURED)
+        return self._get_view(self._settings.jira_jql, jira_filter, date_from, date_to)
+
+    def get_stories(
+        self,
+        jira_filter: JiraFilter,
+        date_from: dt.date | None,
+        date_to: dt.date | None,
+    ) -> IncidentsView:
+        """Return the stories of a filter, from the cache or from Jira.
+
+        Works like ``get_incidents`` but on ``JIRA_JQL_HISTORY``: same filters, cache and TTL. With
+        ``open`` it shares its snapshot with the open stories of the period summary. Without
+        ``JIRA_JQL_HISTORY`` Jira is not called at all.
+
+        Args:
+            jira_filter: Selected filter.
+            date_from: First day of the range (only for ``JiraFilter.RANGE``).
+            date_to: Last day of the range (only for ``JiraFilter.RANGE``).
+
+        Returns:
+            The view; ``status`` and ``reason`` tell why nothing was queried, if so.
+
+        Raises:
+            InvalidDateFieldError: If the configured date field is not allowed.
+            InvalidPeriodError: If a range is missing a date, is reversed or too long.
+        """
+        return self._get_view(self._settings.jira_jql_history, jira_filter, date_from, date_to)
+
+    def _get_view(
+        self,
+        base_jql: str | None,
+        jira_filter: JiraFilter,
+        date_from: dt.date | None,
+        date_to: dt.date | None,
+    ) -> IncidentsView:
+        """Build the view of one base JQL through the cache, serving stale data if Jira fails."""
+        if self._client is None or self._settings.jira_jql is None:
+            return IncidentsView(
+                status=IncidentsStatus.NOT_CONFIGURED, reason=SummaryReason.NO_JIRA
+            )
+        if base_jql is None:
+            return IncidentsView(
+                status=IncidentsStatus.NOT_CONFIGURED, reason=SummaryReason.NO_HISTORY_JQL
+            )
         date_field = self._settings.jira_date_field
         clause = build_filter_clause(jira_filter, date_field, date_from, date_to)
         final_jql = build_final_jql(base_jql, clause, date_field)
