@@ -64,7 +64,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
   `<name>-<key>`, con claves seguras (constantes o enteros), y la barra de etiquetas se envuelve en
-  varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada.
+  varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada. Aspecto: el `legend` es
+  un rótulo chico, atenuado y en mayúsculas en su propia fila; cada pestaña lleva una línea inferior
+  (`--pico-muted-border-color`) que un `::after` del `fieldset` completa a todo el ancho, y el panel
+  deja espacio arriba para que la tabla no quede pegada.
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
@@ -96,8 +99,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   El filtro (`field`, `id="status-filter"`) y los campos ocultos de cada fila salen de `field` y
   `hidden_fields` de `components/forms.html`; los formularios de fila llevan `c-inline-form` y
   Sincronizar va dentro de `actions()`.
-- En Incidencias no hay barra de estado ni texto "Actualizado"; `.c-status-bar` queda en
-  `components.css` sin uso en las plantillas. El botón Refrescar (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
+- En Incidencias no hay barra de estado ni texto "Actualizado". El botón Refrescar
+  (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
   de `#incident-results`, con `formmethod="post"` y `formaction` a `/incidents/refresh`: envía el
   `filter` elegido en el selector y, como el formulario solo escucha `change`, htmx no lo intercepta
   (`POST` nativo). Se muestra siempre que Jira esté configurado (`not_configured` falso); no
