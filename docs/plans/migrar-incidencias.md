@@ -135,7 +135,7 @@ Todas las etapas las respetan. Por eso las etapas 1 y 2, que las aplican en arch
 ## Etapas
 
 ### Etapa 1 — Ícono `refresh` en el conjunto cerrado
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos `refresh` (dos flechas en círculo) a la tupla de nombres y una rama en `components/icons.html`, con el mismo formato que los demás: `stroke="currentColor"`, `fill="none"`, al menos un `<path>`, sin colores fijos. Ninguna pantalla lo usa todavía; lo usa Refrescar en la etapa 3.
@@ -173,7 +173,7 @@ Todas las etapas las respetan. Por eso las etapas 1 y 2, que las aplican en arch
 - Documentación al día: `AGENTS.md` lista `refresh` en el conjunto cerrado de `icons.html`.
 
 ### Etapa 2 — Componentes de Incidencias en `app.css`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos a `styles/app.css` el bloque "Incidents" de la decisión 8 y recompilamos. Ninguna página lo usa todavía, así que nada cambia en pantalla. Las pruebas leen el compilado con `tests/css_rules.py`. Las pruebas viejas sobre `components.css` siguen intactas: esas reglas se borran en la etapa 4.
@@ -421,3 +421,4 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Tanda 1 (E1, E2) · base `039b029` · E1: reviewer APROBADA (0.93), test-reviewer APROBADA (0.95) · E2: reviewer APROBADA (0.93), test-reviewer APROBADA (0.93); 8 guardas `test_incident_classes_are_not_inside_a_media_query` pasan en rojo como caracterización (verificadas por mutación) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
