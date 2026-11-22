@@ -118,6 +118,7 @@ def _render_form(
         "impact_control": _impact_control(form.impact),
         "form_title": ui_messages.RECORD_EDIT_TITLE if editing else ui_messages.RECORD_FORM_TITLE,
         "form_action": f"{RECORDS_PATH}/{record_id}" if editing else RECORDS_PATH,
+        "delete_action": f"{RECORDS_PATH}/{record_id}/delete" if editing else None,
         "people_options": [(person.id, person.name) for person in people],
         "errors": errors or [],
         "notice": notice,

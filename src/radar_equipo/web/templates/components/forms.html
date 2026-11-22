@@ -77,7 +77,7 @@
 {%- macro button_group(label, items, target) -%}
 <div role="group" class="c-button-group" aria-label="{{ label }}">
 {% for item_value, item_text in items -%}
-<button type="button" class="secondary outline" data-target="{{ target }}" data-value="{{ item_value }}" onclick="this.form.elements[this.dataset.target].value = this.dataset.value">{{ item_text }}</button>
+<button type="button" class="c-btn c-btn--secondary" data-target="{{ target }}" data-value="{{ item_value }}" onclick="this.form.elements[this.dataset.target].value = this.dataset.value">{{ item_text }}</button>
 {% endfor -%}
 </div>
 {%- endmacro -%}
