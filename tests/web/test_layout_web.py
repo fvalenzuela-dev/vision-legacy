@@ -16,6 +16,8 @@ COMPONENTS_LINK = '<link rel="stylesheet" href="/static/components.css">'
 APP_LINK = '<link rel="stylesheet" href="/static/app.css">'
 MAIN_CONTAINER = '<main class="container c-container">'
 COMPILED_CSS = Path(routes_settings.__file__).parent / "static" / "app.css"
+COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
+FONT_SIZE_PATTERN = re.compile(r"font-size:\s*([\d.]+)rem")
 STYLE_SETS = {
     "pico": (STYLESHEET_LINK, COMPONENTS_LINK),
     "tailwind": (APP_LINK,),
@@ -529,7 +531,10 @@ def test_compiled_nav_is_a_column_on_mobile_and_a_three_column_grid_from_sm():
 
     assert "grid-template-columns:1fr auto 1fr" in one_rule(desktop, ".c-app-header>nav")
     assert "grid-template-columns" not in one_rule(mobile, ".c-app-header>nav")
-    assert "flex-direction:column" in one_rule(mobile, ".c-app-header>nav")
+    mobile_nav = one_rule(mobile, ".c-app-header>nav")
+    assert "display:flex" in mobile_nav
+    assert "flex-direction:column" in mobile_nav
+    assert "align-items:flex-start" in mobile_nav
 
 
 def test_compiled_current_menu_link_uses_selection_and_primary_tokens():
@@ -545,3 +550,29 @@ def test_compiled_current_menu_link_keeps_its_bar_and_adds_the_focus_ring():
 
     assert "inset 0 -2px 0 var(--c-primary)" in body
     assert "var(--c-focus)" in body
+
+
+def test_pico_theme_toggle_keeps_the_secondary_outline_colours_and_focus_ring():
+    css = COMPONENTS_CSS.read_text(encoding="utf-8")
+
+    assert "border-color: var(--pico-secondary);" in one_rule(css, ".c-theme-toggle")
+    assert "border-color: var(--pico-secondary-hover);" in one_rule(css, ".c-theme-toggle:hover")
+    assert "var(--pico-secondary-focus)" in one_rule(css, ".c-theme-toggle:focus")
+
+
+def test_compiled_headings_shrink_from_h1_to_h3():
+    css = compiled_css()
+
+    sizes = [
+        float(FONT_SIZE_PATTERN.search(rule_bodies(css, tag)[-1]).group(1))
+        for tag in ("h1", "h2", "h3")
+    ]
+
+    assert sizes[0] > sizes[1] > sizes[2]
+
+
+def test_compiled_keyboard_focus_ring_uses_the_focus_token():
+    body = one_rule(compiled_css(), ":focus-visible")
+
+    assert "var(--c-focus)" in body
+    assert "outline:2px solid" in body
