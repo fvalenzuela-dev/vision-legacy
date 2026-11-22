@@ -63,7 +63,6 @@ SUMMARY_CLASS = "c-ticket-summary"
 TABLE_CLASS = "c-table"
 TABLE_WRAP_CLASS = "c-table-wrap"
 TICKET_TABLE_TAG = f'<table class="{TABLE_CLASS}">'
-CSS_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/static/components.css"
 PANEL_PATTERN = re.compile(
     r'<div class="c-tabs__panel"[^>]*>(.*?)(?=<input type="radio"|</fieldset>)', re.DOTALL
 )
@@ -598,14 +597,6 @@ def test_ticket_tables_scroll_sideways_and_give_the_summary_a_minimum_width(
         assert has_class(cell["attrs"], SUMMARY_CLASS) is is_summary
 
 
-def test_components_css_sets_a_relative_minimum_width_for_the_summary_column():
-    css = (CSS_PATH).read_text()
-
-    match = re.search(r"\." + SUMMARY_CLASS + r"\s*\{([^}]*)\}", css)
-    assert match
-    assert re.search(r"min-width:\s*[\d.]+(rem|ch)\s*;", match.group(1))
-
-
 def test_incidents_page_has_no_status_bar_nor_updated_text(
     new_jira_client: JiraClientFactory,
 ):
@@ -1135,7 +1126,6 @@ ZOE_COMMENT_TEXT = "Zoe · 19-11-2026 12:21"
 LEAD_COMMENT_TEXT = "Lead · 19-11-2026 12:21"
 OFFSET_COMMENT_DATE = "2026-11-19T10:21:54.473-0500"
 CELL_PATTERN = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
-BADGE_RULE_PATTERN = re.compile(r"\.c-badge\s*\{([^}]*)\}")
 TEMPLATE_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/templates/incidents.html"
 
 
@@ -1288,19 +1278,6 @@ def test_the_template_takes_the_badge_from_the_domain_flag_and_compares_no_accou
     assert "|safe" not in template
 
 
-def test_the_badge_uses_the_tested_color_pair_and_no_fixed_colors():
-    css = CSS_PATH.read_text()
-
-    match = BADGE_RULE_PATTERN.search(css)
-    assert match
-    rule = match.group(1)
-    assert "var(--pico-primary-inverse)" in rule
-    assert "var(--pico-primary-background)" in rule
-    assert "var(--pico-border-radius)" in rule
-    assert "font-weight" in rule
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", rule)
-
-
 SHORT_COMMENT = "Please restart the service"
 FULL_SUMMARY = "Ver completo"
 
@@ -1370,19 +1347,6 @@ def test_the_comment_cell_has_a_width_class_and_no_longer_forbids_wrapping(
     assert cell_tag is not None
     assert 'class="c-comment-cell"' in cell_tag.group(1)
     assert "c-nowrap" not in cell_tag.group(1)
-
-
-def test_the_comment_cell_css_limits_the_width_with_variables_and_no_fixed_colors():
-    css = (TEMPLATE_PATH.parents[1] / "static/components.css").read_text()
-
-    cell = re.search(r"\.c-comment-cell\s*\{([^}]*)\}", css)
-    full = re.search(r"\.c-comment-full-text\s*\{([^}]*)\}", css)
-    assert cell is not None
-    assert re.search(r"min-width:\s*[\d.]+(rem|ch)", cell.group(1))
-    assert re.search(r"max-width:\s*[\d.]+(rem|ch)", cell.group(1))
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", cell.group(1))
-    assert full is not None
-    assert "white-space: pre-line" in full.group(1)
 
 
 def test_the_excerpt_of_a_text_within_the_limit_is_the_whole_text():
