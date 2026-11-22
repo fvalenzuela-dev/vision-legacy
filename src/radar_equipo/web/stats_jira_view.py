@@ -191,6 +191,14 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     ]
 
 
+STORY_CARD_TITLES = (
+    ui_messages.STORY_CARD_FINISHED_TITLE,
+    ui_messages.QA_HEADING,
+    ui_messages.STORY_CARD_DEVELOPMENT_TITLE,
+    ui_messages.STORY_CARD_PENDING_TITLE,
+)
+
+
 def _story_cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     """Build the row of four story cards: finished, in QA, in development and pending.
 
@@ -198,25 +206,18 @@ def _story_cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     failed shows the empty-cell text.
     """
     in_progress = team.in_progress
+    finished_title, qa_title, development_title, pending_title = STORY_CARD_TITLES
     if issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL:
-        titles = (
-            ui_messages.STORY_CARD_FINISHED_TITLE,
-            ui_messages.QA_HEADING,
-            ui_messages.STORY_CARD_DEVELOPMENT_TITLE,
-            ui_messages.STORY_CARD_PENDING_TITLE,
-        )
         return [
-            SummaryCard(title, None, ui_messages.STORIES_NOT_CONFIGURED_TEXT) for title in titles
+            SummaryCard(title, None, ui_messages.STORIES_NOT_CONFIGURED_TEXT)
+            for title in STORY_CARD_TITLES
         ]
     return [
-        SummaryCard(ui_messages.STORY_CARD_FINISHED_TITLE, _figure(team.finished_count)),
-        SummaryCard(ui_messages.QA_HEADING, _figure(in_progress.qa if in_progress else None)),
+        SummaryCard(finished_title, _figure(team.finished_count)),
+        SummaryCard(qa_title, _figure(in_progress.qa if in_progress else None)),
+        SummaryCard(development_title, _figure(in_progress.development if in_progress else None)),
         SummaryCard(
-            ui_messages.STORY_CARD_DEVELOPMENT_TITLE,
-            _figure(in_progress.development if in_progress else None),
-        ),
-        SummaryCard(
-            ui_messages.STORY_CARD_PENDING_TITLE,
+            pending_title,
             _figure(team.unassigned_todo_stories),
             ui_messages.STORY_CARD_PENDING_NOTE,
         ),
