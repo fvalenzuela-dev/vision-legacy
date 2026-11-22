@@ -33,7 +33,6 @@ PERSON_ID = "stats-resolved-person-heading"
 WARROOM_ID = "stats-warroom-heading"
 SOURCE_ID = "stats-source"
 JIRA_SUMMARY_ID = "stats-jira-summary-heading"
-SOURCE_ID = "stats-source"
 FINISHED_ID = "stats-stories-finished-heading"
 PROGRESS_ID = "stats-stories-progress-heading"
 ARTICLE_PATTERN = re.compile(r"<article class=\"c-card c-stat\">(.*?)</article>", re.DOTALL)
