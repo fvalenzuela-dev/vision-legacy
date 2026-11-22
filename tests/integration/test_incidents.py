@@ -43,6 +43,7 @@ def link_json(
     category: str = "indeterminate",
     type_name: str = "Relates",
     side: str = "outwardIssue",
+    status_name: str = "Some state",
 ) -> dict[str, Any]:
     return {
         "type": {"name": type_name, "inward": "is blocked by", "outward": "blocks"},
@@ -50,7 +51,7 @@ def link_json(
             "key": issue_key,
             "fields": {
                 "summary": f"Summary of {issue_key}",
-                "status": {"name": "Some state", "statusCategory": {"key": category}},
+                "status": {"name": status_name, "statusCategory": {"key": category}},
             },
         },
     }
@@ -673,6 +674,26 @@ def test_tickets_carry_their_links_with_urls_and_open_ones_first(session: Sessio
     assert [link.done for link in ticket.links] == [False, False, True]
     assert ticket.linked_total == 3
     assert ticket.linked_open == 2
+
+
+def test_links_and_origins_carry_their_state_also_from_the_cache(session: Session):
+    links = [
+        link_json("OPS-10", "done", status_name="Finalizado"),
+        link_json("OPS-11", "done", status_name="Rechazado"),
+        link_json("OPS-12", "indeterminate", status_name="En curso"),
+        link_json("COP-1", "done", BLOCKS, status_name="Rechazado"),
+    ]
+    fake = FakeJira([ok(issue_json("OPS-1", None, links=links))])
+    service = make_service(session, fake)
+
+    fresh = first_ticket(service.get_incidents(OPEN, None, None))
+    cached = first_ticket(service.get_incidents(OPEN, None, None))
+
+    expected = [incidents.LinkState.OTHER, incidents.LinkState.DONE, incidents.LinkState.REJECTED]
+    for ticket in (fresh, cached):
+        assert [link.state for link in ticket.links] == expected
+        assert [origin.state for origin in ticket.origins] == [incidents.LinkState.REJECTED]
+    assert len(fake.requests) == 1
 
 
 def test_a_ticket_without_links_has_zero_counts(session: Session):
