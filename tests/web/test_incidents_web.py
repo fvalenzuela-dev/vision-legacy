@@ -43,6 +43,7 @@ ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
 EXPECTED_COLUMNS = 8
+CREATED_COLUMN_INDEX = 3
 SUMMARY_COLUMN = 1
 COMMENT_COLUMN = 4
 ORIGIN_COLUMN = 5
@@ -330,12 +331,24 @@ def test_ticket_dates_with_an_unexpected_format_are_shown_as_received(
     create_ana(session)
     fields = fake_jira.search_body["issues"][0]["fields"]
     fields["created"] = "not-a-date"
-    fields["updated"] = None
 
     response = new_jira_client().get(INCIDENTS_PATH)
 
     assert response.status_code == OK_STATUS
     assert "not-a-date" in response.text
+
+
+def test_ticket_without_a_creation_date_shows_an_empty_creation_cell(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    fake_jira.search_body["issues"][0]["fields"]["created"] = None
+
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    cells = re.findall(r"<td[^>]*>(.*?)</td>", response.text, re.DOTALL)
+    assert response.status_code == OK_STATUS
+    assert cells[CREATED_COLUMN_INDEX].strip() == routes_incidents.MISSING_VALUE
 
 
 SCRIPT = '"><script>x</script>'

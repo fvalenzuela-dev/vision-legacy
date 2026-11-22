@@ -706,6 +706,15 @@ def test_origin_list_is_a_column_with_a_gap_inside_both_origin_cells(selector):
     assert re.search(r"gap:[\d.]+rem", body)
 
 
+def test_both_origin_lists_use_the_same_gap_so_lines_align():
+    gaps = {
+        re.search(r"gap:([\d.]+rem)", one_rule(compiled_css(), selector)).group(1)
+        for selector in (".c-origin-cell .c-origin-list", ".c-origin-status-cell .c-origin-list")
+    }
+
+    assert len(gaps) == 1
+
+
 def test_open_links_keep_a_minimum_width_in_rem():
     assert "min-width:20rem" in one_rule(compiled_css(), ".c-links[open]")
 
