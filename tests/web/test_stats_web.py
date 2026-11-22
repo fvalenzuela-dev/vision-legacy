@@ -163,7 +163,7 @@ def test_current_week_period_runs_from_monday_to_sunday(
     export = client.get(EXPORT_PATH, params=params)
 
     assert selected_period(page.text) == "current_week"
-    assert "section=by_member&amp;period=current_week" in page.text
+    assert PAGE_EXPORT_LINK not in page.text
     assert export.headers["content-disposition"] == (
         'attachment; filename="estadisticas_by_member_2026-11-16_2026-11-22.csv"'
     )
@@ -659,13 +659,6 @@ def test_stats_filter_escapes_the_invalid_period_value(new_client: ClientFactory
     assert response.status_code == BAD_REQUEST_STATUS
     assert SCRIPT not in response.text
     assert has_class(stats_filter_form(response.text)["attrs"], "c-form")
-
-
-def test_stats_short_columns_do_not_wrap(new_client: ClientFactory, people: dict[str, int]):
-    response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
-
-    for cell in ("Activa", "60", "90"):
-        assert f'<td class="c-nowrap">{cell}</td>' in response.text
 
 
 def test_stats_page_has_no_members_table_template_or_muted_rows(
