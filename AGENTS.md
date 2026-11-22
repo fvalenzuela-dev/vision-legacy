@@ -27,7 +27,7 @@ src/radar_equipo/
            `components/forms.html`, macros de formulario;
            `components/tables.html`, macro de tabla)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
-           ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
+           names.py (nombres cortos de personas) · ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
   web/styles/app.css          # Tailwind source (stamped build input)
   web/static/app.css          # compiled, minified, stamped CSS (committed)
 tools/build_css.py  # compiles Tailwind and writes the stamp
@@ -189,6 +189,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   URL de la página al renderizarla solo si responde a un `GET` (en otro método vale `/`), así que
   las pruebas que miran el texto de toda la página usan
   `without_theme_form` (`tests/html_tree.py`).
+- Los chips de personas del formulario de registro (alta y edición) muestran `short_person_labels` (`web/names.py`): nombre corto (`short_person_name`) y, si dos personas quedan con el mismo nombre corto (sin distinguir mayúsculas), el nombre completo de ambas. El valor del chip sigue siendo el id; la columna de personas del listado y el CSV no cambian.
 - La grilla de personas (`web/templates/settings_people.html`, dentro de `#people-grid`) usa HTMX
   (`hx-get` en encabezados y filtro, `hx-post` en Activar/Desactivar), sin JavaScript propio ni
   dependencias. `status`, `sort` y `order` se validan contra los `StrEnum` de `catalog` (otro valor
@@ -244,7 +245,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   El botón Filtrar queda dentro de `<noscript>`.
 - Los tickets de Incidencias se muestran con `forms.tabs` alimentado por `incident_tabs`
   (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label`, que acorta
-  los nombres de persona con `short_person_name` (3 o más palabras: la primera y la penúltima), y la
+  los nombres de persona con `short_person_name` (`web/names.py`; 3 o más palabras: la primera y la penúltima), y la
   plantilla no cuenta ni suma tickets. El filtro de Incidencias ofrece solo `INCIDENT_FILTERS`
   (`open`, `current_month`, `current_year`; sin fechas). Ambas pantallas validan con
   `parse_offered_filter`: Incidencias responde `400` ante `week`, `month`, `year` y `range`, que

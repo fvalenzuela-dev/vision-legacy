@@ -20,6 +20,7 @@ from radar_equipo.messages import INVALID_FILTER_MESSAGE
 from radar_equipo.models import Record, RecordPerson
 from radar_equipo.web import csv_export, ui_messages
 from radar_equipo.web.deps import HTMX_REQUEST_HEADER, get_clock, get_session
+from radar_equipo.web.names import short_person_labels
 from radar_equipo.web.routes_settings import TEMPLATES_DIR
 
 NEW_RECORD_PATH = "/records/new"
@@ -119,7 +120,13 @@ def _render_form(
         "form_title": ui_messages.RECORD_EDIT_TITLE if editing else ui_messages.RECORD_FORM_TITLE,
         "form_action": f"{RECORDS_PATH}/{record_id}" if editing else RECORDS_PATH,
         "delete_action": f"{RECORDS_PATH}/{record_id}/delete" if editing else None,
-        "people_options": [(person.id, person.name) for person in people],
+        "people_options": list(
+            zip(
+                (person.id for person in people),
+                short_person_labels([person.name for person in people]),
+                strict=True,
+            )
+        ),
         "errors": errors or [],
         "notice": notice,
         "ui": ui_messages,
