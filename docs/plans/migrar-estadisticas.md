@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/migrar-estadisticas` (ya existe y está activa, creada desde `main` en `515ec51`)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -986,7 +986,7 @@ Excede el tope de 8 archivos (son 10). Uno es el CSS compilado, y dos de las pru
 - Documentación al día: `README.md` describe un solo filtro y la URL nueva de `summary.json`; `AGENTS.md` ya no dice que Estadísticas ofrece `STATS_FILTERS`.
 
 ### Etapa 14 — Pantalla: historias finalizadas y en curso
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 13
 
 **Qué vamos a hacer:** sumamos a `stats.html` las dos tarjetas de historias (decisión 19):
@@ -1105,3 +1105,6 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
   - Menor: falta prueba de cifras visibles junto a la alerta de snapshot truncado.
 - Tanda 12 (base `af04514`): E15 APROBADA tras 1 rechazo (R-09) — reviewer 0.92, test-reviewer 0.95. Cobertura global 99.82 %. Tiempos en el reporte.
   - Menores: `AGENTS.md:258-259` frase sin conjunción ("… entero o un período no ofrecido responden `400`"); `README.md:104` línea larga; aviso de dato viejo probado solo por prefijo.
+- SHA base tanda 13: `99f1855`
+- Tanda 13 (base `99f1855`): E14 APROBADA — reviewer 0.85, test-reviewer 0.94. Cobertura global 99.82 %. Incluye `823c5ab` (menor de E15). El usuario aprobó la revisión visual. Tiempos en el reporte.
+  - Menores: celda "Total" con estilo de encabezado (`.c-table th`); sin prueba web de `finished_alert`; `OTHERS_TAB_LABEL` reutilizado en Estadísticas; `_build_stories` se arma también sin Jira.
