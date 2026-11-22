@@ -911,7 +911,7 @@ Sin `JIRA_JQL_HISTORY`, las secciones de historias quedan en `not_configured` co
 - Documentación al día: `README.md` y `AGENTS.md` describen el resumen de Jira.
 
 ### Etapa 15 — Un solo filtro: Período también para Jira
-**Estado:** 🔨 En implementación
+**Estado:** ✅ Aprobada
 **Tanda:** 12
 
 Se implementa **antes** que la etapa 14.
@@ -1103,3 +1103,5 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
 - Tanda 11 (base `06a826f`): E13 APROBADA tras 1 rechazo (R-07) — reviewer 0.90, test-reviewer 0.94. Cobertura global 99.82 %. En la revisión visual el usuario pidió unificar Período y Filtro de Jira en un solo selector (se replanifica). Tiempos en el reporte.
   - Para E14: la línea Fuente menciona historias: debe quedar después de sus tarjetas.
   - Menor: falta prueba de cifras visibles junto a la alerta de snapshot truncado.
+- Tanda 12 (base `af04514`): E15 APROBADA tras 1 rechazo (R-09) — reviewer 0.92, test-reviewer 0.95. Cobertura global 99.82 %. Tiempos en el reporte.
+  - Menores: `AGENTS.md:258-259` frase sin conjunción ("… entero o un período no ofrecido responden `400`"); `README.md:104` línea larga; aviso de dato viejo probado solo por prefijo.
