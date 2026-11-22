@@ -297,7 +297,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Hora-persona (`domain/stats.py`): `duration_min` por el número de participantes del registro; los
   minutos por persona son los `duration_min` de los registros donde participa. Los registros
   borrados (`deleted_at`) nunca cuentan.
-- Las semanas son semanas ISO, identificadas por su lunes (`date.weekday()`); la serie semanal
+- Las semanas son semanas ISO, identificadas por su lunes (`periods.week_start`, que usa `stats`); la serie semanal
   incluye las semanas en 0 del rango.
 - `build_period_summary` (`domain/summary.py`) devuelve `PeriodSummary` (`stats`, `records`, `jira`,
   `meta`), sin áreas ni issues: es el contrato de la fase 2 (`resumen_periodo` en la arquitectura, ya
@@ -333,7 +333,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `LastComment.text`; un snapshot anterior se pide de nuevo dentro del TTL y, servido como dato
   viejo, no trae texto ni orígenes).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
-  (731) días; Estadísticas y Jira comparten esa constante.
+  (731) días; Estadísticas y Jira comparten esa constante. `RecordPeriod` (`StrEnum`: `current_week`,
+  `current_month`, `current_year`, `all`) y `period_bounds(period, today)` dan los extremos de un
+  período de calendario (`None` para `all`, extremos incluidos); no leen el reloj: reciben el día de
+  Santiago.
 
 ## Jira
 
