@@ -268,13 +268,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `incidents.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con dos
   `section.c-card` (`aria-labelledby` ↔ `h2`): "Filtros" (`incidents-filters-heading`, con el formulario
   `GET` del selector) y "Tickets de Jira" (`incidents-tickets-heading`), que contiene el único
-  `div#incident-results`. No hay barra de estado ni texto "Actualizado". El botón Refrescar es
-  `forms.button` `secondary` con el ícono `refresh`; va en `actions()` de la fila del selector, dentro
-  de su formulario y fuera de `#incident-results`, con `formmethod="post"` y `formaction` a
-  `/incidents/refresh`: envía el `filter` elegido en el selector y, como el formulario solo escucha
-  `change`, htmx no lo intercepta (`POST` nativo). Se muestra siempre que Jira esté configurado
-  (`not_configured` falso); no depende de la vista, así que un cambio por HTMX no lo desfasa. Filtrar
-  es `forms.button` `primary` dentro de `<noscript>`, en `actions()`.
+  `div#incident-results`. No hay barra de estado ni texto "Actualizado". No hay botón Refrescar ni ruta de
+  refresco (`POST /incidents/refresh` responde `404`): los datos se renuevan cuando vence
+  `JIRA_CACHE_TTL_MIN`. Filtrar es `forms.button` `primary` con todo `actions()` dentro de `<noscript>`,
+  como en Registros, así que con JavaScript la fila del selector no deja ningún hueco.
 - En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. Cada
   tabla se dibuja con la macro `tables.table` (`c-table-wrap` > `c-table`, sin `.overflow-auto`, sin
   `c-ticket-table` y sin `--c-table-background`), con los `th` en `scope="col"`; las celdas de resumen

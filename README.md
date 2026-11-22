@@ -156,7 +156,7 @@ catálogo o de personas inactivas, agrupados por responsable y ordenados por nom
 inactivas nunca tienen pestaña propia). Las pestañas de
 personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida no se guarda en la URL: al
-refrescar o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
+recargar la página o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
 estado, prioridad, creación, última actualización (hora de Santiago), **Comentario**, **Origen** y **Enlazados**.
 **Comentario** muestra el autor y la fecha del último comentario, y **Nuevo** cuando lo escribió otra
 persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. Bajo
@@ -183,8 +183,7 @@ conserva un ancho mínimo) y la página no. Filtros
 Jira calcula el inicio del mes y del año con la zona horaria de la cuenta configurada, por lo que el
 corte puede diferir unas horas de la hora de Santiago. Un filtro fuera de esa lista (`week`,
 `month`, `year` y `range`, que Incidencias no ofrece) responde `400`. Los
-resultados se guardan en caché `JIRA_CACHE_TTL_MIN` minutos por filtro; **Refrescar**, a la derecha del selector, ignora la caché y consulta el
-filtro elegido. Si Jira falla, se muestran los últimos datos obtenidos con el aviso
+resultados se guardan en caché `JIRA_CACHE_TTL_MIN` minutos por filtro; pasado ese tiempo, la siguiente consulta vuelve a Jira. Si Jira falla, se muestran los últimos datos obtenidos con el aviso
 «Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,
 JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
 actividades y las estadísticas funcionan igual con Jira caído o sin configurar.

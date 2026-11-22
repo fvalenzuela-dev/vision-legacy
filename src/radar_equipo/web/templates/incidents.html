@@ -61,12 +61,7 @@
           hx-push-url="true">
       {% call forms.field_row("toolbar") %}
       {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
-      {% call forms.actions() %}
-      <noscript>{{ forms.button(ui.FILTER_BUTTON) }}</noscript>
-      {% if not not_configured %}
-      {{ forms.button(ui.REFRESH_BUTTON, variant="secondary", icon="refresh", attrs={"formmethod": "post", "formaction": refresh_path}) }}
-      {% endif %}
-      {% endcall %}
+      <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
       {% endcall %}
     </form>
   </section>

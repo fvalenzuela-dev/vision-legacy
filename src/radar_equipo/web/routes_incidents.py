@@ -3,7 +3,7 @@
 import datetime as dt
 from typing import Annotated, NamedTuple
 
-from fastapi import APIRouter, Depends, Form, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import HTMLResponse
 
 from radar_equipo.jira.client import LastComment
@@ -25,7 +25,6 @@ from radar_equipo.web.names import WORD_SEPARATOR, short_person_name
 from radar_equipo.web.routes_settings import templates
 
 INCIDENTS_PATH = "/incidents"
-REFRESH_PATH = f"{INCIDENTS_PATH}/refresh"
 INCIDENTS_TEMPLATE = "incidents.html"
 DEFAULT_FILTER = JiraFilter.OPEN.value
 MISSING_VALUE = ""
@@ -161,7 +160,6 @@ def _render(
         "tab_items": [(tab.key, tab_label(tab), tab) for tab in tabs],
         "outside_kind": IncidentTabKind.OUTSIDE,
         "incidents_path": INCIDENTS_PATH,
-        "refresh_path": REFRESH_PATH,
         "format_date": format_ticket_date,
         "links_summary": links_summary,
         "comment_text": comment_text,
@@ -173,18 +171,6 @@ def _render(
     return templates.TemplateResponse(request, INCIDENTS_TEMPLATE, context, status_code=code)
 
 
-def _show(
-    request: Request, service: IncidentService, raw_filter: str, force_refresh: bool
-) -> HTMLResponse:
-    """Parse the filter, query the service and render the screen (400 if invalid)."""
-    try:
-        jira_filter = parse_offered_filter(raw_filter, INCIDENT_FILTERS)
-    except JiraRequestError as error:
-        return _render(request, view=None, raw_filter=raw_filter, error=str(error))
-    view = service.get_incidents(jira_filter, None, None, force_refresh)
-    return _render(request, view=view, raw_filter=raw_filter)
-
-
 @router.get(INCIDENTS_PATH, response_class=HTMLResponse)
 def show_incidents(
     request: Request,
@@ -192,14 +178,9 @@ def show_incidents(
     filter_: Annotated[str, Query(alias="filter")] = "",
 ) -> HTMLResponse:
     """Show the Jira incidents of a filter; a filter that is not offered gives status 400."""
-    return _show(request, service, filter_, force_refresh=False)
-
-
-@router.post(REFRESH_PATH, response_class=HTMLResponse)
-def refresh_incidents(
-    request: Request,
-    service: ServiceDep,
-    filter_: Annotated[str, Form(alias="filter")] = "",
-) -> HTMLResponse:
-    """Ask Jira again, skipping the cache, and show the result."""
-    return _show(request, service, filter_, force_refresh=True)
+    try:
+        jira_filter = parse_offered_filter(filter_, INCIDENT_FILTERS)
+    except JiraRequestError as error:
+        return _render(request, view=None, raw_filter=filter_, error=str(error))
+    view = service.get_incidents(jira_filter, None, None)
+    return _render(request, view=view, raw_filter=filter_)
