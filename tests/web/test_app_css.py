@@ -642,7 +642,7 @@ def test_card_header_puts_its_children_on_one_row_spread_apart():
 SOURCE_CSS = (
     Path(__file__).resolve().parents[2] / "src" / "radar_equipo" / "web" / "styles" / "app.css"
 )
-INCIDENTS_MARKER = "Incidents"
+INCIDENTS_MARKER = "/* Incidents"
 PALETTE_MARKER = "/* Palette"
 INCIDENT_SELECTORS = [
     ".c-ticket-summary",
