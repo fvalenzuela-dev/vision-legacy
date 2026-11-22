@@ -113,18 +113,16 @@ class IncidentLink(LinkedIssue):
 
 
 class IncidentTicket(JiraIssue):
-    """Issue with its link to the Jira site, its origins, its linked issues and their counts.
+    """Issue with its link to the Jira site, its origins and its linked issues.
 
     ``origins`` are the issues this one blocks (the original requests), in Jira's order. ``links``
-    lists the other linked issues, the open ones first, and the counts cover only those.
+    lists the other linked issues, the open ones first.
     ``comment_unseen`` is true when the last comment is from an account other than the viewer's.
     """
 
     url: str
     origins: tuple[IncidentLink, ...] = ()
     links: tuple[IncidentLink, ...] = ()
-    linked_total: int = 0
-    linked_open: int = 0
     comment_unseen: bool = False
 
 
@@ -500,8 +498,6 @@ class IncidentService:
             url=browse_url(base_url, issue.issue_key),
             origins=origins,
             links=links,
-            linked_total=len(links),
-            linked_open=sum(1 for link in links if not link.done),
             comment_unseen=comment_unseen,
         )
 

@@ -372,8 +372,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`PeopleStatus`, `PeopleSort`, `SortOrder`).
 - `IncidentTicket` (`jira/incidents.py`) trae `origins` (los `IncidentLink` que cumplen `is_origin`:
   tipo `Blocks` y el otro issue en el lado `outward`; el orden de Jira) y `links` (el resto, con URL,
-  los abiertos primero y el orden de Jira dentro de cada grupo), `linked_total` y `linked_open`, que
-  cuentan solo `links`; las URL salen de
+  los abiertos primero y el orden de Jira dentro de cada grupo); las URL salen de
   `browse_url` y la web no cuenta. Cada `IncidentLink` lleva `state` (`LinkState`: `done`,
   `rejected`, `other`), que `link_state` calcula al armar la vista (no se guarda: `PAYLOAD_VERSION`
   no cambia y un snapshot viejo también tiene estado). `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
