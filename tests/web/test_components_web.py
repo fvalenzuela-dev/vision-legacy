@@ -575,8 +575,9 @@ def test_alert_with_an_unknown_kind_renders_nothing(kind):
 
 IMPORT_ICONS = '{% import "components/icons.html" as icons %}'
 ICONS_TEMPLATE = Path(routes_settings.__file__).parent / "templates" / "components" / "icons.html"
-ICON_NAMES = ["pencil", "trash", "download", "list", "alert", "chart", "gear", "radar", "refresh"]
+ICON_NAMES = ["pencil", "trash", "download", "list", "alert", "chart", "gear", "radar"]
 UNKNOWN_ICON_NAMES = [
+    "refresh",
     "",
     "Pencil",
     "unknown",
@@ -632,6 +633,16 @@ def test_icons_template_has_no_fixed_colors_and_strokes_use_current_color():
     assert not HEX_COLOR_PATTERN.search(source)
     assert "currentColor" in source
     assert 'stroke="' not in source.replace('stroke="currentColor"', "")
+
+
+def test_no_template_uses_the_refresh_icon():
+    templates = ICONS_TEMPLATE.parents[1].rglob("*.html")
+
+    offenders = [
+        path.name for path in templates if path != ICONS_TEMPLATE and "refresh" in path.read_text()
+    ]
+
+    assert offenders == []
 
 
 def test_button_with_an_icon_draws_it_before_the_text():
