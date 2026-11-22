@@ -66,7 +66,7 @@ historias (En QA, En Desarrollo y Bloqueados) y deja de mostrar estados que nadi
 ## Etapas
 
 ### Etapa 1 — Bloqueadas y nuevo Total en el dominio
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos `blocked` a `StoryProgressRow` e `InProgressSummary`, con la clasificación de
@@ -274,3 +274,5 @@ deja de tener fila; si tiene finalizadas, sigue con ceros.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261122_historias-en-curso-columnas.md`
+- Tanda 1 (E1): base `f09c537` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte.
