@@ -148,8 +148,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
   `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
   pruebas viven en `tests/web/test_app_css.py`.
-- Toda tabla de datos de las pantallas migradas (Configuración y Registros; Estadísticas e
-  Incidencias migran después) se dibuja con la macro `table(headers, caption, attrs)` de
+- Toda tabla de datos de las pantallas migradas (Configuración, Registros e Incidencias;
+  Estadísticas migra después) se dibuja con la macro `table(headers, caption, attrs)` de
   `web/templates/components/tables.html`, que se importa con `{% import "components/tables.html" as
   tables %}` y se usa como `{% call tables.table(headers) %}…filas…{% endcall %}`: dibuja
   `div.c-table-wrap > table.c-table` con `thead` (solo si hay `headers`) y deja en el `tbody` lo que
@@ -158,8 +158,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   dibuja un `th` simple con esa clase (sin enlace); así la columna Acción usa `c-cell-center`
   (`text-align: center`) en el `th` y en sus `td`. Un `class` en el `attrs` de la tabla se une tras
   `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no
-  escribe `<table>` a mano. Configuración (grilla de personas) y Registros (`records_list.html`,
-  `records_table.html`, sobre `layout.html`) ya la usan; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
+  escribe `<table>` a mano. Configuración (grilla de personas), Registros (`records_list.html`,
+  `records_table.html`, sobre `layout.html`) e Incidencias ya la usan; Estadísticas migra después; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
   c-btn--danger-soft c-btn--sm` (conserva su `confirm`), Editar es un enlace `c-btn c-btn--info-soft c-btn--sm` y Exportar CSV
   un enlace `c-btn c-btn--success-soft c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
   `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
@@ -255,27 +255,35 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
   `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
   `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
-  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`)
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
-  clases de Pico, `style=` ni `<style>`; esa prueba lo vigila.
+  clases de Pico, `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
+  filtros (Registros e Incidencias) es el texto compartido `ui_messages.FILTERS_HEADING`.
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
   título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`
   de `1.25rem` (`1.5rem` desde `sm`) y su `h2` `margin-bottom: 1rem`. Las alertas quedan arriba,
   fuera de las tarjetas, y el parcial `#people-grid` sigue siendo solo la grilla (la tabla se
   desplaza en su `c-table-wrap`). Las filas activas de la grilla no llevan atributo `class`.
-- En Incidencias no hay barra de estado ni texto "Actualizado". El botón Refrescar
-  (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
-  de `#incident-results`, con `formmethod="post"` y `formaction` a `/incidents/refresh`: envía el
-  `filter` elegido en el selector y, como el formulario solo escucha `change`, htmx no lo intercepta
-  (`POST` nativo). Se muestra siempre que Jira esté configurado (`not_configured` falso); no
-  depende de la vista, así que un cambio por HTMX no lo desfasa.
-- En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. La
-  tabla va en `.overflow-auto` (Pico) y las celdas de resumen (`th` y `td`) llevan
-  `.c-ticket-summary` (`min-width` en `rem`), así que la tabla se desplaza dentro de su contenedor
-  y no comprime el resumen, sin depender del número de columnas; la página no se desplaza.
+- `incidents.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con dos
+  `section.c-card` (`aria-labelledby` ↔ `h2`): "Filtros" (`incidents-filters-heading`, con el formulario
+  `GET` del selector) y "Tickets de Jira" (`incidents-tickets-heading`), que contiene el único
+  `div#incident-results`. No hay barra de estado ni texto "Actualizado". El botón Refrescar es
+  `forms.button` `secondary` con el ícono `refresh`; va en `actions()` de la fila del selector, dentro
+  de su formulario y fuera de `#incident-results`, con `formmethod="post"` y `formaction` a
+  `/incidents/refresh`: envía el `filter` elegido en el selector y, como el formulario solo escucha
+  `change`, htmx no lo intercepta (`POST` nativo). Se muestra siempre que Jira esté configurado
+  (`not_configured` falso); no depende de la vista, así que un cambio por HTMX no lo desfasa. Filtrar
+  es `forms.button` `primary` dentro de `<noscript>`, en `actions()`.
+- En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. Cada
+  tabla se dibuja con la macro `tables.table` (`c-table-wrap` > `c-table`, sin `.overflow-auto`, sin
+  `c-ticket-table` y sin `--c-table-background`), con los `th` en `scope="col"`; las celdas de resumen
+  (`th` por el mapa `{"text", "class"}` y `td`) llevan `.c-ticket-summary` (`min-width` en `rem`), así
+  que la tabla se desplaza dentro de su contenedor y no comprime el resumen, sin depender del número
+  de columnas; la página no se desplaza.
   La columna Comentario (antes de Enlazados) sale de `IncidentTicket`: la insignia
-  `<strong class="c-badge">` solo depende de `comment_unseen` (la plantilla no compara cuentas ni
+  `<strong class="c-badge">` (sólida: `primary` con `primary-foreground`, sin variables de Pico) solo
+  depende de `comment_unseen` (la plantilla no compara cuentas ni
   fechas), el texto "autor · fecha" lo arma `routes_incidents.comment_text` (fecha con
   `format_ticket_date`), `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
   `EMPTY_CELL_TEXT`. Bajo el autor, `routes_incidents.comment_excerpt` (largo `COMMENT_EXCERPT_LENGTH`,
@@ -283,20 +291,21 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `<details class="c-comment-full">` nativo ("Ver completo", `ui_messages`) lleva el texto entero con
   `white-space: pre-line`; todo escapado, sin `|safe` ni JS. La celda es `.c-comment-cell` (ancho
   mínimo y máximo en `rem`, ya no `c-nowrap`); un autor sin nombre muestra
-  `COMMENT_UNKNOWN_AUTHOR_TEXT`. `.c-badge` usa `--pico-primary-inverse` sobre
-  `--pico-primary-background` (par ya probado AA) y dice "Nuevo" con texto, no solo con color.
+  `COMMENT_UNKNOWN_AUTHOR_TEXT`. La insignia dice "Nuevo" con texto, no solo con color.
   La columna Origen (`c-origin-cell`, antes de Enlazados) lista `IncidentTicket.origins` en una
   `<ul class="c-origin-list">` (clave con enlace seguro, `ORIGIN_TEXT_SEPARATOR` y estado, uno por
   línea) o `EMPTY_CELL_TEXT`; la plantilla no filtra ni cuenta.
-  La tabla lleva `c-ticket-table`: sus celdas usan `--c-table-background` (token de Palette, un poco distinto del fondo de la página; las demás tablas no cambian).
   La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
   extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
   primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.
   El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
   `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
   página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no
-  configurado" y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza.
-  El botón Filtrar queda dentro de `<noscript>`.
+  configurado" y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza. Dentro de
+  `#incident-results`, el error es `forms.alert("danger")` y cada aviso de la vista
+  `forms.alert("warning")`; "Jira no está configurado." y "Sin tickets." quedan en `<p>`. En la
+  pestaña `outside`, cada grupo es un `div.c-ticket-group` con un `h3` (el `h2` es el título de la
+  tarjeta).
 - Los tickets de Incidencias se muestran con `forms.tabs` alimentado por `incident_tabs`
   (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label`, que acorta
   los nombres de persona con `short_person_name` (`web/names.py`; 3 o más palabras: la primera y la penúltima), y la
