@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/estadisticas-tarjetas-historias` (ya creada y activa)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Terminado
 
 ## ¿Qué queremos lograr?
 En Estadísticas, justo debajo de la tarjeta Warroom, agregamos una fila de cuatro tarjetas con cifras de
@@ -128,7 +128,7 @@ Nada más cambia en `TeamSummary`.
   `README.md` sin cambios (aún no es visible).
 
 ### Etapa 2 — Fila de cuatro tarjetas de historias bajo Warroom
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 **Depende de:** etapa 1.
 
@@ -239,3 +239,5 @@ suma. Recompilamos `static/app.css` (cambió una plantilla; no hay CSS nuevo).
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261122_estadisticas-tarjetas-historias.md`
 - Tanda 1 (E1): base `0a43dac` · E1 APROBADA (reviewer 0.92, test-reviewer 0.93) · cobertura global 99.82 % · tiempos en el reporte.
+- SHA base de la tanda 2: `f3c1147`
+- Tanda 2 (E2): base `f3c1147` · E2 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte.
