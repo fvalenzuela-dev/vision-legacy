@@ -629,3 +629,11 @@ def test_soft_buttons_share_one_minimum_width_in_rem():
 
 def test_cell_center_aligns_text_to_the_center():
     assert "text-align:center" in one_rule(compiled_css(), ".c-cell-center")
+
+
+def test_card_header_puts_its_children_on_one_row_spread_apart():
+    body = one_rule(compiled_css(), ".c-card-header")
+
+    assert "display:flex" in body
+    assert "justify-content:space-between" in body
+    assert "align-items:center" in body

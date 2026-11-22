@@ -104,7 +104,7 @@ def test_htmx_partial_has_no_card(new_client: ClientFactory, session: Session):
     html = new_client().get(LIST_PATH, headers=HTMX_HEADER).text
 
     assert cards(html) == []
-    assert "c-card" not in html
+    assert 'class="c-card"' not in html
     assert parse_elements(html, "table")
 
 
@@ -187,3 +187,57 @@ def test_listing_without_records_has_no_action_icons(new_client: ClientFactory):
 
     icons = {s["attrs"].get("data-icon") for s in parse_elements(html, "svg")}
     assert not icons & {"pencil", "trash"}
+
+
+HEADER_CLASS = "c-card-header"
+HEADING_ID = "records-list-heading"
+FILTERED_PATH = "/records?kind=meeting"
+FILTER_QUERY = "kind=meeting"
+
+
+def header_of(html: str) -> dict:
+    return next(d for d in parse_elements(html, "div") if has_class(d["attrs"], HEADER_CLASS))
+
+
+def first_child_tag_of_header(html: str) -> str:
+    start = html.index(HEADER_CLASS)
+    return re.search(r"<(\w+)", html[html.index(">", start) + 1 :]).group(1)
+
+
+def test_export_link_shares_the_card_header_with_the_title(new_client: ClientFactory):
+    page = new_client().get(LIST_PATH).text
+
+    for html in (page, new_client().get(LIST_PATH, headers=HTMX_HEADER).text):
+        header = header_of(html)
+        h2 = next(h for h in parse_elements(html, "h2") if h["attrs"].get("id") == HEADING_ID)
+        link = next(a for a in parse_elements(html, "a") if "export.csv" in a["attrs"]["href"])
+        assert inside(h2, header)
+        assert inside(link, header)
+        assert first_child_tag_of_header(html) == "h2"
+        assert link["attrs"]["class"] == "c-btn c-btn--success-soft c-btn--sm"
+        assert EXPORT_WITH_DOWNLOAD.search(html)
+
+
+def test_header_is_inside_the_records_table_target(new_client: ClientFactory):
+    html = new_client().get(LIST_PATH).text
+
+    target = next(d for d in parse_elements(html, "div") if d["attrs"].get("id") == "records-table")
+    assert inside(header_of(html), target)
+
+
+def test_partial_export_link_keeps_the_applied_filter(new_client: ClientFactory):
+    html = new_client().get(FILTERED_PATH, headers=HTMX_HEADER).text
+
+    link = next(a for a in parse_elements(html, "a") if "export.csv" in a["attrs"]["href"])
+    assert FILTER_QUERY in link["attrs"]["href"]
+    assert inside(link, header_of(html))
+
+
+def test_listing_card_is_labelled_by_the_single_heading(new_client: ClientFactory):
+    html = new_client().get(LIST_PATH).text
+
+    listing = cards(html)[1]
+    ids = [h["attrs"].get("id") for h in parse_elements(html, "h2")]
+    assert listing["attrs"]["aria-labelledby"] == HEADING_ID
+    assert ids.count(HEADING_ID) == 1
+    assert "<p><a" not in html
