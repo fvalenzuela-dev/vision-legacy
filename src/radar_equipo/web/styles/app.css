@@ -864,7 +864,8 @@
     white-space: pre-line;
   }
 
-  .c-origin-cell .c-origin-list {
+  .c-origin-cell .c-origin-list,
+  .c-origin-status-cell .c-origin-list {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;

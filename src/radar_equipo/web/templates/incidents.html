@@ -8,11 +8,10 @@
   ui.KEY_HEADING,
   {"text": ui.SUMMARY_HEADING, "class": "c-ticket-summary"},
   ui.STATE_HEADING,
-  ui.PRIORITY_HEADING,
   ui.CREATED_HEADING,
-  ui.UPDATED_HEADING,
   ui.COMMENT_HEADING,
   ui.ORIGIN_HEADING,
+  ui.ORIGIN_STATUS_HEADING,
   ui.LINKED_HEADING,
 ] %}
 {% call tables.table(headers) %}
@@ -21,9 +20,7 @@
       <td class="c-nowrap"><a href="{{ ticket.url }}" target="_blank" rel="noopener noreferrer">{{ ticket.issue_key }}</a></td>
       <td class="c-ticket-summary">{{ ticket.summary }}</td>
       <td class="c-nowrap">{{ ticket.status }}</td>
-      <td class="c-nowrap">{{ ticket.priority or '' }}</td>
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
-      <td class="c-nowrap">{{ format_date(ticket.updated) }}</td>
       <td class="c-comment-cell">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.NEW_COMMENT_BADGE }}</strong> {% endif %}{{ comment_text(ticket.last_comment) }}{% set excerpt = comment_excerpt(ticket.last_comment.text) %}{% if excerpt.text %}
         <p class="c-comment-excerpt">{{ excerpt.text }}</p>{% if excerpt.has_more %}
         <details class="c-comment-full">
@@ -32,7 +29,12 @@
         </details>{% endif %}{% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td class="c-nowrap c-origin-cell">{% if ticket.origins %}<ul class="c-origin-list">
         {% for origin in ticket.origins %}
-        <li><a href="{{ origin.url }}" target="_blank" rel="noopener noreferrer">{{ origin.issue_key }}</a>{% if origin.status %}{{ ui.ORIGIN_TEXT_SEPARATOR }}{{ origin.status }}{% endif %}</li>
+        <li><a href="{{ origin.url }}" target="_blank" rel="noopener noreferrer">{{ origin.issue_key }}</a></li>
+        {% endfor %}
+      </ul>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
+      <td class="c-nowrap c-origin-status-cell">{% if ticket.origins %}<ul class="c-origin-list">
+        {% for origin in ticket.origins %}
+        <li>{{ origin.status or ui.EMPTY_CELL_TEXT }}</li>
         {% endfor %}
       </ul>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td>{% if ticket.links %}<details class="c-links">

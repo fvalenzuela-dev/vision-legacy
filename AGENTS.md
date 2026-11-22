@@ -178,7 +178,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Palette; solo `var(--c-*)` y `rem`, sin media queries; si hiciera falta un corte, `theme(--breakpoint-sm)`):
   `c-ticket-summary` (`min-width: 24rem`, el resumen no se comprime y la tabla se desplaza en `c-table-wrap`),
   `c-comment-cell` (ancho entre `14rem` y `24rem`), `c-comment-excerpt` y `c-comment-full` (separados `.25rem`),
-  `c-comment-full-text` (`white-space: pre-line`), `c-origin-cell .c-origin-list` (una columna, un origen por línea),
+  `c-comment-full-text` (`white-space: pre-line`), `c-origin-cell .c-origin-list` y `c-origin-status-cell .c-origin-list` (una columna, un origen por línea),
   `c-links` (abierto, `min-width: 20rem`; su `ul` es una columna con `gap`), `summary` de `c-links` y
   `c-comment-full` (color `primary`, sin `outline` propio: el foco es el global) y `c-ticket-group` (`1.5rem`
   entre grupos consecutivos). Ninguna fija `padding`, `border-bottom`, `vertical-align` ni fondo, que son de
@@ -277,7 +277,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-ticket-table` y sin `--c-table-background`), con los `th` en `scope="col"`; las celdas de resumen
   (`th` por el mapa `{"text", "class"}` y `td`) llevan `.c-ticket-summary` (`min-width` en `rem`), así
   que la tabla se desplaza dentro de su contenedor y no comprime el resumen, sin depender del número
-  de columnas; la página no se desplaza.
+  de columnas; la página no se desplaza. La tabla tiene 8 columnas: clave, resumen, estado, creación,
+  Comentario, Origen, Estado origen y Enlazados.
   La columna Comentario (antes de Enlazados) sale de `IncidentTicket`: la insignia
   `<strong class="c-badge">` (sólida: `primary` con `primary-foreground`, sin variables de Pico) solo
   depende de `comment_unseen` (la plantilla no compara cuentas ni
@@ -289,9 +290,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `white-space: pre-line`; todo escapado, sin `|safe` ni JS. La celda es `.c-comment-cell` (ancho
   mínimo y máximo en `rem`, ya no `c-nowrap`); un autor sin nombre muestra
   `COMMENT_UNKNOWN_AUTHOR_TEXT`. La insignia dice "Nuevo" con texto, no solo con color.
-  La columna Origen (`c-origin-cell`, antes de Enlazados) lista `IncidentTicket.origins` en una
-  `<ul class="c-origin-list">` (clave con enlace seguro, `ORIGIN_TEXT_SEPARATOR` y estado, uno por
-  línea) o `EMPTY_CELL_TEXT`; la plantilla no filtra ni cuenta.
+  Origen (`c-origin-cell`) y Estado origen (`c-origin-status-cell`) van antes de Enlazados. Cada una
+  lista `IncidentTicket.origins` en su `<ul class="c-origin-list">`, en el mismo orden y una línea por
+  origen (clave con enlace seguro en Origen, estado en Estado origen). Un estado vacío muestra
+  `EMPTY_CELL_TEXT` y, sin orígenes, las dos celdas también; la plantilla no filtra ni cuenta.
   La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
   extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
   primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.
