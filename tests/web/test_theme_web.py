@@ -2,7 +2,7 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from test_layout_web import PAGES, at_rule_body, compiled_css, one_rule
+from test_layout_web import PAGES, compiled_css, one_rule
 
 from html_tree import has_class, parse_elements
 from radar_equipo import app as app_module
@@ -284,28 +284,11 @@ def test_theme_icon_is_chosen_with_theme_choice_globals():
         assert templates.env.globals["ThemeChoice"] is routes_theme.ThemeChoice
 
 
-LINKS = ".c-app-header nav ul:nth-of-type(2) a"
+LINKS = ".c-app-menu a"
 NAV = ".c-app-header>nav"
-SM_MEDIA = "(min-width:36rem)"
 PADDING_PATTERN = re.compile(r"padding:\s*([\d.]+)rem ([\d.]+)rem")
-MARGIN_PATTERN = re.compile(r"margin:\s*-([\d.]+)rem -([\d.]+)rem")
 HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 CURRENT = LINKS + "[aria-current=page]"
-
-
-def test_menu_nav_is_a_three_column_grid_from_the_small_breakpoint():
-    body = one_rule(at_rule_body(compiled_css(), SM_MEDIA), NAV)
-
-    assert "display:grid" in body
-    assert "grid-template-columns:1fr auto 1fr" in body
-    assert "align-items:center" in body
-
-
-def test_menu_title_is_at_the_start_and_theme_button_at_the_end():
-    css = at_rule_body(compiled_css(), SM_MEDIA)
-
-    assert "justify-self:start" in one_rule(css, NAV + ">ul:first-of-type")
-    assert "justify-self:end" in one_rule(css, NAV + ">ul:nth-of-type(3)")
 
 
 def test_menu_links_have_compact_padding_and_rounded_corners():
@@ -346,15 +329,11 @@ def test_menu_other_links_do_not_override_the_focus_ring():
     assert not any("box-shadow" in body for body in bodies)
 
 
-def test_menu_link_margin_cancels_its_padding_to_align_with_the_title():
+def test_menu_link_has_no_negative_margin():
     body = one_rule(compiled_css(), LINKS)
 
-    padding = PADDING_PATTERN.search(body)
-    margin = MARGIN_PATTERN.search(body)
-
-    assert padding
-    assert margin
-    assert margin.groups() == padding.groups()
+    assert "margin:-" not in body
+    assert "margin-inline:-" not in body
 
 
 def test_menu_link_rules_use_no_fixed_colors():

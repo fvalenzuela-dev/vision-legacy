@@ -28,7 +28,8 @@ LAYOUT_PROBE_TEMPLATE = (
     '{% extends "layout.html" %}{% block content %}' + LAYOUT_PROBE + "{% endblock %}"
 )
 PROBE_PATH = "/records"
-MENU_LINKS = ".c-app-header nav ul:nth-of-type(2) a"
+MENU_LINKS = ".c-app-menu a"
+NAV_LIST_CLASSES = ["c-app-brand", "c-app-tools", "c-app-menu"]
 MENU_LINK_COUNT = 5
 FONT_SIZE_PX_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
 
@@ -155,10 +156,14 @@ class NavParser(HTMLParser):
         self._link: dict | None = None
 
     def handle_starttag(self, tag, attrs):
+        if self.in_nav and self.lists and tag != "ul":
+            self.lists[-1]["html"] += " ".join([tag] + [f'{k}="{v}"' for k, v in attrs])
         if tag == "nav":
             self.in_nav = True
         elif self.in_nav and tag == "ul":
-            self.lists.append({"text": "", "links": []})
+            self.lists.append(
+                {"classes": dict(attrs).get("class"), "text": "", "html": "", "links": []}
+            )
         elif self.in_nav and tag == "a":
             attributes = dict(attrs)
             self._link = {
@@ -238,24 +243,50 @@ def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
 
     parser = parse_nav(client.get("/stats").text)
 
-    assert len(parser.lists) == 3
-    title_list, links_list, _theme_list = parser.lists
-    assert "Radar Equipo" in title_list["text"]
-    assert not title_list["links"]
-    assert [link["text"].strip() for link in links_list["links"]] == [
+    assert [nav_list["classes"] for nav_list in parser.lists] == NAV_LIST_CLASSES
+    brand_list, _tools_list, menu_list = parser.lists
+    assert "Radar Equipo" in brand_list["text"]
+    assert not brand_list["links"]
+    assert [link["text"].strip() for link in menu_list["links"]] == [
         "Registros",
         "Registrar",
         "Incidencias Jira",
         "Estadísticas",
         "Configuración",
     ]
-    assert [link["href"] for link in links_list["links"]] == [
+    assert [link["href"] for link in menu_list["links"]] == [
         "/records",
         "/records/new",
         "/incidents",
         "/stats",
         "/settings",
     ]
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_nav_has_three_classed_lists_in_focus_order(new_client, path):
+    html = new_client().get(path).text
+
+    navs = [n for n in parse_elements(html, "nav") if n["parent"][0] == "header"]
+    lists = [
+        u for u in parse_elements(html, "ul") if any(tag == "nav" for tag, _attrs in u["ancestors"])
+    ]
+
+    assert len(navs) == 1
+    assert [u["attrs"].get("class") for u in lists] == NAV_LIST_CLASSES
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_theme_form_is_in_tools_list_and_links_only_in_menu_list(new_client, path):
+    html = new_client().get(path).text
+
+    parser = parse_nav(html)
+
+    tools_list = parser.lists[NAV_LIST_CLASSES.index("c-app-tools")]
+    assert 'action="/theme"' in tools_list["html"]
+    for nav_list in parser.lists:
+        expected = MENU_LINK_COUNT if "c-app-menu" in nav_list["classes"] else 0
+        assert len(nav_list["links"]) == expected
 
 
 MENU_ICON_NAMES = ("list", "alert", "chart", "gear", "radar")
@@ -519,17 +550,44 @@ def test_compiled_header_uses_surface_and_border_tokens():
     assert "var(--c-border)" in body
 
 
-def test_compiled_nav_is_a_column_on_mobile_and_a_three_column_grid_from_sm():
+def test_compiled_nav_is_a_two_column_grid_at_every_width():
     css = compiled_css()
-    desktop = at_rule_body(css, SM_MEDIA)
-    mobile = strip_at_rule(css, SM_MEDIA)
 
-    assert "grid-template-columns:1fr auto 1fr" in one_rule(desktop, ".c-app-header>nav")
-    assert "grid-template-columns" not in one_rule(mobile, ".c-app-header>nav")
-    mobile_nav = one_rule(mobile, ".c-app-header>nav")
-    assert "display:flex" in mobile_nav
-    assert "flex-direction:column" in mobile_nav
-    assert "align-items:flex-start" in mobile_nav
+    body = one_rule(strip_at_rule(css, SM_MEDIA), ".c-app-header>nav")
+
+    assert "display:grid" in body
+    assert "grid-template-columns:1fr auto" in body
+    assert "1fr auto 1fr" not in css
+    assert "align-items:center" in body
+
+
+def test_compiled_menu_row_spans_the_grid_wraps_and_is_split_by_a_border_token():
+    body = one_rule(compiled_css(), ".c-app-menu")
+
+    assert re.search(r"grid-column:1\s*/\s*-1", body)
+    assert "display:flex" in body
+    assert "flex-wrap:wrap" in body
+    assert "border-top:1px solid var(--c-border)" in body
+
+
+def test_compiled_tools_list_sits_at_the_end_of_the_first_row():
+    assert "justify-self:end" in one_rule(compiled_css(), ".c-app-tools")
+
+
+def test_compiled_menu_links_keep_icon_and_text_on_one_line():
+    body = one_rule(compiled_css(), MENU_LINKS)
+
+    assert "display:inline-flex" in body
+    assert "align-items:center" in body
+    assert "gap:" in body
+    assert "white-space:nowrap" in body
+
+
+def test_compiled_header_has_no_nth_of_type_selector_nor_media_rule():
+    css = compiled_css()
+
+    assert not re.search(r"\.c-app-header[^{}]*nth-of-type", css)
+    assert ".c-app-header" not in at_rule_body(css, "")
 
 
 def test_compiled_current_menu_link_uses_selection_and_primary_tokens():

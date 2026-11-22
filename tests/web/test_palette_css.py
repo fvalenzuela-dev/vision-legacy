@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from css_rules import one_rule
 from radar_equipo.web import routes_settings
 
 COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
@@ -265,3 +266,71 @@ def test_ticket_table_cells_are_painted_with_the_table_token():
     assert rule
     assert "background-color: var(--c-table-background)" in rule[1]
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", rule[1])
+
+
+NAV_RULE = ".c-app-header > nav"
+MENU_RULE = ".c-app-menu"
+MENU_LINK_RULE = ".c-app-menu a"
+HEX_ANYWHERE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+
+
+def test_pico_nav_is_a_two_column_grid_with_the_tools_at_the_end():
+    css = read_css()
+
+    nav = one_rule(css, NAV_RULE)
+
+    assert "display: grid" in nav
+    assert "grid-template-columns: 1fr auto" in nav
+    assert "1fr auto 1fr" not in css
+    assert "align-items: center" in nav
+    assert "justify-self: end" in one_rule(css, ".c-app-tools")
+
+
+def test_pico_menu_row_spans_the_grid_wraps_and_is_split_by_a_border_token():
+    body = one_rule(read_css(), MENU_RULE)
+
+    assert "grid-column: 1 / -1" in body
+    assert "display: flex" in body
+    assert "flex-wrap: wrap" in body
+    assert "border-top: 1px solid var(--c-header-border)" in body
+
+
+def test_pico_nav_lists_reset_the_margins_pico_sets_on_them():
+    assert "margin: 0" in one_rule(read_css(), ".c-app-header nav ul")
+
+
+def test_pico_menu_links_keep_icon_and_text_on_one_line_without_pico_margin():
+    body = one_rule(read_css(), MENU_LINK_RULE)
+
+    assert "display: inline-flex" in body
+    assert "align-items: center" in body
+    assert "gap:" in body
+    assert "white-space: nowrap" in body
+    assert "margin: 0" in body
+
+
+def test_pico_current_link_keeps_selection_colours_and_the_bottom_bar():
+    body = one_rule(read_css(), MENU_LINK_RULE + '[aria-current="page"]')
+
+    assert "var(--c-selected-background)" in body
+    assert "var(--c-selected-color)" in body
+    assert "font-weight: 600" in body
+    assert "inset 0 -2px 0 var(--pico-primary)" in body
+
+
+def test_pico_header_has_no_nth_of_type_selector_nor_narrow_media_rule():
+    css = read_css()
+
+    assert not re.search(r"\.c-app-header[^{}]*nth-of-type", css)
+    assert "max-width: 576px" not in css
+    assert not re.search(r"@media[^{]*\{[^@]*\.c-app-(header|menu|brand|tools)", css)
+
+
+def test_pico_menu_rules_use_no_hex_colours():
+    css = read_css()
+    bodies = [
+        one_rule(css, selector)
+        for selector in (NAV_RULE, MENU_RULE, MENU_LINK_RULE, ".c-app-tools", ".c-app-brand")
+    ]
+
+    assert not any(HEX_ANYWHERE.search(body) for body in bodies)
