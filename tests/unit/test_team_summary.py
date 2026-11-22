@@ -717,3 +717,89 @@ def test_a_truncated_section_marks_only_its_part_as_incomplete(field):
     flags = {name: getattr(summary, attribute).incomplete for name, attribute in states.items()}
     assert flags == {name: name == field for name in states}
     assert getattr(summary, states[field]).available is True
+
+
+def test_pending_counts_start_at_zero():
+    counts = team_summary.PendingCounts()
+
+    assert (counts.deploy, counts.blocked, counts.in_progress, counts.todo, counts.other) == (
+        0,
+        0,
+        0,
+        0,
+        0,
+    )
+    assert counts.total == 0
+
+
+def test_pending_counts_every_ticket_of_a_group():
+    statuses = [
+        ("En Deploy", "new"),
+        ("Deploy", "new"),
+        ("Bloqueado", "new"),
+        ("Bloqueado", "new"),
+        ("Working", "indeterminate"),
+        ("Working", "indeterminate"),
+        ("Odd", ""),
+        ("Odd", ""),
+    ]
+    open_tickets = [
+        issue(f"OPS-{number}", status, category=category)
+        for number, (status, category) in enumerate(statuses)
+    ]
+
+    summary = week_summary(make_issues(tickets_open=section(*open_tickets)))
+
+    assert summary.pending == team_summary.PendingCounts(
+        deploy=2, blocked=2, in_progress=2, other=2
+    )
+
+
+def test_a_period_of_eight_days_lists_days_up_to_today():
+    summary = team_summary.build_team_summary(
+        make_issues(), dt.date(2026, 11, 9), dt.date(2026, 11, 16), dt.date(2026, 11, 10), PEOPLE
+    )
+
+    assert [row.day for row in summary.resolved_by_day] == [
+        dt.date(2026, 11, 9),
+        dt.date(2026, 11, 10),
+    ]
+
+
+def test_a_period_of_thirty_two_days_is_listed_by_week():
+    summary = team_summary.build_team_summary(
+        make_issues(), dt.date(2026, 1, 1), dt.date(2026, 2, 1), dt.date(2026, 2, 1), PEOPLE
+    )
+
+    assert [row.day for row in summary.resolved_by_day] == [
+        dt.date(2025, 12, 29),
+        dt.date(2026, 1, 5),
+        dt.date(2026, 1, 12),
+        dt.date(2026, 1, 19),
+        dt.date(2026, 1, 26),
+    ]
+
+
+def test_year_keeps_the_week_of_the_last_day_when_it_has_resolved():
+    issues = make_issues(tickets_resolved=section(issue(resolved="2026-12-30T15:00:00.000+0000")))
+
+    summary = team_summary.build_team_summary(
+        issues, YEAR_FROM, YEAR_TO, dt.date(2026, 11, 20), PEOPLE
+    )
+
+    assert summary.resolved_by_day[-1] == team_summary.DayCount(day=dt.date(2026, 12, 28), count=1)
+
+
+def test_in_progress_skips_inactive_stories_and_keeps_reading_the_rest():
+    issues = make_issues(
+        stories_open=section(
+            issue("ST-1", "Backlog", category="new", account=ANA_ACCOUNT),
+            issue("ST-2", "En QA", category="indeterminate", account=ANA_ACCOUNT),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.qa == 1
+    assert summary.in_progress.total == 1
