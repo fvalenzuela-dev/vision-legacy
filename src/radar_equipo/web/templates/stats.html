@@ -147,24 +147,27 @@
     {% endcall %}
     {% endif %}
 
-    <section class="c-card" aria-labelledby="stats-warroom-heading">
-      <div class="c-card-header">
-        <h2 id="stats-warroom-heading">{{ ui.WARROOM_HEADING }}</h2>
-        <strong class="c-stat__value">{{ warroom.total }}</strong>
-      </div>
-      {% if warroom.rows %}
-      {% set warroom_headers = [ui.DATE_LABEL, ui.DURATION_HEADING, ui.DESCRIPTION_LABEL] %}
-      {% call tables.table(warroom_headers) %}
-        {% for row in warroom.rows %}
-        <tr>
-          <td class="c-nowrap">{{ row.date }}</td>
-          <td class="c-nowrap">{{ row.duration }}</td>
-          <td>{{ row.description }}</td>
-        </tr>
-        {% endfor %}
-      {% endcall %}
-      {% if warroom.more %}<p class="c-stat__note">{{ warroom.more }}</p>{% endif %}
-      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    <section aria-labelledby="stats-unplanned-heading">
+      <h2 id="stats-unplanned-heading">{{ ui.UNPLANNED_HEADING }}</h2>
+      <section class="c-card" aria-labelledby="stats-warroom-heading">
+        <div class="c-card-header">
+          <h2 id="stats-warroom-heading">{{ ui.WARROOM_HEADING }}</h2>
+          <strong class="c-stat__value">{{ warroom.total }}</strong>
+        </div>
+        {% if warroom.rows %}
+        {% set warroom_headers = [ui.DATE_LABEL, ui.DURATION_HEADING, ui.DESCRIPTION_LABEL] %}
+        {% call tables.table(warroom_headers) %}
+          {% for row in warroom.rows %}
+          <tr>
+            <td class="c-nowrap">{{ row.date }}</td>
+            <td class="c-nowrap">{{ row.duration }}</td>
+            <td>{{ row.description }}</td>
+          </tr>
+          {% endfor %}
+        {% endcall %}
+        {% if warroom.more %}<p class="c-stat__note">{{ warroom.more }}</p>{% endif %}
+        {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+      </section>
     </section>
 
     {% if jira_summary.source %}

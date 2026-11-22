@@ -261,6 +261,7 @@ SOURCE_TEXT = (
     "Fuente: Jira · tickets e historias con fecha de resolución entre el {date_from} y el {date_to}"
 )
 DISMISSED_LABEL = "Desestimados:"
+UNPLANNED_HEADING = "Incidencias no planeadas"
 WARROOM_HEADING = "Warroom"
 DURATION_HEADING = "Duración"
 DURATION_FORMAT = "{minutes} min"
