@@ -116,15 +116,15 @@ estado "Desestimado" o "Rechazado" no cuenta como resuelto: aparece en **Desesti
 Jira, en la línea **Fuente**. Los pendientes son una foto del momento de la consulta, no del período.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
-y **Warroom**: las emergencias registradas en el período (cifra, fecha, duración y descripción; hasta 50
-y "y N más"), que no dependen de Jira. Justo debajo, una fila de cinco tarjetas de historias: **Finalizados** (las del período),
+y, justo debajo, una fila de cinco tarjetas de historias: **Finalizados** (las del período),
 **En QA**, **En Desarrollo** (estados "En desarrollo" y "En curso"; cuentan también las historias sin asignar, por lo que pueden superar la fila Total de **Historias en curso**), **Pendientes** (historias
 en estado "Por hacer" y sin persona asignada; es una foto del momento de la consulta) y **Bloqueados** (historias en estado
 "Bloqueado" o "Bloqueada", de cualquier categoría). Sin `JIRA_JQL_HISTORY` las
 cinco lo dicen y no llevan cifra, con una sección caída solo las tarjetas que dependen de ella muestran "—", y sin Jira la
 fila no aparece. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
 asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y bloqueadas, y su desglose por
-asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla), antes de la línea **Fuente**. El selector de persona no filtra este resumen. Sin Jira
+asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla). Después va **Warroom**: las emergencias registradas en el período (cifra, fecha, duración y descripción; hasta 50
+y "y N más"), que no dependen de Jira y se ven también sin él, y al final la línea **Fuente**. El selector de persona no filtra este resumen. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
