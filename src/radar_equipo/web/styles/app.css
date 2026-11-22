@@ -193,7 +193,7 @@
     font-size: 1rem;
     font-weight: 500;
     line-height: 1.25;
-    white-space: nowrap;
+    @apply whitespace-nowrap;
     cursor: pointer;
   }
 
@@ -443,14 +443,14 @@
     flex: 0 0 auto;
     padding: 0 0.75rem;
     font-size: 0.9333rem;
-    white-space: nowrap;
+    @apply whitespace-nowrap;
   }
 
   @media (min-width: theme(--breakpoint-sm)) {
     .c-field,
     .c-segmented legend,
     .c-chips legend {
-      white-space: nowrap;
+      @apply whitespace-nowrap;
     }
 
     .c-row--auto {
