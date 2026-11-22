@@ -476,7 +476,7 @@ Unas 200 líneas sin contar el compilado; 6 archivos.
 **Estado:** ⬜ Pendiente
 **Tanda:** 8
 
-**Qué vamos a hacer:** `record_form.html` extiende `layout.html`; aviso → `success`, errores → un `danger` por error, Guardar → `forms.button`. `button_group` cambia `secondary outline` por `c-btn c-btn--secondary`; como su única página migra en esta misma etapa, ninguna pantalla con Pico pierde ese estilo. `segmented` y `chips` no cambian de marcado.
+**Qué vamos a hacer:** `record_form.html` extiende `layout.html`; aviso → `success`, errores → un `danger` por error, Guardar → `forms.button`. `button_group` cambia `secondary outline` por `c-btn c-btn--secondary`; como su única página migra en esta misma etapa, ninguna pantalla con Pico pierde ese estilo. `segmented` y `chips` no cambian de marcado. Decisión del usuario (tras la etapa 8): en modo edición el formulario muestra además **Eliminar** (`forms.button` variante `danger`, con el mismo `confirm` que el listado) en un formulario propio, fuera del de Guardar, que hace `POST` a la ruta existente `/records/{id}/delete`; en modo alta no aparece. El formulario va dentro de una `c-card`, con Guardar/Cancelar/Eliminar en `actions()` (Eliminar separado visualmente a la derecha).
 
 **Archivos que se tocan:**
 - `src/radar_equipo/web/templates/record_form.html`
