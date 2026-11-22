@@ -108,25 +108,31 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-btn c-btn--secondary`.
 - `record_form.html` (alta y edición) extiende `layout.html`: el aviso es `forms.alert("success")`,
   cada error un `forms.alert("danger")` y el formulario va en una `c-card`, con Guardar
-  (`forms.button`) en `actions()`. En edición, `routes_records._render_form` pasa `delete_action`
-  y la plantilla agrega bajo el formulario, en otro `actions()`, un formulario propio (no anidado)
-  con `POST` a `/records/{id}/delete`, el mismo `confirm` que el listado y `forms.button` `danger`;
-  en alta no aparece.
+  (`forms.button`) en `actions()`. En edición tampoco hay Eliminar: un registro
+  solo se borra desde el listado (`POST /records/{id}/delete`).
 - Los componentes de formulario para Tailwind viven en `styles/app.css` (`@layer components`,
   mobile-first con el corte `sm` de 36rem, solo `var(--c-*)`): `c-form`, `c-field` (`--narrow`,
   `--date`), `c-row--auto|split|inline|toolbar`, `c-actions`, `c-row-actions`, `c-segmented`,
   `c-chips`/`c-chip`, `c-button-group` y `c-btn` (`c-btn--primary|secondary|danger|success-soft|`
-  `danger-soft` y `c-btn--sm`; las variantes `soft` usan `--c-<tipo>-soft`, `-soft-foreground` y
+  `danger-soft|info-soft` y `c-btn--sm`; las variantes `soft` usan `--c-<tipo>-soft`, `-soft-foreground` y
   borde `--c-<tipo>`, con el tipo sólido en `:hover`, y comparten `min-width: 7rem` para que Activar
-  y Desactivar midan igual; la grilla de personas usa `danger-soft` en Desactivar y `success-soft`
+  y Desactivar (y Editar y Eliminar en Registros) midan igual; la grilla de personas usa `danger-soft` en Desactivar y `success-soft`
   en Activar; `c-btn--secondary` es un botón con borde sobre `surface`, con `surface-alt` y borde
   `muted` en `:hover`). Los campos usan `border`, `surface-alt` y `focus` con altura común de
   2.4rem. Las pruebas de estos estilos leen el compilado con `tests/css_rules.py`
   (`tests/web/test_app_css.py`).
-- `forms.button(text, variant="primary", type="submit", size=none, attrs={})` dibuja
-  `<button type=… class="c-btn c-btn--<variant>[ c-btn--sm]">`; `variant` (`primary`, `secondary`,
-  `danger`, `success-soft`, `danger-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
+- `forms.button(text, variant="primary", type="submit", size=none, attrs={}, icon=none)` dibuja
+  `<button type=… class="c-btn c-btn--<variant>[ c-btn--sm]">` y, con `icon`, antepone ese ícono al texto; `variant` (`primary`, `secondary`,
+  `danger`, `success-soft`, `danger-soft`, `info-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
   los atributos extra pasan por `attrs`.
+- `web/templates/components/icons.html` define `icon(name)` (`{% import "components/icons.html" as icons %}`):
+  conjunto cerrado `pencil`, `trash` y `download`; un nombre desconocido no dibuja nada. Dibuja un SVG con
+  `class="c-icon"`, `data-icon`, `viewBox="0 0 24 24"`, `width`/`height` de `1em`, `fill="none"` y
+  `stroke="currentColor"` (toma el color del botón, también en `:hover`), `aria-hidden="true"` y
+  `focusable="false"`; sin colores fijos, sin `|safe` y sin CSS propio (el `gap` de `.c-btn` lo
+  separa del texto). El nombre sale del código; para sumar un ícono se agrega una rama. Está en
+  `COLOR_CHECKED_TEMPLATES`. Editar y Eliminar del listado de Registros llevan lápiz y papelera
+  y Exportar CSV el ícono de descarga, antes del texto.
 - `forms.alert(kind, text)` dibuja `<p class="c-alert c-alert--<kind>">`: `danger` y `warning` llevan
   `role="alert"`, `success` e `info` llevan `role="status"`, y un tipo distinto no dibuja nada. Cada tipo usa
   `--c-<tipo>-soft`, `--c-<tipo>-soft-foreground` y el borde izquierdo en `--c-<tipo>` (en oscuro, la
@@ -137,7 +143,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   radio `.625rem`) con `c-table` (celdas compactas con línea inferior `border`; encabezado sombreado en
   `surface-alt` con texto `muted` en mayúsculas pequeñas; filas pares con `table-stripe` y `tr:hover` con
   `table-hover`, declarado después para que gane; sin línea bajo la última fila), `c-card` (`surface`, `border`, `--c-shadow` y radio `.625rem`)
-  con `c-card-grid` (una columna bajo `sm`, varias desde `sm`) y `c-tabs`: las mismas reglas de pestañas sin JS
+  con `c-card-header` (fila `flex` con `justify-content: space-between`, `align-items: center` y `flex-wrap`; título a la izquierda y acción a la derecha) y `c-card-grid` (una columna bajo `sm`, varias desde `sm`) y `c-tabs`: las mismas reglas de pestañas sin JS
   (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
   `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
   pruebas viven en `tests/web/test_app_css.py`.
@@ -152,8 +158,21 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`text-align: center`) en el `th` y en sus `td`. Un `class` en el `attrs` de la tabla se une tras
   `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no
   escribe `<table>` a mano. Configuración (grilla de personas) y Registros (`records_list.html`,
-  `records_table.html`, sobre `layout.html`) ya la usan; en Registros, Eliminar es `c-btn
-  c-btn--danger c-btn--sm` y conserva su `confirm`.
+  `records_table.html`, sobre `layout.html`) ya la usan; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
+  c-btn--danger-soft c-btn--sm` (conserva su `confirm`), Editar es un enlace `c-btn c-btn--info-soft c-btn--sm` y Exportar CSV
+  un enlace `c-btn c-btn--success-soft c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
+  `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
+  (`aria-labelledby` ↔ `h2`) dentro de `.c-card-stack`; `#records-table` va en la tarjeta del listado y el
+  parcial `records_table.html` no trae tarjeta.
+  Los filtros de Registros se aplican al cambiar un campo (`hx-get` con `hx-trigger="change"`); el botón
+  Filtrar (`actions()` completo) queda dentro de `<noscript>` como respaldo sin JS, con el formulario en `GET`.
+  El filtro de período es un `forms.field(control="select")` con `period` (`RecordPeriod`, por defecto
+  `all`; otro valor responde `400`, vacío cuenta como `all`). `get_filters` calcula los extremos con
+  `period_bounds` y el día de `records.santiago_today(clock)`; el router no hace aritmética de
+  fechas. `RecordFilters.query_string` escribe `period` y omite `all`, así que sin filtro la URL y el
+  enlace del CSV quedan sin parámetros. El CSV se nombra con las fechas reales del período
+  (`registros_inicio_fin.csv` con `all`). `date_from` y `date_to` en la URL de `/records` y del CSV
+  se ignoran (`200`, como período `all`); `optional_date` queda para Estadísticas.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
@@ -287,7 +306,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Hora-persona (`domain/stats.py`): `duration_min` por el número de participantes del registro; los
   minutos por persona son los `duration_min` de los registros donde participa. Los registros
   borrados (`deleted_at`) nunca cuentan.
-- Las semanas son semanas ISO, identificadas por su lunes (`date.weekday()`); la serie semanal
+- Las semanas son semanas ISO, identificadas por su lunes (`periods.week_start`, que usa `stats`); la serie semanal
   incluye las semanas en 0 del rango.
 - `build_period_summary` (`domain/summary.py`) devuelve `PeriodSummary` (`stats`, `records`, `jira`,
   `meta`), sin áreas ni issues: es el contrato de la fase 2 (`resumen_periodo` en la arquitectura, ya
@@ -323,7 +342,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `LastComment.text`; un snapshot anterior se pide de nuevo dentro del TTL y, servido como dato
   viejo, no trae texto ni orígenes).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
-  (731) días; Estadísticas y Jira comparten esa constante.
+  (731) días; Estadísticas y Jira comparten esa constante. `RecordPeriod` (`StrEnum`: `current_week`,
+  `current_month`, `current_year`, `all`) y `period_bounds(period, today)` dan los extremos de un
+  período de calendario (`None` para `all`, extremos incluidos); no leen el reloj: reciben el día de
+  Santiago.
 
 ## Jira
 

@@ -1,6 +1,8 @@
 {#- Form components. Macros never read the template context: every text comes in as a parameter.
     Extra attributes go through `attrs` and `|xmlattr`, which escapes them; never use `|safe` here. -#}
 
+{%- import "components/icons.html" as icons -%}
+
 {%- macro field(label, name, value="", type="text", control="input", options=(), rows=3, id=none, width=none, required=false, placeholder=none, attrs={}) -%}
 <label class="c-field{% if width %} c-field--{{ width }}{% endif %}"{% if id %} for="{{ id }}"{% endif %}>{{ label }}
 {% if control == "textarea" -%}
@@ -82,10 +84,11 @@
 </div>
 {%- endmacro -%}
 
-{#- A button styled by the `c-btn` component. `variant` is `primary`, `secondary`, `danger`, `success-soft` or `danger-soft` and
-    `size` is none or `sm`; both come from code, never from user input. -#}
-{%- macro button(text, variant="primary", type="submit", size=none, attrs={}) -%}
-<button type="{{ type }}" class="c-btn c-btn--{{ variant }}{% if size %} c-btn--{{ size }}{% endif %}"{{ attrs|xmlattr }}>{{ text }}</button>
+{#- A button styled by the `c-btn` component. `variant` is `primary`, `secondary`, `danger`, `success-soft`, `danger-soft` or `info-soft` and
+    `size` is none or `sm`; both come from code, never from user input. `icon` is none or an icon name
+    from `components/icons.html`, drawn before the text. -#}
+{%- macro button(text, variant="primary", type="submit", size=none, attrs={}, icon=none) -%}
+<button type="{{ type }}" class="c-btn c-btn--{{ variant }}{% if size %} c-btn--{{ size }}{% endif %}"{{ attrs|xmlattr }}>{% if icon %}{{ icons.icon(icon) }}{% endif %}{{ text }}</button>
 {%- endmacro -%}
 
 {#- A message box with the `c-alert` component. `kind` is `danger` or `warning` (announced with

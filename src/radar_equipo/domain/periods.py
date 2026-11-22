@@ -1,10 +1,26 @@
-"""Date periods shared by statistics and Jira queries."""
+"""Date periods shared by statistics, Jira queries and calendar period filters."""
 
+import calendar
 import datetime as dt
+import enum
 
 from radar_equipo.messages import INVALID_PERIOD_ORDER_MESSAGE, PERIOD_TOO_LONG_MESSAGE
 
 MAX_RANGE_DAYS = 731
+DAYS_PER_WEEK = 7
+FIRST_MONTH = 1
+LAST_MONTH = 12
+FIRST_DAY = 1
+LAST_DAY_OF_DECEMBER = 31
+
+
+class RecordPeriod(enum.StrEnum):
+    """Closed set of calendar periods offered to filter records."""
+
+    CURRENT_WEEK = "current_week"
+    CURRENT_MONTH = "current_month"
+    CURRENT_YEAR = "current_year"
+    ALL = "all"
 
 
 class InvalidPeriodError(ValueError):
@@ -36,3 +52,40 @@ def validate_period(date_from: dt.date, date_to: dt.date) -> None:
         raise PeriodOrderError(INVALID_PERIOD_ORDER_MESSAGE)
     if (date_to - date_from).days + 1 > MAX_RANGE_DAYS:
         raise PeriodTooLongError(PERIOD_TOO_LONG_MESSAGE.format(max_days=MAX_RANGE_DAYS))
+
+
+def week_start(day: dt.date) -> dt.date:
+    """Return the Monday of the ISO week of ``day``.
+
+    Args:
+        day: Any day of the week.
+
+    Returns:
+        The Monday of that week.
+    """
+    return day - dt.timedelta(days=day.weekday())
+
+
+def period_bounds(period: RecordPeriod, today: dt.date) -> tuple[dt.date, dt.date] | None:
+    """Return the first and last day (both included) of a calendar period.
+
+    Args:
+        period: Calendar period to resolve.
+        today: Current day, already computed by the caller; no clock is read here.
+
+    Returns:
+        The inclusive ``(first_day, last_day)`` of the period containing ``today``,
+        or ``None`` for ``RecordPeriod.ALL`` (no restriction).
+    """
+    if period is RecordPeriod.CURRENT_WEEK:
+        monday = week_start(today)
+        return monday, monday + dt.timedelta(days=DAYS_PER_WEEK - 1)
+    if period is RecordPeriod.CURRENT_MONTH:
+        last_day = calendar.monthrange(today.year, today.month)[1]
+        return today.replace(day=FIRST_DAY), today.replace(day=last_day)
+    if period is RecordPeriod.CURRENT_YEAR:
+        return (
+            dt.date(today.year, FIRST_MONTH, FIRST_DAY),
+            dt.date(today.year, LAST_MONTH, LAST_DAY_OF_DECEMBER),
+        )
+    return None

@@ -11,14 +11,13 @@ from pydantic import BaseModel
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
-from radar_equipo.domain.periods import validate_period
+from radar_equipo.domain.periods import DAYS_PER_WEEK, validate_period, week_start
 from radar_equipo.domain.records import RecordKind, active_in_period
 from radar_equipo.models import Person, Record, RecordPerson
 
 TOP_REQUESTERS = 5
 PERCENT_DECIMALS = 1
 PERCENT_BASE = 100
-DAYS_PER_WEEK = 7
 NO_PARTICIPANTS = 0
 EMPTY_TEXT = ""
 
@@ -200,11 +199,6 @@ def _requesters(session: Session, date_from: dt.date, date_to: dt.date) -> list[
     ]
 
 
-def _monday(day: dt.date) -> dt.date:
-    """Return the Monday of the ISO week of ``day``."""
-    return day - dt.timedelta(days=day.weekday())
-
-
 def _weekly(session: Session, date_from: dt.date, date_to: dt.date) -> list[WeekStats]:
     """Compute person-minutes by kind for every ISO week of the period, empty weeks included."""
     rows = session.execute(
@@ -213,13 +207,13 @@ def _weekly(session: Session, date_from: dt.date, date_to: dt.date) -> list[Week
         .where(active_in_period(date_from, date_to))
         .group_by(Record.date, Record.kind)
     ).all()
-    first_week = _monday(date_from)
+    first_week = week_start(date_from)
     weeks: dict[dt.date, dict[RecordKind, int]] = {
         first_week + dt.timedelta(days=offset): dict.fromkeys(RecordKind, 0)
         for offset in range(0, (date_to - first_week).days + 1, DAYS_PER_WEEK)
     }
     for day, kind, pm in rows:
-        weeks[_monday(day)][RecordKind(kind)] += pm
+        weeks[week_start(day)][RecordKind(kind)] += pm
     return [WeekStats(week_start=start, by_kind=by_kind) for start, by_kind in weeks.items()]
 
 

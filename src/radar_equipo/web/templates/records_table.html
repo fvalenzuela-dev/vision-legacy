@@ -1,8 +1,12 @@
 {% import "components/forms.html" as forms %}
 {% import "components/tables.html" as tables %}
-<p><a href="{{ export_path }}{{ '?' ~ export_query if export_query else '' }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
+{% import "components/icons.html" as icons %}
+<div class="c-card-header">
+  <h2 id="records-list-heading">{{ ui.RECORDS_TITLE }}</h2>
+  <a class="c-btn c-btn--success-soft c-btn--sm" href="{{ export_path }}{{ '?' ~ export_query if export_query else '' }}">{{ icons.icon("download") }}{{ ui.EXPORT_CSV_LINK }}</a>
+</div>
 {% if not rows %}<p>{{ ui.NO_RECORDS_TEXT }}</p>{% else %}
-{% set table_headers = [ui.DATE_LABEL, ui.KIND_LEGEND, ui.MINUTES_HEADING, ui.PEOPLE_LEGEND, ui.REQUESTER_LABEL, ui.DESCRIPTION_LABEL, ui.ACTIONS_HEADING] %}
+{% set table_headers = [ui.DATE_LABEL, ui.KIND_LEGEND, ui.MINUTES_HEADING, ui.PEOPLE_LEGEND, ui.REQUESTER_LABEL, ui.DESCRIPTION_LABEL, {"text": ui.ACTIONS_HEADING, "class": "c-cell-center"}] %}
 {% call tables.table(table_headers) %}
     {% for row in rows %}
     <tr>
@@ -12,12 +16,12 @@
       <td>{{ row.people | join(', ') }}</td>
       <td>{{ row.requester }}</td>
       <td>{{ row.description }}</td>
-      <td>
+      <td class="c-cell-center">
         <div class="c-row-actions">
-          <a href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
+          <a class="c-btn c-btn--info-soft c-btn--sm" href="{{ records_path }}/{{ row.record_id }}/edit">{{ icons.icon("pencil") }}{{ ui.EDIT_LINK }}</a>
           <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" class="c-inline-form"
                 onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
-            {{ forms.button(ui.DELETE_BUTTON, variant="danger", size="sm") }}
+            {{ forms.button(ui.DELETE_BUTTON, variant="danger-soft", size="sm", icon="trash") }}
           </form>
         </div>
       </td>

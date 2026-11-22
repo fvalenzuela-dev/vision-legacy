@@ -78,11 +78,13 @@ tema del equipo. La preferencia se guarda en el navegador (cookie `theme`, un a�
 vuelve a la misma página.
 
 Para revisar lo registrado, abra **Registros** (`/records`): la tabla se filtra sin recargar la
-página por rango de fechas, tipo y persona, y se pagina de a 50. Cada fila tiene
+página por período (Semana actual, Mes actual, Año actual o Todos, por defecto Todos), tipo y
+persona, y se pagina de a 50. Cada fila tiene
 **Editar** (el mismo formulario, con los datos del registro) y **Eliminar** (pide confirmación; el
 registro deja de mostrarse pero se conserva en la base). **Exportar CSV**
 (`/records/export.csv`, con los mismos filtros y todas las páginas) descarga
-`registros_<desde>_<hasta>.csv` en UTF-8 con BOM y separador `;`, el formato que Excel abre sin
+`registros_<desde>_<hasta>.csv` con las fechas del período (`registros_inicio_fin.csv` con
+"Todos") en UTF-8 con BOM y separador `;`, el formato que Excel abre sin
 pasos extra con configuración regional de Chile. Las celdas que empiezan con `=`, `+`, `-` o `@`
 se prefijan con `'` para que no se ejecuten como fórmulas. El formato se cambia en las constantes
 de `src/radar_equipo/web/csv_export.py`.

@@ -716,7 +716,7 @@ def test_form_is_inside_a_card_with_the_actions_in_the_actions_container(
     form = find_one(html, "form", method="post", **{"class": "c-form"})
     assert ancestor_with_class(form, "c-card") is not None
     submits = [e for e in parse_elements(html, "button") if e["attrs"].get("type") == "submit"]
-    assert len(submits) == (2 if edit else 1)
+    assert len(submits) == 1
     assert all(ancestor_with_class(submit, "c-actions") is not None for submit in submits)
 
 
@@ -727,52 +727,16 @@ def test_new_form_has_no_delete_button(new_client: ClientFactory):
     assert ui_messages.DELETE_BUTTON not in without_theme_form(page)
 
 
-def test_edit_form_has_a_separate_delete_form_with_confirmation(
-    new_client: ClientFactory, session: Session
-):
+def test_edit_form_has_no_delete_form_nor_button(new_client: ClientFactory, session: Session):
     person = catalog.create_person(session, "Ana Pérez")
     record = make_record(session, [person.id])
 
     html = without_theme_form(new_client().get(f"/records/{record.id}/edit").text)
 
-    found = delete_forms(html)
-    assert len(found) == 1
-    delete = found[0]
-    assert delete["attrs"]["method"] == "post"
-    assert delete["attrs"]["action"] == f"/records/{record.id}/delete"
-    assert ui_messages.DELETE_CONFIRMATION in delete["attrs"]["onsubmit"]
-    assert delete["attrs"]["onsubmit"].startswith("return confirm(")
-    assert all(tag != "form" for tag, _ in delete["ancestors"])
-    button = next(
-        b for b in parse_elements(html, "button") if b["parent"] == ("form", delete["attrs"])
-    )
-    assert button["attrs"]["class"] == "c-btn c-btn--danger"
-    assert button["attrs"]["type"] == "submit"
-    assert ancestor_with_class(delete, "c-actions") is not None
-    assert ancestor_with_class(delete, "c-card") is not None
-    save = find_one(html, "form", action=f"/records/{record.id}")
-    assert ancestor_with_class(delete, "c-form") is None
-    assert save["attrs"]["method"] == "post"
-
-
-def test_posting_the_edit_delete_form_soft_deletes_and_redirects_like_the_list(
-    new_client: ClientFactory, session: Session, app_url: str
-):
-    person = catalog.create_person(session, "Ana Pérez")
-    record = make_record(session, [person.id])
-    client = new_client()
-    page = client.get(f"/records/{record.id}/edit").text
-    found = delete_forms(page)
-    assert len(found) == 1
-    delete = found[0]
-
-    response = client.post(
-        delete["attrs"]["action"], headers={"Origin": app_url}, follow_redirects=False
-    )
-
-    assert response.status_code == SEE_OTHER_STATUS
-    assert response.headers["location"] == f"{RECORDS_PATH}?done=deleted"
-    assert stored_records(session)[0].deleted_at is not None
+    assert delete_forms(html) == []
+    assert f"/records/{record.id}/delete" not in html
+    assert ui_messages.DELETE_BUTTON not in html
+    assert ui_messages.DELETE_CONFIRMATION not in html
 
 
 def chip_label(html: str, person_id: int) -> str:

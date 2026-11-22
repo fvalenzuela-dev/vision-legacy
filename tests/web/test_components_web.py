@@ -571,3 +571,80 @@ def test_alert_with_an_unknown_kind_renders_nothing(kind):
     html = render("{{ forms.alert(kind, 'x') }}", kind=kind)
 
     assert html.strip() == ""
+
+
+IMPORT_ICONS = '{% import "components/icons.html" as icons %}'
+ICONS_TEMPLATE = Path(routes_settings.__file__).parent / "templates" / "components" / "icons.html"
+ICON_NAMES = ["pencil", "trash", "download"]
+UNKNOWN_ICON_NAMES = ["", "Pencil", "unknown", None, SCRIPT_PAYLOAD]
+HEX_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
+
+
+def render_icon(name) -> str:
+    """Render ``icons.icon(name)`` on the real Jinja environment."""
+    template = routes_settings.templates.env.from_string(IMPORT_ICONS + "{{ icons.icon(name) }}")
+    return template.render(name=name)
+
+
+@pytest.mark.parametrize("name", ICON_NAMES)
+def test_icon_draws_a_decorative_stroke_svg(name):
+    html = render_icon(name)
+
+    svgs = tags_of(html, "svg")
+    assert len(svgs) == 1
+    attrs = svgs[0]
+    assert attrs["data-icon"] == name
+    assert attrs["class"] == "c-icon"
+    assert attrs["aria-hidden"] == "true"
+    assert attrs["focusable"] == "false"
+    assert attrs["viewbox"] == "0 0 24 24"
+    assert attrs["width"] == "1em"
+    assert attrs["height"] == "1em"
+    assert attrs["fill"] == "none"
+    assert attrs["stroke"] == "currentColor"
+    assert tags_of(html, "path")
+
+
+def test_icons_differ_from_each_other():
+    drawings = [re.sub(r"data-icon=\"\w+\"", "", render_icon(name)) for name in ICON_NAMES]
+
+    assert all(drawing.strip() for drawing in drawings)
+    assert len(set(drawings)) == len(ICON_NAMES)
+
+
+@pytest.mark.parametrize("name", UNKNOWN_ICON_NAMES)
+def test_icon_with_an_unknown_name_draws_nothing(name):
+    assert render_icon(name).strip() == ""
+
+
+def test_icons_template_has_no_fixed_colors_and_strokes_use_current_color():
+    source = ICONS_TEMPLATE.read_text()
+
+    assert not HEX_COLOR_PATTERN.search(source)
+    assert "currentColor" in source
+    assert 'stroke="' not in source.replace('stroke="currentColor"', "")
+
+
+def test_button_with_an_icon_draws_it_before_the_text():
+    source = '{{ forms.button("Eliminar", variant="danger-soft", size="sm", icon="trash") }}'
+
+    html = compact(render(source))
+
+    button = tags_of(html, "button")[0]
+    assert button["class"] == "c-btn c-btn--danger-soft c-btn--sm"
+    assert re.search(r'<button [^>]*><svg [^>]*data-icon="trash".*</svg>Eliminar</button>', html)
+
+
+def test_button_with_an_unknown_icon_keeps_only_the_text():
+    html = render('{{ forms.button("Ir", icon="unknown") }}')
+
+    assert "<svg" not in html
+    assert html.strip() == '<button type="submit" class="c-btn c-btn--primary">Ir</button>'
+
+
+def test_button_with_an_icon_still_escapes_the_text():
+    html = render('{{ forms.button(payload, icon="trash") }}', payload=SCRIPT_PAYLOAD)
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;</button>" in html
+    assert tags_of(html, "svg")[0]["data-icon"] == "trash"

@@ -66,7 +66,17 @@ FILTER_FORM_ATTRIBUTES = {
     "hx-trigger": "change",
     "hx-push-url": "true",
 }
-FILTER_CONTROL_NAMES = ["date_from", "date_to", "kind", "person_id"]
+FILTER_CONTROL_NAMES = ["period", "kind", "person_id"]
+PERIOD_OPTIONS = [
+    ("current_week", "Semana actual"),
+    ("current_month", "Mes actual"),
+    ("current_year", "Año actual"),
+    ("all", "Todos"),
+]
+LEGACY_DATE_PARAMS = {"date_from": "2026-03-01", "date_to": "2026-03-31"}
+INVALID_PERIODS = ["week", "CURRENT_WEEK", "last_year"]
+SANTIAGO_NEW_YEAR_EVE_UTC = dt.datetime(2026, 1, 1, 2, 0)
+OPEN_ENDED_FILENAME = 'attachment; filename="registros_inicio_fin.csv"'
 SCRIPT = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 
@@ -151,17 +161,162 @@ def test_list_filters_by_kind_and_person(new_client: ClientFactory, session: Ses
     assert "Other kind" not in response.text
 
 
-def test_list_filters_by_dates(new_client: ClientFactory, session: Session):
-    ana = catalog.create_person(session, "Ana Activa")
-    add_record(session, [ana.id], date=dt.date(2026, 3, 10), description="Match record")
-    add_record(session, [ana.id], date=dt.date(2026, 2, 1), description="Too old")
+def client_at(new_client: ClientFactory, moment: dt.datetime = NOW) -> TestClient:
+    """Build a client whose app clock is fixed at ``moment`` (UTC)."""
+    client = new_client()
+    client.app.dependency_overrides[deps.get_clock] = fixed_clock(moment)
+    return client
 
-    response = new_client().get(
-        LIST_PATH, params={"date_from": "2026-03-01", "date_to": "2026-03-31"}
+
+def add_dated(session: Session, person_id: int, day: dt.date, **overrides: object) -> Record:
+    """Create a record on ``day`` described by its ISO date."""
+    return add_record(
+        session, [person_id], date=day, description=f"On {day.isoformat()}", **overrides
     )
 
-    assert "Match record" in response.text
-    assert "Too old" not in response.text
+
+def listed_days(html: str) -> set[str]:
+    """Return the ISO dates named in the descriptions shown in ``html``."""
+    return set(re.findall(r"On (\d{4}-\d{2}-\d{2})", html))
+
+
+PERIOD_CASES = [
+    pytest.param(
+        "current_week",
+        [(2026, 2, 23), (2026, 3, 1), (2026, 2, 22), (2026, 3, 2)],
+        {"2026-02-23", "2026-03-01"},
+        id="week",
+    ),
+    pytest.param(
+        "current_month",
+        [(2026, 3, 1), (2026, 3, 31), (2026, 2, 28), (2026, 4, 1)],
+        {"2026-03-01", "2026-03-31"},
+        id="month",
+    ),
+    pytest.param(
+        "current_year",
+        [(2026, 1, 1), (2026, 12, 31), (2025, 12, 31), (2027, 1, 1)],
+        {"2026-01-01", "2026-12-31"},
+        id="year",
+    ),
+]
+
+
+@pytest.mark.parametrize(("period", "days", "expected"), PERIOD_CASES)
+def test_list_filters_by_the_period_of_the_clock_day(
+    new_client: ClientFactory, session: Session, period: str, days: list, expected: set[str]
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    for year, month, day in days:
+        add_dated(session, ana.id, dt.date(year, month, day))
+
+    response = client_at(new_client).get(LIST_PATH, params={"period": period})
+
+    assert listed_days(response.text) == expected
+
+
+def test_list_period_uses_the_santiago_day_not_the_utc_day(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_dated(session, ana.id, dt.date(2025, 12, 31))
+    add_dated(session, ana.id, dt.date(2026, 1, 1))
+
+    response = client_at(new_client, SANTIAGO_NEW_YEAR_EVE_UTC).get(
+        LIST_PATH, params={"period": "current_year"}
+    )
+
+    assert listed_days(response.text) == {"2025-12-31"}
+
+
+def test_list_without_period_shows_every_year(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_dated(session, ana.id, dt.date(2025, 6, 1))
+    add_dated(session, ana.id, dt.date(2026, 6, 1))
+
+    response = client_at(new_client).get(LIST_PATH)
+
+    assert listed_days(response.text) == {"2025-06-01", "2026-06-01"}
+
+
+def test_list_combines_the_period_with_the_kind(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_dated(session, ana.id, dt.date(2026, 3, 10), kind="emergency")
+    add_dated(session, ana.id, dt.date(2026, 3, 11), kind="meeting")
+    add_dated(session, ana.id, dt.date(2026, 2, 10), kind="emergency")
+
+    response = client_at(new_client).get(
+        LIST_PATH, params={"period": "current_month", "kind": "emergency"}
+    )
+
+    assert listed_days(response.text) == {"2026-03-10"}
+
+
+@pytest.mark.parametrize("period", ["all", ""])
+def test_list_period_all_or_blank_matches_no_filter(
+    new_client: ClientFactory, session: Session, period: str
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_dated(session, ana.id, dt.date(2025, 6, 1))
+    add_dated(session, ana.id, dt.date(2026, 6, 1))
+
+    response = client_at(new_client).get(LIST_PATH, params={"period": period})
+
+    assert response.status_code == OK_STATUS
+    assert listed_days(response.text) == {"2025-06-01", "2026-06-01"}
+
+
+def test_list_ignores_the_legacy_date_parameters(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_dated(session, ana.id, dt.date(2025, 6, 1))
+    add_dated(session, ana.id, dt.date(2026, 3, 10))
+
+    response = client_at(new_client).get(LIST_PATH, params=LEGACY_DATE_PARAMS)
+
+    assert response.status_code == OK_STATUS
+    assert listed_days(response.text) == {"2025-06-01", "2026-03-10"}
+
+
+def test_list_pagination_links_carry_the_period_only_when_chosen(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    for index in range(PAGE_SIZE + 1):
+        add_record(session, [ana.id], date=dt.date(2026, 3, 10), description=f"Item {index:03d}")
+    client = client_at(new_client)
+
+    first = client.get(LIST_PATH, params={"period": "current_month"})
+    second = client.get(LIST_PATH, params={"period": "current_month", "page": "2"})
+    plain = client.get(LIST_PATH)
+
+    first_text = without_theme_form(first.text)
+    assert "period=current_month" in first_text
+    assert "period=current_month&amp;page=2" in first_text
+    assert "period=current_month&amp;page=1" in without_theme_form(second.text)
+    assert NEXT_PAGE_LINK in without_theme_form(plain.text)
+    assert "period=" not in without_theme_form(plain.text)
+
+
+def test_htmx_request_filters_by_period_and_keeps_it_in_the_export_link(
+    new_client: ClientFactory, session: Session
+):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_dated(session, ana.id, dt.date(2026, 2, 24))
+    add_dated(session, ana.id, dt.date(2026, 3, 2))
+
+    response = client_at(new_client).get(
+        LIST_PATH, params={"period": "current_week"}, headers={"HX-Request": "true"}
+    )
+
+    assert "<html" not in response.text
+    assert listed_days(response.text) == {"2026-02-24"}
+    assert f'href="{EXPORT_PATH}?period=current_week"' in response.text
+
+
+def test_export_link_has_no_query_without_filters(new_client: ClientFactory):
+    response = client_at(new_client).get(LIST_PATH)
+
+    assert f'href="{EXPORT_PATH}"' in response.text
 
 
 def test_list_has_no_issue_filter_nor_column(new_client: ClientFactory, session: Session):
@@ -240,8 +395,7 @@ def test_blank_filters_from_the_form_are_ignored(new_client: ClientFactory, sess
     response = new_client().get(
         LIST_PATH,
         params={
-            "date_from": "",
-            "date_to": "",
+            "period": "",
             "kind": "",
             "person_id": "",
             "issue_key": "",
@@ -275,8 +429,7 @@ def test_invalid_filters_return_bad_request(new_client: ClientFactory):
     client = new_client()
     invalid_queries = [
         {"kind": "party"},
-        {"date_from": "not-a-date"},
-        {"date_to": "2026-13-45"},
+        *[{"period": period} for period in INVALID_PERIODS],
         {"person_id": "abc"},
         {"page": "0"},
         {"page": "abc"},
@@ -600,9 +753,8 @@ def test_export_returns_the_filtered_rows_as_csv_with_a_dated_filename(
     )
     add_record(session, [ana.id], kind="meeting", description="Excluded record")
 
-    response = new_client().get(
-        EXPORT_PATH,
-        params={"kind": "emergency", "date_from": "2026-03-01", "date_to": "2026-03-31"},
+    response = client_at(new_client).get(
+        EXPORT_PATH, params={"kind": "emergency", "period": "current_month"}
     )
 
     assert response.status_code == OK_STATUS
@@ -641,13 +793,43 @@ def test_export_has_no_issues_column_even_with_legacy_links(
     assert LEGACY_ISSUE_KEY not in response.text
 
 
-def test_export_without_dates_uses_placeholders_in_the_filename(new_client: ClientFactory):
-    response = new_client().get(EXPORT_PATH)
+@pytest.mark.parametrize(
+    ("params", "filename"),
+    [
+        ({}, "registros_inicio_fin.csv"),
+        ({"period": "all"}, "registros_inicio_fin.csv"),
+        ({"period": "current_week"}, "registros_2026-02-23_2026-03-01.csv"),
+        ({"period": "current_year"}, "registros_2026-01-01_2026-12-31.csv"),
+    ],
+)
+def test_export_filename_names_the_dates_of_the_period(
+    new_client: ClientFactory, params: dict[str, str], filename: str
+):
+    response = client_at(new_client).get(EXPORT_PATH, params=params)
 
-    assert response.headers["content-disposition"] == (
-        'attachment; filename="registros_inicio_fin.csv"'
-    )
+    assert response.headers["content-disposition"] == f'attachment; filename="{filename}"'
     assert read_csv(response) == [CSV_HEADERS]
+
+
+def test_export_by_week_has_only_the_rows_of_that_week(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    for day in (dt.date(2026, 2, 23), dt.date(2026, 3, 1), dt.date(2026, 2, 22)):
+        add_dated(session, ana.id, day)
+
+    response = client_at(new_client).get(EXPORT_PATH, params={"period": "current_week"})
+
+    assert {row[0] for row in read_csv(response)[1:]} == {"2026-02-23", "2026-03-01"}
+
+
+def test_export_ignores_the_legacy_date_parameters(new_client: ClientFactory, session: Session):
+    ana = catalog.create_person(session, "Ana Activa")
+    add_dated(session, ana.id, dt.date(2025, 6, 1))
+    add_dated(session, ana.id, dt.date(2026, 3, 10))
+
+    response = client_at(new_client).get(EXPORT_PATH, params={"date_from": "2026-03-01"})
+
+    assert response.headers["content-disposition"] == OPEN_ENDED_FILENAME
+    assert len(read_csv(response)) == 3
 
 
 def test_export_includes_every_page_of_the_filtered_records(
@@ -674,8 +856,11 @@ def test_export_neutralizes_cells_that_could_run_as_formulas(
     assert rows[1][6] == "'=HYPERLINK(1)"
 
 
-def test_export_with_invalid_filters_is_a_bad_request(new_client: ClientFactory):
-    response = new_client().get(EXPORT_PATH, params={"kind": "party"})
+@pytest.mark.parametrize("params", [{"kind": "party"}, {"period": "week"}])
+def test_export_with_invalid_filters_is_a_bad_request(
+    new_client: ClientFactory, params: dict[str, str]
+):
+    response = new_client().get(EXPORT_PATH, params=params)
 
     assert response.status_code == BAD_REQUEST_STATUS
 
@@ -749,9 +934,15 @@ def test_filter_labels_are_fields_inside_a_row_and_hold_the_four_controls(
 def test_filter_keeps_the_selection_from_the_url(new_client: ClientFactory, session: Session):
     ana = catalog.create_person(session, "Ana Activa")
 
-    response = new_client().get(LIST_PATH, params={"kind": "meeting", "person_id": str(ana.id)})
+    response = new_client().get(
+        LIST_PATH, params={"period": "current_month", "kind": "meeting", "person_id": str(ana.id)}
+    )
 
-    assert selected_options(response.text) == {"kind": "meeting", "person_id": str(ana.id)}
+    assert selected_options(response.text) == {
+        "period": "current_month",
+        "kind": "meeting",
+        "person_id": str(ana.id),
+    }
 
 
 def test_filter_selects_the_all_option_without_filters(new_client: ClientFactory, session: Session):
@@ -759,7 +950,22 @@ def test_filter_selects_the_all_option_without_filters(new_client: ClientFactory
 
     response = new_client().get(LIST_PATH)
 
-    assert selected_options(response.text) == {"kind": "", "person_id": ""}
+    assert selected_options(response.text) == {"period": "all", "kind": "", "person_id": ""}
+
+
+def test_filter_offers_the_four_periods_in_order_and_no_date_inputs(new_client: ClientFactory):
+    response = new_client().get(LIST_PATH)
+
+    select = re.search(r'<select[^>]*name="period".*?</select>', response.text, re.DOTALL)
+    assert select is not None
+    period_options = re.findall(r'<option value="([^"]*)"[^>]*>\s*([^<]*?)\s*</option>', select[0])
+    date_inputs = [
+        control
+        for control in parse_elements(response.text, "input")
+        if inside_filter(control) and control["attrs"].get("type") == "date"
+    ]
+    assert period_options == PERIOD_OPTIONS
+    assert date_inputs == []
 
 
 def test_filter_button_sits_inside_the_actions_container(new_client: ClientFactory):
@@ -772,6 +978,31 @@ def test_filter_button_sits_inside_the_actions_container(new_client: ClientFacto
     ]
     assert len(buttons) == 1
     assert button_parent_is_actions(buttons[0])
+    assert inside_noscript(buttons[0])
+
+
+def inside_noscript(element: dict) -> bool:
+    """Whether ``element`` has a ``noscript`` ancestor."""
+    return any(tag == "noscript" for tag, _ in element["ancestors"])
+
+
+def test_filter_form_has_no_submit_button_outside_noscript(new_client: ClientFactory):
+    response = new_client().get(LIST_PATH)
+
+    visible = [
+        button
+        for button in parse_elements(response.text, "button")
+        if inside_filter(button)
+        and button["attrs"].get("type") == "submit"
+        and not inside_noscript(button)
+    ]
+    assert visible == []
+    empty_actions = [
+        div
+        for div in parse_elements(response.text, "div")
+        if inside_filter(div) and has_class(div["attrs"], "c-actions") and not inside_noscript(div)
+    ]
+    assert empty_actions == []
 
 
 def button_parent_is_actions(button: dict) -> bool:
@@ -871,7 +1102,8 @@ def test_filter_button_shares_the_row_of_the_filter_fields(new_client: ClientFac
         if inside_filter(b) and b["attrs"].get("type") == "submit"
     )
     label = next(label for label in parse_elements(response.text, "label") if inside_filter(label))
-    actions_parent_attrs = button["ancestors"][-2][1]
+    assert inside_noscript(button)
+    actions_parent_attrs = button["ancestors"][-3][1]
     assert has_class(actions_parent_attrs, "c-row")
     assert has_class(actions_parent_attrs, "c-row--toolbar")
     assert label["parent"][1] == actions_parent_attrs
@@ -901,12 +1133,12 @@ def test_filter_button_is_a_primary_button(new_client: ClientFactory):
         for b in parse_elements(page, "button")
         if b["attrs"].get("type") == "submit"
         and has_class(b["attrs"], "c-btn")
-        and not has_class(b["attrs"], "c-btn--danger")
+        and not has_class(b["attrs"], "c-btn--danger-soft")
     ]
-    assert any(has_class(b["attrs"], "c-btn--primary") for b in buttons)
+    assert any(has_class(b["attrs"], "c-btn--primary") and inside_noscript(b) for b in buttons)
 
 
-def test_delete_button_is_a_small_danger_button_and_keeps_its_confirmation(
+def test_delete_button_is_a_small_danger_soft_button_and_keeps_its_confirmation(
     new_client: ClientFactory, session: Session
 ):
     person = catalog.create_person(session, "Ana")
@@ -923,8 +1155,7 @@ def test_delete_button_is_a_small_danger_button_and_keeps_its_confirmation(
         if b["parent"][1].get("action", "").endswith("/delete")
     )
     assert CONFIRM_TEXT in delete["attrs"]["onsubmit"]
-    assert button["attrs"]["class"] == "c-btn c-btn--danger c-btn--sm"
-    assert "secondary" not in page
+    assert button["attrs"]["class"] == "c-btn c-btn--danger-soft c-btn--sm"
 
 
 @pytest.mark.parametrize("headers", [{}, {"HX-Request": "true"}], ids=["full-page", "htmx-partial"])
@@ -951,7 +1182,7 @@ def test_table_headers_are_plain_column_headings(new_client: ClientFactory, sess
 
     page = new_client().get(LIST_PATH).text
 
-    headings = re.findall(r'<th scope="col">([^<]*)</th>', page)
+    headings = re.findall(r'<th scope="col"[^>]*>([^<]*)</th>', page)
     assert headings == [
         "Fecha",
         "Tipo",
