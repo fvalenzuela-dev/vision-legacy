@@ -662,11 +662,7 @@ def test_story_texts_are_escaped(new_jira_client: JiraClientFactory, fake_jira: 
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
     assert SCRIPT_NAME not in response.text
-    assert table_rows(section_of(response.text, FINISHED_ID))[1][1:4] == [
-        SCRIPT_NAME,
-        SCRIPT_NAME,
-        SCRIPT_NAME,
-    ]
+    assert table_rows(section_of(response.text, FINISHED_ID))[1][1:4] == [ESCAPED_SCRIPT] * 3
     assert ESCAPED_SCRIPT in section_of(response.text, FINISHED_ID)
     assert ESCAPED_SCRIPT in section_of(response.text, PROGRESS_ID)
 
