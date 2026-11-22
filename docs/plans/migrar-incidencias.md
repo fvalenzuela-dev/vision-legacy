@@ -600,7 +600,7 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - Documentación al día: `AGENTS.md` ("Dominio") y `docs/architecture/radar-equipo.md` (`:87`, `:153`) ya no hablan de forzar el refresco.
 
 ### Etapa 7 — Tabla sin Prioridad ni Actualización, con Origen y Estado origen
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 5
 
 **Qué vamos a hacer:** aplicamos las decisiones 12 y 13.
@@ -774,3 +774,4 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - Tanda 2 (E3) · base `ed986a4` · E3: reviewer APROBADA (0.85), test-reviewer APROBADA (0.93); el usuario aprobó la migración en la revisión visual y pidió los cambios de las etapas 4 a 7 · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - Tanda 3 (E4) · base `517faab` · E4: reviewer APROBADA (0.90), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - Tanda 4 (E5, E6) · base `ff11270` · E5: reviewer APROBADA (0.92), test-reviewer APROBADA (0.93) · E6: reviewer APROBADA (0.92), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
+- Tanda 5 (E7) · base `e4d868e` · E7: reviewer APROBADA (0.90), test-reviewer APROBADA (0.95, tras 1 rechazo por T-01: cobertura global bajó a 99.71 % al quitar Actualización); el usuario aprobó el aspecto · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
