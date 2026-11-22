@@ -403,3 +403,43 @@ def test_sync_button_sits_inside_the_actions_container_of_a_compact_form(
     assert len(sync) == 1
     assert sync[0]["attrs"]["type"] == "submit"
     assert ("form", forms[0]["attrs"]) in sync[0]["ancestors"]
+
+
+def test_sync_success_notice_is_a_success_alert_with_status_role(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    set_ana_and_bea(fake_jira)
+
+    response = post_form(new_jira_client(), app_url, SYNC_PATH, {})
+
+    alerts = parse_elements(response.text, "p")
+    (alert,) = [item for item in alerts if has_class(item["attrs"], "c-alert")]
+    assert has_class(alert["attrs"], "c-alert--success")
+    assert alert["attrs"]["role"] == "status"
+
+
+def test_sync_failure_is_a_danger_alert_with_alert_role(
+    new_jira_client: JiraClientFactory, app_url: str, fake_jira: FakeJira
+):
+    response = post_form(new_jira_client(configured=False), app_url, SYNC_PATH, {})
+
+    alerts = parse_elements(response.text, "p")
+    (alert,) = [item for item in alerts if has_class(item["attrs"], "c-alert")]
+    assert has_class(alert["attrs"], "c-alert--danger")
+    assert alert["attrs"]["role"] == "alert"
+
+
+def test_sync_button_is_a_primary_button_inside_the_actions_row(
+    new_jira_client: JiraClientFactory,
+):
+    page = new_jira_client().get(SETTINGS_PATH).text
+
+    (sync_form,) = [
+        item for item in parse_elements(page, "form") if item["attrs"].get("action") == SYNC_PATH
+    ]
+    buttons = [
+        item
+        for item in parse_elements(page, "button")
+        if any(attrs == sync_form["attrs"] for _, attrs in item["ancestors"])
+    ]
+    assert [button["attrs"]["class"] for button in buttons] == ["c-btn c-btn--primary"]

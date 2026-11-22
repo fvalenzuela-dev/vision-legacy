@@ -519,7 +519,7 @@ def test_row_action_value_matches_the_person_state(
     }
 
 
-def test_row_buttons_keep_secondary_outline_and_the_action_text(
+def test_row_buttons_are_small_secondary_buttons_with_the_action_text(
     new_client: ClientFactory, session: Session
 ):
     make_people(session)
@@ -536,7 +536,7 @@ def test_row_buttons_keep_secondary_outline_and_the_action_text(
     ]
     assert len(buttons) == 3
     for button in buttons:
-        assert button["attrs"]["class"] == "secondary outline"
+        assert button["attrs"]["class"] == "c-btn c-btn--secondary c-btn--sm"
         assert button["attrs"]["type"] == "submit"
     assert page.count(">Desactivar</button>") == 2
     assert page.count(">Activar</button>") == 1
@@ -578,3 +578,35 @@ def test_htmx_post_response_uses_the_same_classes(
     assert all(has_class(f["attrs"], "c-inline-form") for f in person_forms(response.text)), (
         "a row form lacks class c-inline-form"
     )
+
+
+@pytest.mark.parametrize("headers", [{}, HTMX_HEADER], ids=["full-page", "htmx-partial"])
+def test_tables_are_direct_children_of_the_table_wrap_and_use_c_table(
+    new_client: ClientFactory, session: Session, headers: dict[str, str]
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS, headers=headers).text
+
+    tables = parse_elements(page, "table")
+    assert len(tables) == 1
+    assert has_class(tables[0]["attrs"], "c-table")
+    parent_tag, parent_attrs = tables[0]["parent"]
+    assert parent_tag == "div"
+    assert has_class(parent_attrs, "c-table-wrap")
+    assert "overflow-auto" not in page
+
+
+@pytest.mark.parametrize("headers", [{}, HTMX_HEADER], ids=["full-page", "htmx-partial"])
+def test_only_inactive_people_rows_are_muted(
+    new_client: ClientFactory, session: Session, headers: dict[str, str]
+):
+    make_people(session)
+
+    page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS, headers=headers).text
+
+    rows = {
+        name: "text-muted" in classes.split()
+        for classes, name in re.findall(r'<tr class="([^"]*)">\s*<td>([^<]*)</td>', page)
+    }
+    assert rows == {"Ana": False, "beto": True, "Ca": False}
