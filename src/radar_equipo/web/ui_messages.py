@@ -75,6 +75,7 @@ INVALID_DESCRIPTION_ERROR = (
 INVALID_FORM_ERROR = "Revise los datos ingresados."
 
 RECORDS_TITLE = "Registros"
+RECORDS_FILTERS_HEADING = "Filtros"
 RECORD_EDIT_TITLE = "Editar registro"
 DATE_FROM_LABEL = "Desde"
 DATE_TO_LABEL = "Hasta"

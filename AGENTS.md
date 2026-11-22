@@ -153,7 +153,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no
   escribe `<table>` a mano. Configuración (grilla de personas) y Registros (`records_list.html`,
   `records_table.html`, sobre `layout.html`) ya la usan; en Registros, Eliminar es `c-btn
-  c-btn--danger c-btn--sm` y conserva su `confirm`.
+  c-btn--danger-soft c-btn--sm` (conserva su `confirm`), y Editar y Exportar CSV son enlaces
+  `c-btn c-btn--secondary c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
+  `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
+  (`aria-labelledby` ↔ `h2`) dentro de `.c-card-stack`; `#records-table` va en la tarjeta del listado y el
+  parcial `records_table.html` no trae tarjeta.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son

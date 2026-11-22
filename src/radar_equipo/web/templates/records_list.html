@@ -8,20 +8,28 @@
 {% for person in people %}{% set _ = person_options.append((person.id, person.name)) %}{% endfor %}
 {% if notice %}{{ forms.alert("success", notice) }}{% endif %}
 
-<form method="get" action="{{ records_path }}" hx-get="{{ records_path }}" hx-target="#records-table"
-      hx-trigger="change" hx-push-url="true" class="c-form c-form--toolbar">
-  {% call forms.field_row("toolbar") %}
-  {{ forms.field(ui.DATE_FROM_LABEL, "date_from", value=filters.date_from or "", type="date") }}
-  {{ forms.field(ui.DATE_TO_LABEL, "date_to", value=filters.date_to or "", type="date") }}
-  {{ forms.field(ui.KIND_LEGEND, "kind", value=filters.kind or "", control="select", options=kind_options) }}
-  {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=filters.person_id, control="select", options=person_options) }}
-  {% call forms.actions() %}
-  {{ forms.button(ui.FILTER_BUTTON) }}
-  {% endcall %}
-  {% endcall %}
-</form>
+<div class="c-card-stack">
+  <section class="c-card" aria-labelledby="records-filters-heading">
+    <h2 id="records-filters-heading">{{ ui.RECORDS_FILTERS_HEADING }}</h2>
+    <form method="get" action="{{ records_path }}" hx-get="{{ records_path }}" hx-target="#records-table"
+          hx-trigger="change" hx-push-url="true" class="c-form c-form--toolbar">
+      {% call forms.field_row("toolbar") %}
+      {{ forms.field(ui.DATE_FROM_LABEL, "date_from", value=filters.date_from or "", type="date") }}
+      {{ forms.field(ui.DATE_TO_LABEL, "date_to", value=filters.date_to or "", type="date") }}
+      {{ forms.field(ui.KIND_LEGEND, "kind", value=filters.kind or "", control="select", options=kind_options) }}
+      {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=filters.person_id, control="select", options=person_options) }}
+      {% call forms.actions() %}
+      {{ forms.button(ui.FILTER_BUTTON) }}
+      {% endcall %}
+      {% endcall %}
+    </form>
+  </section>
 
-<div id="records-table">
-  {% include "records_table.html" %}
+  <section class="c-card" aria-labelledby="records-list-heading">
+    <h2 id="records-list-heading">{{ ui.RECORDS_TITLE }}</h2>
+    <div id="records-table">
+      {% include "records_table.html" %}
+    </div>
+  </section>
 </div>
 {% endblock %}

@@ -197,6 +197,7 @@
     line-height: 1.25;
     @apply whitespace-nowrap;
     cursor: pointer;
+    text-decoration: none;
   }
 
   .c-btn:hover {
