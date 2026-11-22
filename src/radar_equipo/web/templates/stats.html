@@ -155,12 +155,13 @@
           <strong class="c-stat__value">{{ warroom.total }}</strong>
         </div>
         {% if warroom.rows %}
-        {% set warroom_headers = [ui.DATE_LABEL, ui.DURATION_HEADING, ui.DESCRIPTION_LABEL] %}
+        {% set warroom_headers = [ui.DATE_LABEL, ui.DURATION_HEADING, ui.PEOPLE_LEGEND, ui.DESCRIPTION_LABEL] %}
         {% call tables.table(warroom_headers) %}
           {% for row in warroom.rows %}
           <tr>
             <td class="c-nowrap">{{ row.date }}</td>
             <td class="c-nowrap">{{ row.duration }}</td>
+            <td>{{ row.people | join(', ') }}</td>
             <td>{{ row.description }}</td>
           </tr>
           {% endfor %}

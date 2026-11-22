@@ -92,10 +92,11 @@ class JiraSummaryView(NamedTuple):
 
 
 class WarroomRow(NamedTuple):
-    """An emergency record: date, duration and description, already formatted."""
+    """An emergency record: date, duration, people names and description, already formatted."""
 
     date: str
     duration: str
+    people: list[str]
     description: str
 
 
@@ -330,10 +331,12 @@ def build_warroom(session: Session, report: stats.StatsReport) -> Warroom:
         date_to=report.date_to,
         kind=records.RecordKind.EMERGENCY,
     )
+    people = records.people_names_by_record(session, [record.id for record in found])
     rows = [
         WarroomRow(
             record.date.strftime(ui_messages.LONG_DATE_FORMAT),
             ui_messages.DURATION_FORMAT.format(minutes=record.duration_min),
+            people[record.id],
             record.description,
         )
         for record in found
