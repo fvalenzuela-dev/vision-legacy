@@ -110,6 +110,18 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `<button type=… class="c-btn c-btn--<variant>[ c-btn--sm]">`; `variant` (`primary`, `secondary`,
   `danger`) y `size` (`sm`) vienen del código, nunca del usuario, y los atributos extra pasan por `attrs`.
   Ninguna pantalla lo usa aún.
+- `forms.alert(kind, text)` dibuja `<p class="c-alert c-alert--<kind>">`: `danger` y `warning` llevan
+  `role="alert"`, `success` e `info` llevan `role="status"`, y un tipo distinto no dibuja nada. Cada tipo usa
+  `--c-<tipo>-soft`, `--c-<tipo>-soft-foreground` y el borde izquierdo en `--c-<tipo>` (en oscuro, la
+  variante `soft` mantiene el aspecto de `.notice`/`.error`). Errores → `danger`, avisos de Jira → `warning`,
+  confirmaciones → `success`.
+- También en `styles/app.css`: `c-badge` (por defecto `primary`; `c-badge--primary|success|danger|warning|info`
+  con los tokens `soft` y borde en el tipo), `c-table-wrap` (`overflow-x: auto`) con `c-table` (celdas
+  compactas con línea inferior `border`, encabezado en negrita), `c-card` (`surface`, `border` y `--c-shadow`)
+  con `c-card-grid` (una columna bajo `sm`, varias desde `sm`) y `c-tabs`: las mismas reglas de pestañas sin JS
+  (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
+  `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
+  pruebas viven en `tests/web/test_app_css.py`.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son

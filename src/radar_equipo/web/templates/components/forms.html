@@ -87,3 +87,12 @@
 {%- macro button(text, variant="primary", type="submit", size=none, attrs={}) -%}
 <button type="{{ type }}" class="c-btn c-btn--{{ variant }}{% if size %} c-btn--{{ size }}{% endif %}"{{ attrs|xmlattr }}>{{ text }}</button>
 {%- endmacro -%}
+
+{#- A message box with the `c-alert` component. `kind` is `danger` or `warning` (announced with
+    `role="alert"`) or `success` or `info` (`role="status"`); any other kind draws nothing. -#}
+{%- macro alert(kind, text) -%}
+{%- set roles = {"danger": "alert", "warning": "alert", "success": "status", "info": "status"} -%}
+{%- if kind in roles -%}
+<p class="c-alert c-alert--{{ kind }}" role="{{ roles[kind] }}">{{ text }}</p>
+{%- endif -%}
+{%- endmacro -%}
