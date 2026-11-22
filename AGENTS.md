@@ -22,7 +22,8 @@ src/radar_equipo/
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
   web/     routes_*.py · csv_export.py · static/htmx.min.js · pico.min.css · components.css
-           templates/ (incl. `settings_people.html`, parcial de la grilla;
+           templates/ (incl. `layout.html`, el layout de Tailwind sobre `base.html`;
+           `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
@@ -37,7 +38,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 
 ## Interfaz
 
-- `static/app.css` (Tailwind v4, aún sin enlazar en ninguna página) lo genera `tools/build_css.py`
+- `static/app.css` (Tailwind v4; solo lo enlazan las páginas que extienden `layout.html`) lo genera `tools/build_css.py`
   desde `styles/app.css`: minificado y con el sello `/*! radar-css tailwind=<versión> inputs=<sha256>
   output=<sha256> */` en la primera línea. La versión sale de la constante `TAILWIND_VERSION` y se
   pasa a `pytailwindcss` con `TAILWINDCSS_VERSION` (el paquete no fija versión por sí mismo).
@@ -59,6 +60,20 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   ese bloque no hay colores fijos. `tests/web/test_tokens_css.py` vigila que cada token exista en los
   cuatro contextos, los valores base, el contraste AA (4.5:1) de texto sobre fondo y de cada
   `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
+- Convivencia Pico/Tailwind: una página no puede cargar los dos (el preflight de Tailwind borra los
+  estilos de Pico y Pico, sin capa, les gana a las utilidades). `base.html` pone sus enlaces en
+  `{% block styles %}` (por defecto `pico.min.css` y `components.css`) y `layout.html` extiende
+  `base.html` y solo cambia ese bloque por `app.css`. Migrar una página es cambiar su
+  `{% extends "base.html" %}` por `{% extends "layout.html" %}`; hasta entonces ninguna lo hace. Lo
+  común (menú, `main`, botón de tema) usa solo clases `c-*` y `container c-container`, que
+  entienden los dos juegos; al final `layout.html` pasa a ser el esqueleto completo y `base.html`
+  se borra.
+- Densidad en Tailwind: la capa `base` de `styles/app.css` fija `html { font-size: 93.75% }`
+  (porcentaje, nunca px, para respetar la letra del usuario) y todo el espaciado en `rem` queda
+  compacto; los títulos cumplen `h1 > h2 > h3`, los enlaces usan `primary` y el foco visible usa
+  `--c-focus`. El CSS de las clases de layout (`c-container`, `c-app-header`, `c-theme-toggle`) está
+  en `@layer components` y solo usa tokens (`var(--c-*)`; con `@theme inline` las variables
+  `--color-*` no existen en tiempo de ejecución, así que el CSS propio lee `--c-*`).
 - `web/static/pico.min.css` es Pico CSS 2.1.1 (MIT), copia exacta de `css/pico.min.css` del paquete
   npm `@picocss/pico@2.1.1`, comprobada contra su `dist.integrity`. No se edita ni se reemplaza por
   un CDN.
@@ -102,6 +117,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (segundo `ul`) centrados en la ventana y botón de tema a la derecha; en móvil (≤ 576 px) vuelve a
   apilarse. Los enlaces usan `--c-selected-background` en `:hover` y, en `aria-current="page"`,
   además `--c-selected-color`, `font-weight: 600` y una barra inferior de 2 px en `--pico-primary`.
+  En `app.css` (layout de Tailwind) es mobile-first: columna hasta 36rem y grilla desde ahí; usa
+  `--c-surface-alt` y `--c-border` en la franja, `--c-selected` en `:hover` y, en el enlace activo,
+  `--c-selected-foreground`, `font-weight: 600` y la barra de 2 px en `--c-primary` (con
+  `:focus-visible` suma el anillo `--c-focus`). `nav` y `main` llevan `container c-container`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
@@ -112,7 +131,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `routes_*` pasa el tema a mano. `data-theme` de `<html>` solo toma valores de `ThemeChoice` y se
   omite en `system` (el sistema decide). El botón del menú es un `<form method="post"
   action="/theme">` sin `hx-*` ni JavaScript; el ícono (SVG inline sin colores fijos) y su
-  `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El campo oculto `next` repite la
+  `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El botón lleva solo
+  `c-theme-toggle` (sin `secondary` ni `outline`: en Tailwind `outline` es una utilidad); con Pico,
+  `components.css` le da fondo transparente y borde con variables de Pico, y en `app.css` usa
+  `--c-border`, `--c-muted` y `--c-selected`. El campo oculto `next` repite la
   URL de la página al renderizarla solo si responde a un `GET` (en otro método vale `/`), así que
   las pruebas que miran el texto de toda la página usan
   `without_theme_form` (`tests/html_tree.py`).

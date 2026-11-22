@@ -298,7 +298,17 @@ label.c-chip { width: 100%; }
   margin: 0;
   padding: .3rem .45rem;
   line-height: 1;
+  background-color: transparent;
+  border-color: var(--pico-secondary-border);
+  color: var(--pico-secondary);
 }
+
+.c-theme-toggle:hover {
+  border-color: var(--pico-secondary-hover-border);
+  color: var(--pico-secondary-hover);
+}
+
+.c-theme-toggle:focus-visible { box-shadow: 0 0 0 var(--pico-outline-width) var(--pico-secondary-focus); }
 
 .c-theme-toggle svg { display: block; }
 
