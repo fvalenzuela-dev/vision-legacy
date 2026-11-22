@@ -3,6 +3,7 @@ import datetime as dt
 import io
 import re
 from collections.abc import Callable
+from pathlib import Path
 
 import httpx
 import pytest
@@ -20,6 +21,17 @@ OK_STATUS = 200
 BAD_REQUEST_STATUS = 400
 STATS_PATH = "/stats"
 EXPORT_PATH = "/stats/export.csv"
+PAGE_EXPORT_LINK = "/stats/export.csv"
+MEMBERS_HEADING_ID = "stats-members-heading"
+MEMBERS_HEADING_TEXT = "Por persona"
+MEMBER_TEMPLATE = (
+    Path(__file__).resolve().parents[2]
+    / "src"
+    / "radar_equipo"
+    / "web"
+    / "templates"
+    / "stats_member.html"
+)
 HTMX_HEADERS = {"HX-Request": "true"}
 NOW = dt.datetime(2026, 11, 20, 15, 0)
 PERIOD = {"period": "current_month"}
@@ -55,7 +67,6 @@ SECTION_HEADERS = {
     "requesters": ["Solicitante", "Registros", "Minutos-persona"],
     "weekly": ["Semana (lunes)", "Reunión", "Emergencia", "Tarea no oficial", "Total"],
 }
-REMOVED_CARD_SECTIONS = ("by_kind", "requesters", "weekly")
 REMOVED_CARD_IDS = ("stats-team-heading", "stats-requesters-heading", "stats-weekly-heading")
 REMOVED_CARD_TITLES = ("Equipo por tipo", "Solicitantes principales", "Serie semanal")
 SECTION_FIRST_ROW = {
@@ -81,13 +92,6 @@ def client_at_now(new_client: ClientFactory) -> TestClient:
 def read_csv(response: httpx.Response) -> list[list[str]]:
     """Parse the CSV body of a response (BOM and semicolon separator)."""
     return list(csv.reader(io.StringIO(response.text.removeprefix("﻿")), delimiter=";"))
-
-
-def members_section(html: str) -> str:
-    """Return the HTML of the members card of the stats page."""
-    marker = 'aria-labelledby="stats-members-heading"'
-    assert marker in html, "the response is not the full stats page"
-    return html.split(marker)[1].split("</section>")[0]
 
 
 def add_record(session: Session, person_ids: list[int], **overrides: object) -> records.Record:
@@ -128,7 +132,7 @@ def test_stats_without_parameters_shows_the_current_month(
 
     assert response.status_code == OK_STATUS
     assert selected_period(response.text) == "current_month"
-    assert "section=by_member&amp;period=current_month" in response.text
+    assert PAGE_EXPORT_LINK not in response.text
     assert read_csv(export)[1] == ["Ana", "Activa", "1", "60", "60", "0", "0"]
     assert read_csv(export)[2] == ["Eva", "Activa", "2", "90", "60", "30", "0"]
 
@@ -201,7 +205,7 @@ def test_stats_page_shows_every_table_with_decimal_comma_percentages(
         assert text in response.text
     assert "85.7" not in response.text
     assert 'id="member-detail"' not in response.text
-    assert "/stats/export.csv?section=by_member&amp;period=current_month" in response.text
+    assert PAGE_EXPORT_LINK not in response.text
 
 
 def test_stats_page_does_not_show_areas(new_client: ClientFactory, people: dict[str, int]):
@@ -213,14 +217,14 @@ def test_stats_page_does_not_show_areas(new_client: ClientFactory, people: dict[
     assert "Support" not in response.text
 
 
-def test_stats_page_links_only_the_members_section(
+def test_stats_page_has_no_link_to_the_csv_export(
     new_client: ClientFactory, people: dict[str, int]
 ):
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
-    assert "section=by_member&amp;" in response.text
-    for section in REMOVED_CARD_SECTIONS:
-        assert f"section={section}" not in response.text
+    assert PAGE_EXPORT_LINK not in response.text
+    assert MEMBERS_HEADING_ID not in response.text
+    assert MEMBERS_HEADING_TEXT not in response.text
 
 
 def test_stats_page_has_no_team_requesters_or_weekly_cards(
@@ -277,7 +281,7 @@ def test_stats_page_for_an_empty_period_shows_zeros_without_errors(
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
     assert response.status_code == OK_STATUS
-    assert "Sin datos en el período." in members_section(response.text)
+    assert PAGE_EXPORT_LINK not in response.text
 
 
 @pytest.mark.parametrize("period", ["all", "last_week", "<script>"])
@@ -314,7 +318,6 @@ def test_stats_ignores_the_removed_from_and_to_parameters(new_client: ClientFact
 
 PERSON_SELECT_ID = "stats-person-filter"
 PERSON_ID_VALUES = ["abc", "1.5", "", MISSING_PERSON_ID]
-MEMBER_NAMES = ("Ana", "Eva", "Luis")
 
 
 @pytest.mark.parametrize("person_id", PERSON_ID_VALUES)
@@ -331,16 +334,13 @@ def test_stats_ignores_the_person_id_in_the_url(
     assert without_theme_form(response.text) == baseline
 
 
-def test_stats_with_a_person_id_still_lists_every_member(
-    new_client: ClientFactory, people: dict[str, int]
-):
+def test_stats_with_a_person_id_ignores_it(new_client: ClientFactory, people: dict[str, int]):
     params = {**PERIOD, "person_id": str(people["Eva"])}
 
     response = client_at_now(new_client).get(STATS_PATH, params=params)
 
-    members = members_section(response.text)
     assert response.status_code == OK_STATUS
-    assert all(name in members for name in MEMBER_NAMES)
+    assert MEMBERS_HEADING_ID not in response.text
 
 
 def test_stats_page_has_no_person_filter(new_client: ClientFactory, people: dict[str, int]):
@@ -465,7 +465,7 @@ def test_export_rejects_periods_that_are_not_offered(new_client: ClientFactory, 
 def test_stats_without_people_says_there_is_no_data(new_client: ClientFactory):
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
-    assert "Sin datos en el período." in members_section(response.text)
+    assert PAGE_EXPORT_LINK not in response.text
 
 
 def get_without_server_error(
@@ -668,8 +668,13 @@ def test_stats_short_columns_do_not_wrap(new_client: ClientFactory, people: dict
         assert f'<td class="c-nowrap">{cell}</td>' in response.text
 
 
-def test_stats_member_names_do_not_wrap(new_client: ClientFactory, people: dict[str, int]):
+def test_stats_page_has_no_members_table_template_or_muted_rows(
+    new_client: ClientFactory, people: dict[str, int], session: Session
+):
+    catalog.deactivate_person(session, people["Luis"])
+
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
-    for name in people:
-        assert f'<td class="c-nowrap">{name}</td>' in response.text
+    assert response.status_code == OK_STATUS
+    assert "text-muted" not in response.text.split('id="stats-results"')[1]
+    assert not MEMBER_TEMPLATE.exists()

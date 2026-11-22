@@ -3,6 +3,7 @@
 import datetime as dt
 from collections.abc import Callable
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,12 +24,22 @@ PERIOD = {"period": "current_month"}
 LATER = NOW + dt.timedelta(minutes=10)
 SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
-SECTION_COUNT = 1
-SECTION_HEADINGS = {"stats-members-heading": "by_member"}
+MEMBERS_HEADING_ID = "stats-members-heading"
+MEMBERS_HEADING_TEXT = "Por persona"
+MEMBER_TEMPLATE = (
+    Path(__file__).resolve().parents[2]
+    / "src"
+    / "radar_equipo"
+    / "web"
+    / "templates"
+    / "stats_member.html"
+)
+KIND_CARD_HEADINGS = ("stats-meeting-heading", "stats-unofficial-heading")
 REMOVED_HEADING_IDS = ("stats-team-heading", "stats-requesters-heading", "stats-weekly-heading")
 REMOVED_JIRA_HEADING_ID = "stats-jira-heading"
 REMOVED_JIRA_HEADING_TEXT = "Tickets de Jira por persona"
 EXPORT_PATH = "/stats/export.csv"
+ZERO_TOTAL = "0"
 SUMMARY_PATH = "/stats/summary.json"
 NO_DATA_TEXT = "Sin datos en el período."
 
@@ -139,15 +150,6 @@ def results_of(html: str) -> Node:
     return main_of(html).by_id("stats-results")
 
 
-def record_sections(results: Node) -> list[Node]:
-    """Return the cards of the records tables, in page order."""
-    return [
-        section
-        for section in results.find_all("section", "c-card")
-        if section.attrs["aria-labelledby"] in SECTION_HEADINGS
-    ]
-
-
 def test_page_links_only_the_compiled_bundle_and_extends_the_layout(
     new_jira_client: JiraClientFactory, team: dict[str, int]
 ):
@@ -184,7 +186,7 @@ def test_filters_card_and_results_are_the_two_children_of_the_card_stack(
     assert len(main.find_all("div", "c-stats-results")) == 1
 
 
-def test_results_hold_toolbar_cards_and_the_members_section_in_order(
+def test_results_hold_toolbar_and_cards_in_order_ending_with_the_unofficial_card(
     new_jira_client: JiraClientFactory, team: dict[str, int]
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
@@ -197,7 +199,6 @@ def test_results_hold_toolbar_cards_and_the_members_section_in_order(
         ("section", None),
         ("section", "c-card"),
         ("section", "c-card"),
-        *[("section", "c-card")] * SECTION_COUNT,
     ]
     assert results.children[1].attrs["aria-labelledby"] == "stats-jira-summary-heading"
     unplanned = results.children[2]
@@ -207,7 +208,7 @@ def test_results_hold_toolbar_cards_and_the_members_section_in_order(
     assert unplanned.children[1].attrs["aria-labelledby"] == "stats-warroom-heading"
     assert results.children[3].attrs["aria-labelledby"] == "stats-meeting-heading"
     assert results.children[4].attrs["aria-labelledby"] == "stats-unofficial-heading"
-    assert results.children[5].attrs["aria-labelledby"] == "stats-members-heading"
+    assert results.children[-1].attrs["aria-labelledby"] == "stats-unofficial-heading"
     toolbar = results.children[0]
     link = toolbar.find("a")
     assert link.classes() == ["c-btn", "c-btn--secondary", "c-btn--sm"]
@@ -217,26 +218,16 @@ def test_results_hold_toolbar_cards_and_the_members_section_in_order(
     assert results.find_all("article") == []
 
 
-def test_every_section_points_to_its_heading_and_csv_buttons_have_the_download_icon(
+def test_page_has_no_members_card_csv_link_or_members_template(
     new_jira_client: JiraClientFactory, team: dict[str, int]
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
-    sections = record_sections(results_of(response.text))
-    assert [s.attrs["aria-labelledby"] for s in sections] == list(SECTION_HEADINGS)
-    for section, (heading_id, export_section) in zip(
-        sections, SECTION_HEADINGS.items(), strict=True
-    ):
-        assert section.find("h2").attrs["id"] == heading_id
-        header = section.find("div", "c-card-header")
-        assert header.children[0].tag == "h2"
-        button = header.find("a")
-        assert button.classes() == ["c-btn", "c-btn--success-soft", "c-btn--sm"]
-        assert button.attrs["href"] == (
-            f"{EXPORT_PATH}?section={export_section}&period=current_month"
-        )
-        assert button.children[0].attrs["data-icon"] == "download"
-        assert button.full_text() == "Exportar CSV"
+    assert response.status_code == OK_STATUS
+    assert EXPORT_PATH not in response.text
+    assert MEMBERS_HEADING_ID not in response.text
+    assert MEMBERS_HEADING_TEXT not in response.text
+    assert not MEMBER_TEMPLATE.exists()
 
 
 def test_tables_are_drawn_by_the_macro_without_overflow_auto(
@@ -245,30 +236,21 @@ def test_tables_are_drawn_by_the_macro_without_overflow_auto(
     response = new_jira_client().get(STATS_PATH, params=PERIOD)
 
     results = results_of(response.text)
-    sections = record_sections(results)
-    assert sum(len(section.find_all("table")) for section in sections) == SECTION_COUNT
-    for section in sections:
-        wrap = section.find("div", "c-table-wrap")
+    wraps = results.find_all("div", "c-table-wrap")
+    assert wraps
+    for wrap in wraps:
         assert [child.tag for child in wrap.children] == ["table"]
         assert wrap.children[0].classes() == ["c-table"]
     assert "overflow-auto" not in response.text
 
 
-def test_inactive_member_row_is_muted_and_active_rows_have_no_class(
+def test_inactive_person_with_records_leaves_no_muted_rows(
     new_jira_client: JiraClientFactory, team: dict[str, int]
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
-    sections = results_of(response.text).find_all("section", "c-card")
-    members = next(
-        section
-        for section in sections
-        if section.attrs["aria-labelledby"] == "stats-members-heading"
-    )
-    rows = {row.find_all("td")[0].full_text(): row for row in members.find_all("tr")[1:]}
-    assert rows["Beto"].classes() == ["text-muted"]
-    assert rows["Ana"].attrs == {}
-    assert "inactive" not in response.text
+    assert response.status_code == OK_STATUS
+    assert "text-muted" not in response.text.split('id="stats-results"')[1]
 
 
 def test_invalid_period_shows_the_danger_alert_inside_the_results_and_nothing_else(
@@ -297,15 +279,21 @@ def test_page_has_no_jira_tickets_per_person_card(
     assert REMOVED_JIRA_HEADING_TEXT not in response.text
 
 
-def test_without_people_members_say_there_is_no_data_without_a_table(
+def test_without_people_the_kind_cards_show_zero_and_no_data(
     new_jira_client: JiraClientFactory,
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
-    sections = record_sections(results_of(response.text))
-    assert len(sections) == SECTION_COUNT
-    assert sections[0].find_all("div", "c-table-wrap") == []
-    assert [p.full_text() for p in sections[0].find_all("p")] == [NO_DATA_TEXT]
+    results = results_of(response.text)
+    assert response.status_code == OK_STATUS
+    for heading in KIND_CARD_HEADINGS:
+        card = next(
+            section
+            for section in results.find_all("section", "c-card")
+            if section.attrs["aria-labelledby"] == heading
+        )
+        assert card.find("strong").full_text() == ZERO_TOTAL
+        assert [p.full_text() for p in card.find_all("p")] == [NO_DATA_TEXT]
     for heading in REMOVED_HEADING_IDS:
         assert heading not in response.text
 
@@ -313,5 +301,7 @@ def test_without_people_members_say_there_is_no_data_without_a_table(
 def test_person_names_are_escaped(new_jira_client: JiraClientFactory, team: dict[str, int]):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
+    meeting = results_of(response.text).by_id("stats-meeting-heading").parent
     assert SCRIPT_NAME not in response.text
     assert ESCAPED_SCRIPT in response.text
+    assert SCRIPT_NAME in "".join(td.text for td in meeting.find_all("td"))
