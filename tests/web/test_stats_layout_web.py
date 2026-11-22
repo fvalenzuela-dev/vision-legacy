@@ -200,6 +200,8 @@ def test_results_hold_toolbar_cards_and_four_sections_in_order(
         ("div", "c-stats-toolbar"),
         ("section", None),
         ("section", None),
+        ("section", "c-card"),
+        ("section", "c-card"),
         *[("section", "c-card")] * SECTION_COUNT,
     ]
     assert results.children[1].attrs["aria-labelledby"] == "stats-jira-summary-heading"
@@ -208,6 +210,8 @@ def test_results_hold_toolbar_cards_and_four_sections_in_order(
     assert [child.tag for child in unplanned.children] == ["h2", "section"]
     assert unplanned.children[0].attrs["id"] == "stats-unplanned-heading"
     assert unplanned.children[1].attrs["aria-labelledby"] == "stats-warroom-heading"
+    assert results.children[3].attrs["aria-labelledby"] == "stats-meeting-heading"
+    assert results.children[4].attrs["aria-labelledby"] == "stats-unofficial-heading"
     toolbar = results.children[0]
     link = toolbar.find("a")
     assert link.classes() == ["c-btn", "c-btn--secondary", "c-btn--sm"]

@@ -1111,3 +1111,189 @@ def test_unplanned_title_and_warroom_show_without_jira(new_jira_client: JiraClie
 
     assert f'<h2 id="{UNPLANNED_ID}">{UNPLANNED_TEXT}</h2>' in html
     assert html.find(f'id="{UNPLANNED_ID}"') < html.find(f'id="{WARROOM_ID}"')
+
+
+MEETING_ID = "stats-meeting-heading"
+UNOFFICIAL_ID = "stats-unofficial-heading"
+TEAM_ID = "stats-team-heading"
+KIND_HEADERS = ["Nombre", "Fecha", "Duración", "Descripción"]
+EXTRA_MEETINGS = 2
+EMERGENCY_FIGURE = 1
+MEETING_FIGURE = 2
+UNOFFICIAL_FIGURE = 3
+
+
+def add_kind_fixture(session: Session) -> None:
+    """Create 1 emergency, 2 meetings and 3 unofficial tasks in the week, with unique texts."""
+    add_record(session, kind="emergency", description="emergency A")
+    for number in range(MEETING_FIGURE):
+        add_record(session, kind="meeting", description=f"meeting {number}")
+    for number in range(UNOFFICIAL_FIGURE):
+        add_record(session, kind="unofficial", description=f"unofficial {number}")
+
+
+def figure(html: str, heading_id: str) -> str:
+    """Return the figure of a kind card as text."""
+    match = re.search(
+        r'<strong class="c-stat__value">(.*?)</strong>', section_of(html, heading_id), re.DOTALL
+    )
+    assert match
+    return match.group(1)
+
+
+def descriptions(html: str, heading_id: str) -> list[str]:
+    """Return the description cell of every row of a kind card."""
+    return [row[3] for row in table_rows(section_of(html, heading_id))[1:]]
+
+
+def test_each_kind_card_shows_its_own_figure_and_records_without_jira(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_kind_fixture(session)
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert figure(html, WARROOM_ID) == str(EMERGENCY_FIGURE)
+    assert figure(html, MEETING_ID) == str(MEETING_FIGURE)
+    assert figure(html, UNOFFICIAL_ID) == str(UNOFFICIAL_FIGURE)
+    assert descriptions(html, WARROOM_ID) == ["emergency A"]
+    assert sorted(descriptions(html, MEETING_ID)) == ["meeting 0", "meeting 1"]
+    assert sorted(descriptions(html, UNOFFICIAL_ID)) == [
+        "unofficial 0",
+        "unofficial 1",
+        "unofficial 2",
+    ]
+
+
+def test_new_cards_have_their_titles_and_table_headers(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_kind_fixture(session)
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert '<h2 id="stats-meeting-heading">Reunión</h2>' in html
+    assert '<h2 id="stats-unofficial-heading">Tarea no oficial</h2>' in html
+    assert '<h2 id="stats-warroom-heading">Warroom</h2>' in html
+    for heading_id in (MEETING_ID, UNOFFICIAL_ID):
+        assert table_rows(section_of(html, heading_id))[0] == KIND_HEADERS
+
+
+def test_cards_come_in_order_and_only_warroom_is_inside_the_unplanned_section(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_kind_fixture(session)
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    positions = [
+        html.find(f'id="{item}"') for item in (WARROOM_ID, MEETING_ID, UNOFFICIAL_ID, TEAM_ID)
+    ]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+    unplanned = section_of(html, UNPLANNED_ID)
+    assert WARROOM_ID in unplanned
+    assert MEETING_ID not in unplanned
+    assert UNOFFICIAL_ID not in unplanned
+
+
+def test_new_cards_also_show_with_jira_configured_after_the_unplanned_section(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    add_kind_fixture(session)
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    positions = [
+        html.find(f'id="{item}"')
+        for item in (PROGRESS_ID, WARROOM_ID, MEETING_ID, UNOFFICIAL_ID, TEAM_ID)
+    ]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+    assert figure(html, MEETING_ID) == str(MEETING_FIGURE)
+    assert figure(html, UNOFFICIAL_ID) == str(UNOFFICIAL_FIGURE)
+
+
+def test_a_kind_without_records_shows_zero_and_no_table(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_record(session, kind="emergency")
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    for heading_id in (MEETING_ID, UNOFFICIAL_ID):
+        section = section_of(html, heading_id)
+        assert figure(html, heading_id) == "0"
+        assert NO_DATA_TEXT in section
+        assert "<table" not in section
+
+
+def test_a_deleted_meeting_neither_counts_nor_shows_its_person(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    person = catalog.create_person(session, "Borrada")
+    data = records.RecordInput.model_validate(
+        {
+            "kind": "meeting",
+            "date": dt.date(2026, 11, 10),
+            "duration_min": 30,
+            "person_ids": [person.id],
+            "description": "Eliminada",
+        }
+    )
+    deleted = records.create_record(session, data, lambda: FRIDAY)
+    records.soft_delete_record(session, deleted.id, lambda: LATER)
+    add_record(session, kind="meeting")
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert figure(html, MEETING_ID) == "1"
+    assert "Borrada" not in section_of(html, MEETING_ID)
+
+
+def test_names_and_descriptions_of_the_new_cards_are_escaped(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    hacker = catalog.create_person(session, SCRIPT_NAME)
+    add_record(session, kind="unofficial", person_ids=[hacker.id])
+    add_record(session, kind="meeting", description=SCRIPT_NAME)
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert SCRIPT_NAME not in html
+    assert ESCAPED_SCRIPT in section_of(html, UNOFFICIAL_ID)
+    assert ESCAPED_SCRIPT in section_of(html, MEETING_ID)
+
+
+def test_meetings_beyond_a_page_list_fifty_and_count_the_rest_only_there(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    person = catalog.create_person(session, "Eva")
+    for number in range(WARROOM_LIMIT + EXTRA_MEETINGS):
+        add_record(session, kind="meeting", person_ids=[person.id], description=f"M {number}")
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    section = section_of(html, MEETING_ID)
+    assert len(table_rows(section)) == WARROOM_LIMIT + 1
+    assert f"y {EXTRA_MEETINGS} más" in section
+    assert " más" not in section_of(html, UNOFFICIAL_ID)
+    assert " más" not in section_of(html, WARROOM_ID)
+
+
+def test_the_person_selector_does_not_filter_the_kind_cards(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_kind_fixture(session)
+    person = catalog.list_people(session)[0]
+
+    html = (
+        new_jira_client(configured=False, now=FRIDAY)
+        .get(STATS_PATH, params={**WEEK, "person_id": str(person.id)})
+        .text
+    )
+
+    assert figure(html, WARROOM_ID) == str(EMERGENCY_FIGURE)
+    assert figure(html, MEETING_ID) == str(MEETING_FIGURE)
+    assert figure(html, UNOFFICIAL_ID) == str(UNOFFICIAL_FIGURE)
