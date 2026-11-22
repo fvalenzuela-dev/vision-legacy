@@ -57,7 +57,8 @@ FILTER_LABELS = [
 ]
 INACTIVE_ACCOUNT = "acc-old"
 SUMMARY_CLASS = "c-ticket-summary"
-TABLE_CLASS = "c-ticket-table"
+TABLE_CLASS = "c-table"
+TABLE_WRAP_CLASS = "c-table-wrap"
 TICKET_TABLE_TAG = f'<table class="{TABLE_CLASS}">'
 CSS_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/static/components.css"
 PANEL_PATTERN = re.compile(
@@ -614,10 +615,11 @@ def test_ticket_tables_scroll_sideways_and_give_the_summary_a_minimum_width(
     tables = parse_elements(response.text, "table")
     assert tables
     for table in tables:
-        assert has_class(table["attrs"], TABLE_CLASS)
-        assert ("div", {"class": "overflow-auto"}) in [
-            (tag, {"class": attrs.get("class")}) for tag, attrs in table["ancestors"]
-        ]
+        assert table["attrs"].get("class") == TABLE_CLASS
+        parent_tag, parent_attrs = table["parent"]
+        assert parent_tag == "div"
+        assert parent_attrs.get("class") == TABLE_WRAP_CLASS
+    assert "overflow-auto" not in response.text
     headings = parse_elements(response.text, "th")
     cells = parse_elements(response.text, "td")
     assert len(headings) == EXPECTED_COLUMNS * len(tables)
@@ -658,7 +660,7 @@ def test_refresh_button_lives_in_the_filter_form_next_to_the_selector(
     assert button["attrs"]["formmethod"] == "post"
     assert button["attrs"]["formaction"] == REFRESH_PATH
     assert button["attrs"]["type"] == "submit"
-    assert button["attrs"]["class"] == "secondary outline"
+    assert button["attrs"]["class"] == "c-btn c-btn--secondary"
     assert button["parent"][0] == "div"
     assert has_class(button["parent"][1], "c-actions")
     assert any(
@@ -776,9 +778,11 @@ def test_incidents_outside_panel_has_an_h2_per_group_and_no_old_heading(
     html = new_jira_client().get(INCIDENTS_PATH).text
 
     outside = "".join(panels_of(html)[-1:])
-    assert "<h2>Zoe</h2>" in outside
+    assert "<h3>Zoe</h3>" in outside
     assert TICKET_TABLE_TAG in outside
-    assert "<h3>" not in html
+    assert '<div class="c-ticket-group">' in outside
+    for panel in panels_of(html):
+        assert "<h2" not in panel
     assert OUTSIDE_HEADING not in html
 
 
@@ -820,7 +824,7 @@ def test_incidents_inactive_person_has_no_tab_and_its_tickets_go_to_outside(
 
     assert labels_of(html) == ["Sin asignar (0)", "Otros (1)"]
     outside = panels_of(html)[-1]
-    assert "<h2>Viejo Pérez Soto Díaz</h2>" in outside
+    assert "<h3>Viejo Pérez Soto Díaz</h3>" in outside
     assert "OPS-9" in outside
 
 
@@ -1021,7 +1025,7 @@ LINKED_HEADING = "Enlazados"
 EMPTY_CELL = "—"
 SCRIPT_PAYLOAD = "<script>alert(7)</script>"
 ESCAPED_SCRIPT_PAYLOAD = "&lt;script&gt;alert(7)&lt;/script&gt;"
-TABLE_PATTERN = re.compile(r"<table class=\"c-ticket-table\">.*?</table>", re.DOTALL)
+TABLE_PATTERN = re.compile(r"<table class=\"c-table\">.*?</table>", re.DOTALL)
 LINKED_CELL_PATTERN = re.compile(r"<td[^>]*>((?:(?!</td>).)*?)</td>\s*</tr>", re.DOTALL)
 DETAILS_PATTERN = re.compile(r"<details.*?</details>", re.DOTALL)
 LIST_ITEM_PATTERN = re.compile(r"<li[^>]*>(.*?)</li>", re.DOTALL)
@@ -1745,3 +1749,210 @@ def test_the_origin_cell_has_no_handlers_and_the_template_filters_nothing():
     assert "origins" in template
     assert "selectattr" not in template
     assert "rejectattr" not in template
+
+
+FILTERS_HEADING_ID = "incidents-filters-heading"
+TICKETS_HEADING_ID = "incidents-tickets-heading"
+FILTERS_HEADING_TEXT = "Filtros"
+TICKETS_HEADING_TEXT = "Tickets de Jira"
+NO_TICKETS_TEXT = "Sin tickets."
+LONG_COMMENT_WORDS = 200
+ALERT_CLASS = "c-alert"
+REFRESH_BUTTON_PATTERN = re.compile(
+    r'<button type="submit" class="c-btn c-btn--secondary"'
+    r'[^>]*formaction="/incidents/refresh"[^>]*>'
+    r'<svg[^>]*data-icon="refresh"[^>]*>.*?</svg>Refrescar</button>',
+    re.DOTALL,
+)
+
+
+def page_sections(html: str) -> list[dict]:
+    """Return the ``section`` elements of the page body."""
+    return parse_elements(without_theme_form(html), "section")
+
+
+def alerts_of(html: str) -> list[dict]:
+    """Return the ``p`` elements that use the alert component."""
+    return [p for p in parse_elements(html, "p") if has_class(p["attrs"], ALERT_CLASS)]
+
+
+def test_incidents_page_has_the_title_before_a_stack_of_two_cards(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    stacks = [d for d in parse_elements(html, "div") if has_class(d["attrs"], "c-card-stack")]
+    assert len(stacks) == 1
+    sections = page_sections(html)
+    assert len(sections) == 2
+    for section in sections:
+        assert section["parent"] == ("div", stacks[0]["attrs"])
+        assert section["attrs"]["class"] == "c-card"
+    assert html.index("<h1>") < html.index('class="c-card-stack"')
+
+
+def test_the_first_card_holds_the_filter_form_under_the_filters_heading(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    section = page_sections(html)[0]
+    assert section["attrs"]["aria-labelledby"] == FILTERS_HEADING_ID
+    assert f'<h2 id="{FILTERS_HEADING_ID}">{FILTERS_HEADING_TEXT}</h2>' in html
+    form = page_forms(html, "get")[0]
+    assert any(attrs == section["attrs"] for _, attrs in form["ancestors"])
+    selects = [s for s in parse_elements(html, "select") if inside_form(s, form)]
+    assert len(selects) == 1
+    assert html.index(FILTERS_HEADING_ID) < html.index("<form")
+
+
+def test_the_second_card_holds_the_only_results_block_under_the_tickets_heading(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    section = page_sections(html)[1]
+    assert section["attrs"]["aria-labelledby"] == TICKETS_HEADING_ID
+    assert f'<h2 id="{TICKETS_HEADING_ID}">{TICKETS_HEADING_TEXT}</h2>' in html
+    results = [d for d in parse_elements(html, "div") if d["attrs"].get("id") == RESULTS_ID]
+    assert len(results) == 1
+    assert any(attrs == section["attrs"] for _, attrs in results[0]["ancestors"])
+    assert html.index(TICKETS_HEADING_ID) < html.index(f'id="{RESULTS_ID}"')
+
+
+def test_every_table_is_a_c_table_with_nine_scoped_headers_and_one_summary_column(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    tables = parse_elements(html, "table")
+    assert tables
+    assert all(table["attrs"] == {"class": "c-table"} for table in tables)
+    headings = parse_elements(html, "th")
+    assert len(headings) == EXPECTED_COLUMNS * len(tables)
+    for index, heading in enumerate(headings):
+        assert heading["attrs"]["scope"] == "col"
+        assert has_class(heading["attrs"], SUMMARY_CLASS) is (index % EXPECTED_COLUMNS == 1)
+    assert "c-ticket-table" not in html
+    assert "overflow-auto" not in html
+
+
+def test_refresh_button_draws_the_refresh_icon_before_its_text(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert len(REFRESH_BUTTON_PATTERN.findall(html)) == 1
+    button = refresh_buttons(html)[0]
+    assert button["attrs"]["type"] == "submit"
+    assert button["attrs"]["formmethod"] == "post"
+    assert button["attrs"]["formaction"] == REFRESH_PATH
+
+
+def test_the_only_button_without_formmethod_is_the_primary_filter_inside_noscript(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    buttons = [
+        b
+        for b in parse_elements(without_theme_form(html), "button")
+        if "formmethod" not in b["attrs"]
+    ]
+    assert len(buttons) == 1
+    assert buttons[0]["attrs"].get("class") == "c-btn c-btn--primary"
+    assert buttons[0]["parent"][0] == "noscript"
+    assert any(tag == "div" and has_class(a, "c-actions") for tag, a in buttons[0]["ancestors"])
+
+
+def test_an_auth_error_is_a_danger_alert_inside_the_results(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = 401
+    fake_jira.search_body = {}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    alerts = alerts_of(html)
+    assert len(alerts) == 1
+    assert alerts[0]["attrs"]["class"] == "c-alert c-alert--danger"
+    assert alerts[0]["attrs"]["role"] == "alert"
+    assert any(attrs.get("id") == RESULTS_ID for _, attrs in alerts[0]["ancestors"])
+    assert AUTH_TEXT in html
+    assert 'class="error"' not in html
+
+
+def test_a_stale_snapshot_warning_is_a_warning_alert(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    assert new_jira_client(now=NOW).get(INCIDENTS_PATH).status_code == OK_STATUS
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    html = new_jira_client(now=LATER).get(INCIDENTS_PATH).text
+
+    alerts = alerts_of(html)
+    assert [a["attrs"]["class"] for a in alerts] == ["c-alert c-alert--warning"]
+    assert alerts[0]["attrs"]["role"] == "alert"
+    assert 'class="error"' not in html
+
+
+def test_the_cap_warning_is_a_warning_alert(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_body = {"issues": [], "nextPageToken": "same"}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    alerts = alerts_of(html)
+    assert [a["attrs"]["class"] for a in alerts] == ["c-alert c-alert--warning"]
+    assert alerts[0]["attrs"]["role"] == "alert"
+    assert 'class="error"' not in html
+
+
+def test_without_jira_the_tickets_card_says_so_in_a_paragraph_and_has_no_tabs_or_refresh(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False).get(INCIDENTS_PATH).text
+
+    assert f"<p>{NOT_CONFIGURED_TEXT}</p>" in html
+    assert "c-tabs" not in html
+    assert refresh_buttons(html) == []
+    assert len(page_sections(html)) == 2
+
+
+def test_a_tab_without_tickets_says_so_and_draws_no_table(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    fake_jira.search_body = {"issues": [issue_json("OPS-3", "acc-zoe", "Zoe")]}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    first_panel = panels_of(html)[0]
+    assert NO_TICKETS_TEXT in first_panel
+    assert "c-table-wrap" not in first_panel
+
+
+def test_an_outside_group_name_is_escaped_inside_its_heading(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_body = {"issues": [issue_json("OPS-3", "acc-zoe", SCRIPT_PAYLOAD)]}
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert SCRIPT_PAYLOAD not in html
+    assert f"<h3>{ESCAPED_SCRIPT_PAYLOAD}</h3>" in html
+
+
+def test_the_filters_heading_text_is_shared_with_records(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get("/records").text
+
+    assert f'<h2 id="records-filters-heading">{FILTERS_HEADING_TEXT}</h2>' in html
+    assert ui_messages.FILTERS_HEADING == FILTERS_HEADING_TEXT
+    assert not hasattr(ui_messages, "RECORDS_FILTERS_HEADING")
