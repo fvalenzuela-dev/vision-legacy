@@ -514,7 +514,7 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - Documentación al día: `AGENTS.md` y `README.md` ya no describen Refrescar y dicen que los datos se renuevan al vencer la caché.
 
 ### Etapa 5 — Quitar el ícono `refresh`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** quitamos `refresh` de la tupla y su rama en `components/icons.html`. Después de la etapa 4 nada lo usa. El conjunto cerrado vuelve a los 8 nombres de antes de la etapa 1.
@@ -551,7 +551,7 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - Documentación al día: `AGENTS.md` lista 8 íconos, sin `refresh`.
 
 ### Etapa 6 — Quitar `force_refresh` de `IncidentService`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** quitamos el parámetro `force_refresh` de `IncidentService.get_incidents` y la condición que lo leía (decisión 11). La caché sigue igual: se reutiliza un snapshot exitoso, de la versión actual y dentro del TTL. Ajustamos las pruebas de integración que lo usaban para saltar la caché: ahora vencen el TTL con el reloj falso.
@@ -773,3 +773,4 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - 2026-11-22 · Enmienda (pedido del usuario en la revisión visual de E3): sin Refrescar, sin las columnas Prioridad y Actualización, y Origen separado en Origen y Estado origen. Se agregan las etapas 4 (botón y ruta), 5 (ícono `refresh`), 6 (`force_refresh` del servicio) y 7 (tabla), y las decisiones 11 a 14. La antigua etapa 4 pasa a ser la 8 (tanda 6). El dominio y `PeriodSummary` no cambian. E1 y E2 siguen aprobadas y E3 sigue en revisión, sin cambios.
 - Tanda 2 (E3) · base `ed986a4` · E3: reviewer APROBADA (0.85), test-reviewer APROBADA (0.93); el usuario aprobó la migración en la revisión visual y pidió los cambios de las etapas 4 a 7 · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - Tanda 3 (E4) · base `517faab` · E4: reviewer APROBADA (0.90), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
+- Tanda 4 (E5, E6) · base `ff11270` · E5: reviewer APROBADA (0.92), test-reviewer APROBADA (0.93) · E6: reviewer APROBADA (0.92), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
