@@ -637,3 +637,124 @@ def test_card_header_puts_its_children_on_one_row_spread_apart():
     assert "display:flex" in body
     assert "justify-content:space-between" in body
     assert "align-items:center" in body
+
+
+SOURCE_CSS = (
+    Path(__file__).resolve().parents[2] / "src" / "radar_equipo" / "web" / "styles" / "app.css"
+)
+INCIDENTS_MARKER = "Incidents"
+PALETTE_MARKER = "/* Palette"
+INCIDENT_SELECTORS = [
+    ".c-ticket-summary",
+    ".c-comment-cell",
+    ".c-comment-excerpt",
+    ".c-comment-full",
+    ".c-comment-full-text",
+    ".c-origin-cell .c-origin-list",
+    ".c-links[open]",
+    ".c-links ul",
+    ".c-links summary",
+    ".c-comment-full summary",
+    ".c-ticket-group+.c-ticket-group",
+]
+INCIDENT_CLASSES = [
+    "c-ticket-summary",
+    "c-comment-cell",
+    "c-comment-excerpt",
+    "c-comment-full",
+    "c-comment-full-text",
+    "c-origin-list",
+    "c-links",
+    "c-ticket-group",
+]
+TABLE_CELL_PROPERTIES = ["padding", "border-bottom", "vertical-align", "background"]
+
+
+def test_ticket_summary_column_keeps_a_minimum_width_in_rem():
+    assert "min-width:24rem" in one_rule(compiled_css(), ".c-ticket-summary")
+
+
+def test_comment_cell_limits_its_width_in_rem():
+    body = one_rule(compiled_css(), ".c-comment-cell")
+
+    assert "min-width:14rem" in body
+    assert "max-width:24rem" in body
+
+
+@pytest.mark.parametrize("selector", [".c-comment-excerpt", ".c-comment-full"])
+def test_comment_blocks_are_separated_from_what_is_above_in_rem(selector):
+    assert re.search(r"margin-top:[\d.]+rem", one_rule(compiled_css(), selector))
+
+
+def test_comment_full_text_keeps_line_breaks_and_leaves_room_above():
+    body = one_rule(compiled_css(), ".c-comment-full-text")
+
+    assert "white-space:pre-line" in body
+    assert re.search(r"margin-top:[\d.]+rem", body)
+
+
+def test_origin_list_is_a_column_with_a_gap_inside_the_origin_cell():
+    body = one_rule(compiled_css(), ".c-origin-cell .c-origin-list")
+
+    assert "display:flex" in body
+    assert "flex-direction:column" in body
+    assert re.search(r"gap:[\d.]+rem", body)
+
+
+def test_open_links_keep_a_minimum_width_in_rem():
+    assert "min-width:20rem" in one_rule(compiled_css(), ".c-links[open]")
+
+
+def test_links_list_is_a_spaced_column():
+    body = one_rule(compiled_css(), ".c-links ul")
+
+    assert "flex-direction:column" in body
+    assert re.search(r"gap:[\d.]+rem", body)
+    assert re.search(r"margin-top:[\d.]+rem", body)
+
+
+@pytest.mark.parametrize("selector", [".c-links summary", ".c-comment-full summary"])
+def test_details_summaries_look_like_links_and_keep_the_global_focus(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert "color:var(--c-primary)" in body
+    assert "white-space:nowrap" in body
+    assert "outline:none" not in body
+    assert "outline:0" not in body
+
+
+def test_consecutive_ticket_groups_are_separated_by_one_and_a_half_rem():
+    body = one_rule(compiled_css(), ".c-ticket-group+.c-ticket-group")
+
+    assert "margin-top:1.5rem" in body
+
+
+@pytest.mark.parametrize("selector", INCIDENT_SELECTORS)
+def test_incident_rules_use_only_tokens_and_rem(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert "px" not in body
+
+
+@pytest.mark.parametrize("selector", INCIDENT_SELECTORS)
+def test_incident_rules_do_not_compete_with_the_table_cells(selector):
+    body = one_rule(compiled_css(), selector)
+    properties = [declaration.split(":")[0] for declaration in body.split(";")]
+
+    for forbidden in TABLE_CELL_PROPERTIES:
+        assert not [name for name in properties if name.startswith(forbidden)], forbidden
+
+
+@pytest.mark.parametrize("name", INCIDENT_CLASSES)
+def test_incident_classes_are_not_inside_a_media_query(name):
+    assert name not in at_rule_body(compiled_css(), "")
+
+
+def test_incidents_source_block_has_no_literal_breakpoint():
+    source = SOURCE_CSS.read_text(encoding="utf-8")
+
+    assert INCIDENTS_MARKER in source
+    block = source[source.index(INCIDENTS_MARKER) : source.index(PALETTE_MARKER)]
+    assert "36rem" not in block
+    assert ".c-ticket-summary" in block
