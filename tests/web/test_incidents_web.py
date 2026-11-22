@@ -31,7 +31,8 @@ NOW = dt.datetime(2026, 11, 20, 15, 0)
 LATER = NOW + dt.timedelta(minutes=10)
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
-UPDATED_TEXT = "Actualizado a las 12:00"
+UPDATED_WORD = "Actualizado"
+STATUS_BAR_CLASS = "c-status-bar"
 STALE_TEXT = "Datos del 20-11-2026 12:00; Jira no respondió."
 UNASSIGNED_HEADING = "Sin asignar"
 OUTSIDE_HEADING = "Asignadas a personas fuera del catálogo"
@@ -107,7 +108,8 @@ def test_incidents_default_shows_one_tab_per_group_with_links_in_their_panels(
     response = new_jira_client().get(INCIDENTS_PATH)
 
     assert response.status_code == OK_STATUS
-    assert UPDATED_TEXT in response.text
+    assert UPDATED_WORD not in response.text
+    assert STATUS_BAR_CLASS not in response.text
     panels = panels_of(response.text)
     assert len(panels) == EXPECTED_TAB_COUNT
     for panel, key in zip(panels, ("OPS-1", "OPS-2", "OPS-3"), strict=True):
@@ -265,7 +267,8 @@ def test_stale_snapshot_with_jira_down_keeps_rows_and_warns(
     assert response.status_code == OK_STATUS
     assert STALE_TEXT in response.text
     assert "Summary of OPS-1" in response.text
-    assert UPDATED_TEXT in response.text
+    assert UPDATED_WORD not in response.text
+    assert STATUS_BAR_CLASS not in response.text
 
 
 def test_truncated_result_shows_the_cap_warning(
@@ -518,7 +521,7 @@ def test_incidents_filter_form_applies_with_htmx_to_the_results_container(
     assert len(containers) == 1
 
 
-def test_incidents_results_container_holds_status_bar_and_tabs_but_not_the_selector(
+def test_incidents_results_container_holds_tabs_and_no_status_bar_but_not_the_selector(
     new_jira_client: JiraClientFactory,
 ):
     html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS).text
@@ -526,10 +529,10 @@ def test_incidents_results_container_holds_status_bar_and_tabs_but_not_the_selec
     def in_results(element: dict) -> bool:
         return any(attrs.get("id") == RESULTS_ID for _, attrs in element["ancestors"])
 
-    bars = [d for d in parse_elements(html, "div") if has_class(d["attrs"], "c-status-bar")]
+    bars = [d for d in parse_elements(html, "div") if has_class(d["attrs"], STATUS_BAR_CLASS)]
     tabs = [f for f in parse_elements(html, "fieldset") if has_class(f["attrs"], "c-tabs")]
     selects = parse_elements(html, "select")
-    assert len(bars) == 1 and in_results(bars[0])
+    assert bars == []
     assert len(tabs) == 1 and in_results(tabs[0])
     assert len(selects) == 1 and not in_results(selects[0])
 
@@ -674,25 +677,13 @@ def test_refresh_button_is_outside_the_results_and_no_form_posts_on_its_own(
     assert [i for i in parse_elements(page, "input") if i["attrs"].get("type") == "hidden"] == []
 
 
-def test_status_bar_holds_only_the_text_without_buttons_or_forms(
+def test_incidents_page_has_no_status_bar_nor_updated_text(
     new_jira_client: JiraClientFactory,
 ):
     html = new_jira_client().get(INCIDENTS_PATH).text
 
-    bars = [d for d in parse_elements(html, "div") if has_class(d["attrs"], "c-status-bar")]
-    assert len(bars) == 1
-    bar_html = html.split('<div class="c-status-bar">', 1)[1].split("</div>", 1)[0]
-    assert "Incidencias abiertas" in bar_html
-    assert UPDATED_TEXT in bar_html
-    assert "<form" not in bar_html
-    assert "<button" not in bar_html
-    inside_bar = [
-        e
-        for tag in ("form", "button")
-        for e in parse_elements(html, tag)
-        if any(t == "div" and has_class(a, "c-status-bar") for t, a in e["ancestors"])
-    ]
-    assert inside_bar == []
+    assert STATUS_BAR_CLASS not in html
+    assert UPDATED_WORD not in html
 
 
 def test_refresh_button_is_shown_whenever_jira_is_configured(
@@ -903,7 +894,7 @@ def test_refresh_answers_with_tabs_and_the_first_one_checked(
     assert ["checked" in radio for radio in radios_of(html)] == [True, False, False]
 
 
-def test_incidents_status_bar_comes_before_the_tabs(
+def test_incidents_refresh_button_comes_before_the_tabs(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_ana(session)
@@ -912,7 +903,6 @@ def test_incidents_status_bar_comes_before_the_tabs(
 
     tabs_position = html.find("c-tabs")
     assert tabs_position != NOT_FOUND
-    assert 0 <= html.find("c-status-bar") < tabs_position
     assert 0 <= html.find(ui_messages.REFRESH_BUTTON) < tabs_position
 
 
@@ -959,13 +949,6 @@ def test_incidents_current_month_sends_the_calendar_jql(
 
     assert response.status_code == OK_STATUS
     assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfMonth()"))
-
-
-def test_status_bar_names_the_current_year_filter(new_jira_client: JiraClientFactory):
-    page = new_jira_client().get(INCIDENTS_PATH, params={"filter": "current_year"}).text
-
-    bar = page.split('<div class="c-status-bar">', 1)[1]
-    assert bar.lstrip().startswith("<p>Año en curso · Actualizado a las")
 
 
 def test_refresh_of_the_current_year_queries_jira_again_with_start_of_year(
