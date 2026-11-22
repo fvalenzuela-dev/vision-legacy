@@ -1,6 +1,7 @@
 """The records page groups filters and the listing in two cards with button-styled actions."""
 
 import datetime as dt
+import re
 from collections.abc import Callable
 
 from fastapi.testclient import TestClient
@@ -18,6 +19,16 @@ EXPECTED_CARDS = 2
 FILTERS_HEADING_TEXT = "Filtros"
 LISTING_HEADING_TEXT = "Registros"
 CENTER_CLASS = "c-cell-center"
+EDIT_WITH_PENCIL = re.compile(
+    r'<a class="c-btn c-btn--info-soft[^"]*"[^>]*>\s*<svg [^>]*data-icon="pencil"[^>]*aria-hidden="true"'
+    r".*?</svg>\s*Editar\s*</a>",
+    re.DOTALL,
+)
+DELETE_WITH_TRASH = re.compile(
+    r'<button [^>]*class="c-btn c-btn--danger-soft[^"]*"[^>]*>\s*<svg [^>]*data-icon="trash"[^>]*aria-hidden="true"'
+    r".*?</svg>\s*Eliminar\s*</button>",
+    re.DOTALL,
+)
 NOW = dt.datetime(2026, 3, 1, 12, 0)
 
 
@@ -114,3 +125,39 @@ def test_actions_column_is_centered(new_client: ClientFactory, session: Session)
     cells = [c for c in parse_elements(html, "td") if has_class(c["attrs"], CENTER_CLASS)]
     assert len(headers) == 1
     assert len(cells) == 1
+
+
+def test_edit_link_shows_a_pencil_before_its_text(new_client: ClientFactory, session: Session):
+    add_record(session)
+
+    html = new_client().get(LIST_PATH).text
+
+    assert EDIT_WITH_PENCIL.search(html)
+
+
+def test_delete_button_shows_a_trash_before_its_text_and_keeps_confirm(
+    new_client: ClientFactory, session: Session
+):
+    add_record(session)
+
+    html = new_client().get(LIST_PATH).text
+
+    form = next(f for f in parse_elements(html, "form") if f["attrs"]["action"].endswith("/delete"))
+    assert DELETE_WITH_TRASH.search(html)
+    assert "confirm(" in form["attrs"]["onsubmit"]
+
+
+def test_htmx_partial_shows_both_icons(new_client: ClientFactory, session: Session):
+    add_record(session)
+
+    html = new_client().get(LIST_PATH, headers=HTMX_HEADER).text
+
+    assert EDIT_WITH_PENCIL.search(html)
+    assert DELETE_WITH_TRASH.search(html)
+
+
+def test_listing_without_records_has_no_action_icons(new_client: ClientFactory):
+    html = new_client().get(LIST_PATH).text
+
+    icons = {s["attrs"].get("data-icon") for s in parse_elements(html, "svg")}
+    assert not icons & {"pencil", "trash"}
