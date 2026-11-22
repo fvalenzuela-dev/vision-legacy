@@ -1030,7 +1030,7 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - Documentación al día: `AGENTS.md` y `README.md` describen el nuevo orden y la columna "Último comentario".
 
 ### Etapa 12 — Quitar de `app.css` el CSS de comentario y enlaces
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 9
 
 **Qué vamos a hacer:** aplicamos la decisión 18. Borramos del bloque "Incidents" las reglas que dejaron sin uso las etapas 10 y 11, y las pruebas que las vigilaban. Ninguna pantalla cambia.
@@ -1068,7 +1068,7 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - Documentación al día: `AGENTS.md` ya no describe reglas de comentario ni de enlaces en el bloque "Incidents".
 
 ### Etapa 13 — Quitar `linked_total` y `linked_open` del dominio
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 9
 
 **Qué vamos a hacer:** aplicamos la decisión 19. `IncidentTicket` pierde los dos conteos y `_ticket` deja de calcularlos. Las pruebas que los usaban miran `links`.
@@ -1204,3 +1204,4 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - 2026-11-22 · Segunda enmienda (pedido del usuario tras el PR #10): Enlazados pasa a insignias con solo la clave, en una línea, verdes si están finalizados, rojas si están rechazados y azules en otro estado; Comentario pasa al final con solo el autor y la insignia "Último". Se agregan las decisiones 15 a 20, las etapas 9 (estado del enlace en el dominio), 10 (Enlazados), 11 (Comentario), 12 (CSS sin uso), 13 (`linked_total`/`linked_open`) y 14 (texto del comentario), y las tandas 7 a 10. "Rechazado" se reconoce por el nombre del estado: excepción documentada a la regla de `done`. `PeriodSummary` no cambia. Las etapas 1 a 8 siguen aprobadas y el plan vuelve a 🟡 En curso.
 - Tanda 7 (E9) · base `96622e8` · E9: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - Tanda 8 (E10, E11) · base `812b6e4` · E10: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · E11: reviewer APROBADA (0.88), test-reviewer APROBADA (0.95) · el usuario aprobó el aspecto y pidió el encabezado "Comentario" (se aplica como menor de E11 en la tanda 9); `REJECTED_STATUS_NAMES` queda solo con "rechazado" · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
+- Tanda 9 (E12, E13) · base `6f845a0` · E12: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · E13: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · incluye el encabezado "Comentario" (menor de E11, aprobado) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
