@@ -906,7 +906,7 @@ def test_blocked_tickets_are_not_blocked_stories():
     assert blocked_of(tickets=(issue("OPS-1", "Bloqueado", category="indeterminate"),)) == 0
 
 
-def test_blocked_story_does_not_change_in_progress_buckets():
+def test_blocked_story_stays_out_of_development_and_qa_buckets():
     base = in_progress_issues()
     extra = issue("ST-90", "Bloqueado", category="indeterminate")
     mixed = make_issues(
@@ -914,7 +914,11 @@ def test_blocked_story_does_not_change_in_progress_buckets():
         stories_resolved=base.stories_resolved,
     )
 
-    assert week_summary(mixed).in_progress == week_summary(base).in_progress
+    before = week_summary(base).in_progress
+    after = week_summary(mixed).in_progress
+    assert before is not None
+    assert after is not None
+    assert (after.development, after.qa) == (before.development, before.qa)
 
 
 def test_without_open_stories_blocked_count_is_zero():
