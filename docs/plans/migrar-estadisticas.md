@@ -628,7 +628,7 @@ Excede las ~400 líneas (unas 1100), pero son borrados: 487 de `components.css`,
 - Documentación al día: `AGENTS.md` describe los campos nuevos y la versión 6.
 
 ### Etapa 9 — `JIRA_JQL_HISTORY` y JQL de resueltos y abiertos
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 8
 
 **Qué vamos a hacer:** agregamos `JIRA_JQL_HISTORY` a `Settings` (decisión 13), con el mismo validador que `JIRA_JQL`, y `build_resolved_jql` y `build_open_jql` a `jira/jql.py` (decisión 14). Nadie las llama todavía.
@@ -1000,3 +1000,6 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
   - Pendiente para E13: `tests/jira_fakes.py` (`issue_json`) necesitará `status_category` y `parent` por defecto para dibujar pendientes y épicas; sumarlo a sus archivos.
   - Pendiente para E14: `epic_summary == ""` (épica sin resumen) se muestra igual que `None` (`EMPTY_CELL_TEXT`).
   - Menores E8: falta borde `hierarchyLevel` = 2 (hoy `>=` sobreviviría) y épica sin `key`/con `key` vacío/sin `summary` en `tests/unit/test_jira_client.py`.
+- SHA base tanda 8: `7a56b15`
+- Tanda 8 (base `7a56b15`): E9 APROBADA — reviewer 0.90, test-reviewer 0.93. Cobertura global 99.79 %. Incluye `0cdc3cb` (menores de E8). Tiempos en el reporte.
+  - Menores E9: docstring de `jira/jql.py` habla de una sola JQL base; `JQL_VARS[info.field_name or ""]` en `config.py` es un respaldo engañoso; `build_resolved_jql` acepta 729 días del período original (731 tras ensanchar).
