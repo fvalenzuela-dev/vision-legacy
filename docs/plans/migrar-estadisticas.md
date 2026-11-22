@@ -536,7 +536,7 @@ Excede el tope de 8 archivos (son 10): uno es el CSS compilado, y `test_layout_w
 - Documentación al día: `AGENTS.md` ya no menciona `base.html` ni la convivencia de dos layouts.
 
 ### Etapa 7 — Borrar Pico y `components.css`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 6
 
 **Qué vamos a hacer:** borramos `static/pico.min.css`, `static/components.css` y `tests/web/test_palette_css.py`, y quitamos de las otras pruebas lo que solo existía por ellos (decisión 9). Ninguna plantilla cambia: no hay que recompilar.
@@ -993,3 +993,5 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
 - Tanda 4 (base `48ffa3a`): E5 APROBADA — reviewer 0.88, test-reviewer 0.93. Cobertura global 99.79 %. Tiempos en el reporte.
 - SHA base tanda 5: `a3894d4`
 - Tanda 5 (base `a3894d4`): E6 APROBADA — reviewer 0.90, test-reviewer 0.93. Cobertura global 99.79 %. Tiempos en el reporte.
+- SHA base tanda 6: `f64c2b2`
+- Tanda 6 (base `f64c2b2`): E7 APROBADA — reviewer 0.90, test-reviewer 0.95. Cobertura global 99.79 %. Tiempos en el reporte.
