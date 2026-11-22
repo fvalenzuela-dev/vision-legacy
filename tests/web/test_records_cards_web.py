@@ -31,6 +31,12 @@ DELETE_WITH_TRASH = re.compile(
     r".*?</svg>\s*Eliminar\s*</button>",
     re.DOTALL,
 )
+EXPORT_WITH_DOWNLOAD = re.compile(
+    r'<a class="c-btn c-btn--secondary c-btn--sm"[^>]*>\s*'
+    r'<svg [^>]*data-icon="download"[^>]*aria-hidden="true"'
+    r".*?</svg>\s*Exportar CSV\s*</a>",
+    re.DOTALL,
+)
 NOW = dt.datetime(2026, 3, 1, 12, 0)
 
 
@@ -156,6 +162,24 @@ def test_htmx_partial_shows_both_icons(new_client: ClientFactory, session: Sessi
 
     assert EDIT_WITH_PENCIL.search(html)
     assert DELETE_WITH_TRASH.search(html)
+
+
+def test_export_link_shows_a_download_icon_before_its_text(
+    new_client: ClientFactory, session: Session
+):
+    add_record(session)
+
+    html = new_client().get(LIST_PATH).text
+
+    assert EXPORT_WITH_DOWNLOAD.search(html)
+
+
+def test_htmx_partial_shows_the_export_download_icon(new_client: ClientFactory, session: Session):
+    add_record(session)
+
+    html = new_client().get(LIST_PATH, headers=HTMX_HEADER).text
+
+    assert EXPORT_WITH_DOWNLOAD.search(html)
 
 
 def test_listing_without_records_has_no_action_icons(new_client: ClientFactory):

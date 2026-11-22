@@ -575,7 +575,7 @@ def test_alert_with_an_unknown_kind_renders_nothing(kind):
 
 IMPORT_ICONS = '{% import "components/icons.html" as icons %}'
 ICONS_TEMPLATE = Path(routes_settings.__file__).parent / "templates" / "components" / "icons.html"
-ICON_NAMES = ["pencil", "trash"]
+ICON_NAMES = ["pencil", "trash", "download"]
 UNKNOWN_ICON_NAMES = ["", "Pencil", "unknown", None, SCRIPT_PAYLOAD]
 HEX_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
 
@@ -606,10 +606,10 @@ def test_icon_draws_a_decorative_stroke_svg(name):
 
 
 def test_icons_differ_from_each_other():
-    pencil = re.sub(r"data-icon=\"\w+\"", "", render_icon("pencil"))
-    trash = re.sub(r"data-icon=\"\w+\"", "", render_icon("trash"))
+    drawings = [re.sub(r"data-icon=\"\w+\"", "", render_icon(name)) for name in ICON_NAMES]
 
-    assert pencil != trash
+    assert all(drawing.strip() for drawing in drawings)
+    assert len(set(drawings)) == len(ICON_NAMES)
 
 
 @pytest.mark.parametrize("name", UNKNOWN_ICON_NAMES)
