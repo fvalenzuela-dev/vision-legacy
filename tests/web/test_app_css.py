@@ -298,7 +298,7 @@ def test_toolbar_row_stacks_below_sm_and_aligns_to_the_bottom_of_one_line_from_s
     assert "flex-flow:wrap" in one_rule(desktop, ".c-row--toolbar")
     assert "align-items:flex-end" in one_rule(desktop, ".c-row--toolbar")
     assert "flex:none" in one_rule(mobile, ".c-row--toolbar>.c-field")
-    assert "flex:1 1 10rem" in one_rule(desktop, ".c-row--toolbar>.c-field")
+    assert "flex:10rem" in one_rule(desktop, ".c-row--toolbar>.c-field")
     assert "flex:none" in one_rule(css, ".c-row--toolbar>.c-actions")
 
 
