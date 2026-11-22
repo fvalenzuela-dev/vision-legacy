@@ -167,10 +167,9 @@ demás comentarios. No se guarda qué se leyó: la marca desaparece cuando usted
 entregó todos los comentarios y «—», que no hay. **Origen** es la solicitud de la que nace la
 incidencia: el ticket enlazado con el tipo de enlace `Blocks` en el que este ticket «bloquea» al otro
 (se reconoce por el tipo, no por el texto que se muestre). **Origen** muestra su clave (abre Jira en otra
-pestaña) y **Estado origen**, su estado, uno por línea si hay varios, o «—». **Enlazados** es el total de tickets
-enlazados, sin los orígenes, y cuántos siguen abiertos (según la categoría de estado de Jira), por ejemplo «3 · 2 abiertos»,
-o «—» si no hay. Al abrirlo se ve, de cada uno, la relación, la clave (abre Jira en otra pestaña), el
-resumen y el estado. Si la tabla no cabe, se desplaza hacia el lado dentro de su recuadro (el resumen
+pestaña) y **Estado origen**, su estado, uno por línea si hay varios, o «—». **Enlazados** muestra la clave de cada ticket enlazado (sin los orígenes) en una línea, como insignia que abre
+Jira en otra pestaña: verde si está finalizado, roja si está rechazado y azul en cualquier otro estado; al pasar
+el mouse se ve el estado. Si no hay, muestra «—». Si la tabla no cabe, se desplaza hacia el lado dentro de su recuadro (el resumen
 conserva un ancho mínimo) y la página no. Filtros
 (`/incidents?filter=<valor>`):
 

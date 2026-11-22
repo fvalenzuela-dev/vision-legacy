@@ -9,12 +9,13 @@ from fastapi.responses import HTMLResponse
 from radar_equipo.jira.client import LastComment
 from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import (
+    IncidentLink,
     IncidentService,
     IncidentsStatus,
     IncidentsView,
     IncidentTab,
     IncidentTabKind,
-    IncidentTicket,
+    LinkState,
     incident_tabs,
     local_time_text,
 )
@@ -34,7 +35,16 @@ FIXED_TAB_NAMES = {
     IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
 }
 INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
-SINGLE_OPEN_LINK = 1
+LINK_BADGE_CLASSES = {
+    LinkState.DONE: "c-badge--success",
+    LinkState.REJECTED: "c-badge--danger",
+    LinkState.OTHER: "c-badge--info",
+}
+LINK_STATE_TEXTS = {
+    LinkState.DONE: ui_messages.LINK_DONE_TEXT,
+    LinkState.REJECTED: ui_messages.LINK_REJECTED_TEXT,
+    LinkState.OTHER: ui_messages.LINK_OTHER_TEXT,
+}
 COMMENT_EXCERPT_LENGTH = 140
 ELLIPSIS = "…"
 
@@ -89,19 +99,21 @@ def tab_label(tab: IncidentTab) -> str:
     return ui_messages.TAB_LABEL_TEXT.format(name=name, count=tab.count)
 
 
-def links_summary(ticket: IncidentTicket) -> str:
-    """Write the summary of the linked issues of a ticket, such as ``3 · 2 abiertos``.
+def link_badge_class(link: IncidentLink) -> str:
+    """Return the badge color class of a linked issue: green done, red rejected, blue otherwise."""
+    return LINK_BADGE_CLASSES[link.state]
 
-    The counts come from the domain; the open word is singular only for exactly one open issue.
-    """
-    open_word = (
-        ui_messages.OPEN_LINK_WORD
-        if ticket.linked_open == SINGLE_OPEN_LINK
-        else ui_messages.OPEN_LINKS_WORD
-    )
-    return ui_messages.LINKS_SUMMARY_TEXT.format(
-        total=ticket.linked_total, open=ticket.linked_open, open_word=open_word
-    )
+
+def link_status_text(link: IncidentLink) -> str:
+    """Write the status of a linked issue: its Jira name, or the text of its state if blank."""
+    if link.status.strip():
+        return link.status
+    return LINK_STATE_TEXTS[link.state]
+
+
+def link_aria_label(link: IncidentLink) -> str:
+    """Write the accessible name of a linked issue badge: its key and its status."""
+    return ui_messages.LINKED_ISSUE_LABEL.format(key=link.issue_key, status=link_status_text(link))
 
 
 def comment_text(comment: LastComment) -> str:
@@ -161,7 +173,9 @@ def _render(
         "outside_kind": IncidentTabKind.OUTSIDE,
         "incidents_path": INCIDENTS_PATH,
         "format_date": format_ticket_date,
-        "links_summary": links_summary,
+        "link_badge_class": link_badge_class,
+        "link_status_text": link_status_text,
+        "link_aria_label": link_aria_label,
         "comment_text": comment_text,
         "comment_excerpt": comment_excerpt,
         "not_configured": view is not None and view.status is IncidentsStatus.NOT_CONFIGURED,

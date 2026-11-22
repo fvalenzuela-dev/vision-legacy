@@ -302,9 +302,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   lista `IncidentTicket.origins` en su `<ul class="c-origin-list">`, en el mismo orden y una línea por
   origen (clave con enlace seguro en Origen, estado en Estado origen). Un estado vacío muestra
   `EMPTY_CELL_TEXT` y, sin orígenes, las dos celdas también; la plantilla no filtra ni cuenta.
-  La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
-  extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
-  primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.
+  La columna Enlazados es una `td.c-nowrap` con un `<a class="c-badge c-badge--success|danger|info">`
+  por enlace de `IncidentTicket.links` (solo la clave, `target="_blank"`, `rel="noopener noreferrer"`,
+  URL de `browse_url`), en una sola línea; la clase sale de `routes_incidents.link_badge_class` según
+  `IncidentLink.state` (verde finalizado, rojo rechazado, azul el resto), y `title` y `aria-label` de
+  `link_status_text` y `link_aria_label` (estado en Jira o, si llega vacío, el texto de `LinkState`).
+  La plantilla no compara estados ni cuenta; sin enlaces muestra `EMPTY_CELL_TEXT`.
   El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
   `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
   página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no
