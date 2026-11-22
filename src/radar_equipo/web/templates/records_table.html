@@ -1,7 +1,7 @@
 {% import "components/forms.html" as forms %}
 {% import "components/tables.html" as tables %}
 {% import "components/icons.html" as icons %}
-<p><a class="c-btn c-btn--secondary c-btn--sm" href="{{ export_path }}{{ '?' ~ export_query if export_query else '' }}">{{ icons.icon("download") }}{{ ui.EXPORT_CSV_LINK }}</a></p>
+<p><a class="c-btn c-btn--success-soft c-btn--sm" href="{{ export_path }}{{ '?' ~ export_query if export_query else '' }}">{{ icons.icon("download") }}{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if not rows %}<p>{{ ui.NO_RECORDS_TEXT }}</p>{% else %}
 {% set table_headers = [ui.DATE_LABEL, ui.KIND_LEGEND, ui.MINUTES_HEADING, ui.PEOPLE_LEGEND, ui.REQUESTER_LABEL, ui.DESCRIPTION_LABEL, {"text": ui.ACTIONS_HEADING, "class": "c-cell-center"}] %}
 {% call tables.table(table_headers) %}

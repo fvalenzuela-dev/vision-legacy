@@ -162,7 +162,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   escribe `<table>` a mano. Configuración (grilla de personas) y Registros (`records_list.html`,
   `records_table.html`, sobre `layout.html`) ya la usan; en Registros, Eliminar es `c-btn
   c-btn--danger-soft c-btn--sm` (conserva su `confirm`), Editar es un enlace `c-btn c-btn--info-soft c-btn--sm` y Exportar CSV
-  un enlace `c-btn c-btn--secondary c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
+  un enlace `c-btn c-btn--success-soft c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
   `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
   (`aria-labelledby` ↔ `h2`) dentro de `.c-card-stack`; `#records-table` va en la tarjeta del listado y el
   parcial `records_table.html` no trae tarjeta.
