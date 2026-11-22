@@ -89,7 +89,9 @@ def test_period_bounds_is_none_for_all(today):
 
 
 def test_leap_year_bounds_pass_validate_period():
-    bounds = periods.period_bounds(periods.RecordPeriod.CURRENT_YEAR, date(2028, 2, 29))
-    assert bounds is not None
+    leap_day = date(2028, 2, 29)
 
+    bounds = periods.period_bounds(periods.RecordPeriod.CURRENT_YEAR, leap_day)
+
+    assert bounds is not None
     periods.validate_period(*bounds)
