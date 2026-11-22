@@ -105,13 +105,16 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Los componentes de formulario para Tailwind viven en `styles/app.css` (`@layer components`, mobile-first
   con el corte `sm` de 36rem, solo `var(--c-*)`): `c-form`, `c-field` (`--narrow`, `--date`), `c-row--auto|split|inline|toolbar`,
   `c-actions`, `c-row-actions`, `c-segmented`, `c-chips`/`c-chip`, `c-button-group` y `c-btn`
-  (`c-btn--primary|secondary|danger` y `c-btn--sm`; `c-btn--secondary` es un botón con borde sobre `surface`,
+  (`c-btn--primary|secondary|danger|success-soft|danger-soft` y `c-btn--sm`; las variantes `soft` usan
+  `--c-<tipo>-soft`, `-soft-foreground` y borde `--c-<tipo>`, con el tipo sólido en `:hover`, y comparten
+  `min-width: 7rem` para que Activar y Desactivar midan igual; la grilla de personas usa `danger-soft` en Desactivar y
+  `success-soft` en Activar; `c-btn--secondary` es un botón con borde sobre `surface`,
   con `surface-alt` y borde `muted` en `:hover`). Los campos usan `border`, `surface-alt` y `focus`
   con altura común de 2.4rem. Las pruebas de estos estilos leen el compilado con `tests/css_rules.py`
   (`tests/web/test_app_css.py`).
 - `forms.button(text, variant="primary", type="submit", size=none, attrs={})` dibuja
   `<button type=… class="c-btn c-btn--<variant>[ c-btn--sm]">`; `variant` (`primary`, `secondary`,
-  `danger`) y `size` (`sm`) vienen del código, nunca del usuario, y los atributos extra pasan por `attrs`.
+  `danger`, `success-soft`, `danger-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y los atributos extra pasan por `attrs`.
   Ninguna pantalla lo usa aún.
 - `forms.alert(kind, text)` dibuja `<p class="c-alert c-alert--<kind>">`: `danger` y `warning` llevan
   `role="alert"`, `success` e `info` llevan `role="status"`, y un tipo distinto no dibuja nada. Cada tipo usa
@@ -133,7 +136,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `{% call tables.table(headers) %}…filas…{% endcall %}`: dibuja `div.c-table-wrap > table.c-table` con
   `thead` (solo si hay `headers`) y deja en el `tbody` lo que dibuja el bloque. Un encabezado es un texto
   o un par `(texto, attrs)`: el par dibuja un enlace con `attrs` (por `|xmlattr`), salvo `aria-sort`, que
-  va en el `th`. Todo se escapa y no se usa `|safe`. Una tabla nueva no escribe `<table>` a mano. Configuración (grilla de personas) y Registros
+  va en el `th`. Un mapa `{"text": …, "class": …}` dibuja un `th` simple con esa clase (sin enlace); así la
+  columna Acción usa `c-cell-center` (`text-align: center`) en el `th` y en sus `td`. Un `class` en el `attrs` de la tabla
+  se une tras `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no escribe `<table>` a mano. Configuración (grilla de personas) y Registros
   (`records_list.html`, `records_table.html`, sobre `layout.html`) ya la usan; en Registros, Eliminar es
   `c-btn c-btn--danger c-btn--sm` y conserva su `confirm`.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:

@@ -14,18 +14,18 @@
 {% for header in headers %}
 {% set _ = table_headers.append((header.title, {"href": header.url, "hx-get": header.url, "hx-target": "#people-grid", "hx-swap": "outerHTML", "hx-push-url": "true", "aria-label": header.label, "aria-sort": header.aria_sort})) %}
 {% endfor %}
-{% set _ = table_headers.append(ui.ACTION_COLUMN) %}
+{% set _ = table_headers.append({"text": ui.ACTION_COLUMN, "class": "c-cell-center"}) %}
 {% call tables.table(table_headers) %}
     {% for person in people %}
     <tr{% if not person.active %} class="text-muted"{% endif %}>
       <td>{{ person.name }}</td>
       <td>{{ person.email or person.jira_account_id or ui.NO_JIRA_ACCOUNT_TEXT }}</td>
       <td>{{ ui.ACTIVE_STATUS if person.active else ui.INACTIVE_STATUS }}</td>
-      <td>
+      <td class="c-cell-center">
         <form method="post" action="/settings/people/{{ person.id }}" class="c-inline-form"
               hx-post="/settings/people/{{ person.id }}" hx-target="#people-grid" hx-swap="outerHTML">
           {{ forms.hidden_fields([("action", deactivate_action if person.active else activate_action), ("status", view.status), ("sort", view.sort), ("order", view.order)]) }}
-          {{ forms.button(ui.DEACTIVATE_BUTTON if person.active else ui.ACTIVATE_BUTTON, variant="secondary", size="sm") }}
+          {{ forms.button(ui.DEACTIVATE_BUTTON if person.active else ui.ACTIVATE_BUTTON, variant="danger-soft" if person.active else "success-soft", size="sm") }}
         </form>
       </td>
     </tr>

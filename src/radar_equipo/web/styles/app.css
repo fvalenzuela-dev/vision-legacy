@@ -230,6 +230,29 @@
     @apply bg-danger text-danger-foreground border-danger;
   }
 
+  .c-btn--success-soft,
+  .c-btn--danger-soft {
+    min-width: 7rem;
+  }
+
+  .c-btn--success-soft {
+    @apply bg-success-soft text-success-soft-foreground border-success;
+  }
+
+  .c-btn--success-soft:hover {
+    @apply bg-success text-success-foreground;
+    opacity: 1;
+  }
+
+  .c-btn--danger-soft {
+    @apply bg-danger-soft text-danger-soft-foreground border-danger;
+  }
+
+  .c-btn--danger-soft:hover {
+    @apply bg-danger text-danger-foreground;
+    opacity: 1;
+  }
+
   .c-btn--sm {
     padding: 0.2rem 0.75rem;
     font-size: 0.8667rem;
@@ -337,6 +360,10 @@
   .c-actions > .c-btn,
   .c-actions > noscript > .c-btn {
     padding-inline: 1.5rem;
+  }
+
+  .c-cell-center {
+    text-align: center;
   }
 
   .c-nowrap {
