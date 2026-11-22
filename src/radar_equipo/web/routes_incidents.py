@@ -1,12 +1,11 @@
 """Jira incidents screen: tickets per team member, unassigned and outside the catalog."""
 
 import datetime as dt
-from typing import Annotated, NamedTuple
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import HTMLResponse
 
-from radar_equipo.jira.client import LastComment
 from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import (
     IncidentLink,
@@ -22,7 +21,7 @@ from radar_equipo.jira.incidents import (
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import ui_messages
 from radar_equipo.web.deps import get_incident_service
-from radar_equipo.web.names import WORD_SEPARATOR, short_person_name
+from radar_equipo.web.names import short_person_name
 from radar_equipo.web.routes_settings import templates
 
 INCIDENTS_PATH = "/incidents"
@@ -45,8 +44,6 @@ LINK_STATE_TEXTS = {
     LinkState.REJECTED: ui_messages.LINK_REJECTED_TEXT,
     LinkState.OTHER: ui_messages.LINK_OTHER_TEXT,
 }
-COMMENT_EXCERPT_LENGTH = 140
-ELLIPSIS = "…"
 
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
@@ -116,39 +113,6 @@ def link_aria_label(link: IncidentLink) -> str:
     return ui_messages.LINKED_ISSUE_LABEL.format(key=link.issue_key, status=link_status_text(link))
 
 
-def comment_text(comment: LastComment) -> str:
-    """Write the author and the Santiago date of the last comment of a ticket.
-
-    The author falls back to a fixed text when Jira gave no display name.
-    """
-    return ui_messages.COMMENT_CELL_TEXT.format(
-        author=comment.author_name or ui_messages.COMMENT_UNKNOWN_AUTHOR_TEXT,
-        date=format_ticket_date(comment.created),
-    )
-
-
-class CommentExcerpt(NamedTuple):
-    """One-line excerpt of a comment text and whether the full text has more to show."""
-
-    text: str
-    has_more: bool
-
-
-def comment_excerpt(text: str) -> CommentExcerpt:
-    """Shorten a comment text to one line of at most ``COMMENT_EXCERPT_LENGTH`` characters.
-
-    Line breaks become spaces. A longer text is cut at a word boundary (or at the limit if the
-    first word is longer) and ends with an ellipsis.
-    """
-    flat = WORD_SEPARATOR.join(text.split())
-    if len(flat) <= COMMENT_EXCERPT_LENGTH:
-        return CommentExcerpt(flat, False)
-    head = flat[:COMMENT_EXCERPT_LENGTH]
-    if flat[COMMENT_EXCERPT_LENGTH] != WORD_SEPARATOR and WORD_SEPARATOR in head:
-        head = head.rsplit(WORD_SEPARATOR, 1)[0]
-    return CommentExcerpt(head.rstrip() + ELLIPSIS, True)
-
-
 def _render(
     request: Request,
     *,
@@ -176,8 +140,6 @@ def _render(
         "link_badge_class": link_badge_class,
         "link_status_text": link_status_text,
         "link_aria_label": link_aria_label,
-        "comment_text": comment_text,
-        "comment_excerpt": comment_excerpt,
         "not_configured": view is not None and view.status is IncidentsStatus.NOT_CONFIGURED,
         "ui": ui_messages,
     }

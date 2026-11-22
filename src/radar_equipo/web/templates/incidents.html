@@ -9,10 +9,10 @@
   {"text": ui.SUMMARY_HEADING, "class": "c-ticket-summary"},
   ui.STATE_HEADING,
   ui.CREATED_HEADING,
-  ui.COMMENT_HEADING,
   ui.ORIGIN_HEADING,
   ui.ORIGIN_STATUS_HEADING,
   ui.LINKED_HEADING,
+  ui.COMMENT_HEADING,
 ] %}
 {% call tables.table(headers) %}
     {% for ticket in tickets %}
@@ -21,12 +21,6 @@
       <td class="c-ticket-summary">{{ ticket.summary }}</td>
       <td class="c-nowrap">{{ ticket.status }}</td>
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
-      <td class="c-comment-cell">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.NEW_COMMENT_BADGE }}</strong> {% endif %}{{ comment_text(ticket.last_comment) }}{% set excerpt = comment_excerpt(ticket.last_comment.text) %}{% if excerpt.text %}
-        <p class="c-comment-excerpt">{{ excerpt.text }}</p>{% if excerpt.has_more %}
-        <details class="c-comment-full">
-          <summary>{{ ui.COMMENT_FULL_SUMMARY }}</summary>
-          <p class="c-comment-full-text">{{ ticket.last_comment.text }}</p>
-        </details>{% endif %}{% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td class="c-nowrap c-origin-cell">{% if ticket.origins %}<ul class="c-origin-list">
         {% for origin in ticket.origins %}
         <li><a href="{{ origin.url }}" target="_blank" rel="noopener noreferrer">{{ origin.issue_key }}</a></li>
@@ -38,6 +32,7 @@
         {% endfor %}
       </ul>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td class="c-nowrap">{% for link in ticket.links %}<a class="c-badge {{ link_badge_class(link) }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer" title="{{ link_status_text(link) }}" aria-label="{{ link_aria_label(link) }}">{{ link.issue_key }}</a>{% if not loop.last %} {% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endfor %}</td>
+      <td class="c-nowrap">{% if ticket.comments_incomplete %}{{ ui.COMMENT_UNKNOWN_TEXT }}{% elif ticket.last_comment %}{% if ticket.comment_unseen %}<strong class="c-badge">{{ ui.LAST_COMMENT_BADGE }}</strong> {% endif %}{{ ticket.last_comment.author_name or ui.COMMENT_UNKNOWN_AUTHOR_TEXT }}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
     </tr>
     {% endfor %}
 {% endcall %}

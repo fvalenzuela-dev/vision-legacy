@@ -286,18 +286,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`th` por el mapa `{"text", "class"}` y `td`) llevan `.c-ticket-summary` (`min-width` en `rem`), así
   que la tabla se desplaza dentro de su contenedor y no comprime el resumen, sin depender del número
   de columnas; la página no se desplaza. La tabla tiene 8 columnas: clave, resumen, estado, creación,
-  Comentario, Origen, Estado origen y Enlazados.
-  La columna Comentario (antes de Enlazados) sale de `IncidentTicket`: la insignia
-  `<strong class="c-badge">` (sólida: `primary` con `primary-foreground`, sin variables de Pico) solo
-  depende de `comment_unseen` (la plantilla no compara cuentas ni
-  fechas), el texto "autor · fecha" lo arma `routes_incidents.comment_text` (fecha con
-  `format_ticket_date`), `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
-  `EMPTY_CELL_TEXT`. Bajo el autor, `routes_incidents.comment_excerpt` (largo `COMMENT_EXCERPT_LENGTH`,
-  corte en palabra y "…") da el extracto y `has_more`; la plantilla no recorta. Si hay más, un
-  `<details class="c-comment-full">` nativo ("Ver completo", `ui_messages`) lleva el texto entero con
-  `white-space: pre-line`; todo escapado, sin `|safe` ni JS. La celda es `.c-comment-cell` (ancho
-  mínimo y máximo en `rem`, ya no `c-nowrap`); un autor sin nombre muestra
-  `COMMENT_UNKNOWN_AUTHOR_TEXT`. La insignia dice "Nuevo" con texto, no solo con color.
+  Origen, Estado origen, Enlazados y Último comentario; todas las celdas salvo el resumen llevan `c-nowrap`.
+  La columna Último comentario es la última y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
+  `last_comment.author_name` (o `COMMENT_UNKNOWN_AUTHOR_TEXT`) y, antes, si `comment_unseen`, la insignia
+  sólida `<strong class="c-badge">` "Último" (`primary` con `primary-foreground`; la plantilla no compara
+  cuentas ni fechas); `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
+  `EMPTY_CELL_TEXT`. Sin fecha, extracto ni "Ver completo".
   Origen (`c-origin-cell`) y Estado origen (`c-origin-status-cell`) van antes de Enlazados. Cada una
   lista `IncidentTicket.origins` en su `<ul class="c-origin-list">`, en el mismo orden y una línea por
   origen (clave con enlace seguro en Origen, estado en Estado origen). Un estado vacío muestra
