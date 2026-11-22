@@ -460,7 +460,7 @@ def test_changing_the_period_searches_only_what_depends_on_the_period(
     assert all("resolutiondate" in jql for jql in new_jqls)
 
 
-def test_htmx_request_for_another_person_reuses_the_cache_and_the_summary(
+def test_htmx_request_with_a_person_id_in_the_url_reuses_the_cache_and_the_summary(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     add_record(session)
@@ -1280,7 +1280,7 @@ def test_meetings_beyond_a_page_list_fifty_and_count_the_rest_only_there(
     assert " más" not in section_of(html, WARROOM_ID)
 
 
-def test_the_person_selector_does_not_filter_the_kind_cards(
+def test_a_person_id_in_the_url_does_not_filter_the_kind_cards(
     new_jira_client: JiraClientFactory, session: Session
 ):
     add_kind_fixture(session)

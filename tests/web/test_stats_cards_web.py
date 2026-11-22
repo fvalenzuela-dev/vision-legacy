@@ -119,7 +119,7 @@ def test_each_jira_query_runs_once_per_page_load(
     assert len(jqls) == len(set(jqls)) == JIRA_QUERIES_WITHOUT_HISTORY
 
 
-def test_htmx_request_with_person_shows_the_jira_cards(
+def test_htmx_request_with_a_person_id_in_the_url_shows_the_jira_cards(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_totals_case(session)
