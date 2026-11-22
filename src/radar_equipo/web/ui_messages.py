@@ -1,6 +1,6 @@
 """Texts shown on screen, in formal Spanish (R-02, R-07)."""
 
-from radar_equipo.domain.periods import MAX_RANGE_DAYS, RecordPeriod
+from radar_equipo.domain.periods import RecordPeriod
 from radar_equipo.domain.records import (
     DESCRIPTION_MAX_LENGTH,
     IMPACT_MAX_LENGTH,
@@ -77,8 +77,6 @@ INVALID_FORM_ERROR = "Revise los datos ingresados."
 RECORDS_TITLE = "Registros"
 FILTERS_HEADING = "Filtros"
 RECORD_EDIT_TITLE = "Editar registro"
-DATE_FROM_LABEL = "Desde"
-DATE_TO_LABEL = "Hasta"
 PERIOD_FILTER_LABEL = "Período"
 RECORD_PERIOD_LABELS = {
     RecordPeriod.CURRENT_WEEK: "Semana actual",
@@ -116,9 +114,7 @@ CSV_OPEN_END = "fin"
 STATS_TITLE = "Estadísticas"
 MENU_STATS = "Estadísticas"
 MENU_INCIDENTS = "Incidencias Jira"
-INVALID_STATS_DATE_ERROR = "Las fechas no son válidas. Use el formato AAAA-MM-DD."
-PERIOD_ORDER_ERROR = "La fecha «Desde» no puede ser posterior a «Hasta»."
-PERIOD_TOO_LONG_ERROR = f"El período no puede superar {MAX_RANGE_DAYS} días."
+INVALID_STATS_PERIOD_ERROR = "El período elegido no es válido."
 INVALID_STATS_PERSON_ERROR = "La persona elegida no es válida."
 INVALID_SECTION_ERROR = "La sección elegida no existe."
 TEAM_HEADING = "Equipo por tipo"
@@ -162,7 +158,6 @@ JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
 TICKET_DATE_FORMAT = "%d-%m-%Y %H:%M"
 JIRA_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S.%f%z"
 FILTER_FIELD_LABEL = "Filtro"
-FILTER_OPTION_RANGE = "Rango de fechas"
 UNASSIGNED_HEADING = "Sin asignar"
 OTHERS_TAB_LABEL = "Otros"
 TAB_LABEL_TEXT = "{name} ({count})"
@@ -201,7 +196,6 @@ SYNC_NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
 JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
 
 JIRA_TICKETS_HEADING = "Tickets de Jira por persona"
-JIRA_FILTER_LABEL = "Filtro de Jira"
 TICKETS_COUNT_HEADING = "Tickets"
 OUTSIDE_COUNT_LABEL = "Fuera del catálogo"
 EXPORT_SUMMARY_LINK = "Exportar resumen (JSON)"
@@ -225,3 +219,43 @@ def sync_result_text(created: int, updated: int, unchanged: int, skipped: int) -
         skipped=skipped,
         skipped_label=pluralize(skipped, SYNC_SKIPPED_LABELS),
     )
+
+
+JIRA_SUMMARY_HEADING = "Resumen de Jira"
+TICKETS_RESOLVED_CARD_TITLE = "Tickets resueltos"
+STORIES_FINISHED_CARD_TITLE = "Historias finalizadas"
+TICKETS_DISMISSED_CARD_TITLE = "Tickets desestimados"
+TICKETS_PENDING_CARD_TITLE = "Tickets pendientes"
+PENDING_NOTE = (
+    "{deploy} en deploy · {in_progress} en curso · {todo} por hacer · "
+    "{blocked} bloqueados · {other} otros"
+)
+PENDING_SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
+STORIES_NOT_CONFIGURED_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
+STORIES_IN_PROGRESS_HEADING = "Historias en curso"
+STORIES_PROGRESS_NOTE = "{development} En desarrollo · {qa} En QA · {other} otros"
+EPIC_HEADING = "Épica"
+ASSIGNEE_HEADING = "Asignado"
+FINISHED_DATE_HEADING = "Finalizada"
+DEVELOPMENT_HEADING = "En desarrollo"
+QA_HEADING = "En QA"
+IN_PROGRESS_TOTAL_HEADING = "Total en curso"
+FINISHED_IN_PERIOD_HEADING = "Finalizadas (período)"
+RESOLVED_BY_DAY_HEADING = "Tickets resueltos por día"
+RESOLVED_BY_PERSON_HEADING = "Tickets resueltos por persona"
+DAY_HEADING = "Día"
+WEEK_COLUMN_HEADING = "Semana"
+RESOLVED_COUNT_HEADING = "Tickets resueltos"
+WEEKDAY_ABBREVIATIONS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+DAY_ROW_FORMAT = "{weekday} {day:%d/%m}"
+WEEK_ROW_FORMAT = "Semana del {day:%d/%m}"
+SHORT_DATE_FORMAT = "%d/%m"
+LONG_DATE_FORMAT = "%d/%m/%Y"
+SOURCE_TEXT = (
+    "Fuente: Jira · tickets e historias con fecha de resolución entre el {date_from} y el {date_to}"
+)
+DISMISSED_LABEL = "Desestimados:"
+WARROOM_HEADING = "Warroom"
+DURATION_HEADING = "Duración"
+DURATION_FORMAT = "{minutes} min"
+WARROOM_MORE_TEXT = "y {count} más"

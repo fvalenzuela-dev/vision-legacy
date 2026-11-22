@@ -9,7 +9,6 @@ Corre solo en su equipo, en `127.0.0.1`.
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.15
 - HTMX 2.0.11 incluido en `web/static/`; no se descarga nada de internet.
-- Pico CSS 2.1.1 (licencia MIT) incluido en `web/static/pico.min.css`; no se descarga nada de internet.
 - Tailwind CSS v4 vía `pytailwindcss`, solo para desarrollo: la aplicación arranca sin compilar
   porque el CSS compilado va en el repositorio.
 
@@ -33,7 +32,8 @@ Todas las variables son opcionales:
 | `JIRA_BASE_URL` | Sitio de Jira (debe empezar con `https://`) | sin definir |
 | `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
 | `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
-| `JIRA_JQL` | JQL base de las incidencias, sin `ORDER BY` | sin definir |
+| `JIRA_JQL` | JQL base de las incidencias y de los tickets del resumen de Estadísticas, sin `ORDER BY` | sin definir |
+| `JIRA_JQL_HISTORY` | JQL base de las historias, sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
 | `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
@@ -41,7 +41,9 @@ Todas las variables son opcionales:
 
 Jira es opcional: sin ninguna de esas variables la aplicación arranca sin esa función, pero si
 define alguna de `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` o `JIRA_JQL`, deben estar las
-cuatro. `JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
+cuatro. `JIRA_JQL_HISTORY` es opcional, no forma parte de ese grupo de cuatro, se valida igual que
+`JIRA_JQL` (ni en blanco ni con `ORDER BY`) y solo se usa si Jira está configurado.
+`JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
 ejemplo en minúsculas) impide el arranque.
 
 ## Uso
@@ -89,27 +91,46 @@ pasos extra con configuración regional de Chile. Las celdas que empiezan con `=
 se prefijan con `'` para que no se ejecuten como fórmulas. El formato se cambia en las constantes
 de `src/radar_equipo/web/csv_export.py`.
 
-Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). Por defecto muestra los últimos
-30 días hasta hoy (hora de Santiago); cambie el rango con **Desde** y **Hasta** (máximo 731 días).
+Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
+**Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
+defecto, Mes actual): llega hasta el último día del mes o del año, así que la serie semanal muestra
+en 0 las semanas que faltan. `from` y `to` en la URL se ignoran. **Período** y **Persona**
+se aplican al cambiarlos, sin recargar la página (sin JavaScript aparece el botón
+Filtrar). El selector de persona muestra las personas del período elegido; si la persona elegida no
+está en él, la pantalla vuelve a "Todos".
 Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
 participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
 pantalla abre con cuatro tarjetas (las horas-persona, los registros con sus minutos de reloj, las
-personas con registros y los tickets de Jira del filtro elegido; sin Jira, la tarjeta dice el
-motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona (el
-selector filtra sin recargar la página), los 5 solicitantes principales (sin distinguir mayúsculas)
+personas con registros y los tickets de Jira cuyo campo de fecha (`JIRA_CAMPO_FECHA`) cae en el período elegido; sin Jira, la tarjeta dice el
+motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona, los 5 solicitantes principales (sin distinguir mayúsculas)
 y la serie semanal por semana ISO (de lunes a domingo,
 con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
-**Exportar CSV** (`/stats/export.csv?section=<sección>&from=&to=`, con `section` igual a `by_kind`,
-`by_member`, `requesters` o `weekly`), con el mismo formato que Registros. Una
-fecha o sección inválida responde `400` con un mensaje claro.
+**Exportar CSV** (`/stats/export.csv?section=<sección>&period=<período>`, con `section` igual a `by_kind`,
+`by_member`, `requesters` o `weekly`), con el mismo formato que Registros. Un
+período fuera de la lista (también `all`) o una sección inválida responde `400` con un mensaje claro.
+
+Bajo las tarjetas de registros, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
+**Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su
+desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla
+reconoce). Los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; sin esta última, la
+tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto en el período con
+estado "Desestimado" o "Rechazado" no cuenta como resuelto: aparece en **Desestimados**, con enlace a
+Jira, en la línea **Fuente**. Los pendientes son una foto del momento de la consulta, no del período.
+Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
+resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
+y **Warroom**: las emergencias registradas en el período (cifra, fecha, duración y descripción; hasta 50
+y "y N más"), que no dependen de Jira. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
+asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y en otros estados, y su desglose por
+asignado con una fila **Total** y las finalizadas del período), antes de la línea **Fuente**. El selector de persona no filtra este resumen. Sin Jira
+configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
 del catálogo con `accountId` (con 0 si no tiene), los **Sin asignar** y los de **Fuera del
-catálogo**. El selector **Filtro de Jira** (`open` por defecto; con `range` usa las fechas del
-período) comparte la caché de Incidencias Jira. Sin Jira configurado o con Jira caído, la tabla
+catálogo**. Cuenta los tickets cuyo campo de fecha (`JIRA_CAMPO_FECHA`)
+cae en el período elegido: no hay otro filtro de Jira, y un `jira_filter` en la URL se ignora. Sin Jira configurado o con Jira caído, la tabla
 muestra el motivo y el resto de la pantalla funciona igual.
 
-**Exportar resumen (JSON)** (`/stats/summary.json?from=&to=&jira_filter=`) descarga
+**Exportar resumen (JSON)** (`/stats/summary.json?period=`) descarga
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
 - `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes y serie
@@ -121,15 +142,15 @@ muestra el motivo y el resto de la pantalla funciona igual.
 - `meta`: período, filtro, `jira_status` (`ok`, `not_configured` o `error`),
   `snapshot_fetched_at`, `stale`, conteos y `generated_at`.
 
-El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` fuera de la lista
-responde `400`.
+El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` en la URL se ignora:
+Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 
 ## Estilos
 
 El CSS de Tailwind se compila a `src/radar_equipo/web/static/app.css` desde
 `src/radar_equipo/web/styles/app.css`. Tras tocar una plantilla o esa fuente, recompile con
 `uv run python tools/build_css.py` (la primera vez descarga el ejecutable de Tailwind, por lo que
-necesita internet). Configuración, Registros e Incidencias usan ese archivo; Estadísticas sigue con Pico.
+necesita internet). Todas las pantallas usan ese archivo.
 
 ## Jira
 
@@ -143,7 +164,8 @@ Jira es opcional. Para activarlo:
 3. `JIRA_JQL` es la JQL base del equipo, **sin `ORDER BY`** (la aplicación agrega
    `ORDER BY priority DESC, <campo de fecha> DESC`). Por ejemplo:
    `project = OPS AND issuetype = Incident`. La aplicación la usa siempre entre paréntesis y le suma
-   el filtro elegido; ningún texto del navegador entra en la JQL.
+   el filtro elegido; ningún texto del navegador entra en la JQL. Con `JIRA_JQL_HISTORY` hace
+   lo mismo: la usa siempre entre paréntesis y le suma su cláusula de fechas.
 
 La aplicación no consulta Jira al arrancar. Si la JQL base tiene un error, **Incidencias Jira** y
 **Estadísticas** muestran el detalle de Jira; el resto sigue funcionando. Si faltan las

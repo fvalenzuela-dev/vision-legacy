@@ -6,7 +6,7 @@ import stat
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -24,6 +24,7 @@ JIRA_BASE_URL_VAR = "JIRA_BASE_URL"
 JIRA_EMAIL_VAR = "JIRA_EMAIL"
 JIRA_API_TOKEN_VAR = "JIRA_API_TOKEN"
 JIRA_JQL_VAR = "JIRA_JQL"
+JIRA_JQL_HISTORY_VAR = "JIRA_JQL_HISTORY"
 JIRA_PROJECT_VAR = "JIRA_PROJECT"
 PROJECT_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{1,9}")
 
@@ -32,12 +33,14 @@ INVALID_PROJECT_KEY_MESSAGE = (
     "JIRA_PROJECT must be a Jira project key: an uppercase letter followed by 1 to 9 uppercase "
     "letters, digits or underscores"
 )
-BLANK_JQL_MESSAGE = "JIRA_JQL must not be blank"
-ORDER_BY_MESSAGE = "JIRA_JQL must not contain ORDER BY; the application adds its own ordering"
+BLANK_JQL_MESSAGE = "{name} must not be blank"
+ORDER_BY_MESSAGE = "{name} must not contain ORDER BY; the application adds its own ordering"
 MISSING_JIRA_VARS_MESSAGE = "Incomplete Jira configuration, missing: {names}"
 OPEN_PERMISSIONS_MESSAGE = (
     "File %s has permissions %s; it should be readable only by its owner (chmod 600)"
 )
+
+JQL_VARS = {"jira_jql": JIRA_JQL_VAR, "jira_jql_history": JIRA_JQL_HISTORY_VAR}
 
 JiraDateField = Literal["created", "updated", "resolutiondate"]
 
@@ -59,6 +62,7 @@ class Settings(BaseSettings):
     jira_email: str | None = Field(default=None, validation_alias=JIRA_EMAIL_VAR)
     jira_api_token: SecretStr | None = Field(default=None, validation_alias=JIRA_API_TOKEN_VAR)
     jira_jql: str | None = Field(default=None, validation_alias=JIRA_JQL_VAR)
+    jira_jql_history: str | None = Field(default=None, validation_alias=JIRA_JQL_HISTORY_VAR)
     jira_project: str | None = Field(default=None, validation_alias=JIRA_PROJECT_VAR)
     jira_date_field: JiraDateField = Field(default="created", validation_alias="JIRA_CAMPO_FECHA")
     jira_cache_ttl_min: Annotated[int, Field(gt=0)] = Field(
@@ -76,16 +80,20 @@ class Settings(BaseSettings):
             raise ValueError(INVALID_BASE_URL_MESSAGE)
         return value
 
-    @field_validator("jira_jql")
+    @field_validator("jira_jql", "jira_jql_history")
     @classmethod
-    def _validate_jql(cls, value: str | None) -> str | None:
-        """Reject blank JQL and JQL that carries its own ``ORDER BY``."""
+    def _validate_jql(cls, value: str | None, info: ValidationInfo) -> str | None:
+        """Reject blank JQL and JQL that carries its own ``ORDER BY``.
+
+        The error names the environment variable of the field being validated.
+        """
         if value is None:
             return value
+        name = JQL_VARS[info.field_name or ""]
         if not value.strip():
-            raise ValueError(BLANK_JQL_MESSAGE)
+            raise ValueError(BLANK_JQL_MESSAGE.format(name=name))
         if ORDER_BY_PATTERN.search(value):
-            raise ValueError(ORDER_BY_MESSAGE)
+            raise ValueError(ORDER_BY_MESSAGE.format(name=name))
         return value
 
     @field_validator("jira_project")

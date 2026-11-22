@@ -33,6 +33,8 @@ WEEK_DAYS = 7
 MONTH_DAYS = 30
 YEAR_DAYS = 365
 ONE_DAY = dt.timedelta(days=1)
+RESOLVED_WINDOW_MARGIN = dt.timedelta(days=1)
+RESOLVED_DATE_FIELD = "resolutiondate"
 
 
 class JiraFilter(StrEnum):
@@ -145,6 +147,51 @@ def build_final_jql(base_jql: str, clause: str, date_field: str) -> str:
     """
     _check_date_field(date_field)
     return FINAL_JQL.format(base=base_jql, clause=clause, field=date_field)
+
+
+def build_resolved_jql(base_jql: str, date_from: dt.date, date_to: dt.date) -> str:
+    """Build the JQL of the issues resolved in a period, with the window widened.
+
+    Jira reads dates in the time zone of the token user, so the window grows by
+    ``RESOLVED_WINDOW_MARGIN`` on each side; the domain trims it afterwards by the local day.
+
+    Args:
+        base_jql: JQL from the configuration (it never carries ``ORDER BY``).
+        date_from: First day of the period.
+        date_to: Last day of the period (inclusive).
+
+    Returns:
+        The JQL sent to Jira, ordered by ``resolutiondate``.
+
+    Raises:
+        InvalidPeriodError: If a date is missing, the period is reversed or too long (also
+            after widening), or widening leaves the supported calendar.
+    """
+    first, last = _checked_range(date_from, date_to)
+    try:
+        wide_from = first - RESOLVED_WINDOW_MARGIN
+        wide_to = last + RESOLVED_WINDOW_MARGIN
+    except OverflowError as error:
+        raise InvalidPeriodError(PERIOD_OUT_OF_RANGE_MESSAGE) from error
+    clause = build_filter_clause(JiraFilter.RANGE, RESOLVED_DATE_FIELD, wide_from, wide_to)
+    return build_final_jql(base_jql, clause, RESOLVED_DATE_FIELD)
+
+
+def build_open_jql(base_jql: str, date_field: str) -> str:
+    """Build the JQL of the open issues, identical to the ``open`` filter of Incidents.
+
+    Args:
+        base_jql: JQL from the configuration (it never carries ``ORDER BY``).
+        date_field: Jira date field used as secondary ordering.
+
+    Returns:
+        The JQL sent to Jira.
+
+    Raises:
+        InvalidDateFieldError: If ``date_field`` is not allowed.
+    """
+    clause = build_filter_clause(JiraFilter.OPEN, date_field, None, None)
+    return build_final_jql(base_jql, clause, date_field)
 
 
 def build_project_assignees_jql(project_key: str) -> str:

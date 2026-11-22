@@ -7,7 +7,6 @@ import pytest
 from css_rules import RULE_PATTERN
 from radar_equipo.web import routes_settings
 
-COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
 IMPORT_FORMS = '{% import "components/forms.html" as forms %}'
 SCRIPT_PAYLOAD = "<script>alert(1)</script>"
 QUOTE_PAYLOAD = '"><script>alert(1)</script>'
@@ -373,16 +372,6 @@ def test_selection_macros_escape_every_received_text():
     assert "<script>" not in html
     assert "&lt;script&gt;" in html
     assert "alert(1)" not in "".join(button["onclick"] for button in tags_of(html, "button"))
-
-
-def test_components_stylesheet_highlights_selection_with_has():
-    css = COMPONENTS_CSS.read_text()
-
-    for selector in (".c-segmented__option", ".c-chip"):
-        rules = [rule for rule in css.split("}") if selector in rule.split("{")[0]]
-        assert any(":has(" in rule.split("{")[0] for rule in rules), selector
-    assert ":has(:checked)" in css
-    assert ":has(:focus-visible)" in css
 
 
 TAB_ITEMS = '[("a","Uno","p1"),("b","Dos","p2"),("c","Tres","p3")]'

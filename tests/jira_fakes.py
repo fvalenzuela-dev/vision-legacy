@@ -30,11 +30,17 @@ def issue_json(
     email: str | None = None,
     links: list[dict[str, Any]] | None = None,
     comment: dict[str, Any] | None = None,
+    status: str = "Open",
+    status_category: str = "new",
+    resolved: str | None = None,
+    parent: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a Jira issue as returned by the search endpoint.
 
-    ``account_type`` and ``email`` are left out of the assignee when they are ``None``; ``links``
-    and ``comment`` are the raw ``issuelinks`` and ``comment`` fields, left out when ``None``.
+    ``account_type`` and ``email`` are left out of the assignee when they are ``None``; ``links``,
+    ``comment`` and ``parent`` are the raw ``issuelinks``, ``comment`` and ``parent`` fields, left
+    out when ``None``. ``status_category`` is the key of the status category (``new``,
+    ``indeterminate`` or ``done``) and ``resolved`` the raw ``resolutiondate``.
     """
     assignee: dict[str, Any] | None = None
     if account_id is not None:
@@ -45,13 +51,15 @@ def issue_json(
             assignee["emailAddress"] = email
     fields: dict[str, Any] = {
         "summary": summary or f"Summary of {issue_key}",
-        "status": {"name": "Open"},
+        "status": {"name": status, "statusCategory": {"key": status_category}},
         "assignee": assignee,
         "priority": {"name": "High"},
         "created": "2026-11-01T10:00:00.000-0300",
         "updated": "2026-11-02T10:00:00.000-0300",
-        "resolutiondate": None,
+        "resolutiondate": resolved,
     }
+    if parent is not None:
+        fields["parent"] = parent
     if links is not None:
         fields["issuelinks"] = links
     if comment is not None:
@@ -63,7 +71,9 @@ class FakeJira:
     """HTTP double of the read endpoints; anything else fails the test.
 
     ``requests`` only holds the searches: ``GET /myself`` is answered apart and recorded in
-    ``myself_requests``.
+    ``myself_requests``. ``search_by_jql`` maps a fragment of the JQL to the reply of the searches
+    that contain it (a body, or a whole ``httpx.Response``); the first matching fragment wins and
+    it takes precedence over ``search_pages`` and ``search_body``.
     """
 
     def __init__(self) -> None:
@@ -78,6 +88,7 @@ class FakeJira:
             ]
         }
         self.search_pages: list[Any] = []
+        self.search_by_jql: dict[str, Any] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         assert request.url.path in JIRA_ROUTES, request.url.path
@@ -86,6 +97,12 @@ class FakeJira:
             self.myself_requests.append(request)
             return httpx.Response(200, json={"accountId": LEAD_ACCOUNT, "accountType": "atlassian"})
         self.requests.append(request)
+        jql = json.loads(request.content)["jql"]
+        for fragment, reply in self.search_by_jql.items():
+            if fragment in jql:
+                if isinstance(reply, httpx.Response):
+                    return reply
+                return httpx.Response(self.search_status, json=reply)
         if self.search_pages:
             return httpx.Response(self.search_status, json=self.search_pages.pop(0))
         return httpx.Response(self.search_status, json=self.search_body)

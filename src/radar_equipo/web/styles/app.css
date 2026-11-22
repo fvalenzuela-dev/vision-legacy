@@ -858,6 +858,44 @@
   }
 }
 
+/* Stats: figure cards and the layout of the results. Only --c-* tokens and rem, no media queries.
+   .c-stat adds nothing to .c-card, which owns its padding, border and background. */
+@layer components {
+  .c-stat__label {
+    color: var(--c-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .c-stat__value {
+    color: var(--c-text);
+    display: block;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    margin-top: 0.25rem;
+  }
+
+  .c-stat__note {
+    color: var(--c-muted);
+    font-size: 0.875rem;
+    margin-top: 0.25rem;
+  }
+
+  .c-stats-results {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .c-stats-toolbar {
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
 /* Palette "Stone and amber": the only place with fixed colors (hex, in --c-* variables). */
 :root:not([data-theme=dark]),
 [data-theme=light] {

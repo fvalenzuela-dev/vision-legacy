@@ -53,9 +53,14 @@ def new_jira_client(session: Session, fake_jira: FakeJira) -> JiraClientFactory:
     factory = sessionmaker(bind=session.get_bind())
 
     def build(
-        configured: bool = True, now: dt.datetime = NOW, project: str | None = "OPS"
+        configured: bool = True,
+        now: dt.datetime = NOW,
+        project: str | None = "OPS",
+        history_jql: str | None = None,
     ) -> TestClient:
         overrides = {} if project is None else {"JIRA_PROJECT": project}
+        if history_jql is not None:
+            overrides["JIRA_JQL_HISTORY"] = history_jql
         settings = jira_settings(configured, **overrides)
         jira_client = (
             JiraClient(settings, transport=httpx.MockTransport(fake_jira), sleep=lambda s: None)

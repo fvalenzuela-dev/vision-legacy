@@ -21,14 +21,16 @@ MIGRATED_TEMPLATES = [
     "records_table.html",
     "record_form.html",
     "incidents.html",
+    "stats.html",
+    "stats_member.html",
 ]
 COLOR_CHECKED_TEMPLATES = [
     *MIGRATED_TEMPLATES,
-    "base.html",
+    "layout.html",
     "components/forms.html",
     "components/icons.html",
 ]
-MIGRATED_PAGES = ["/settings", "/records", "/records/new", "/incidents"]
+MIGRATED_PAGES = ["/settings", "/records", "/records/new", "/incidents", "/stats"]
 CLASS_ATTRIBUTE_PATTERN = re.compile(r'\bclass="([^"]*)"')
 JINJA_STRING_PATTERN = re.compile(r"""'([^']*)'|"([^"]*)\"""")
 JINJA_EXPRESSION_PATTERN = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.DOTALL)
@@ -43,6 +45,8 @@ PICO_CLASSES = frozenset(
 )
 INLINE_STYLE_PATTERN = re.compile(r"\bstyle=|<style\b", re.IGNORECASE)
 COMPONENT_CLASS_PATTERN = re.compile(r"^c-[a-z0-9_-]+$")
+# Markers that only hook the BEM elements (``c-stat__*``) and add nothing to ``c-card``.
+MARKER_CLASSES = frozenset({"c-stat"})
 LONG_COMMENT_WORDS = 200
 OK_STATUS = 200
 SERVICE_UNAVAILABLE = 503
@@ -115,7 +119,7 @@ def test_component_classes_of_migrated_templates_exist_in_the_compiled_css(name:
     components = {
         token
         for token in class_tokens(template_source(name))
-        if COMPONENT_CLASS_PATTERN.match(token)
+        if COMPONENT_CLASS_PATTERN.match(token) and token not in MARKER_CLASSES
     }
 
     assert components
@@ -184,7 +188,16 @@ def test_migrated_pages_render_no_raw_colors_or_pico_classes(
     assert "text-muted" in pages[0]
 
 
-@pytest.mark.parametrize("name", ["settings_people.html", "records_table.html", "incidents.html"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "settings_people.html",
+        "records_table.html",
+        "incidents.html",
+        "stats.html",
+        "stats_member.html",
+    ],
+)
 def test_data_tables_are_drawn_by_the_tables_macro(name: str):
     source = template_source(name)
 
@@ -283,3 +296,54 @@ def test_incidents_page_with_a_stale_snapshot_renders_no_raw_colors_or_pico_clas
 
     assert "c-alert--warning" in page
     assert forbidden_classes(page) == []
+
+
+def test_stats_pages_render_no_raw_colors_or_pico_classes(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    ana = catalog.create_person(session, "Ana Pérez")
+    beto = catalog.create_person(session, "Beto Ruiz")
+    catalog.activate_person(session, ana.id)
+    for person_id in (ana.id, beto.id):
+        records.create_record(
+            session,
+            records.RecordInput(
+                kind=records.RecordKind.MEETING,
+                date=dt.date(2026, 11, 10),
+                duration_min=30,
+                person_ids=[person_id],
+                description="Weekly sync",
+            ),
+            lambda: STALE_NOW,
+        )
+    catalog.deactivate_person(session, beto.id)
+    params = {"period": "current_month"}
+    fake_jira.search_body = {"issues": [issue_json("OPS-1")]}
+    client = new_jira_client()
+    pages = [
+        client.get("/stats", params=params).text,
+        client.get(
+            "/stats", params={**params, "person_id": str(ana.id)}, headers={"HX-Request": "true"}
+        ).text,
+        client.get("/stats", params={"period": "all"}).text,
+        new_jira_client(configured=False).get("/stats", params=params).text,
+        new_jira_client(history_jql="project = HIST").get("/stats", params=params).text,
+    ]
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+    pages.append(new_jira_client(now=STALE_LATER).get("/stats", params=params).text)
+    pages.append(
+        new_jira_client(now=STALE_LATER, history_jql="project = NEW")
+        .get("/stats", params=params)
+        .text
+    )
+
+    for page in pages:
+        assert forbidden_classes(page) == []
+    assert "c-stat__value" in pages[0]
+    assert "text-muted" in pages[0]
+    assert "c-alert--danger" in pages[2]
+    assert "c-alert--warning" in pages[5]
+    assert "stats-jira-summary-heading" in pages[4]
+    assert "Defina JIRA_JQL_HISTORY" in pages[0]
+    assert "stats-resolved-day-heading" in pages[4]

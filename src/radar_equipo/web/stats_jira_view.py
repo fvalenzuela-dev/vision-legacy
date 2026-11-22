@@ -1,0 +1,325 @@
+"""View models of the Jira summary and the Warroom of the stats screen.
+
+The templates only draw what is built here: every figure comes from ``TeamSummary`` or from the
+statistics report, and every text is already formatted.
+"""
+
+import datetime as dt
+from typing import NamedTuple
+
+from sqlalchemy.orm import Session
+
+from radar_equipo.domain import periods, records, stats
+from radar_equipo.jira.connection import error_text
+from radar_equipo.jira.incidents import (
+    IncidentsStatus,
+    SummaryIssues,
+    SummaryReason,
+    SummarySection,
+    browse_url,
+)
+from radar_equipo.jira.team_summary import DayCount, StoryProgressRow, TeamSummary
+from radar_equipo.web import ui_messages
+
+ALERT_DANGER = "danger"
+ALERT_WARNING = "warning"
+WEEKLY_PERIOD = periods.RecordPeriod.CURRENT_YEAR
+
+
+class SummaryCard(NamedTuple):
+    """One card of the Jira summary grid; ``value`` is ``None`` when the card has no figure."""
+
+    label: str
+    value: str | None
+    note: str | None = None
+    footnote: str | None = None
+
+
+class CountRow(NamedTuple):
+    """A label with a count, as drawn in the resolved tables."""
+
+    label: str
+    amount: int
+
+
+class IssueLink(NamedTuple):
+    """The key of an issue and its link to Jira."""
+
+    issue_key: str
+    url: str
+
+
+class StoryRowView(NamedTuple):
+    """A finished story: key with its link, summary, epic, assignee and date, already formatted."""
+
+    issue_key: str
+    url: str
+    summary: str
+    epic: str
+    assignee: str
+    finished: str
+
+
+class ProgressRowView(NamedTuple):
+    """In-progress stories of one assignee (or the total), already formatted."""
+
+    name: str
+    development: str
+    qa: str
+    other: str
+    total: str
+    finished: str
+
+
+class StoriesView(NamedTuple):
+    """The two story cards; a ``*_problem`` replaces the content of its card."""
+
+    finished_problem: str | None
+    finished_alert: str | None
+    finished_rows: list[StoryRowView]
+    progress_problem: str | None
+    progress_alert: str | None
+    progress_note: str | None
+    progress_rows: list[ProgressRowView]
+    progress_total: ProgressRowView | None
+
+
+class JiraSummaryView(NamedTuple):
+    """Everything the template draws for the Jira summary."""
+
+    problem: str | None
+    alerts: list[tuple[str, str]]
+    cards: list[SummaryCard]
+    by_day_header: str
+    by_day: list[CountRow]
+    by_person: list[CountRow]
+    show_resolved: bool
+    source: str | None
+    dismissed: list[IssueLink]
+    stories: StoriesView
+
+
+class WarroomRow(NamedTuple):
+    """An emergency record: date, duration and description, already formatted."""
+
+    date: str
+    duration: str
+    description: str
+
+
+class Warroom(NamedTuple):
+    """The emergencies of the period: their count, the first ones and how many are not listed."""
+
+    total: int
+    rows: list[WarroomRow]
+    more: str | None
+
+
+def _figure(value: int | None) -> str:
+    """Write a count, or the empty-cell text when its section has no data."""
+    return ui_messages.EMPTY_CELL_TEXT if value is None else str(value)
+
+
+def _error_alert(section: SummarySection) -> str | None:
+    """Return the failure text of a section, or ``None`` if it did not fail."""
+    if section.status is not IncidentsStatus.ERROR:
+        return None
+    if section.error_kind:
+        return error_text(section.error_kind, section.error_message)
+    return ui_messages.JIRA_UNAVAILABLE_TEXT
+
+
+def _alerts(issues: SummaryIssues) -> list[tuple[str, str]]:
+    """List the alerts of the four sections: failures first-come, then notices, without repeats."""
+    sections: list[SummarySection] = [
+        issues.tickets_resolved,
+        issues.tickets_open,
+        issues.stories_resolved,
+        issues.stories_open,
+    ]
+    alerts: list[tuple[str, str]] = []
+    for section in sections:
+        failure = _error_alert(section)
+        if failure:
+            alerts.append((ALERT_DANGER, failure))
+        alerts.extend((ALERT_WARNING, warning) for warning in section.warnings)
+    return list(dict.fromkeys(alerts))
+
+
+def _day_label(row: DayCount, weekly: bool) -> str:
+    """Write a day as ``lun 09/11``, or a week as ``Semana del 09/11``."""
+    if weekly:
+        return ui_messages.WEEK_ROW_FORMAT.format(day=row.day)
+    weekday = ui_messages.WEEKDAY_ABBREVIATIONS[row.day.weekday()]
+    return ui_messages.DAY_ROW_FORMAT.format(weekday=weekday, day=row.day)
+
+
+def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
+    """Build the four cards: resolved, finished, dismissed and pending."""
+    stories_missing = issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL
+    finished = (
+        SummaryCard(
+            ui_messages.STORIES_FINISHED_CARD_TITLE, None, ui_messages.STORIES_NOT_CONFIGURED_TEXT
+        )
+        if stories_missing
+        else SummaryCard(ui_messages.STORIES_FINISHED_CARD_TITLE, _figure(team.finished_count))
+    )
+    dismissed = len(team.dismissed) if team.tickets_resolved_state.available else None
+    pending = team.pending
+    if pending is None:
+        pending_card = SummaryCard(ui_messages.TICKETS_PENDING_CARD_TITLE, _figure(None))
+    else:
+        note = ui_messages.PENDING_NOTE.format(
+            deploy=pending.deploy,
+            in_progress=pending.in_progress,
+            todo=pending.todo,
+            blocked=pending.blocked,
+            other=pending.other,
+        )
+        pending_card = SummaryCard(
+            ui_messages.TICKETS_PENDING_CARD_TITLE,
+            _figure(pending.total),
+            note,
+            ui_messages.PENDING_SNAPSHOT_NOTE,
+        )
+    return [
+        SummaryCard(ui_messages.TICKETS_RESOLVED_CARD_TITLE, _figure(team.resolved_count)),
+        finished,
+        SummaryCard(ui_messages.TICKETS_DISMISSED_CARD_TITLE, _figure(dismissed)),
+        pending_card,
+    ]
+
+
+def _progress_row(row: StoryProgressRow) -> ProgressRowView:
+    """Format a row of the in-progress breakdown; no finished figure shows the empty-cell text."""
+    return ProgressRowView(
+        row.name,
+        str(row.development),
+        str(row.qa),
+        str(row.other),
+        str(row.total),
+        _figure(row.finished),
+    )
+
+
+def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> StoriesView:
+    """Build the finished and in-progress story cards from the summary."""
+    missing = issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL
+    not_configured = ui_messages.STORIES_NOT_CONFIGURED_TEXT if missing else None
+    in_progress = team.in_progress
+    return StoriesView(
+        finished_problem=not_configured,
+        finished_alert=_error_alert(issues.stories_resolved),
+        finished_rows=[
+            StoryRowView(
+                story.issue_key,
+                browse_url(base_url, story.issue_key),
+                story.summary,
+                story.epic or ui_messages.EMPTY_CELL_TEXT,
+                story.assignee,
+                story.finished.strftime(ui_messages.SHORT_DATE_FORMAT),
+            )
+            for story in team.finished_stories
+        ],
+        progress_problem=not_configured,
+        progress_alert=_error_alert(issues.stories_open),
+        progress_note=ui_messages.STORIES_PROGRESS_NOTE.format(
+            development=in_progress.development, qa=in_progress.qa, other=in_progress.other
+        )
+        if in_progress
+        else None,
+        progress_rows=[_progress_row(row) for row in in_progress.rows] if in_progress else [],
+        progress_total=_progress_row(in_progress.total_row) if in_progress else None,
+    )
+
+
+def build_jira_summary(
+    issues: SummaryIssues,
+    team: TeamSummary,
+    period: periods.RecordPeriod,
+    date_from: dt.date,
+    date_to: dt.date,
+    base_url: str,
+) -> JiraSummaryView:
+    """Build the Jira summary block of the stats screen.
+
+    Args:
+        issues: The four sections read from Jira (for their notices and failures).
+        team: The classified summary computed from them.
+        period: Period on screen; a year is shown by week and the rest by day.
+        date_from: First day of the period.
+        date_to: Last day of the period.
+        base_url: Jira site URL, used to link the dismissed tickets.
+
+    Returns:
+        The block; without Jira it only carries ``problem``.
+    """
+    weekly = period is WEEKLY_PERIOD
+    tickets_ok = team.tickets_resolved_state.available
+    any_resolved = tickets_ok or team.stories_resolved_state.available
+    if issues.tickets_resolved.reason is SummaryReason.NO_JIRA:
+        return JiraSummaryView(
+            ui_messages.JIRA_NOT_CONFIGURED_TEXT,
+            [],
+            [],
+            "",
+            [],
+            [],
+            False,
+            None,
+            [],
+            _build_stories(issues, team, base_url),
+        )
+    return JiraSummaryView(
+        problem=None,
+        alerts=_alerts(issues),
+        cards=_cards(issues, team),
+        by_day_header=ui_messages.WEEK_COLUMN_HEADING if weekly else ui_messages.DAY_HEADING,
+        by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
+        by_person=[CountRow(item.name, item.count) for item in team.resolved_by_person],
+        show_resolved=tickets_ok,
+        source=ui_messages.SOURCE_TEXT.format(
+            date_from=date_from.strftime(ui_messages.SHORT_DATE_FORMAT),
+            date_to=date_to.strftime(ui_messages.LONG_DATE_FORMAT),
+        )
+        if any_resolved
+        else None,
+        dismissed=[
+            IssueLink(issue.issue_key, browse_url(base_url, issue.issue_key))
+            for issue in team.dismissed
+        ],
+        stories=_build_stories(issues, team, base_url),
+    )
+
+
+def build_warroom(session: Session, report: stats.StatsReport) -> Warroom:
+    """Build the emergencies card: the count of the report and the newest records of the period.
+
+    Args:
+        session: Database session.
+        report: Statistics of the period; its count of emergencies is the figure shown.
+
+    Returns:
+        The count, up to one page of emergencies and, if there are more, the "y N más" text.
+    """
+    count = next(
+        (item.count for item in report.team.by_kind if item.kind is records.RecordKind.EMERGENCY),
+        0,
+    )
+    found = records.list_records(
+        session,
+        date_from=report.date_from,
+        date_to=report.date_to,
+        kind=records.RecordKind.EMERGENCY,
+    )
+    rows = [
+        WarroomRow(
+            record.date.strftime(ui_messages.LONG_DATE_FORMAT),
+            ui_messages.DURATION_FORMAT.format(minutes=record.duration_min),
+            record.description,
+        )
+        for record in found
+    ]
+    remaining = count - len(rows)
+    more = ui_messages.WARROOM_MORE_TEXT.format(count=remaining) if remaining > 0 else None
+    return Warroom(count, rows, more)

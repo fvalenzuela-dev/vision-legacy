@@ -732,3 +732,94 @@ def test_incidents_source_block_has_no_rule_for_the_removed_classes(name):
 
     block = source[source.index(INCIDENTS_MARKER) : source.index(PALETTE_MARKER)]
     assert name not in block
+
+
+STATS_MARKER = "/* Stats"
+STATS_SELECTORS = [
+    ".c-stat__label",
+    ".c-stat__value",
+    ".c-stat__note",
+    ".c-stats-results",
+    ".c-stats-toolbar",
+]
+STATS_CLASSES = ["c-stat__label", "c-stat__value", "c-stat__note", "c-stats-results"]
+CARD_OWNED_PROPERTIES = ["padding", "border", "background"]
+
+
+def test_stat_label_is_a_small_muted_uppercase_label():
+    body = one_rule(compiled_css(), ".c-stat__label")
+
+    assert "var(--c-muted)" in body
+    assert "font-size:.8rem" in body
+    assert "font-weight:600" in body
+    assert "text-transform:uppercase" in body
+    assert re.search(r"letter-spacing:[\d.]+em", body)
+
+
+def test_stat_value_is_a_big_bold_block_in_the_text_color():
+    body = one_rule(compiled_css(), ".c-stat__value")
+
+    assert "display:block" in body
+    assert "font-size:1.75rem" in body
+    assert "font-weight:700" in body
+    assert "line-height:1.2" in body
+    assert "margin-top:.25rem" in body
+    assert "var(--c-text)" in body
+
+
+def test_stat_note_is_a_muted_small_line_under_the_value():
+    body = one_rule(compiled_css(), ".c-stat__note")
+
+    assert "var(--c-muted)" in body
+    assert "font-size:.875rem" in body
+    assert "margin-top:.25rem" in body
+
+
+def test_stats_results_is_a_column_with_one_and_a_half_rem_between_blocks():
+    body = one_rule(compiled_css(), ".c-stats-results")
+
+    assert "display:flex" in body
+    assert "flex-direction:column" in body
+    assert "gap:1.5rem" in body
+
+
+def test_stats_toolbar_pushes_its_action_to_the_end():
+    body = one_rule(compiled_css(), ".c-stats-toolbar")
+
+    assert "display:flex" in body
+    assert "justify-content:flex-end" in body
+
+
+@pytest.mark.parametrize("selector", STATS_SELECTORS)
+def test_stats_rules_use_only_tokens_and_rem(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert "px" not in body
+
+
+@pytest.mark.parametrize("name", STATS_CLASSES)
+def test_stats_classes_are_not_inside_a_media_query(name):
+    assert name in compiled_css()
+    assert name not in at_rule_body(compiled_css(), "")
+
+
+def test_stat_card_leaves_padding_border_and_background_to_the_card():
+    css = compiled_css()
+    bodies = rule_bodies(css, ".c-stat")
+
+    assert ".c-stat__value" in css
+    for body in bodies:
+        properties = [item.split(":")[0] for item in body.split(";")]
+        for forbidden in CARD_OWNED_PROPERTIES:
+            assert not [name for name in properties if name.startswith(forbidden)], forbidden
+
+
+def test_stats_source_block_sits_before_the_palette_without_a_literal_breakpoint():
+    source = SOURCE_CSS.read_text(encoding="utf-8")
+
+    assert STATS_MARKER in source
+    assert source.index(STATS_MARKER) < source.index(PALETTE_MARKER)
+    block = source[source.index(STATS_MARKER) : source.index(PALETTE_MARKER)]
+    assert "36rem" not in block
+    assert ".c-stat__value" in block

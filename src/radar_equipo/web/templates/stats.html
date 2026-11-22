@@ -1,160 +1,277 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 {% import "components/forms.html" as forms %}
+{% import "components/tables.html" as tables %}
+{% import "components/icons.html" as icons %}
 {% block title %}{{ ui.STATS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
+{% macro export_button(url) %}
+<a class="c-btn c-btn--success-soft c-btn--sm" href="{{ url }}">{{ icons.icon("download") }}{{ ui.EXPORT_CSV_LINK }}</a>
+{% endmacro %}
+{% macro story_card(heading_id, heading, problem, alert) %}
+<section class="c-card" aria-labelledby="{{ heading_id }}">
+  <h2 id="{{ heading_id }}">{{ heading }}</h2>
+  {% if problem %}<p>{{ problem }}</p>
+  {% elif alert %}{{ forms.alert("danger", alert) }}
+  {% else %}{{ caller() }}{% endif %}
+</section>
+{% endmacro %}
 {% block content %}
 <h1>{{ ui.STATS_TITLE }}</h1>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
-{% set jira_filter_options = [] %}
-{% for item in jira_filters %}{% set _ = jira_filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
-<form method="get" action="{{ stats_path }}" class="c-form c-form--toolbar">
-  {% call forms.field_row("toolbar") %}
-  {{ forms.field(ui.DATE_FROM_LABEL, "from", value=from_value, type="date") }}
-  {{ forms.field(ui.DATE_TO_LABEL, "to", value=to_value, type="date") }}
-  {% if report %}
-  {% set person_options = [("", ui.ALL_OPTION)] %}
-  {% for member in report.members %}{% set _ = person_options.append((member.person_id, member.name)) %}{% endfor %}
-  {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=selected_person_id, control="select", options=person_options,
-                 attrs={"hx-get": stats_path, "hx-trigger": "change", "hx-target": "#member-detail", "hx-include": "closest form"}) }}
-  {% endif %}
-  {{ forms.field(ui.JIRA_FILTER_LABEL, "jira_filter", value=jira_filter, control="select", options=jira_filter_options) }}
-  {% call forms.actions() %}
-  <button type="submit">{{ ui.FILTER_BUTTON }}</button>
-  {% endcall %}
-  {% endcall %}
-</form>
+<div class="c-card-stack">
+  <section class="c-card" aria-labelledby="stats-filters-heading">
+    <h2 id="stats-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
+    <form method="get" action="{{ stats_path }}" class="c-form c-form--toolbar" hx-get="{{ stats_path }}"
+          hx-trigger="change" hx-target="#stats-results" hx-select="#stats-results" hx-swap="outerHTML"
+          hx-push-url="true" hx-select-oob="#stats-person-filter">
+      {% call forms.field_row("toolbar") %}
+      {{ forms.field(ui.PERIOD_FILTER_LABEL, "period", value=period, control="select", options=period_options) }}
+      {% set person_options = [("", ui.ALL_OPTION)] %}
+      {% if report %}{% for member in report.members %}{% set _ = person_options.append((member.person_id, member.name)) %}{% endfor %}{% endif %}
+      {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=selected_person_id, control="select", options=person_options, id="stats-person-filter") }}
+      <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
+      {% endcall %}
+    </form>
+  </section>
 
-{% if report %}
-<p><a href="{{ summary_url }}">{{ ui.EXPORT_SUMMARY_LINK }}</a></p>
-<div class="grid">
-  <article>
-    <header>{{ ui.PERSON_HOURS_HEADING }}</header>
-    <strong>{{ format_hours(totals.person_minutes) }}</strong>
-    <footer>{{ ui.PERSON_MINUTES_CARD_FOOTER.format(person_minutes=totals.person_minutes) }}</footer>
-  </article>
-  <article>
-    <header>{{ ui.RECORDS_HEADING }}</header>
-    <strong>{{ totals.record_count }}</strong>
-    <footer>{{ ui.CLOCK_MINUTES_CARD_FOOTER.format(minutes=totals.minutes) }}</footer>
-  </article>
-  <article>
-    <header>{{ ui.PEOPLE_WITH_RECORDS_HEADING }}</header>
-    <strong>{{ totals.people_with_records }}</strong>
-  </article>
-  <article>
-    <header>{{ ui.JIRA_TICKETS_CARD_TITLE }}</header>
-    {% if ticket_total is none %}
-    <p>{{ jira_counts.problem }}</p>
-    {% else %}
-    <strong>{{ ticket_total }}</strong>
-    <footer>{{ ticket_label }}{% if ticket_truncated %} · {{ ui.TICKETS_TRUNCATED_NOTICE }}{% endif %}</footer>
+  <div id="stats-results" class="c-stats-results">
+    {% if error %}{{ forms.alert("danger", error) }}{% endif %}
+    {% if report %}
+    <div class="c-stats-toolbar">
+      <a class="c-btn c-btn--secondary c-btn--sm" href="{{ summary_url }}">{{ icons.icon("download") }}{{ ui.EXPORT_SUMMARY_LINK }}</a>
+    </div>
+    <div class="c-card-grid">
+      <article class="c-card c-stat">
+        <p class="c-stat__label">{{ ui.PERSON_HOURS_HEADING }}</p>
+        <strong class="c-stat__value">{{ format_hours(totals.person_minutes) }}</strong>
+        <p class="c-stat__note">{{ ui.PERSON_MINUTES_CARD_FOOTER.format(person_minutes=totals.person_minutes) }}</p>
+      </article>
+      <article class="c-card c-stat">
+        <p class="c-stat__label">{{ ui.RECORDS_HEADING }}</p>
+        <strong class="c-stat__value">{{ totals.record_count }}</strong>
+        <p class="c-stat__note">{{ ui.CLOCK_MINUTES_CARD_FOOTER.format(minutes=totals.minutes) }}</p>
+      </article>
+      <article class="c-card c-stat">
+        <p class="c-stat__label">{{ ui.PEOPLE_WITH_RECORDS_HEADING }}</p>
+        <strong class="c-stat__value">{{ totals.people_with_records }}</strong>
+      </article>
+      <article class="c-card c-stat">
+        <p class="c-stat__label">{{ ui.JIRA_TICKETS_CARD_TITLE }}</p>
+        {% if ticket_total is none %}
+        <p class="c-stat__note">{{ jira_counts.problem }}</p>
+        {% else %}
+        <strong class="c-stat__value">{{ ticket_total }}</strong>
+        <p class="c-stat__note">{{ ticket_label }}{% if ticket_truncated %} · {{ ui.TICKETS_TRUNCATED_NOTICE }}{% endif %}</p>
+        {% endif %}
+      </article>
+    </div>
+
+    <section aria-labelledby="stats-jira-summary-heading">
+      <h2 id="stats-jira-summary-heading">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
+      {% if jira_summary.problem %}
+      <p>{{ jira_summary.problem }}</p>
+      {% else %}
+      {% for kind, text in jira_summary.alerts %}{{ forms.alert(kind, text) }}{% endfor %}
+      <div class="c-card-grid">
+        {% for card in jira_summary.cards %}
+        <article class="c-card c-stat">
+          <p class="c-stat__label">{{ card.label }}</p>
+          {% if card.value is not none %}<strong class="c-stat__value">{{ card.value }}</strong>{% endif %}
+          {% if card.note %}<p class="c-stat__note">{{ card.note }}</p>{% endif %}
+          {% if card.footnote %}<p class="c-stat__note">{{ card.footnote }}</p>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+
+    {% if jira_summary.show_resolved %}
+    <section class="c-card" aria-labelledby="stats-resolved-day-heading">
+      <h2 id="stats-resolved-day-heading">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
+      {% set day_headers = [jira_summary.by_day_header, ui.RESOLVED_COUNT_HEADING] %}
+      {% call tables.table(day_headers) %}
+        {% for row in jira_summary.by_day %}
+        <tr>
+          <td class="c-nowrap">{{ row.label }}</td>
+          <td class="c-nowrap">{{ row.amount }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+    </section>
+
+    <section class="c-card" aria-labelledby="stats-resolved-person-heading">
+      <h2 id="stats-resolved-person-heading">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
+      {% if jira_summary.by_person %}
+      {% set person_headers = [ui.PERSON_FILTER_LABEL, ui.RESOLVED_COUNT_HEADING] %}
+      {% call tables.table(person_headers) %}
+        {% for row in jira_summary.by_person %}
+        <tr>
+          <td>{{ row.label }}</td>
+          <td class="c-nowrap">{{ row.amount }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    </section>
     {% endif %}
-  </article>
-</div>
 
-<h2>{{ ui.TEAM_HEADING }}</h2>
-<p><a href="{{ export_urls.by_kind }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
-<div class="overflow-auto">
-<table>
-  <thead>
-    <tr>
-      <th>{{ ui.KIND_LEGEND }}</th>
-      <th>{{ ui.RECORDS_HEADING }}</th>
-      <th>{{ ui.PERSON_MINUTES_HEADING }}</th>
-      <th>{{ ui.PERSON_HOURS_HEADING }}</th>
-      <th>{{ ui.PERCENT_HEADING }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for item in report.team.by_kind %}
-    <tr>
-      <td class="c-nowrap">{{ kind_label(item.kind) }}</td>
-      <td class="c-nowrap">{{ item.count }}</td>
-      <td class="c-nowrap">{{ item.person_minutes }}</td>
-      <td class="c-nowrap">{{ format_hours(item.person_minutes) }}</td>
-      <td class="c-nowrap">{{ format_percent(item.percent) }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
+    <section class="c-card" aria-labelledby="stats-warroom-heading">
+      <div class="c-card-header">
+        <h2 id="stats-warroom-heading">{{ ui.WARROOM_HEADING }}</h2>
+        <strong class="c-stat__value">{{ warroom.total }}</strong>
+      </div>
+      {% if warroom.rows %}
+      {% set warroom_headers = [ui.DATE_LABEL, ui.DURATION_HEADING, ui.DESCRIPTION_LABEL] %}
+      {% call tables.table(warroom_headers) %}
+        {% for row in warroom.rows %}
+        <tr>
+          <td class="c-nowrap">{{ row.date }}</td>
+          <td class="c-nowrap">{{ row.duration }}</td>
+          <td>{{ row.description }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% if warroom.more %}<p class="c-stat__note">{{ warroom.more }}</p>{% endif %}
+      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    </section>
 
-<h2>{{ ui.MEMBERS_HEADING }}</h2>
-<p><a href="{{ export_urls.by_member }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
-<section id="member-detail">
-  {% include "stats_member.html" %}
-</section>
+    {% if not jira_summary.problem %}
+    {% set stories = jira_summary.stories %}
+    {% call story_card("stats-stories-finished-heading", ui.STORIES_FINISHED_CARD_TITLE, stories.finished_problem, stories.finished_alert) %}
+      {% if stories.finished_rows %}
+      {% set finished_headers = [ui.KEY_HEADING, ui.SUMMARY_HEADING, ui.EPIC_HEADING, ui.ASSIGNEE_HEADING, ui.FINISHED_DATE_HEADING] %}
+      {% call tables.table(finished_headers) %}
+        {% for row in stories.finished_rows %}
+        <tr>
+          <td class="c-nowrap"><a href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.issue_key }}</a></td>
+          <td>{{ row.summary }}</td>
+          <td>{{ row.epic }}</td>
+          <td>{{ row.assignee }}</td>
+          <td class="c-nowrap">{{ row.finished }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    {% endcall %}
 
-<h2>{{ ui.REQUESTERS_HEADING }}</h2>
-<p><a href="{{ export_urls.requesters }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
-{% if report.requesters %}
-<div class="overflow-auto">
-<table>
-  <thead>
-    <tr>
-      <th>{{ ui.REQUESTER_LABEL }}</th>
-      <th>{{ ui.RECORDS_HEADING }}</th>
-      <th>{{ ui.PERSON_MINUTES_HEADING }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for item in report.requesters %}
-    <tr>
-      <td>{{ item.requester }}</td>
-      <td class="c-nowrap">{{ item.record_count }}</td>
-      <td class="c-nowrap">{{ item.person_minutes }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
-{% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    {% call story_card("stats-stories-progress-heading", ui.STORIES_IN_PROGRESS_HEADING, stories.progress_problem, stories.progress_alert) %}
+      {% if stories.progress_rows %}
+      <p class="c-stat__note">{{ stories.progress_note }}</p>
+      {% set progress_headers = [ui.ASSIGNEE_HEADING, ui.DEVELOPMENT_HEADING, ui.QA_HEADING, ui.OTHERS_TAB_LABEL, ui.IN_PROGRESS_TOTAL_HEADING, ui.FINISHED_IN_PERIOD_HEADING] %}
+      {% call tables.table(progress_headers) %}
+        {% for row in stories.progress_rows %}
+        <tr>
+          <td>{{ row.name }}</td>
+          <td class="c-nowrap">{{ row.development }}</td>
+          <td class="c-nowrap">{{ row.qa }}</td>
+          <td class="c-nowrap">{{ row.other }}</td>
+          <td class="c-nowrap">{{ row.total }}</td>
+          <td class="c-nowrap">{{ row.finished }}</td>
+        </tr>
+        {% endfor %}
+        {% set total = stories.progress_total %}
+        <tr>
+          <th scope="row">{{ total.name }}</th>
+          <td class="c-nowrap">{{ total.development }}</td>
+          <td class="c-nowrap">{{ total.qa }}</td>
+          <td class="c-nowrap">{{ total.other }}</td>
+          <td class="c-nowrap">{{ total.total }}</td>
+          <td class="c-nowrap">{{ total.finished }}</td>
+        </tr>
+      {% endcall %}
+      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    {% endcall %}
+    {% endif %}
 
-<h2>{{ ui.WEEKLY_HEADING }}</h2>
-<p><a href="{{ export_urls.weekly }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
-<div class="overflow-auto">
-<table>
-  <thead>
-    <tr>
-      <th>{{ ui.WEEK_HEADING }}</th>
-      {% for kind in kinds %}<th>{{ kind_label(kind) }}</th>{% endfor %}
-      <th>{{ ui.TOTAL_HEADING }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for week in report.weekly %}
-    <tr>
-      <td class="c-nowrap">{{ week.week_start.isoformat() }}</td>
-      {% for kind in kinds %}<td class="c-nowrap">{{ week.by_kind[kind] }}</td>{% endfor %}
-      <td class="c-nowrap">{{ week.by_kind.values() | sum }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+    {% if jira_summary.source %}
+    <p class="c-stat__note" id="stats-source">{{ jira_summary.source }}
+      {% if jira_summary.dismissed %}· {{ ui.DISMISSED_LABEL }}
+      {% for item in jira_summary.dismissed %}<a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.issue_key }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+    </p>
+    {% endif %}
+
+    <section class="c-card" aria-labelledby="stats-team-heading">
+      <div class="c-card-header">
+        <h2 id="stats-team-heading">{{ ui.TEAM_HEADING }}</h2>
+        {{ export_button(export_urls.by_kind) }}
+      </div>
+      {% set team_headers = [ui.KIND_LEGEND, ui.RECORDS_HEADING, ui.PERSON_MINUTES_HEADING, ui.PERSON_HOURS_HEADING, ui.PERCENT_HEADING] %}
+      {% call tables.table(team_headers) %}
+        {% for item in report.team.by_kind %}
+        <tr>
+          <td class="c-nowrap">{{ kind_label(item.kind) }}</td>
+          <td class="c-nowrap">{{ item.count }}</td>
+          <td class="c-nowrap">{{ item.person_minutes }}</td>
+          <td class="c-nowrap">{{ format_hours(item.person_minutes) }}</td>
+          <td class="c-nowrap">{{ format_percent(item.percent) }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+    </section>
+
+    <section class="c-card" aria-labelledby="stats-members-heading">
+      <div class="c-card-header">
+        <h2 id="stats-members-heading">{{ ui.MEMBERS_HEADING }}</h2>
+        {{ export_button(export_urls.by_member) }}
+      </div>
+      {% include "stats_member.html" %}
+    </section>
+
+    <section class="c-card" aria-labelledby="stats-requesters-heading">
+      <div class="c-card-header">
+        <h2 id="stats-requesters-heading">{{ ui.REQUESTERS_HEADING }}</h2>
+        {{ export_button(export_urls.requesters) }}
+      </div>
+      {% if report.requesters %}
+      {% set requester_headers = [ui.REQUESTER_LABEL, ui.RECORDS_HEADING, ui.PERSON_MINUTES_HEADING] %}
+      {% call tables.table(requester_headers) %}
+        {% for item in report.requesters %}
+        <tr>
+          <td>{{ item.requester }}</td>
+          <td class="c-nowrap">{{ item.record_count }}</td>
+          <td class="c-nowrap">{{ item.person_minutes }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    </section>
+
+    <section class="c-card" aria-labelledby="stats-weekly-heading">
+      <div class="c-card-header">
+        <h2 id="stats-weekly-heading">{{ ui.WEEKLY_HEADING }}</h2>
+        {{ export_button(export_urls.weekly) }}
+      </div>
+      {% set weekly_headers = [ui.WEEK_HEADING] %}
+      {% for kind in kinds %}{% set _ = weekly_headers.append(kind_label(kind)) %}{% endfor %}
+      {% set _ = weekly_headers.append(ui.TOTAL_HEADING) %}
+      {% call tables.table(weekly_headers) %}
+        {% for week in report.weekly %}
+        <tr>
+          <td class="c-nowrap">{{ week.week_start.isoformat() }}</td>
+          {% for kind in kinds %}<td class="c-nowrap">{{ week.by_kind[kind] }}</td>{% endfor %}
+          <td class="c-nowrap">{{ week.by_kind.values() | sum }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+    </section>
+
+    <section class="c-card" aria-labelledby="stats-jira-heading">
+      <h2 id="stats-jira-heading">{{ ui.JIRA_TICKETS_HEADING }}</h2>
+      {% if jira_counts.problem %}
+      <p>{{ jira_counts.problem }}</p>
+      {% else %}
+      {% for warning in jira_counts.warnings %}{{ forms.alert("warning", warning) }}{% endfor %}
+      {% set jira_headers = [ui.PERSON_FILTER_LABEL, ui.TICKETS_COUNT_HEADING] %}
+      {% call tables.table(jira_headers) %}
+        {% for name, count in jira_counts.rows %}
+        <tr>
+          <td>{{ name }}</td>
+          <td>{{ count }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
 </div>
-<h2>{{ ui.JIRA_TICKETS_HEADING }}</h2>
-{% if jira_counts.problem %}
-<p>{{ jira_counts.problem }}</p>
-{% else %}
-{% for warning in jira_counts.warnings %}<p class="error" role="alert">{{ warning }}</p>{% endfor %}
-<div class="overflow-auto">
-<table>
-  <thead>
-    <tr>
-      <th>{{ ui.PERSON_FILTER_LABEL }}</th>
-      <th>{{ ui.TICKETS_COUNT_HEADING }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for name, count in jira_counts.rows %}
-    <tr>
-      <td>{{ name }}</td>
-      <td>{{ count }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
-{% endif %}
-{% endif %}
 {% endblock %}

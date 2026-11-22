@@ -1,0 +1,393 @@
+"""Team summary of Jira: resolved and pending tickets, finished and in-progress stories.
+
+Everything here is pure: it reads the four ``SummaryIssues`` sections, the period, the current day
+and the catalog people, and returns a ``TeamSummary``. Whether an issue is a ticket or a story is
+decided by the section it comes from (the JQL), never by its type. Status names are compared after
+``strip`` and ``casefold`` against closed lists that are meant to be adjusted when the real names
+are known.
+"""
+
+import datetime as dt
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+
+from pydantic import BaseModel
+
+from radar_equipo.domain.periods import DAYS_PER_WEEK, week_start
+from radar_equipo.domain.records import LOCAL_TIME_ZONE
+from radar_equipo.jira.client import JiraIssue
+from radar_equipo.jira.incidents import (
+    IncidentsStatus,
+    SummaryIssues,
+    SummaryReason,
+    SummarySection,
+)
+from radar_equipo.web import ui_messages
+
+DISMISSED_STATUS_NAMES = frozenset({"desestimado", "rechazado"})
+DEPLOY_STATUS_NAMES = frozenset({"en deploy", "deploy"})
+BLOCKED_STATUS_NAMES = frozenset({"bloqueado"})
+DEV_STATUS_NAMES = frozenset({"en desarrollo"})
+QA_STATUS_NAMES = frozenset({"en qa", "qa"})
+IN_PROGRESS_CATEGORY = "indeterminate"
+TO_DO_CATEGORY = "new"
+MONTH_MAX_DAYS = 31
+FIRST_WEEKEND_WEEKDAY = 5
+DEVELOPMENT_BUCKET = "development"
+QA_BUCKET = "qa"
+OTHER_BUCKET = "other"
+
+
+class SectionState(BaseModel):
+    """Whether the data of one section is usable, why not, and whether it is incomplete."""
+
+    available: bool
+    reason: SummaryReason | None = None
+    error_message: str | None = None
+    incomplete: bool = False
+
+
+class DayCount(BaseModel):
+    """Tickets resolved on a day, or in the ISO week starting on that Monday."""
+
+    day: dt.date
+    count: int
+
+
+class PersonCount(BaseModel):
+    """Tickets resolved by one assignee."""
+
+    name: str
+    count: int
+
+
+class PendingCounts(BaseModel):
+    """Open tickets grouped by what they are waiting on; ``other`` is what no rule recognizes."""
+
+    deploy: int = 0
+    blocked: int = 0
+    in_progress: int = 0
+    todo: int = 0
+    other: int = 0
+
+    @property
+    def total(self) -> int:
+        """Return the sum of every group."""
+        return self.deploy + self.blocked + self.in_progress + self.todo + self.other
+
+
+class StoryRow(BaseModel):
+    """A story finished in the period."""
+
+    issue_key: str
+    summary: str
+    epic: str | None
+    assignee: str
+    finished: dt.date
+
+
+class StoryProgressRow(BaseModel):
+    """In-progress stories of one assignee (or the total) and the ones finished in the period."""
+
+    name: str
+    development: int
+    qa: int
+    other: int
+    total: int
+    finished: int | None
+
+
+class InProgressSummary(BaseModel):
+    """Open stories in an active status, split by status, with a breakdown by assignee."""
+
+    development: int
+    qa: int
+    other: int
+    total: int
+    rows: list[StoryProgressRow]
+    total_row: StoryProgressRow
+
+
+class TeamSummary(BaseModel):
+    """Figures of the Jira summary; a part whose section is unusable is ``None`` or empty."""
+
+    tickets_resolved_state: SectionState
+    tickets_open_state: SectionState
+    stories_resolved_state: SectionState
+    stories_open_state: SectionState
+    resolved_count: int | None
+    resolved_by_day: list[DayCount]
+    resolved_by_person: list[PersonCount]
+    dismissed: list[JiraIssue]
+    pending: PendingCounts | None
+    finished_count: int | None
+    finished_stories: list[StoryRow]
+    in_progress: InProgressSummary | None
+
+
+@dataclass(frozen=True)
+class _Resolved:
+    """An issue with the Santiago day it was resolved on."""
+
+    issue: JiraIssue
+    day: dt.date
+
+
+def _normalized(status: str) -> str:
+    """Return a status name ready to be compared with the closed lists."""
+    return status.strip().casefold()
+
+
+def _state(section: SummarySection) -> SectionState:
+    """Summarize a section: usable or not, with its reason or error, and truncation."""
+    return SectionState(
+        available=section.status is IncidentsStatus.OK,
+        reason=section.reason,
+        error_message=section.error_message,
+        incomplete=section.truncated,
+    )
+
+
+def _resolution_day(issue: JiraIssue) -> dt.date | None:
+    """Return the Santiago day of ``resolutiondate``, or ``None`` if it is missing or unusable."""
+    if not issue.resolved:
+        return None
+    try:
+        moment = dt.datetime.fromisoformat(issue.resolved)
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        return None
+    return moment.astimezone(LOCAL_TIME_ZONE).date()
+
+
+def _resolved_in_period(
+    section: SummarySection, date_from: dt.date, date_to: dt.date
+) -> list[_Resolved]:
+    """Return the issues of a section resolved in the period, in Jira's order."""
+    resolved = []
+    for issue in section.issues:
+        day = _resolution_day(issue)
+        if day is not None and date_from <= day <= date_to:
+            resolved.append(_Resolved(issue, day))
+    return resolved
+
+
+def _is_dismissed(issue: JiraIssue) -> bool:
+    """Tell whether the status of an issue is one of ``DISMISSED_STATUS_NAMES``."""
+    return _normalized(issue.status) in DISMISSED_STATUS_NAMES
+
+
+def _person_name(issue: JiraIssue, people: Mapping[str, str]) -> str:
+    """Return the catalog name of the assignee, else the Jira name, else "Sin asignar"."""
+    account_id = issue.assignee_account_id
+    catalog_name = people.get(account_id) if account_id else None
+    return catalog_name or issue.assignee_name or ui_messages.UNASSIGNED_HEADING
+
+
+def _by_person(resolved: Iterable[_Resolved], people: Mapping[str, str]) -> list[PersonCount]:
+    """Count resolved issues per person, most first and then by name."""
+    counts = Counter(_person_name(item.issue, people) for item in resolved)
+    ordered = sorted(counts.items(), key=lambda entry: (-entry[1], entry[0].casefold()))
+    return [PersonCount(name=name, count=count) for name, count in ordered]
+
+
+def _daily_rows(
+    counts: Counter[dt.date], date_from: dt.date, date_to: dt.date, today: dt.date
+) -> list[DayCount]:
+    """List working days (the whole week, or up to today in a month) plus days with resolved."""
+    last_working_day = (
+        date_to if (date_to - date_from).days < DAYS_PER_WEEK else min(date_to, today)
+    )
+    rows = []
+    for offset in range((date_to - date_from).days + 1):
+        day = date_from + dt.timedelta(days=offset)
+        is_working_day = day.weekday() < FIRST_WEEKEND_WEEKDAY and day <= last_working_day
+        if is_working_day or counts[day]:
+            rows.append(DayCount(day=day, count=counts[day]))
+    return rows
+
+
+def _weekly_rows(
+    counts: Counter[dt.date], date_from: dt.date, date_to: dt.date, today: dt.date
+) -> list[DayCount]:
+    """List one row per ISO week up to the current one, plus later weeks with resolved."""
+    last_week = week_start(min(date_to, today))
+    weeks = Counter[dt.date]()
+    for day, count in counts.items():
+        weeks[week_start(day)] += count
+    rows = []
+    week = week_start(date_from)
+    while week <= week_start(date_to):
+        if week <= last_week or weeks[week]:
+            rows.append(DayCount(day=week, count=weeks[week]))
+        week += dt.timedelta(days=DAYS_PER_WEEK)
+    return rows
+
+
+def _resolved_by_day(
+    resolved: Iterable[_Resolved], date_from: dt.date, date_to: dt.date, today: dt.date
+) -> list[DayCount]:
+    """Count resolved issues per day, or per week when the period is longer than a month."""
+    counts = Counter(item.day for item in resolved)
+    if (date_to - date_from).days + 1 > MONTH_MAX_DAYS:
+        return _weekly_rows(counts, date_from, date_to, today)
+    return _daily_rows(counts, date_from, date_to, today)
+
+
+def _pending(section: SummarySection) -> PendingCounts:
+    """Group open tickets: by name (deploy, blocked) first, then by status category."""
+    deploy = blocked = in_progress = todo = other = 0
+    for issue in section.issues:
+        status = _normalized(issue.status)
+        if status in DEPLOY_STATUS_NAMES:
+            deploy += 1
+        elif status in BLOCKED_STATUS_NAMES:
+            blocked += 1
+        elif issue.status_category == IN_PROGRESS_CATEGORY:
+            in_progress += 1
+        elif issue.status_category == TO_DO_CATEGORY:
+            todo += 1
+        else:
+            other += 1
+    return PendingCounts(
+        deploy=deploy, blocked=blocked, in_progress=in_progress, todo=todo, other=other
+    )
+
+
+def _story_bucket(issue: JiraIssue) -> str:
+    """Return the bucket of an in-progress story: development, QA or other."""
+    status = _normalized(issue.status)
+    if status in DEV_STATUS_NAMES:
+        return DEVELOPMENT_BUCKET
+    if status in QA_STATUS_NAMES:
+        return QA_BUCKET
+    return OTHER_BUCKET
+
+
+def _progress_row(name: str, buckets: Counter[str], finished: int | None) -> StoryProgressRow:
+    """Build a progress row, computing its total from the buckets."""
+    return StoryProgressRow(
+        name=name,
+        development=buckets[DEVELOPMENT_BUCKET],
+        qa=buckets[QA_BUCKET],
+        other=buckets[OTHER_BUCKET],
+        total=buckets.total(),
+        finished=finished,
+    )
+
+
+def _in_progress(
+    open_stories: SummarySection,
+    finished: Counter[str] | None,
+    people: Mapping[str, str],
+) -> InProgressSummary:
+    """Split the open stories in an active category and break them down by assignee.
+
+    ``finished`` holds the stories finished in the period per assignee, or ``None`` when that
+    section is unusable (the rows then have no finished figure).
+    """
+    by_person: dict[str, Counter[str]] = defaultdict(Counter)
+    overall: Counter[str] = Counter()
+    for issue in open_stories.issues:
+        if issue.status_category != IN_PROGRESS_CATEGORY:
+            continue
+        bucket = _story_bucket(issue)
+        by_person[_person_name(issue, people)][bucket] += 1
+        overall[bucket] += 1
+    names = set(by_person) | set(finished or ())
+    rows = [
+        _progress_row(name, by_person[name], None if finished is None else finished[name])
+        for name in names
+    ]
+    rows.sort(key=lambda row: (-row.total, row.name.casefold()))
+    total_finished = None if finished is None else finished.total()
+    return InProgressSummary(
+        development=overall[DEVELOPMENT_BUCKET],
+        qa=overall[QA_BUCKET],
+        other=overall[OTHER_BUCKET],
+        total=overall.total(),
+        rows=rows,
+        total_row=_progress_row(ui_messages.TOTAL_HEADING, overall, total_finished),
+    )
+
+
+def _story_row(item: _Resolved, people: Mapping[str, str]) -> StoryRow:
+    """Build the row of a finished story; an epic without a summary counts as no epic."""
+    return StoryRow(
+        issue_key=item.issue.issue_key,
+        summary=item.issue.summary,
+        epic=item.issue.epic_summary or None,
+        assignee=_person_name(item.issue, people),
+        finished=item.day,
+    )
+
+
+def build_team_summary(
+    issues: SummaryIssues,
+    date_from: dt.date,
+    date_to: dt.date,
+    today: dt.date,
+    people: Mapping[str, str],
+) -> TeamSummary:
+    """Classify the issues of the four sections and compute the summary figures.
+
+    A ticket resolved in the period with a status in ``DISMISSED_STATUS_NAMES`` is listed as
+    dismissed and does not count; a story with such a status is not a finished story. The daily
+    breakdown is by working day (the whole week, or up to ``today`` in a month, plus any day with
+    resolved issues) for periods of up to a month, and by ISO week for longer ones, so the total is
+    always the sum of the rows. A section that is not usable leaves its figures as ``None`` and its
+    lists empty, without affecting the others.
+
+    Args:
+        issues: The four sections read from Jira.
+        date_from: First day of the period, included.
+        date_to: Last day of the period, included.
+        today: Current day in Santiago.
+        people: Names of the catalog people by Jira account id.
+
+    Returns:
+        The classified summary.
+    """
+    tickets_state = _state(issues.tickets_resolved)
+    stories_state = _state(issues.stories_resolved)
+    tickets = _resolved_in_period(issues.tickets_resolved, date_from, date_to)
+    stories = _resolved_in_period(issues.stories_resolved, date_from, date_to)
+    counted_tickets = [item for item in tickets if not _is_dismissed(item.issue)]
+    counted_stories = [item for item in stories if not _is_dismissed(item.issue)]
+    finished_by_person: Counter[str] = Counter(
+        _person_name(item.issue, people) for item in counted_stories
+    )
+    open_tickets_state = _state(issues.tickets_open)
+    open_stories_state = _state(issues.stories_open)
+    return TeamSummary(
+        tickets_resolved_state=tickets_state,
+        tickets_open_state=open_tickets_state,
+        stories_resolved_state=stories_state,
+        stories_open_state=open_stories_state,
+        resolved_count=len(counted_tickets) if tickets_state.available else None,
+        resolved_by_day=(
+            _resolved_by_day(counted_tickets, date_from, date_to, today)
+            if tickets_state.available
+            else []
+        ),
+        resolved_by_person=_by_person(counted_tickets, people) if tickets_state.available else [],
+        dismissed=[item.issue for item in tickets if _is_dismissed(item.issue)]
+        if tickets_state.available
+        else [],
+        pending=_pending(issues.tickets_open) if open_tickets_state.available else None,
+        finished_count=len(counted_stories) if stories_state.available else None,
+        finished_stories=(
+            [_story_row(item, people) for item in counted_stories]
+            if stories_state.available
+            else []
+        ),
+        in_progress=(
+            _in_progress(
+                issues.stories_open, finished_by_person if stories_state.available else None, people
+            )
+            if open_stories_state.available
+            else None
+        ),
+    )

@@ -41,6 +41,7 @@ SEARCH_FIELDS = [
     "resolutiondate",
     "issuelinks",
     "comment",
+    "parent",
 ]
 ASSIGNEE_FIELDS = ["assignee"]
 PAGE_SIZE = 100
@@ -48,6 +49,7 @@ MAX_PAGES = 20
 ATLASSIAN_ACCOUNT_TYPE = "atlassian"
 APP_ACCOUNT_TYPE = "app"
 DONE_CATEGORY_KEY = "done"
+EPIC_HIERARCHY_LEVEL = 1
 OUTWARD_SIDE = "outward"
 INWARD_SIDE = "inward"
 LINKED_ISSUE_SIDES = (OUTWARD_SIDE, INWARD_SIDE)
@@ -147,6 +149,9 @@ class JiraIssue(BaseModel):
     links: tuple[LinkedIssue, ...] = ()
     last_comment: LastComment | None = None
     comments_incomplete: bool = False
+    status_category: str = ""
+    epic_key: str | None = None
+    epic_summary: str | None = None
 
 
 class JiraUser(BaseModel):
@@ -308,6 +313,22 @@ def _parse_last_comment(raw: Any) -> tuple[LastComment | None, bool]:
     return None, False
 
 
+def _parse_epic(raw: Any) -> tuple[str | None, str | None]:
+    """Return the key and summary of a ``parent`` that is an epic, else ``(None, None)``.
+
+    The parent is an epic only when its issue type has ``hierarchyLevel`` equal to
+    ``EPIC_HIERARCHY_LEVEL``; any missing or malformed part gives no epic.
+    """
+    parent = _mapping(raw)
+    fields = _mapping(parent.get("fields"))
+    level = _mapping(fields.get("issuetype")).get("hierarchyLevel")
+    key = parent.get("key")
+    is_epic = type(level) is int and level == EPIC_HIERARCHY_LEVEL
+    if not is_epic or not isinstance(key, str) or not key:
+        return None, None
+    return key, _text(fields.get("summary"))
+
+
 def _parse_issue(raw: Any) -> JiraIssue:
     """Convert a raw Jira issue, raising ``JiraUnavailableError`` if it is malformed."""
     try:
@@ -315,6 +336,8 @@ def _parse_issue(raw: Any) -> JiraIssue:
         assignee = fields.get("assignee") or {}
         priority = fields.get("priority") or {}
         last_comment, comments_incomplete = _parse_last_comment(fields.get("comment"))
+        epic_key, epic_summary = _parse_epic(fields.get("parent"))
+        category = _mapping(fields["status"].get("statusCategory"))
         return JiraIssue(
             issue_key=raw["key"],
             summary=fields["summary"],
@@ -328,6 +351,9 @@ def _parse_issue(raw: Any) -> JiraIssue:
             links=_parse_links(fields.get("issuelinks")),
             last_comment=last_comment,
             comments_incomplete=comments_incomplete,
+            status_category=_text(category.get("key")),
+            epic_key=epic_key,
+            epic_summary=epic_summary,
         )
     except (KeyError, TypeError, AttributeError, ValidationError) as error:
         raise _unavailable(JIRA_MALFORMED_REASON) from error

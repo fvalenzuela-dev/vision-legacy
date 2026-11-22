@@ -12,17 +12,15 @@ from radar_equipo.domain import catalog, records
 from radar_equipo.web import navigation, routes_settings, ui_messages
 
 PAGES = ["/records", "/records/new", "/incidents", "/stats", "/settings"]
-STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
-COMPONENTS_LINK = '<link rel="stylesheet" href="/static/components.css">'
 APP_LINK = '<link rel="stylesheet" href="/static/app.css">'
 MAIN_CONTAINER = '<main class="container c-container">'
-COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
+TEMPLATES_DIR = Path(routes_settings.__file__).parent / "templates"
+REMOVED_LAYOUT_BASE = "base.html"
+STYLESHEET_LINK_PREFIX = '<link rel="stylesheet"'
+STATIC_DIR = Path(routes_settings.__file__).parent / "static"
+STATIC_FILES = ["app.css", "htmx.min.js"]
+REMOVED_STATIC_PATHS = ["/static/pico.min.css", "/static/components.css"]
 FONT_SIZE_PATTERN = re.compile(r"font-size:\s*([\d.]+)rem")
-STYLE_SETS = {
-    "pico": (STYLESHEET_LINK, COMPONENTS_LINK),
-    "tailwind": (APP_LINK,),
-}
-ALL_STYLE_LINKS = (STYLESHEET_LINK, COMPONENTS_LINK, APP_LINK)
 LAYOUT_PROBE = '<p id="probe">layout probe</p>'
 LAYOUT_PROBE_TEMPLATE = (
     '{% extends "layout.html" %}{% block content %}' + LAYOUT_PROBE + "{% endblock %}"
@@ -80,15 +78,17 @@ class HeadUrls(HTMLParser):
             self.in_head = False
 
 
-def test_pico_stylesheet_is_served_with_version_and_license(new_client):
-    client = new_client()
+@pytest.mark.parametrize("path", REMOVED_STATIC_PATHS)
+def test_removed_stylesheets_are_not_served(new_client, path):
+    response = new_client().get(path)
 
-    response = client.get("/static/pico.min.css")
+    assert response.status_code == 404
 
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith("text/css")
-    assert "v2.1.1" in response.text
-    assert "MIT" in response.text
+
+def test_static_folder_holds_only_the_app_stylesheet_and_htmx():
+    names = sorted(entry.name for entry in STATIC_DIR.iterdir())
+
+    assert names == STATIC_FILES
 
 
 @pytest.mark.parametrize("path", PAGES)
@@ -102,17 +102,13 @@ def test_page_wraps_content_in_a_container_and_c_container(new_client, path):
 
 
 @pytest.mark.parametrize("path", PAGES)
-def test_page_links_exactly_one_set_of_styles_and_has_no_style_block(new_client, path):
+def test_page_links_only_app_css_and_has_no_style_block(new_client, path):
     client = new_client()
 
     html = client.get(path).text
 
-    linked = [name for name, links in STYLE_SETS.items() if all(link in html for link in links)]
-    assert len(linked) == 1
-    present = [link for link in ALL_STYLE_LINKS if link in html]
-    assert present == list(STYLE_SETS[linked[0]])
-    if linked[0] == "pico":
-        assert html.index(COMPONENTS_LINK) > html.index(STYLESHEET_LINK)
+    stylesheets = [tag for tag in re.findall(r"<link[^>]*>", html) if 'rel="stylesheet"' in tag]
+    assert stylesheets == [APP_LINK]
     assert "<style" not in html
 
 
@@ -135,8 +131,6 @@ def test_layout_links_only_app_css_and_keeps_the_shell():
     html = render_layout_probe()
 
     assert APP_LINK in html
-    assert STYLESHEET_LINK not in html
-    assert COMPONENTS_LINK not in html
     assert "<style" not in html
     assert HTMX_CONFIG_META in html
     assert LAYOUT_PROBE in html
@@ -145,6 +139,30 @@ def test_layout_links_only_app_css_and_keeps_the_shell():
     assert len(menu_links) == MENU_LINK_COUNT
     buttons = parse_elements(html, "button")
     assert [has_class(b["attrs"], "c-theme-toggle") for b in buttons] == [True]
+
+
+def test_base_template_no_longer_exists():
+    assert not (TEMPLATES_DIR / REMOVED_LAYOUT_BASE).exists()
+
+
+def test_no_template_mentions_the_removed_base_template():
+    mentions = [
+        path.name
+        for path in TEMPLATES_DIR.rglob("*.html")
+        if REMOVED_LAYOUT_BASE in path.read_text(encoding="utf-8")
+    ]
+
+    assert mentions == []
+
+
+def test_layout_is_the_complete_skeleton_with_one_stylesheet():
+    source = (TEMPLATES_DIR / "layout.html").read_text(encoding="utf-8")
+
+    assert source.startswith("<!DOCTYPE html>")
+    assert "{% extends" not in source
+    assert "{% block styles %}" not in source
+    assert source.count(STYLESHEET_LINK_PREFIX) == 1
+    assert APP_LINK in source
 
 
 @pytest.mark.parametrize("path", PAGES)
@@ -158,15 +176,17 @@ def test_page_head_loads_nothing_from_the_internet(new_client, path):
     assert not [url for url in parser.urls if url.startswith("http")]
 
 
-def test_error_page_keeps_alert_message_with_pico_loaded(new_client):
+def test_error_page_shows_the_alert_with_only_the_tailwind_bundle(new_client):
     client = new_client()
 
-    response = client.get("/stats?from=no-es-fecha")
+    response = client.get("/stats?period=all")
 
     assert response.status_code == 400
-    assert STYLESHEET_LINK in response.text
-    assert 'class="error"' in response.text
-    assert 'role="alert"' in response.text
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', response.text) == [
+        "/static/app.css"
+    ]
+    assert 'class="error"' not in response.text
+    assert '<p class="c-alert c-alert--danger" role="alert">' in response.text
 
 
 class NavParser(HTMLParser):
@@ -426,7 +446,7 @@ def test_records_htmx_partial_table_is_inside_overflow_auto(new_jira_client, ses
     assert_tables_are_wrapped(response.text)
 
 
-def test_stats_member_partial_table_is_inside_overflow_auto(new_jira_client, session):
+def test_stats_member_page_requested_with_htmx_wraps_its_tables(new_jira_client, session):
     person_id = seed_catalog_and_record(session)
 
     response = new_jira_client().get(
@@ -606,18 +626,6 @@ def test_compiled_menu_row_margin_and_gap_beat_the_list_rule():
     assert rule_bodies(css, ".c-app-menu") == []
 
 
-def test_menu_row_gap_is_the_same_in_pico_and_tailwind():
-    pico = one_rule(COMMENT_PATTERN.sub("", COMPONENTS_CSS.read_text()), MENU_ROW)
-    tailwind = one_rule(compiled_css(), MENU_ROW)
-
-    pico_gap = ROW_GAP.search(pico)
-    tailwind_gap = ROW_GAP.search(tailwind)
-
-    assert pico_gap
-    assert tailwind_gap
-    assert float(pico_gap[1]) == float(tailwind_gap[1])
-
-
 def test_compiled_tools_list_sits_at_the_end_of_the_first_row():
     assert "justify-self:end" in one_rule(compiled_css(), ".c-app-tools")
 
@@ -675,14 +683,6 @@ def test_compiled_current_menu_link_uses_primary_soft_tokens_and_no_bar():
     assert "var(--c-primary-soft)" in body
     assert "var(--c-primary-soft-foreground)" in body
     assert "box-shadow" not in body
-
-
-def test_pico_theme_toggle_keeps_the_secondary_outline_colours_and_focus_ring():
-    css = COMPONENTS_CSS.read_text(encoding="utf-8")
-
-    assert "border-color: var(--pico-secondary);" in one_rule(css, ".c-theme-toggle")
-    assert "border-color: var(--pico-secondary-hover);" in one_rule(css, ".c-theme-toggle:hover")
-    assert "var(--pico-secondary-focus)" in one_rule(css, ".c-theme-toggle:focus")
 
 
 def test_compiled_headings_shrink_from_h1_to_h3():

@@ -1,6 +1,6 @@
 import hashlib
 import re
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -12,6 +12,7 @@ from radar_equipo.domain.periods import (
 )
 from radar_equipo.jira import jql
 from radar_equipo.jira.jql import JiraFilter
+from radar_equipo.messages import PERIOD_OUT_OF_RANGE_MESSAGE
 
 JAN_1 = date(2026, 1, 1)
 JAN_31 = date(2026, 1, 31)
@@ -337,3 +338,96 @@ def test_cache_keys_of_the_screen_filters_are_distinct_and_fixed_for_calendar_te
 def test_filter_label_of_the_calendar_filters_is_in_spanish():
     assert jql.filter_label(JiraFilter.CURRENT_MONTH, None, None) == "Mes en curso"
     assert jql.filter_label(JiraFilter.CURRENT_YEAR, None, None) == "Año en curso"
+
+
+OPS_BASE = "project = OPS"
+RESOLVED_FROM = date(2026, 11, 9)
+RESOLVED_TO = date(2026, 11, 13)
+RESOLVED_JQL = (
+    '(project = LLT) AND resolutiondate >= "2026-11-08" AND resolutiondate < "2026-11-15" '
+    "ORDER BY priority DESC, resolutiondate DESC"
+)
+
+
+def test_resolved_jql_widens_the_window_one_day_per_side():
+    result = jql.build_resolved_jql("project = LLT", RESOLVED_FROM, RESOLVED_TO)
+
+    assert result == RESOLVED_JQL
+
+
+def test_resolved_jql_of_a_single_day():
+    day = date(2026, 11, 10)
+
+    result = jql.build_resolved_jql("project = LLT", day, day)
+
+    assert '>= "2026-11-09"' in result
+    assert '< "2026-11-12"' in result
+
+
+def test_resolved_jql_wraps_an_or_base_in_parentheses():
+    result = jql.build_resolved_jql(BASE_JQL, RESOLVED_FROM, RESOLVED_TO)
+
+    assert result.startswith(f"({BASE_JQL}) AND resolutiondate >= ")
+
+
+def test_resolved_jql_rejects_a_reversed_period():
+    with pytest.raises(PeriodOrderError):
+        jql.build_resolved_jql(OPS_BASE, RESOLVED_TO, RESOLVED_FROM)
+
+
+def test_resolved_jql_rejects_more_than_max_days_after_widening():
+    date_to = JAN_1 + timedelta(days=MAX_DAYS - 1)
+
+    with pytest.raises(PeriodTooLongError):
+        jql.build_resolved_jql(OPS_BASE, JAN_1, date_to)
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to"),
+    [
+        (RESOLVED_FROM, date(9999, 12, 30)),
+        (RESOLVED_FROM, date(9999, 12, 31)),
+        (date(1, 1, 1), RESOLVED_TO),
+    ],
+    ids=["end-9999-12-30", "end-9999-12-31", "start-0001-01-01"],
+)
+def test_resolved_jql_rejects_a_widening_that_overflows_the_calendar(
+    date_from: date, date_to: date
+):
+    with pytest.raises(InvalidPeriodError):
+        jql.build_resolved_jql(OPS_BASE, date_from, date_to)
+
+
+def test_resolved_window_margin_is_one_day():
+    assert jql.RESOLVED_WINDOW_MARGIN == timedelta(days=1)
+
+
+def test_open_jql_matches_the_open_filter_of_incidents():
+    expected = jql.build_final_jql(OPS_BASE, clause(JiraFilter.OPEN), "created")
+
+    result = jql.build_open_jql(OPS_BASE, "created")
+
+    assert result == expected
+    assert jql.cache_key(result) == jql.cache_key(expected)
+
+
+def test_open_jql_wraps_an_or_base_in_parentheses_and_orders_by_the_field():
+    result = jql.build_open_jql(BASE_JQL, "updated")
+
+    assert result == f"({BASE_JQL}) AND statusCategory != Done ORDER BY priority DESC, updated DESC"
+
+
+@pytest.mark.parametrize("field", ["duedate", "", "CREATED"])
+def test_open_jql_rejects_a_date_field_outside_the_closed_list(field: str):
+    with pytest.raises(jql.InvalidDateFieldError):
+        jql.build_open_jql(OPS_BASE, field)
+
+
+@pytest.mark.parametrize(
+    "day",
+    [date(1, 1, 1), date(9999, 12, 31)],
+    ids=["first-supported-day", "last-supported-day"],
+)
+def test_resolved_jql_of_a_single_edge_day_overflows_only_when_widening(day: date):
+    with pytest.raises(InvalidPeriodError, match=re.escape(PERIOD_OUT_OF_RANGE_MESSAGE)):
+        jql.build_resolved_jql(OPS_BASE, day, day)

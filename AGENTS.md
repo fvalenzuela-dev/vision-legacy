@@ -20,13 +20,14 @@ src/radar_equipo/
   messages.py       # backend message constants (R-06, R-07)
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
-  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
-  web/     routes_*.py · csv_export.py · static/htmx.min.js · pico.min.css · components.css
-           templates/ (incl. `layout.html`, el layout de Tailwind sobre `base.html`;
+  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira)
+  web/     routes_*.py · csv_export.py · static/htmx.min.js · app.css
+           templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
            `components/tables.html`, macro de tabla)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
+           stats_jira_view.py (resumen de Jira y Warroom de Estadísticas, ya formateados para la plantilla)
            names.py (nombres cortos de personas) · ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
   web/styles/app.css          # Tailwind source (stamped build input)
   web/static/app.css          # compiled, minified, stamped CSS (committed)
@@ -50,7 +51,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `.gitattributes` marca `static/app.css` como `-diff linguist-generated`: se revisa la fuente, no el
   minificado.
 - Los colores de Tailwind son tokens semánticos y viven solo en el bloque "Palette" al final de
-  `styles/app.css`, con los selectores de Pico (`:root:not([data-theme=dark]), [data-theme=light]`,
+  `styles/app.css`, con los selectores de tema (`:root:not([data-theme=dark]), [data-theme=light]`,
   la media query `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`);
   cada bloque declara `color-scheme`. Por cada tipo (`primary`, `secondary`, `success`, `danger`,
   `warning`, `info`) hay `--c-<tipo>`, `-foreground`, `-soft` y `-soft-foreground`; además
@@ -62,47 +63,15 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   ese bloque no hay colores fijos. `tests/web/test_tokens_css.py` vigila que cada token exista en los
   cuatro contextos, los valores aprobados de todos los tokens, el contraste AA (4.5:1) de texto sobre fondo,
   sobre la franja y el hover de la tabla y de cada `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
-- Convivencia Pico/Tailwind: una página no puede cargar los dos (el preflight de Tailwind borra los
-  estilos de Pico y Pico, sin capa, les gana a las utilidades). `base.html` pone sus enlaces en
-  `{% block styles %}` (por defecto `pico.min.css` y `components.css`) y `layout.html` extiende
-  `base.html` y solo cambia ese bloque por `app.css`. Migrar una página es cambiar su
-  `{% extends "base.html" %}` por `{% extends "layout.html" %}`; hasta entonces ninguna lo hace. Lo
-  común (menú, `main`, botón de tema) usa solo clases `c-*` y `container c-container`
-  (`c-container` solo lo define `app.css`; con Pico basta `container`); al final
-  `layout.html` pasa a ser el esqueleto completo y `base.html` se borra.
+- `layout.html` es el único esqueleto de las páginas (menú, `main`, botón de tema) y enlaza solo
+  `app.css`. Usa clases `c-*` y `container c-container`. `static/` solo contiene `htmx.min.js` y
+  `app.css`.
 - Densidad en Tailwind: la capa `base` de `styles/app.css` fija `html { font-size: 93.75% }`
   (porcentaje, nunca px, para respetar la letra del usuario) y todo el espaciado en `rem` queda
   compacto; los títulos cumplen `h1 > h2 > h3`, los enlaces usan `primary` y el foco visible usa
   `--c-focus`. El CSS de las clases de layout (`c-container`, `c-app-header`, `c-theme-toggle`) está
   en `@layer components` y solo usa tokens (`var(--c-*)`; con `@theme inline` las variables
   `--color-*` no existen en tiempo de ejecución, así que el CSS propio lee `--c-*`).
-- `web/static/pico.min.css` es Pico CSS 2.1.1 (MIT), copia exacta de `css/pico.min.css` del paquete
-  npm `@picocss/pico@2.1.1`, comprobada contra su `dist.integrity`. No se edita ni se reemplaza por
-  un CDN.
-- Para actualizarlo: cambiar el archivo, la versión en `README.md` y la prueba de versión en
-  `tests/web/test_layout_web.py`.
-- Los estilos propios viven en `web/static/components.css` (sin `<style>` en `base.html`), se enlazan
-  después de Pico, sus clases nuevas llevan el prefijo `c-` y solo usan variables (el tema
-  claro/oscuro sigue al sistema).
-- La paleta "Grafito y ámbar" vive en el bloque "Palette" al final de `components.css`, con los
-  selectores de tema de Pico (`:root:not([data-theme=dark]), [data-theme=light]`, la media query
-  `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`). Es el único
-  lugar con colores fijos: hex de 6 u 8 dígitos y solo en variables `--pico-*` o `--c-*`. La sombra
-  de las tarjetas (`--pico-card-box-shadow`) es corta y graduada, con capas de hex de 8 dígitos. Ninguna
-  regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
-  cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`. La Palette incluye
-  `--c-primary-soft` y `--c-primary-soft-foreground` (los valores de Tailwind) para la píldora activa del menú.
-- `components.css` solo lo carga Estadísticas (la única página en Pico) y ya no define nada de
-  Incidencias: ni `c-ticket-*`, `c-comment-*`, `c-origin-list`, `c-links`, `c-badge` y `c-tabs*`, ni
-  `--c-table-background` en su Palette. Conserva `--c-selected-background` (chips y segmented) y todo lo que
-  dibuja Estadísticas; `tests/web/test_palette_css.py` vigila que cada clase `c-*` de `/stats` (con datos,
-  con Jira caído y el parcial de un miembro) siga definida ahí, salvo `c-container` e `c-icon`, que no
-  tienen reglas en Pico. Lo que quedó sin uso por migraciones anteriores (chips, segmented,
-  `c-row-actions`, `.notice`…) sale al borrar Pico.
-- `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
-  la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
-  escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
-  la preferencia de letra del usuario; los títulos cumplen `h1 > h2 > h3`.
 - Las macros de formulario están en `web/templates/components/forms.html` y se importan con
   `{% import "components/forms.html" as forms %}`. No leen el contexto (los textos entran por
   parámetro, desde `ui_messages.py`), los atributos extra pasan por `attrs` con `|xmlattr` y está
@@ -155,8 +124,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
   `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
   pruebas viven en `tests/web/test_app_css.py`.
-- Toda tabla de datos de las pantallas migradas (Configuración, Registros e Incidencias;
-  Estadísticas migra después) se dibuja con la macro `table(headers, caption, attrs)` de
+- Toda tabla de datos de las pantallas migradas (Configuración, Registros, Incidencias y
+  Estadísticas) se dibuja con la macro `table(headers, caption, attrs)` de
   `web/templates/components/tables.html`, que se importa con `{% import "components/tables.html" as
   tables %}` y se usa como `{% call tables.table(headers) %}…filas…{% endcall %}`: dibuja
   `div.c-table-wrap > table.c-table` con `thead` (solo si hay `headers`) y deja en el `tbody` lo que
@@ -166,7 +135,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`text-align: center`) en el `th` y en sus `td`. Un `class` en el `attrs` de la tabla se une tras
   `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no
   escribe `<table>` a mano. Configuración (grilla de personas), Registros (`records_list.html`,
-  `records_table.html`, sobre `layout.html`) e Incidencias ya la usan; Estadísticas migra después; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
+  `records_table.html`, sobre `layout.html`) e Incidencias ya la usan, igual que Estadísticas; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
   c-btn--danger-soft c-btn--sm` (conserva su `confirm`), Editar es un enlace `c-btn c-btn--info-soft c-btn--sm` y Exportar CSV
   un enlace `c-btn c-btn--success-soft c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
   `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
@@ -180,7 +149,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   fechas. `RecordFilters.query_string` escribe `period` y omite `all`, así que sin filtro la URL y el
   enlace del CSV quedan sin parámetros. El CSV se nombra con las fechas reales del período
   (`registros_inicio_fin.csv` con `all`). `date_from` y `date_to` en la URL de `/records` y del CSV
-  se ignoran (`200`, como período `all`); `optional_date` queda para Estadísticas.
+  se ignoran (`200`, como período `all`).
 - Incidencias también tiene sus reglas en `styles/app.css` (`@layer components`, bloque "Incidents" antes de la
   Palette; solo `var(--c-*)` y `rem`, sin media queries; si hiciera falta un corte, `theme(--breakpoint-sm)`):
   `c-ticket-summary` (`min-width: 24rem`, el resumen no se comprime y la tabla se desplaza en `c-table-wrap`),
@@ -188,6 +157,28 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-ticket-group` (`1.5rem` entre grupos consecutivos). Ninguna fija `padding`, `border-bottom`, `vertical-align` ni fondo, que son de
   `.c-table th/td`; si hiciera falta, el selector debe ser `.c-table .c-…` para ganarles en especificidad.
   `tests/web/test_app_css.py` lo vigila.
+- Estadísticas tiene su bloque "Stats" en `styles/app.css` (`@layer components`, antes de la Palette; solo
+  `var(--c-*)` y `rem`, sin media queries; lo usa `stats.html`): `c-stat__label` (`muted`, `.8rem`,
+  `600`, mayúsculas, `letter-spacing` en `em`), `c-stat__value` (`block`, `1.75rem`, `700`, color `text`),
+  `c-stat__note` (`muted`, `.875rem`), `c-stats-results` (columna `flex` con `gap` de `1.5rem`) y
+  `c-stats-toolbar` (`flex` alineado al final). `c-stat` es solo una marca sobre `c-card`: no redefine `padding`,
+  `border` ni `background`. `tests/web/test_app_css.py` lo vigila.
+- Resumen de Jira en `stats.html` (dentro de `#stats-results`, bajo la grilla de registros, con piezas existentes y sin CSS
+  nuevo): `section[aria-labelledby=stats-jira-summary-heading]` con un `h2`, las alertas (`forms.alert`: error →
+  `danger`; avisos de dato viejo o truncado → `warning`, sin repetidos) y una `c-card-grid` de 4 `c-stat` (Tickets resueltos,
+  Historias finalizadas, Tickets desestimados y Tickets pendientes con la nota "N en deploy · … · N otros" y "foto del
+  momento"); una tarjeta sin datos muestra "—", y sin `JIRA_JQL_HISTORY` la de historias muestra
+  `STORIES_NOT_CONFIGURED_TEXT` sin cifra. Sin Jira, el bloque es solo `JIRA_NOT_CONFIGURED_TEXT`. Siguen "Tickets resueltos por día"
+  (`stats-resolved-day-heading`; por semana ISO solo con `current_year`) y "…por persona", la tarjeta Warroom
+  (`stats-warroom-heading`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más") y la
+  tarjetas de historias (`stats-stories-finished-heading`: clave con enlace `browse_url`, resumen, épica o `EMPTY_CELL_TEXT`,
+  asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N otros" y el desglose por
+  asignado con la fila Total como `th scope="row"`, "Otros" siempre visible; cada una, con `tables.table`, muestra
+  `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`, una `forms.alert("danger")` si su sección falla y "Sin datos" si
+  no hay filas) y, después de ellas, la línea `#stats-source` con las fechas y los desestimados como enlaces `browse_url` (`target="_blank"`, `rel="noopener noreferrer"`).
+  Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
+  `show_stats` pasa `jira_summary` y `warroom`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con el filtro
+  `open` e `JIRA_JQL_HISTORY` (la de abiertos se comparte con Incidencias), 5 con otro filtro y 2 o 3 sin historias.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
@@ -195,55 +186,45 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada. Aspecto: el `legend` es
   un rótulo chico, atenuado y en mayúsculas en su propia fila; cada pestaña lleva una línea inferior
   (`--c-border`) que un `::after` del `fieldset` completa a todo el ancho, y el panel deja espacio
-  arriba para que la tabla no quede pegada. Sus reglas `c-tabs*` viven solo en `styles/app.css`
-  (`components.css` ya no las define: ninguna página de Pico dibuja pestañas).
-- `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
+  arriba para que la tabla no quede pegada. Sus reglas `c-tabs*` viven en `styles/app.css`.
+- `layout.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
-  ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border`
-  del bloque "Palette" de `components.css`, en los cuatro contextos de tema.
+  ancho, línea inferior); `app.css` usa `--c-surface-alt` y `--c-border`.
 - El `nav` de la franja tiene tres `ul` con clase, en el orden del foco (marca, enlaces, tema):
   `c-app-brand` (logo y título), `c-app-menu` (enlaces) y `c-app-tools` (botón de tema). Desde `sm`
-  (36rem; 576px en Pico) es una sola fila, grilla `auto 1fr auto`: marca, enlaces con una línea
+  (36rem) es una sola fila, grilla `auto 1fr auto`: marca, enlaces con una línea
   vertical (`border-left: 1px solid` y `padding-left: 1rem`) y tema a la derecha. En móvil es una
   grilla `1fr auto`: marca y tema en la fila 1 y `c-app-menu` en la fila 2, a todo el ancho
-  (`grid-column: 1 / -1`), con `border-top: 1px solid` (`--c-border` en `app.css`,
-  `--c-header-border` en `components.css`) y sin línea vertical. Las posiciones salen de
+  (`grid-column: 1 / -1`), con `border-top: 1px solid` (`--c-border`) y sin línea vertical. Las posiciones salen de
   `grid-row`/`grid-column` explícitos en `.c-app-header .c-app-brand|menu|tools`, así que en móvil
   el tema se ve antes que los enlaces aunque el foco pase por ellos primero. Los enlaces son `inline-flex` con `white-space: nowrap`
   y la fila usa `flex-wrap: wrap`: en móvil se envuelven, sin desplazamiento de la página. No hay
-  `nth-of-type`; la única media query de la franja es la de `sm`; en Pico los `ul` del `nav` llevan
-  `margin: 0` y los `li` `padding: 0`, y el enlace `margin: 0`, para anular lo que Pico les pone;
+  `nth-of-type`; la única media query de la franja es la de `sm`;
   la regla de la fila es `.c-app-header .c-app-menu` (mayor especificidad que el reinicio de los
   `ul`) para que su `margin-top` y su `gap` (`.5rem`, igual en `app.css`) se apliquen. Los
   enlaces son píldoras (`border-radius: 9999px`) con texto neutro y sin subrayado; en `:hover`
-  muestran un fondo `--c-surface` (`app.css`) o `--c-menu-hover-background` (Pico), y el activo
+  muestran un fondo `--c-surface`, y el activo
   (`aria-current="page"`) usa `--c-primary-soft` / `--c-primary-soft-foreground`, `font-weight: 600`
-  y ninguna barra inferior; su regla va después de `:hover` para conservar el fondo. En Pico el
-  enlace redefine `--pico-color` y `--pico-background-color` (primario y transparente), así que el
-  `ul.c-app-menu` declara `--c-menu-color: var(--pico-color)` y
-  `--c-menu-hover-background: var(--pico-background-color)` y los enlaces los leen de ahí. El foco
-  es el global `:focus-visible` (`--c-focus`) en `app.css`, sin regla propia; en Pico, `box-shadow`
-  con `--pico-primary-focus`. El logo del título (`<strong class="c-app-title">`) es `inline-flex`
-  con `gap`, y su SVG mide `1.25em` y usa `--c-primary` (`app.css`) o `--pico-primary` (Pico).
-  `app.css` (layout de Tailwind) usa `--c-surface-alt` y `--c-border` en la franja. `nav` y `main` llevan
+  y ninguna barra inferior; su regla va después de `:hover` para conservar el fondo. El foco
+  es el global `:focus-visible` (`--c-focus`) en `app.css`, sin regla propia. El logo del título (`<strong class="c-app-title">`) es `inline-flex`
+  con `gap`, y su SVG mide `1.25em` y usa `--c-primary`. `nav` y `main` llevan
   `container c-container`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. Cada `NavItem` lleva `icon` (obligatorio: un nombre del
   conjunto de `icons.html`, como constante de módulo) y el logo sale de `APP_ICON`, que `install`
-  publica como global `app_icon`. `base.html` importa `icons`: cada enlace dibuja su ícono antes del
-  texto y el título lleva el logo (`app_icon`); `base.html` está en `COLOR_CHECKED_TEMPLATES`. El
+  publica como global `app_icon`. `layout.html` importa `icons`: cada enlace dibuja su ícono antes del
+  texto y el título lleva el logo (`app_icon`); `layout.html` está en `COLOR_CHECKED_TEMPLATES`. El
   enlace activo (`aria-current="page"`) es el de mayor prefijo de ruta por segmento completo.
 - El tema claro/oscuro sale de `theme_toggle(request)` (`web/routes_theme.py`), que `create_app`
-  registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `base.html`
-  elige el ícono) en los dos entornos Jinja; `base.html` lo llama y ningún
+  registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `layout.html`
+  elige el ícono) en los dos entornos Jinja; `layout.html` lo llama y ningún
   `routes_*` pasa el tema a mano. `data-theme` de `<html>` solo toma valores de `ThemeChoice` y se
   omite en `system` (el sistema decide). El botón del menú es un `<form method="post"
   action="/theme">` sin `hx-*` ni JavaScript; el ícono (SVG inline sin colores fijos) y su
   `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El botón lleva solo
-  `c-theme-toggle` (sin `secondary` ni `outline`: en Tailwind `outline` es una utilidad); con Pico,
-  `components.css` le da fondo transparente y borde con variables de Pico, y en `app.css` usa
+  `c-theme-toggle` (sin `secondary` ni `outline`: en Tailwind `outline` es una utilidad); `app.css` usa
   `--c-border`, `--c-muted` y `--c-selected`. El campo oculto `next` repite la
   URL de la página al renderizarla solo si responde a un `GET` (en otro método vale `/`), así que
   las pruebas que miran el texto de toda la página usan
@@ -260,10 +241,26 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
   `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
   `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
-  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`)
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `stats.html` y `stats_member.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
-  clases de Pico, `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
-  filtros (Registros e Incidencias) es el texto compartido `ui_messages.FILTERS_HEADING`.
+  clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
+  filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
+- `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
+  (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período y Persona, sin selector de Jira, y Filtrar
+  como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
+  `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), un
+  `c-card-grid` de cuatro `article.c-card.c-stat` (`c-stat__label`, `c-stat__value`, `c-stat__note`; sin cifra de Jira
+  la nota trae el motivo) y una `section.c-card` por tabla (`stats-<sección>-heading`), con `c-card-header` (`h2` y
+  Exportar CSV `c-btn--success-soft`) salvo Tickets de Jira, que no tiene CSV. Las cinco tablas usan `tables.table`;
+  `stats_member.html` (la tabla de miembros, un `include` dentro de la tarjeta de miembros) pone `text-muted` en la fila de un inactivo y
+  las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`.
+  El filtro usa HTMX como Incidencias: el formulario lleva `hx-get`, `hx-trigger="change"`,
+  `hx-select="#stats-results"`, `hx-target="#stats-results"`, `hx-swap="outerHTML"` y `hx-push-url="true"`, y queda fuera
+  de `#stats-results`; el `select` de persona (`id="stats-person-filter"`, siempre presente, sin `hx-*`) se actualiza
+  con `hx-select-oob="#stats-person-filter"` y lista las personas del período elegido. `/stats` no tiene parcial
+  (ni `#member-detail`): responde siempre la página completa, y cambiar de persona sale de la caché de Jira dentro del TTL.
+  Un `person_id` entero que no está en el período deja la pantalla en "Todos" (`200`); uno que no es entero o un período
+  no ofrecido responden `400`, también con HTMX (htmx no intercambia ese `400`).
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
   título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`
@@ -311,16 +308,21 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label`, que acorta
   los nombres de persona con `short_person_name` (`web/names.py`; 3 o más palabras: la primera y la penúltima), y la
   plantilla no cuenta ni suma tickets. El filtro de Incidencias ofrece solo `INCIDENT_FILTERS`
-  (`open`, `current_month`, `current_year`; sin fechas). Ambas pantallas validan con
-  `parse_offered_filter`: Incidencias responde `400` ante `week`, `month`, `year` y `range`, que
-  siguen en `JiraFilter` para Estadísticas, y Estadísticas, que ofrece `STATS_FILTERS`, ante
-  `current_month` y `current_year`.
+  (`open`, `current_month`, `current_year`; sin fechas). Solo Incidencias valida con
+  `parse_offered_filter` y responde `400` ante `week`, `month`, `year` y `range`. Estadísticas ya no
+  ofrece filtros de Jira (sin `STATS_FILTERS`): `routes_stats.STATS_JIRA_FILTER` es `JiraFilter.RANGE`
+  con los extremos del período, y `jira_filter` en la URL se ignora (`200`). `week`, `month` y `year`
+  quedan en `JiraFilter` sin pantalla.
 
 ## Configuración
 
 - `Settings` vive en `src/radar_equipo/config.py` (`load_settings()` lee el archivo de entorno y
   avisa si sus permisos son más abiertos que `600`). Variables en `.env.example`; ver `README.md`.
 - Las credenciales (`JIRA_API_TOKEN` es `SecretStr`) nunca se registran en logs ni se muestran.
+- `JIRA_JQL_HISTORY` (opcional, JQL base de las historias) no forma parte del grupo de cuatro variables
+  obligatorias y se valida igual que `JIRA_JQL` (ni en blanco ni con `ORDER BY`) con un solo
+  validador que nombra la variable en el error; definida sin Jira configurado no es un error, pero
+  no se usa.
 - `JIRA_PROJECT` (opcional) se valida con `PROJECT_KEY_PATTERN`, solo lo usa Sincronizar y solo
   entra en una JQL por `build_project_assignees_jql` (regla en "Jira"); sin él,
   `POST /settings/jira/sync` avisa y no llama a Jira.
@@ -381,15 +383,53 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
   `_Payload.viewer_account_id` (un autor sin cuenta cuenta como otra persona; sin comentario, con
   la lista incompleta o sin `viewer_account_id` es falso). El dominio lo calcula y nunca se guarda
-  estado de lectura. `PAYLOAD_VERSION` vale 5 (la 5 agregó `LinkedIssue.link_type` y `side`; la 4
+  estado de lectura. `PAYLOAD_VERSION` vale 6 (la 6 agregó `status_category`, `epic_key` y `epic_summary` a `JiraIssue`; un snapshot v5 se pide de nuevo dentro del TTL y, servido como dato viejo, los trae vacíos; la 5 agregó `LinkedIssue.link_type` y `side`; la 4
   agregó `LastComment.text`, que se quitó después sin subir la versión: un snapshot v5 con `text`
   se lee igual y el campo se ignora; uno anterior a la 5 se pide de nuevo dentro del TTL y, servido
   como dato viejo, no trae orígenes).
+- `IncidentService.get_summary_issues(date_from, date_to)` devuelve `SummaryIssues` con cuatro
+  `SummarySection` (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`): los
+  tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`, con `build_resolved_jql` y
+  `build_open_jql`. Cada sección pasa por `_cached_payload` (el mismo ciclo, TTL y `fetch` con
+  `/myself` que `get_incidents`), así que `tickets_open` comparte snapshot con el filtro `open` de
+  Incidencias (misma JQL) y `comment_unseen` sigue valiendo. Cada
+  sección trae su `status` (`ok`, `not_configured` o `error`), `reason` (`SummaryReason`: `no_jira`
+  o `no_history_jql`), `issues` (`JiraIssue`), `fetched_at`, `stale`, `truncated`, `warnings`
+  (aviso de dato viejo primero) y su error: si una falla, las demás se muestran igual. Sin
+  `JIRA_JQL_HISTORY` las historias no consultan Jira; sin Jira no se busca nada. Una carga en frío
+  hace hasta 4 búsquedas (3 si el filtro `open` está en caché) y con la caché caliente, ninguna.
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante. `RecordPeriod` (`StrEnum`: `current_week`,
   `current_month`, `current_year`, `all`) y `period_bounds(period, today)` dan los extremos de un
   período de calendario (`None` para `all`, extremos incluidos); no leen el reloj: reciben el día de
-  Santiago.
+  Santiago. Registros y Estadísticas los usan: Estadísticas ofrece `STATS_PERIODS` (`current_week`,
+  `current_month`, `current_year`, sin `all`), por defecto `current_month`, y la ruta calcula las
+  fechas con el día de Santiago (`PeriodSummary` y `compute_stats` siguen recibiendo fechas). Un valor
+  no ofrecido responde `400` en `/stats`, `/stats/export.csv` y `/stats/summary.json`; `from` y `to`
+  se ignoran. Estadísticas siempre consulta Jira con `range` y los extremos del período elegido: la tarjeta y la tabla
+  de tickets, `/stats/summary.json` (`meta.jira_filter` vale `range`; el enlace "Exportar resumen" lleva solo
+  `period`) y la página del mismo período comparten la búsqueda de rango en la caché.
+- `build_team_summary(issues, date_from, date_to, today, people)` (`jira/team_summary.py`, funciones puras)
+  clasifica las cuatro secciones de `SummaryIssues` y devuelve `TeamSummary`. Ticket o historia lo decide
+  la sección (la JQL de origen), nunca el tipo del issue. Los nombres de estado salen de listas cerradas
+  de constantes de módulo, comparadas tras `strip()` y `casefold()` y revisables cuando se conozcan los
+  nombres reales: `DISMISSED_STATUS_NAMES` (`desestimado`, `rechazado`), `DEPLOY_STATUS_NAMES`,
+  `BLOCKED_STATUS_NAMES`, `DEV_STATUS_NAMES` y `QA_STATUS_NAMES`.
+  - Desestimado: ticket resuelto en el período con un estado desestimado; se lista en `dismissed` y no
+    cuenta como resuelto (ni por día ni por persona). Una historia con ese estado no es finalizada.
+  - Resuelto o finalizada: no desestimado y con `resolutiondate` dentro del período en hora de Santiago
+    (sin fecha utilizable o sin zona, se ignora).
+  - Pendientes (`tickets_open`): primero por nombre (deploy y luego bloqueado); si no, por categoría
+    (`indeterminate` en curso, `new` por hacer); lo demás es `other`, que siempre existe aunque valga 0.
+  - Historias en curso (`stories_open`): solo categoría `indeterminate`, repartidas por nombre en
+    desarrollo, QA y `other`; el desglose por asignado trae además las finalizadas del período y una
+    fila Total. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre), si no el de Jira,
+    si no "Sin asignar"; orden por cantidad descendente y luego nombre.
+  - Resueltos por día: un período de hasta 7 días muestra lunes a viernes completos; hasta 31 días, los
+    días hábiles hasta hoy; más largo, una fila por semana ISO (su lunes) hasta la de hoy. En todos se
+    suman los fines de semana (o días futuros) que tengan resueltos, así el total es la suma de las filas.
+  - Una sección que falla o no se consultó deja sus cifras en `None` y sus listas vacías (`SectionState`
+    con `reason` o `error_message`); una truncada marca `incomplete`. Las demás partes no se afectan.
 
 ## Jira
 
@@ -402,6 +442,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   nada. Al cambiar esa parte, mantener esa regla; la JQL base va siempre entre paréntesis y el
   `ORDER BY` lo agrega la app. La ventana de Sincronizar es `PROJECT_PEOPLE_WINDOW_DAYS`
   (su valor vive en `jira/jql.py`).
+- Las bases de JQL son `JIRA_JQL` y `JIRA_JQL_HISTORY`, siempre entre paréntesis. `build_resolved_jql`
+  y `build_open_jql` (`jira/jql.py`) solo componen `build_filter_clause` y `build_final_jql`: la de
+  resueltos ensancha la ventana `RESOLVED_WINDOW_MARGIN` (un día) por lado y ordena por
+  `resolutiondate`; la de abiertos con `JIRA_JQL` es idéntica a la del filtro `open` de Incidencias
+  (misma clave de caché). `JIRA_PROJECT` sigue solo en `build_project_assignees_jql`.
 - `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
   `current_account_id` (lectura: `GET /rest/api/3/myself`) y `list_project_assignees` (lectura,
   `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación). No
@@ -419,6 +464,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (misma autenticación, reintentos y errores que la búsqueda); se memoriza por instancia y un
   fallo no se memoriza. `IncidentService` lo llama justo antes de `search_issues`, solo al pedir
   datos frescos y dentro del mismo `try`, así que un fallo se trata como un fallo de la búsqueda.
+- La búsqueda también pide `parent`: de él solo se guarda la épica (`epic_key` y `epic_summary`), y
+  únicamente si el tipo del padre tiene `hierarchyLevel == EPIC_HIERARCHY_LEVEL` (1, entero); el
+  tipo de issue no se guarda. La clave de la categoría del estado (`new`, `indeterminate` o `done`)
+  se guarda como `status_category` junto al nombre del estado (vacía si falta). Los tres campos
+  tienen valor por defecto y cualquier ausencia o forma inesperada no es un error.
 - La búsqueda también pide `comment`, pero solo se conservan autor y fecha del último comentario
   que no sea de una cuenta `app` (`LastComment`): el `body` no se lee ni se guarda (no se pide
   `renderedFields`) y los demás comentarios tampoco. Si la lista

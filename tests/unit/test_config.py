@@ -66,6 +66,53 @@ def test_rejects_blank_jql(jql: str):
         build(JIRA_JQL=jql)
 
 
+HISTORY_JQL = "project = LLT AND issuetype = Story"
+
+
+def test_history_jql_is_read_from_the_environment():
+    settings = build(JIRA_JQL_HISTORY=HISTORY_JQL)
+
+    assert settings.jira_jql_history == HISTORY_JQL
+
+
+def test_history_jql_defaults_to_none_and_does_not_change_jira_configured():
+    settings = build()
+
+    assert settings.jira_jql_history is None
+    assert settings.jira_configured is True
+
+
+@pytest.mark.parametrize("jql", ["", "   "])
+def test_rejects_blank_history_jql(jql: str):
+    with pytest.raises(ValidationError, match="JIRA_JQL_HISTORY must not be blank"):
+        build(JIRA_JQL_HISTORY=jql)
+
+
+@pytest.mark.parametrize("jql", ["project = X ORDER BY created", "a order by b", "a Order  By b"])
+def test_rejects_history_jql_with_order_by(jql: str):
+    with pytest.raises(ValidationError, match="JIRA_JQL_HISTORY must not contain ORDER BY"):
+        build(JIRA_JQL_HISTORY=jql)
+
+
+def test_history_jql_alone_is_not_a_partial_jira_configuration():
+    settings = config.Settings(_env_file=None, JIRA_JQL_HISTORY=HISTORY_JQL)
+
+    assert settings.jira_jql_history == HISTORY_JQL
+    assert settings.jira_configured is False
+
+
+def test_jql_messages_keep_their_exact_text():
+    with pytest.raises(ValidationError, match="JIRA_JQL must not be blank"):
+        build(JIRA_JQL=" ")
+    with pytest.raises(
+        ValidationError,
+        match=re.escape(
+            "JIRA_JQL must not contain ORDER BY; the application adds its own ordering"
+        ),
+    ):
+        build(JIRA_JQL="a order by b")
+
+
 def test_rejects_partial_jira_configuration_naming_missing_variable():
     values: dict[str, Any] = {
         key: value for key, value in VALID_JIRA.items() if key != "JIRA_API_TOKEN"
