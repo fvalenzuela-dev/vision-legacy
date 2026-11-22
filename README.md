@@ -94,8 +94,8 @@ de `src/radar_equipo/web/csv_export.py`.
 Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
 **Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
 defecto, Mes actual): llega hasta el último día del mes o del año, así que la serie semanal muestra
-en 0 las semanas que faltan. `from` y `to` en la URL se ignoran. **Período**, **Persona** y
-**Filtro de Jira** se aplican al cambiarlos, sin recargar la página (sin JavaScript aparece el botón
+en 0 las semanas que faltan. `from` y `to` en la URL se ignoran. **Período** y **Persona**
+se aplican al cambiarlos, sin recargar la página (sin JavaScript aparece el botón
 Filtrar). El selector de persona muestra las personas del período elegido; si la persona elegida no
 está en él, la pantalla vuelve a "Todos".
 Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
@@ -124,11 +124,11 @@ configurado el bloque lo dice, con Jira caído muestra el error y con datos viej
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
 del catálogo con `accountId` (con 0 si no tiene), los **Sin asignar** y los de **Fuera del
-catálogo**. El selector **Filtro de Jira** (`open` por defecto; con `range`, llamado **Período seleccionado**, usa las
-fechas del período elegido) comparte la caché de Incidencias Jira. Sin Jira configurado o con Jira caído, la tabla
+catálogo**. Cuenta los tickets cuyo campo de fecha (`JIRA_CAMPO_FECHA`)
+cae en el período elegido: no hay otro filtro de Jira, y un `jira_filter` en la URL se ignora. Sin Jira configurado o con Jira caído, la tabla
 muestra el motivo y el resto de la pantalla funciona igual.
 
-**Exportar resumen (JSON)** (`/stats/summary.json?period=&jira_filter=`) descarga
+**Exportar resumen (JSON)** (`/stats/summary.json?period=`) descarga
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
 - `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes y serie
@@ -140,8 +140,8 @@ muestra el motivo y el resto de la pantalla funciona igual.
 - `meta`: período, filtro, `jira_status` (`ok`, `not_configured` o `error`),
   `snapshot_fetched_at`, `stale`, conteos y `generated_at`.
 
-El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` fuera de la lista
-responde `400`.
+El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` en la URL se ignora:
+Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 
 ## Estilos
 

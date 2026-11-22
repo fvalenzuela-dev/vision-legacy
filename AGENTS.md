@@ -242,7 +242,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
 - `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
-  (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período, Persona y Filtro de Jira y Filtrar como
+  (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período y Persona (un solo filtro de tiempo; sin selector de Jira) y Filtrar como
   `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
   `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), un
   `c-card-grid` de cuatro `article.c-card.c-stat` (`c-stat__label`, `c-stat__value`, `c-stat__note`; sin cifra de Jira
@@ -304,10 +304,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label`, que acorta
   los nombres de persona con `short_person_name` (`web/names.py`; 3 o más palabras: la primera y la penúltima), y la
   plantilla no cuenta ni suma tickets. El filtro de Incidencias ofrece solo `INCIDENT_FILTERS`
-  (`open`, `current_month`, `current_year`; sin fechas). Ambas pantallas validan con
-  `parse_offered_filter`: Incidencias responde `400` ante `week`, `month`, `year` y `range`, que
-  siguen en `JiraFilter` para Estadísticas, y Estadísticas, que ofrece `STATS_FILTERS`, ante
-  `current_month` y `current_year`.
+  (`open`, `current_month`, `current_year`; sin fechas). Solo Incidencias valida con
+  `parse_offered_filter` y responde `400` ante `week`, `month`, `year` y `range`. Estadísticas ya no
+  ofrece filtros de Jira (sin `STATS_FILTERS`): `routes_stats.STATS_JIRA_FILTER` es `JiraFilter.RANGE`
+  con los extremos del período, y `jira_filter` en la URL se ignora (`200`). `week`, `month` y `year`
+  quedan en `JiraFilter` sin pantalla.
 
 ## Configuración
 
@@ -401,7 +402,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `current_month`, `current_year`, sin `all`), por defecto `current_month`, y la ruta calcula las
   fechas con el día de Santiago (`PeriodSummary` y `compute_stats` siguen recibiendo fechas). Un valor
   no ofrecido responde `400` en `/stats`, `/stats/export.csv` y `/stats/summary.json`; `from` y `to`
-  se ignoran. El filtro de Jira `range` ("Período seleccionado") usa los extremos del período elegido.
+  se ignoran. Estadísticas siempre consulta Jira con `range` y los extremos del período elegido: la tarjeta y la tabla
+  de tickets, `/stats/summary.json` (`meta.jira_filter` vale `range`; el enlace "Exportar resumen" lleva solo
+  `period`) y la página del mismo período comparten la búsqueda de rango en la caché.
 - `build_team_summary(issues, date_from, date_to, today, people)` (`jira/team_summary.py`, funciones puras)
   clasifica las cuatro secciones de `SummaryIssues` y devuelve `TeamSummary`. Ticket o historia lo decide
   la sección (la JQL de origen), nunca el tipo del issue. Los nombres de estado salen de listas cerradas

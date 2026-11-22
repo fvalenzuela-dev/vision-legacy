@@ -9,8 +9,6 @@
 {% block content %}
 <h1>{{ ui.STATS_TITLE }}</h1>
 
-{% set jira_filter_options = [] %}
-{% for item in jira_filters %}{% set _ = jira_filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
 <div class="c-card-stack">
   <section class="c-card" aria-labelledby="stats-filters-heading">
     <h2 id="stats-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
@@ -22,7 +20,6 @@
       {% set person_options = [("", ui.ALL_OPTION)] %}
       {% if report %}{% for member in report.members %}{% set _ = person_options.append((member.person_id, member.name)) %}{% endfor %}{% endif %}
       {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=selected_person_id, control="select", options=person_options, id="stats-person-filter") }}
-      {{ forms.field(ui.JIRA_FILTER_LABEL, "jira_filter", value=jira_filter, control="select", options=jira_filter_options) }}
       <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
       {% endcall %}
     </form>

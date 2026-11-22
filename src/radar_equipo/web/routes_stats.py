@@ -20,15 +20,10 @@ from radar_equipo.jira.incidents import (
     IncidentsView,
     ticket_total,
 )
-from radar_equipo.jira.jql import LABELS, JiraFilter
+from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
 from radar_equipo.web import csv_export, stats_jira_view, ui_messages
 from radar_equipo.web.deps import get_clock, get_incident_service, get_session, get_settings
-from radar_equipo.web.routes_incidents import (
-    DEFAULT_FILTER,
-    JiraRequestError,
-    parse_offered_filter,
-)
 from radar_equipo.web.routes_records import optional_int
 from radar_equipo.web.routes_settings import templates
 
@@ -54,18 +49,7 @@ DEFAULT_PERIOD = periods.RecordPeriod.CURRENT_MONTH
 PERIOD_OPTIONS = [
     (chosen.value, ui_messages.RECORD_PERIOD_LABELS[chosen]) for chosen in STATS_PERIODS
 ]
-STATS_FILTERS = (
-    JiraFilter.OPEN,
-    JiraFilter.WEEK,
-    JiraFilter.MONTH,
-    JiraFilter.YEAR,
-    JiraFilter.RANGE,
-)
-FILTER_OPTION_LABELS = {
-    jira_filter: LABELS.get(jira_filter, ui_messages.FILTER_OPTION_RANGE)
-    for jira_filter in STATS_FILTERS
-}
-JiraFilterQuery = Annotated[str, Query()]
+STATS_JIRA_FILTER = JiraFilter.RANGE
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
@@ -156,18 +140,6 @@ def _load_report(session: Session, clock: records.Clock, raw_period: str) -> sta
     return _run_for_period(raw_period, clock, partial(stats.compute_stats, session))
 
 
-def _jira_filter(raw_filter: str) -> JiraFilter:
-    """Read the Jira filter of a request.
-
-    Raises:
-        StatsRequestError: With a Spanish text if it is not one of the closed set.
-    """
-    try:
-        return parse_offered_filter(raw_filter, STATS_FILTERS)
-    except JiraRequestError as error:
-        raise StatsRequestError(str(error)) from error
-
-
 class JiraCounts(NamedTuple):
     """Ticket counts per person for the statistics screen, or the reason there are none."""
 
@@ -229,9 +201,9 @@ def _export_urls(period: str) -> dict[str, str]:
     }
 
 
-def _summary_url(period: str, jira_filter: str) -> str:
-    """Return the link that downloads the JSON summary of the period and filter on screen."""
-    return f"{SUMMARY_PATH}?{urlencode({'period': period, 'jira_filter': jira_filter})}"
+def _summary_url(period: str) -> str:
+    """Return the link that downloads the JSON summary of the period on screen."""
+    return f"{SUMMARY_PATH}?{urlencode({'period': period})}"
 
 
 def _by_kind_table(report: stats.StatsReport) -> CsvTable:
@@ -320,7 +292,6 @@ def _context(
     period: str,
     selected_person_id: int | None = None,
     error: str | None = None,
-    jira_filter: str = DEFAULT_FILTER,
     jira_counts: JiraCounts | None = None,
     jira_view: IncidentsView | None = None,
     jira_summary: stats_jira_view.JiraSummaryView | None = None,
@@ -328,9 +299,6 @@ def _context(
 ) -> dict[str, object]:
     """Build the template context of the stats page."""
     return {
-        "jira_filter": jira_filter,
-        "jira_filters": STATS_FILTERS,
-        "filter_labels": FILTER_OPTION_LABELS,
         "jira_counts": jira_counts,
         "totals": stats.period_totals(report) if report else None,
         "ticket_total": ticket_total(jira_view) if jira_view else None,
@@ -338,7 +306,7 @@ def _context(
         "ticket_label": jira_view.label if jira_view else "",
         "jira_summary": jira_summary,
         "warroom": warroom,
-        "summary_url": _summary_url(period, jira_filter) if report else "",
+        "summary_url": _summary_url(period) if report else "",
         "report": report,
         "members": members,
         "period": period,
@@ -366,28 +334,26 @@ def show_stats(
     settings: SettingsDep,
     period: RawQuery = "",
     person_id: str | None = None,
-    jira_filter: JiraFilterQuery = "",
 ) -> HTMLResponse:
     """Show the statistics of a period; HTMX requests get the full page too.
 
     The page also shows the Jira summary of the period (resolved, finished, dismissed and pending
     figures, resolved by day and person, and the source), the Warroom (emergency records) and
-    counts the tickets of the Jira snapshot per person for ``jira_filter`` (default
-    ``open``, with the period dates for ``range``). The period is one of ``STATS_PERIODS`` (blank
-    means the current month); ``from`` and ``to`` are ignored. A person who is not in the period
-    shows everyone. Invalid periods, filters or person ids that are not whole numbers give status
-    400 with a Spanish message in the page.
+    counts the tickets of the Jira snapshot per person whose date field falls in the period (the
+    ``range`` filter). The period is one of ``STATS_PERIODS`` (blank means the current month);
+    ``from``, ``to`` and ``jira_filter`` are ignored. A person who is not in the period shows
+    everyone. Invalid periods or person ids that are not whole numbers give status 400 with a
+    Spanish message in the page.
     """
     try:
         report = _load_report(session, clock, period)
         members, selected = _pick_members(report, person_id)
-        chosen_filter = _jira_filter(jira_filter)
     except StatsRequestError as error:
         context = _context(None, [], period=period, error=str(error))
         return templates.TemplateResponse(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
-    view = service.get_incidents(chosen_filter, report.date_from, report.date_to)
+    view = service.get_incidents(STATS_JIRA_FILTER, report.date_from, report.date_to)
     issues = service.get_summary_issues(report.date_from, report.date_to)
     chosen_period = periods.RecordPeriod(period.strip() or DEFAULT_PERIOD)
     team = build_team_summary(
@@ -406,7 +372,6 @@ def show_stats(
         members,
         period=chosen_period.value,
         selected_person_id=selected,
-        jira_filter=chosen_filter.value,
         jira_counts=_jira_counts(view),
         jira_view=view,
         jira_summary=stats_jira_view.build_jira_summary(
@@ -453,16 +418,17 @@ def export_summary(
     clock: ClockDep,
     service: ServiceDep,
     period: RawQuery = "",
-    jira_filter: JiraFilterQuery = "",
 ) -> Response:
-    """Download the JSON summary of a period: statistics, records and the Jira snapshot."""
+    """Download the JSON summary of a period: statistics, records and the Jira snapshot.
+
+    Jira is always asked with the ``range`` filter over the period; ``jira_filter`` is ignored.
+    """
     try:
-        chosen_filter = _jira_filter(jira_filter)
         result = _run_for_period(
             period,
             clock,
             lambda date_from, date_to: summary.build_period_summary(
-                session, date_from, date_to, chosen_filter, service, clock
+                session, date_from, date_to, STATS_JIRA_FILTER, service, clock
             ),
         )
     except StatsRequestError as error:
