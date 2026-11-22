@@ -339,6 +339,10 @@
     padding-inline: 1.5rem;
   }
 
+  .c-nowrap {
+    white-space: nowrap;
+  }
+
   .c-row-actions {
     display: flex;
     flex-wrap: nowrap;

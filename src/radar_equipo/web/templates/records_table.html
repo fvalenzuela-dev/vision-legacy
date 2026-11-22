@@ -1,19 +1,9 @@
+{% import "components/forms.html" as forms %}
+{% import "components/tables.html" as tables %}
 <p><a href="{{ export_path }}{{ '?' ~ export_query if export_query else '' }}">{{ ui.EXPORT_CSV_LINK }}</a></p>
 {% if not rows %}<p>{{ ui.NO_RECORDS_TEXT }}</p>{% else %}
-<div class="overflow-auto">
-<table>
-  <thead>
-    <tr>
-      <th>{{ ui.DATE_LABEL }}</th>
-      <th>{{ ui.KIND_LEGEND }}</th>
-      <th>{{ ui.MINUTES_HEADING }}</th>
-      <th>{{ ui.PEOPLE_LEGEND }}</th>
-      <th>{{ ui.REQUESTER_LABEL }}</th>
-      <th>{{ ui.DESCRIPTION_LABEL }}</th>
-      <th>{{ ui.ACTIONS_HEADING }}</th>
-    </tr>
-  </thead>
-  <tbody>
+{% set table_headers = [ui.DATE_LABEL, ui.KIND_LEGEND, ui.MINUTES_HEADING, ui.PEOPLE_LEGEND, ui.REQUESTER_LABEL, ui.DESCRIPTION_LABEL, ui.ACTIONS_HEADING] %}
+{% call tables.table(table_headers) %}
     {% for row in rows %}
     <tr>
       <td class="c-nowrap">{{ row.date.isoformat() }}</td>
@@ -27,15 +17,13 @@
           <a href="{{ records_path }}/{{ row.record_id }}/edit">{{ ui.EDIT_LINK }}</a>
           <form method="post" action="{{ records_path }}/{{ row.record_id }}/delete" class="c-inline-form"
                 onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
-            <button type="submit" class="secondary outline">{{ ui.DELETE_BUTTON }}</button>
+            {{ forms.button(ui.DELETE_BUTTON, variant="danger", size="sm") }}
           </form>
         </div>
       </td>
     </tr>
     {% endfor %}
-  </tbody>
-</table>
-</div>
+{% endcall %}
 {% endif %}
 <p>
   {% if previous_query is not none %}

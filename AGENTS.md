@@ -133,7 +133,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `{% call tables.table(headers) %}…filas…{% endcall %}`: dibuja `div.c-table-wrap > table.c-table` con
   `thead` (solo si hay `headers`) y deja en el `tbody` lo que dibuja el bloque. Un encabezado es un texto
   o un par `(texto, attrs)`: el par dibuja un enlace con `attrs` (por `|xmlattr`), salvo `aria-sort`, que
-  va en el `th`. Todo se escapa y no se usa `|safe`. Una tabla nueva no escribe `<table>` a mano.
+  va en el `th`. Todo se escapa y no se usa `|safe`. Una tabla nueva no escribe `<table>` a mano. Configuración (grilla de personas) y Registros
+  (`records_list.html`, `records_table.html`, sobre `layout.html`) ya la usan; en Registros, Eliminar es
+  `c-btn c-btn--danger c-btn--sm` y conserva su `confirm`.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
