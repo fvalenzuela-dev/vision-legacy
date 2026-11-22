@@ -425,6 +425,65 @@ def test_in_progress_rows_by_assignee_have_a_total_row():
     assert summary.in_progress.total_row == progress_row("Total", (2, 3, 4), total=9, finished=3)
 
 
+def unassigned_progress_issues() -> SummaryIssues:
+    ana = {"account": ANA_ACCOUNT}
+    return make_issues(
+        stories_open=section(
+            issue("ST-1", "En Desarrollo", category="indeterminate", **ana),
+            issue("ST-2", "En QA", category="indeterminate", **ana),
+            issue("ST-3", "Bloqueado", category="new", **ana),
+            issue("ST-4", "En Desarrollo", category="indeterminate"),
+            issue("ST-5", "En desarrollo", category="indeterminate"),
+            issue("ST-6", "En QA", category="indeterminate"),
+            issue("ST-7", "QA", category="indeterminate"),
+            issue("ST-8", "En QA", category="indeterminate"),
+            issue("ST-9", "Bloqueada", category="indeterminate"),
+        ),
+        stories_resolved=section(
+            issue("ST-20", resolved=MONDAY_RESOLVED, **ana),
+            issue("ST-21", resolved=TUESDAY_RESOLVED),
+            issue("ST-22", resolved=TUESDAY_RESOLVED),
+        ),
+    )
+
+
+def test_unassigned_stories_have_no_row_and_do_not_count_in_the_total_row():
+    summary = week_summary(unassigned_progress_issues())
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.rows == [progress_row("Ana Gómez", (1, 1, 1), total=3, finished=1)]
+    assert summary.in_progress.total_row == progress_row("Total", (1, 1, 1), total=3, finished=1)
+
+
+def test_unassigned_stories_still_count_in_the_global_in_progress_figures():
+    summary = week_summary(unassigned_progress_issues())
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.development == 3
+    assert summary.in_progress.qa == 4
+    assert summary.in_progress.blocked == 2
+    assert summary.in_progress.total == 9
+    assert summary.blocked_stories == 2
+    assert summary.finished_count == 3
+
+
+def test_with_only_unassigned_stories_there_are_no_rows_and_the_total_row_is_zero():
+    summary = week_summary(
+        make_issues(
+            stories_open=section(
+                issue("ST-1", "En QA", category="indeterminate"),
+                issue("ST-2", "Bloqueado", category="new"),
+            ),
+            stories_resolved=section(issue("ST-3", resolved=MONDAY_RESOLVED)),
+        )
+    )
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.rows == []
+    assert summary.in_progress.total_row == progress_row("Total", (0, 0, 0), total=0, finished=0)
+    assert summary.in_progress.total == 2
+
+
 def test_blocked_stories_card_figure_matches_the_in_progress_blocked_columns():
     summary = week_summary(progress_issues())
 

@@ -637,6 +637,63 @@ def test_in_progress_stories_show_the_note_the_rows_and_the_total_row(
     assert "c-table-wrap" in section
 
 
+UNASSIGNED_IN_PROGRESS_STORIES = (
+    issue_json("HIST-50", None, status="En Desarrollo", status_category="indeterminate"),
+    issue_json("HIST-51", None, status="En QA", status_category="indeterminate"),
+    issue_json("HIST-52", None, status="QA", status_category="indeterminate"),
+    issue_json("HIST-53", None, status="Bloqueado", status_category="indeterminate"),
+)
+UNASSIGNED_FINISHED_STORY = issue_json(
+    "HIST-54", None, status="Done", status_category="done", resolved=resolved_on(11)
+)
+
+
+def unassigned_progress_replies() -> dict[str, Any]:
+    """Return story replies with unassigned stories open and finished."""
+    base = story_replies()
+    return story_replies(
+        **{
+            STORIES_OPEN: body(*base[STORIES_OPEN]["issues"], *UNASSIGNED_IN_PROGRESS_STORIES),
+            STORIES_RESOLVED: body(*base[STORIES_RESOLVED]["issues"], UNASSIGNED_FINISHED_STORY),
+        }
+    )
+
+
+def test_in_progress_table_leaves_out_unassigned_stories_and_the_total_adds_up_the_rows(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = unassigned_progress_replies()
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, PROGRESS_ID)
+    assert table_rows(section) == [
+        PROGRESS_HEADERS,
+        ["Ana Pérez", "1", "2", "1", "4", "1"],
+        ["Zoe", "0", "0", "2", "2", "1"],
+        ["Total", "1", "2", "3", "6", "2"],
+    ]
+    assert "Sin asignar" not in section
+
+
+def test_cards_and_note_still_count_the_unassigned_in_progress_stories(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = unassigned_progress_replies()
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    cards = story_cards(response.text)
+    assert cards[0] == "Finalizados|3"
+    assert cards[1] == "En QA|4"
+    assert cards[2] == "En Desarrollo|2"
+    assert cards[4] == "Bloqueados|4"
+    note = TAG_PATTERN.sub("", section_of(response.text, PROGRESS_ID))
+    assert "2 En desarrollo · 4 En QA · 4 Bloqueadas" in note
+
+
 BASE_OPEN_STORIES = ("HIST-10", "HIST-11")
 
 
