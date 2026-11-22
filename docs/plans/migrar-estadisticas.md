@@ -580,7 +580,7 @@ Excede las ~400 líneas (unas 1100), pero son borrados: 487 de `components.css`,
 - Documentación al día: `README.md` ya no lista Pico y `AGENTS.md` no describe `pico.min.css` ni `components.css`.
 
 ### Etapa 8 — Categoría del estado y épica de cada issue
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 7
 
 **Qué vamos a hacer:** aplicamos la decisión 15. `SEARCH_FIELDS` suma `parent`. `JiraIssue` gana `status_category`, `epic_key` y `epic_summary`, con valores por defecto. `PAYLOAD_VERSION` pasa a 6. Nada cambia en pantalla.
@@ -995,3 +995,8 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
 - Tanda 5 (base `a3894d4`): E6 APROBADA — reviewer 0.90, test-reviewer 0.93. Cobertura global 99.79 %. Tiempos en el reporte.
 - SHA base tanda 6: `f64c2b2`
 - Tanda 6 (base `f64c2b2`): E7 APROBADA — reviewer 0.90, test-reviewer 0.95. Cobertura global 99.79 %. Tiempos en el reporte.
+- SHA base tanda 7: `3766ce4`
+- Tanda 7 (base `3766ce4`): E8 APROBADA — reviewer 0.90, test-reviewer 0.95. Cobertura global 99.79 %. Tiempos en el reporte.
+  - Pendiente para E13: `tests/jira_fakes.py` (`issue_json`) necesitará `status_category` y `parent` por defecto para dibujar pendientes y épicas; sumarlo a sus archivos.
+  - Pendiente para E14: `epic_summary == ""` (épica sin resumen) se muestra igual que `None` (`EMPTY_CELL_TEXT`).
+  - Menores E8: falta borde `hierarchyLevel` = 2 (hoy `>=` sobreviviría) y épica sin `key`/con `key` vacío/sin `summary` en `tests/unit/test_jira_client.py`.
