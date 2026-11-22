@@ -141,3 +141,12 @@ def test_migrated_pages_render_no_raw_colors_or_pico_classes(
     for page in pages:
         assert forbidden_classes(page) == []
     assert "text-muted" in pages[0]
+
+
+@pytest.mark.parametrize("name", ["settings_people.html"])
+def test_data_tables_are_drawn_by_the_tables_macro(name: str):
+    source = template_source(name)
+
+    assert '{% import "components/tables.html" as tables %}' in source
+    assert "{% call tables.table(" in source
+    assert "<table" not in source
