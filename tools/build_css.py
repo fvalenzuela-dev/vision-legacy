@@ -38,6 +38,7 @@ STALE_HINT = (
 )
 FIELD_SEPARATOR = b"\0"
 LENGTH_BYTES = 8
+HIDDEN_PREFIX = "."
 
 Runner = Callable[[Sequence[str], Mapping[str, str]], None]
 
@@ -48,6 +49,16 @@ class Stamp(NamedTuple):
     version: str
     inputs: str
     output: str
+
+
+def is_tracked_candidate(path: Path, templates_dir: Path) -> bool:
+    """Return whether ``path`` is a regular, non-hidden file under ``templates_dir``.
+
+    Hidden files (``.DS_Store``) are ignored by git, so hashing them would break the stamp in a
+    clean clone.
+    """
+    relative = path.relative_to(templates_dir)
+    return path.is_file() and not any(part.startswith(HIDDEN_PREFIX) for part in relative.parts)
 
 
 def inputs_digest(source: Path, templates_dir: Path, version: str) -> str:
@@ -62,7 +73,9 @@ def inputs_digest(source: Path, templates_dir: Path, version: str) -> str:
         Hex SHA-256 digest.
     """
     parts = [version.encode(), source.read_bytes()]
-    for path in sorted(p for p in templates_dir.rglob("*") if p.is_file()):
+    for path in sorted(
+        p for p in templates_dir.rglob("*") if is_tracked_candidate(p, templates_dir)
+    ):
         parts.append(path.relative_to(templates_dir).as_posix().encode())
         parts.append(path.read_bytes())
     digest = hashlib.sha256()
