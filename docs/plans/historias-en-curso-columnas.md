@@ -138,7 +138,7 @@ entrar en `total`. Una persona con bloqueadas de categoría `new` o `done` ahora
   con `blocked_stories`; README sin cambios (motivo declarado).
 
 ### Etapa 2 — Columnas nuevas en la tabla y la nota
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 **Depende de:** etapa 1 aprobada.
 
@@ -276,3 +276,5 @@ deja de tener fila; si tiene finalizadas, sigue con ceros.
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261122_historias-en-curso-columnas.md`
 - Tanda 1 (E1): base `f09c537` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte.
+- SHA base de la tanda 2: `5a594b7`
+- Tanda 2 (E2): base `5a594b7` · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte.
