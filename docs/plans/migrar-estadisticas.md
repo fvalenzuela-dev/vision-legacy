@@ -434,7 +434,7 @@ Excede el tope de 8 archivos (son 10): uno es el CSS compilado, y `test_layout_w
 - Documentación al día: `AGENTS.md` describe Estadísticas en Tailwind y `README.md` dice que todas las pantallas usan `app.css`.
 
 ### Etapa 5 — Filtros de Estadísticas con HTMX
-**Estado:** 🔨 En implementación
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** aplicamos la decisión 8: el formulario filtra con HTMX al cambiar cualquier selector y reemplaza `#stats-results`; el selector de persona pierde sus `hx-*` y se actualiza con las personas del nuevo período (`hx-select-oob`); una persona que ya no está en el período vuelve a "Todos" en lugar de `400`; Filtrar queda en `<noscript>`; `show_stats` deja de responder el parcial y se va `id="member-detail"`.
@@ -990,3 +990,4 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
 - Tanda 2 (base `8fe3294`): E2 APROBADA — reviewer 0.93, test-reviewer 0.95; E3 APROBADA — reviewer 0.90, test-reviewer 0.92. Cobertura global 99.79 %. Tiempos en el reporte.
 - SHA base tanda 3: `2f64ee4`
 - Tanda 3 (base `2f64ee4`): E4 APROBADA tras 1 rechazo (R-09) — reviewer 0.90, test-reviewer 0.92. Cobertura global 99.79 %. El usuario aprobó la base visual y pidió sumar contenido de Jira (se replanifica). Tiempos en el reporte.
+- Tanda 4 (base `48ffa3a`): E5 APROBADA — reviewer 0.88, test-reviewer 0.93. Cobertura global 99.79 %. Tiempos en el reporte.
