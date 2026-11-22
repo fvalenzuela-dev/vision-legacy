@@ -145,6 +145,15 @@ def results_of(html: str) -> Node:
     return main_of(html).by_id("stats-results")
 
 
+def record_sections(results: Node) -> list[Node]:
+    """Return the five cards of the records and Jira tickets tables, in page order."""
+    return [
+        section
+        for section in results.find_all("section", "c-card")
+        if section.attrs["aria-labelledby"] in SECTION_HEADINGS
+    ]
+
+
 def test_page_links_only_the_compiled_bundle_and_extends_the_layout(
     new_jira_client: JiraClientFactory, team: dict[str, int]
 ):
@@ -187,12 +196,16 @@ def test_results_hold_toolbar_cards_and_five_sections_in_order(
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
     results = results_of(response.text)
-    kinds = [(child.tag, child.classes()[0]) for child in results.children]
+    kinds = [(child.tag, (child.classes() or [None])[0]) for child in results.children]
     assert kinds == [
         ("div", "c-stats-toolbar"),
         ("div", "c-card-grid"),
+        ("section", None),
+        ("section", "c-card"),
         *[("section", "c-card")] * SECTION_COUNT,
     ]
+    assert results.children[2].attrs["aria-labelledby"] == "stats-jira-summary-heading"
+    assert results.children[3].attrs["aria-labelledby"] == "stats-warroom-heading"
     toolbar = results.children[0]
     link = toolbar.find("a")
     assert link.classes() == ["c-btn", "c-btn--secondary", "c-btn--sm"]
@@ -212,7 +225,7 @@ def test_every_section_points_to_its_heading_and_csv_buttons_have_the_download_i
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
-    sections = results_of(response.text).find_all("section", "c-card")
+    sections = record_sections(results_of(response.text))
     assert [s.attrs["aria-labelledby"] for s in sections] == list(SECTION_HEADINGS)
     for section, (heading_id, export_section) in zip(
         sections, SECTION_HEADINGS.items(), strict=True
@@ -239,8 +252,8 @@ def test_tables_are_drawn_by_the_macro_without_overflow_auto(
     response = new_jira_client().get(STATS_PATH, params=PERIOD)
 
     results = results_of(response.text)
-    sections = results.find_all("section", "c-card")
-    assert len(results.find_all("table")) == SECTION_COUNT
+    sections = record_sections(results)
+    assert sum(len(section.find_all("table")) for section in sections) == SECTION_COUNT
     for section in sections:
         wrap = section.find("div", "c-table-wrap")
         assert [child.tag for child in wrap.children] == ["table"]
@@ -329,7 +342,7 @@ def test_truncated_snapshot_puts_the_notice_in_the_card_note(
 
     response = new_jira_client().get(STATS_PATH, params=PERIOD)
 
-    card = results_of(response.text).find_all("article")[-1]
+    card = results_of(response.text).find_all("article")[STATS_CARD_COUNT - 1]
     assert card.find("strong", "c-stat__value").full_text() == "2"
     assert "Puede haber más tickets" in card.find("p", "c-stat__note").full_text()
 
@@ -339,7 +352,7 @@ def test_without_people_members_and_requesters_say_there_is_no_data_without_a_ta
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
-    sections = results_of(response.text).find_all("section", "c-card")
+    sections = record_sections(results_of(response.text))
     for section in (sections[1], sections[2]):
         assert section.find_all("div", "c-table-wrap") == []
         assert [p.full_text() for p in section.find_all("p")] == [NO_DATA_TEXT]

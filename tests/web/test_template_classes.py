@@ -327,14 +327,23 @@ def test_stats_pages_render_no_raw_colors_or_pico_classes(
         ).text,
         client.get("/stats", params={"period": "all"}).text,
         new_jira_client(configured=False).get("/stats", params=params).text,
+        new_jira_client(history_jql="project = HIST").get("/stats", params=params).text,
     ]
     fake_jira.search_status = SERVICE_UNAVAILABLE
     fake_jira.search_body = {}
     pages.append(new_jira_client(now=STALE_LATER).get("/stats", params=params).text)
+    pages.append(
+        new_jira_client(now=STALE_LATER, history_jql="project = NEW")
+        .get("/stats", params=params)
+        .text
+    )
 
     for page in pages:
         assert forbidden_classes(page) == []
     assert "c-stat__value" in pages[0]
     assert "text-muted" in pages[0]
     assert "c-alert--danger" in pages[2]
-    assert "c-alert--warning" in pages[4]
+    assert "c-alert--warning" in pages[5]
+    assert "stats-jira-summary-heading" in pages[4]
+    assert "Defina `JIRA_JQL_HISTORY`" in pages[0]
+    assert "stats-resolved-day-heading" in pages[4]

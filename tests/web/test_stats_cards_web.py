@@ -17,18 +17,20 @@ HTMX_HEADERS = {"HX-Request": "true"}
 NOW = dt.datetime(2026, 11, 20, 15, 0)
 PERIOD = {"period": "current_month"}
 ARTICLE_PATTERN = re.compile(r'<article class="c-card c-stat">(.*?)</article>', re.DOTALL)
+JIRA_SUMMARY_MARKER = 'aria-labelledby="stats-jira-summary-heading"'
 GRID_MARKUP = '<div class="c-card-grid">'
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 OLD_TOTALS_TEXT = "Registros: 3 · Minutos"
 TRUNCATED_NOTICE = "Puede haber más tickets"
 CARD_COUNT = 4
+JIRA_QUERIES_WITHOUT_HISTORY = 2  # the open snapshot and the resolved tickets
 JIRA_CARD = -1
-TEXT_OCCURRENCES = 2
+TEXT_OCCURRENCES = 3  # the card, the alert of the Jira summary and the tickets table
 
 
 def cards(response_text: str) -> list[str]:
-    """Return the inner HTML of every ``<article>`` of the page."""
-    return ARTICLE_PATTERN.findall(response_text)
+    """Return the inner HTML of every ``<article>`` of the records grid (before the Jira summary)."""
+    return ARTICLE_PATTERN.findall(response_text.split(JIRA_SUMMARY_MARKER)[0])
 
 
 def jira_card(response_text: str) -> str:
@@ -165,12 +167,13 @@ def test_jira_card_with_zero_tickets_shows_the_zero_and_no_error(
     assert TRUNCATED_NOTICE not in card
 
 
-def test_jira_is_queried_once_per_page_load(
+def test_each_jira_query_runs_once_per_page_load(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     new_jira_client().get(STATS_PATH, params=PERIOD)
 
-    assert len(fake_jira.jqls()) == 1
+    jqls = fake_jira.jqls()
+    assert len(jqls) == len(set(jqls)) == JIRA_QUERIES_WITHOUT_HISTORY
 
 
 def test_htmx_request_with_person_shows_the_four_cards(

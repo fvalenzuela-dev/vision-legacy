@@ -23,6 +23,8 @@ TICKETS_HEADING = "Tickets de Jira por persona"
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 UNAVAILABLE_TEXT = "Jira no respondió."
 SERVICE_UNAVAILABLE = 503
+OPEN_CLAUSE = "statusCategory != Done"
+OPEN_PLUS_RESOLVED_SEARCHES = 2
 EXPORT_LABEL = "Exportar resumen (JSON)"
 INVALID_PERIOD_TEXT = "El período elegido no es válido."
 ROW_PATTERN = re.compile(r"<tr>\s*<td>(.*?)</td>\s*<td>(\d+)</td>\s*</tr>")
@@ -224,8 +226,10 @@ def test_stats_page_shares_the_incidents_cache(
     client.get("/incidents")
     response = client.get(STATS_PATH, params=PERIOD)
 
+    open_searches = [jql for jql in fake_jira.jqls() if OPEN_CLAUSE in jql]
     assert ticket_rows(response.text)["Sin asignar"] == 1
-    assert len(fake_jira.jqls()) == 1
+    assert len(open_searches) == 1
+    assert len(fake_jira.jqls()) == OPEN_PLUS_RESOLVED_SEARCHES
 
 
 def test_stats_page_rejects_an_unknown_jira_filter(
@@ -270,7 +274,7 @@ def test_changing_person_with_htmx_queries_jira_once_within_the_ttl(
 
     assert [response.status_code for response in responses] == [OK_STATUS, OK_STATUS]
     assert all(TICKETS_HEADING in response.text for response in responses)
-    assert len(fake_jira.requests) == 1
+    assert len(fake_jira.requests) == OPEN_PLUS_RESOLVED_SEARCHES
 
 
 STATS_FILTER_VALUES = ["open", "week", "month", "year", "range"]

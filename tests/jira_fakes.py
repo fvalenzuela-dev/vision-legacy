@@ -30,11 +30,17 @@ def issue_json(
     email: str | None = None,
     links: list[dict[str, Any]] | None = None,
     comment: dict[str, Any] | None = None,
+    status: str = "Open",
+    status_category: str = "new",
+    resolved: str | None = None,
+    parent: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a Jira issue as returned by the search endpoint.
 
-    ``account_type`` and ``email`` are left out of the assignee when they are ``None``; ``links``
-    and ``comment`` are the raw ``issuelinks`` and ``comment`` fields, left out when ``None``.
+    ``account_type`` and ``email`` are left out of the assignee when they are ``None``; ``links``,
+    ``comment`` and ``parent`` are the raw ``issuelinks``, ``comment`` and ``parent`` fields, left
+    out when ``None``. ``status_category`` is the key of the status category (``new``,
+    ``indeterminate`` or ``done``) and ``resolved`` the raw ``resolutiondate``.
     """
     assignee: dict[str, Any] | None = None
     if account_id is not None:
@@ -45,13 +51,15 @@ def issue_json(
             assignee["emailAddress"] = email
     fields: dict[str, Any] = {
         "summary": summary or f"Summary of {issue_key}",
-        "status": {"name": "Open"},
+        "status": {"name": status, "statusCategory": {"key": status_category}},
         "assignee": assignee,
         "priority": {"name": "High"},
         "created": "2026-11-01T10:00:00.000-0300",
         "updated": "2026-11-02T10:00:00.000-0300",
-        "resolutiondate": None,
+        "resolutiondate": resolved,
     }
+    if parent is not None:
+        fields["parent"] = parent
     if links is not None:
         fields["issuelinks"] = links
     if comment is not None:
