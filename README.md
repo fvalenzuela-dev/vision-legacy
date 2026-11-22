@@ -122,7 +122,7 @@ en estado "Por hacer" y sin persona asignada; es una foto del momento de la cons
 cinco lo dicen y no llevan cifra, con una sección caída solo las tarjetas que dependen de ella muestran "—", y sin Jira la
 fila no aparece. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
 asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y bloqueadas, y su desglose por
-asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla). Después va el título **Incidencias no planeadas** y, debajo, la tarjeta **Warroom**: las emergencias registradas en el período (cifra, fecha, duración, personas que participaron y descripción; hasta 50
+asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla). Después va el título **Incidencias no planeadas** y, debajo, la tarjeta **Warroom**: las emergencias registradas en el período (cifra y, por emergencia, nombre de las personas que participaron, fecha, duración y descripción; hasta 50
 y "y N más"), que no dependen de Jira y se ven también sin él, y es lo último del bloque. El selector de persona no filtra este resumen. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
