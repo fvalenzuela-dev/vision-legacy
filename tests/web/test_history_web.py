@@ -300,16 +300,20 @@ def test_person_without_stories_has_an_empty_tab_with_the_empty_text(
     assert "<table" not in zoe_panel
 
 
-@pytest.mark.parametrize("period", ["current_month", "current_year"])
+PERIOD_CLAUSES = {"current_month": "startOfMonth()", "current_year": "startOfYear()"}
+
+
+@pytest.mark.parametrize("period", list(PERIOD_CLAUSES))
 def test_period_filters_add_their_clause_to_the_history_jql(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, period: str
 ):
     response = new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH, params={"filter": period})
 
     assert response.status_code == OK_STATUS
+    assert fake_jira.jqls()
     jql = fake_jira.jqls()[0]
     assert HISTORY_JQL in jql
-    assert "startOf" in jql
+    assert PERIOD_CLAUSES[period] in jql
 
 
 @pytest.mark.parametrize("raw_filter", ["week", "range", "xyz"])
@@ -330,6 +334,7 @@ def test_filters_that_are_not_offered_answer_400_without_echoing_the_value(
 def test_without_a_filter_it_uses_open(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
     new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH)
 
+    assert fake_jira.jqls()
     assert "statusCategory != Done" in fake_jira.jqls()[0]
 
 
