@@ -84,13 +84,13 @@ def test_inputs_digest_changes_when_a_template_is_renamed(tmp_path: Path, source
 
 
 def test_parse_stamp_returns_the_stamped_values():
-    line = build_css.stamp_line(VERSION, "i" * 64, "o" * 64)
+    line = build_css.stamp_line(VERSION, "a" * 64, "b" * 64)
 
     stamp = build_css.parse_stamp(line + CSS_TEXT)
 
     assert stamp.version == VERSION
-    assert stamp.inputs == "i" * 64
-    assert stamp.output == "o" * 64
+    assert stamp.inputs == "a" * 64
+    assert stamp.output == "b" * 64
 
 
 @pytest.mark.parametrize(
