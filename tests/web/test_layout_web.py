@@ -44,21 +44,28 @@ def normalize_selector(selector: str) -> str:
     return COMBINATOR_PATTERN.sub(">", selector.replace('"', "").strip())
 
 
-def at_rule_body(css: str, prelude: str) -> str:
-    """Return the text inside every ``@media`` block whose prelude contains ``prelude``."""
-    bodies = []
+def media_spans(css: str, prelude: str) -> list[tuple[int, int]]:
+    """Return the (start, end) offsets of the content of every ``@media`` block with ``prelude``."""
+    spans = []
     for match in re.finditer(r"@media[^{]*" + re.escape(prelude) + r"[^{]*\{", css):
         depth, index = 1, match.end()
         while depth:
             depth += {"{": 1, "}": -1}.get(css[index], 0)
             index += 1
-        bodies.append(css[match.end() : index - 1])
-    return "".join(bodies)
+        spans.append((match.end(), index - 1))
+    return spans
+
+
+def at_rule_body(css: str, prelude: str) -> str:
+    """Return the text inside every ``@media`` block whose prelude contains ``prelude``."""
+    return "".join(css[start:end] for start, end in media_spans(css, prelude))
 
 
 def strip_at_rule(css: str, prelude: str) -> str:
-    """Return ``css`` without the ``@media`` blocks that ``at_rule_body`` would extract."""
-    return css.replace(at_rule_body(css, prelude), "")
+    """Return ``css`` without the content of the ``@media`` blocks with ``prelude``."""
+    for start, end in reversed(media_spans(css, prelude)):
+        css = css[:start] + css[end:]
+    return css
 
 
 def rule_bodies(css: str, selector: str) -> list[str]:
@@ -148,7 +155,7 @@ def render_layout_probe() -> str:
         }
     )
     template = routes_settings.templates.env.from_string(LAYOUT_PROBE_TEMPLATE)
-    return template.render(request=request)
+    return template.render(request=request, ui=ui_messages)
 
 
 def test_layout_links_only_app_css_and_keeps_the_shell():

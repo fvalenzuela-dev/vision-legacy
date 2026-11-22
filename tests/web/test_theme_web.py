@@ -303,7 +303,7 @@ def test_menu_nav_is_a_three_column_grid_from_the_small_breakpoint():
 def test_menu_title_is_at_the_start_and_theme_button_at_the_end():
     css = at_rule_body(compiled_css(), SM_MEDIA)
 
-    assert "justify-self:start" in one_rule(css, NAV + ">ul:nth-of-type(1)")
+    assert "justify-self:start" in one_rule(css, NAV + ">ul:first-of-type")
     assert "justify-self:end" in one_rule(css, NAV + ">ul:nth-of-type(3)")
 
 
