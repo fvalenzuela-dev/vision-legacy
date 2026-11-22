@@ -49,14 +49,15 @@ SOURCE_TEXT = (
 )
 EMPTY_CELL_TEXT = "—"
 STORY_URL = f"{JIRA_URL}/browse/HIST-1"
-PROGRESS_NOTE = "1 En desarrollo · 1 En QA · 1 otros"
+PROGRESS_NOTE = "1 En desarrollo · 2 En QA · 3 Bloqueadas"
+ZERO_BLOCKED_NOTE = "1 En desarrollo · 1 En QA · 0 Bloqueadas"
 FINISHED_HEADERS = ["Clave", "Resumen", "Épica", "Asignado", "Finalizada"]
 PROGRESS_HEADERS = [
     "Asignado",
     "En desarrollo",
     "En QA",
-    "Otros",
-    "Total en curso",
+    "Bloqueadas",
+    "Total",
     "Finalizadas (período)",
 ]
 SCRIPT_NAME = "<script>alert(1)</script>"
@@ -540,6 +541,18 @@ def story_replies(**overrides: dict[str, Any]) -> dict[str, Any]:
                     "HIST-12", ZOE_ACCOUNT, "Zoe", status="Review", status_category="indeterminate"
                 ),
                 issue_json("HIST-13", ZOE_ACCOUNT, "Zoe", status="To do", status_category="new"),
+                issue_json("HIST-14", status="En QA", status_category="indeterminate"),
+                issue_json(
+                    "HIST-40", ZOE_ACCOUNT, "Zoe", status="Bloqueado", status_category="new"
+                ),
+                issue_json(
+                    "HIST-41",
+                    ZOE_ACCOUNT,
+                    "Zoe",
+                    status="Bloqueada",
+                    status_category="indeterminate",
+                ),
+                issue_json("HIST-42", status="Bloqueado", status_category="indeterminate"),
             ),
         }
     )
@@ -611,13 +624,58 @@ def test_in_progress_stories_show_the_note_the_rows_and_the_total_row(
     assert PROGRESS_NOTE in TAG_PATTERN.sub("", section)
     assert table_rows(section) == [
         PROGRESS_HEADERS,
-        ["Ana Pérez", "1", "1", "0", "2", "1"],
-        ["Zoe", "0", "0", "1", "0", "1"],
-        ["Total", "1", "1", "1", "2", "2"],
+        ["Ana Pérez", "1", "2", "1", "4", "1"],
+        ["Zoe", "0", "0", "2", "2", "1"],
+        ["Total", "1", "2", "3", "6", "2"],
     ]
+    text = TAG_PATTERN.sub("", section)
+    assert "Otros" not in text
+    assert "otros" not in text
+    assert "Total en curso" not in text
     assert '<th scope="row">Total</th>' in section
     assert section.count('scope="row"') == 1
     assert "c-table-wrap" in section
+
+
+BASE_OPEN_STORIES = ("HIST-10", "HIST-11", "HIST-12", "HIST-13", "HIST-14")
+
+
+def test_in_progress_stories_without_blocked_ones_show_zeros_in_the_blocked_column(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    open_stories = [
+        issue
+        for issue in story_replies()[STORIES_OPEN]["issues"]
+        if issue["key"] in BASE_OPEN_STORIES[:2]
+    ]
+    fake_jira.search_by_jql = story_replies(**{STORIES_OPEN: body(*open_stories)})
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, PROGRESS_ID)
+    rows = table_rows(section)
+    assert [row[BLOCKED_COLUMN] for row in rows[1:]] == ["0", "0", "0"]
+    assert ZERO_BLOCKED_NOTE in TAG_PATTERN.sub("", section)
+
+
+def test_blocked_story_assignee_name_is_escaped(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{
+            STORIES_OPEN: body(
+                issue_json(
+                    "HIST-40", "acc-evil", SCRIPT_NAME, status="Bloqueado", status_category="new"
+                )
+            )
+        }
+    )
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    assert SCRIPT_NAME not in response.text
+    assert ESCAPED_SCRIPT in section_of(response.text, PROGRESS_ID)
 
 
 def test_without_in_progress_stories_the_card_says_there_is_no_data(
@@ -718,9 +776,10 @@ def test_the_source_line_comes_after_the_story_cards(
 STORY_CARDS_ID = "stats-stories-cards"
 STORY_CARD_LABELS = ["Finalizados", "En QA", "En Desarrollo", "Pendientes", "Bloqueados"]
 PENDING_NOTE_TEXT = "Por hacer y sin persona asignada."
-EXTRA_QA_STORY = issue_json("HIST-14", status="En QA", status_category="indeterminate")
 TOTAL_DEVELOPMENT_COLUMN = 1
 TOTAL_QA_COLUMN = 2
+BLOCKED_COLUMN = 3
+BLOCKED_STORIES = 3
 QA_STORIES = 2
 DEVELOPMENT_STORIES = 1
 UNASSIGNED_TODO_STORIES = (
@@ -746,7 +805,6 @@ def open_stories_with_unassigned() -> dict[str, Any]:
 EXTRA_IN_PROGRESS_STORIES = (
     issue_json("HIST-30", status="En curso", status_category="indeterminate"),
     issue_json("HIST-31", status=" EN CURSO ", status_category="indeterminate"),
-    issue_json("HIST-32", status="En QA", status_category="indeterminate"),
     issue_json("HIST-33", ZOE_ACCOUNT, "Zoe", status="Bloqueado", status_category="new"),
 )
 
@@ -767,7 +825,7 @@ def test_story_cards_show_the_five_figures_in_order_and_all_different(
         "En QA|2",
         "En Desarrollo|3",
         f"Pendientes|2|{PENDING_NOTE_TEXT}",
-        "Bloqueados|1",
+        "Bloqueados|4",
     ]
     assert 'class="c-card-grid" id="stats-stories-cards"' in response.text
 
@@ -778,7 +836,7 @@ def test_story_cards_match_the_summary_and_the_story_tables(
     create_catalog(session)
     open_stories = story_replies()[STORIES_OPEN]["issues"]
     fake_jira.search_by_jql = story_replies(
-        **{STORIES_OPEN: body(*open_stories, EXTRA_QA_STORY, *UNASSIGNED_TODO_STORIES)}
+        **{STORIES_OPEN: body(*open_stories, *UNASSIGNED_TODO_STORIES)}
     )
 
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
@@ -790,6 +848,8 @@ def test_story_cards_match_the_summary_and_the_story_tables(
     assert cards[0] == f"Finalizados|{len(finished_rows)}"
     assert cards[1] == f"En QA|{total_row[TOTAL_QA_COLUMN]}"
     assert cards[2] == f"En Desarrollo|{total_row[TOTAL_DEVELOPMENT_COLUMN]}"
+    assert cards[4] == f"Bloqueados|{total_row[BLOCKED_COLUMN]}"
+    assert cards[4] == f"Bloqueados|{BLOCKED_STORIES}"
     assert cards[1] == f"En QA|{QA_STORIES}"
     assert cards[2] == f"En Desarrollo|{DEVELOPMENT_STORIES}"
 
@@ -847,10 +907,10 @@ def test_story_cards_with_failing_finished_stories_show_only_finished_as_a_dash(
 
     assert story_cards(html) == [
         f"Finalizados|{EMPTY_CELL_TEXT}",
-        "En QA|1",
+        "En QA|2",
         "En Desarrollo|1",
         f"Pendientes|0|{PENDING_NOTE_TEXT}",
-        "Bloqueados|0",
+        "Bloqueados|3",
     ]
 
 
