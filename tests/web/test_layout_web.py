@@ -158,15 +158,17 @@ def test_page_head_loads_nothing_from_the_internet(new_client, path):
     assert not [url for url in parser.urls if url.startswith("http")]
 
 
-def test_error_page_keeps_alert_message_with_pico_loaded(new_client):
+def test_error_page_shows_the_alert_with_only_the_tailwind_bundle(new_client):
     client = new_client()
 
     response = client.get("/stats?period=all")
 
     assert response.status_code == 400
-    assert STYLESHEET_LINK in response.text
-    assert 'class="error"' in response.text
-    assert 'role="alert"' in response.text
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', response.text) == [
+        "/static/app.css"
+    ]
+    assert 'class="error"' not in response.text
+    assert '<p class="c-alert c-alert--danger" role="alert">' in response.text
 
 
 class NavParser(HTMLParser):

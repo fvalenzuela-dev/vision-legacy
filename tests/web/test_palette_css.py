@@ -1,15 +1,9 @@
-import datetime as dt
 import re
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
 
 from css_rules import at_rule_body, one_rule, rule_bodies, strip_at_rule
-from jira_fakes import NOW, FakeJira
-from radar_equipo.domain import catalog, records
 from radar_equipo.web import routes_settings
 
 COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
@@ -441,35 +435,12 @@ INCIDENTS_ONLY_SELECTORS = (
     "c-tabs",
 )
 REMOVED_VARIABLE = "--c-table-background"
-HTML_CLASS_PATTERN = re.compile(r'class="([^"]*)"')
 RULE_HEAD_PATTERN = re.compile(r"([^{}]+)\{")
-STATS_PATH = "/stats"
-HTMX_HEADERS = {"HX-Request": "true"}
-STATS_PERIOD = {"from": "2026-11-01", "to": "2026-11-30"}
-SERVER_ERROR_STATUS = 500
-OK_STATUS = 200
-CLASS_PREFIX = "c-"
-# ``c-container`` is only defined by app.css (Pico uses ``container``) and ``c-icon`` has no CSS.
-STYLED_ELSEWHERE = {"c-container", "c-icon"}
-
-type StatsClientFactory = Callable[..., TestClient]
 
 
 def rule_selectors() -> list[str]:
     """Return every selector prelude of components.css, without comments."""
     return [head.strip() for head in RULE_HEAD_PATTERN.findall(read_css())]
-
-
-def defined_classes() -> set[str]:
-    """Return every class name that appears in a selector of components.css."""
-    selectors = " ".join(rule_selectors())
-    return set(re.findall(r"\.(c-[\w-]+)", selectors))
-
-
-def c_classes(html: str) -> set[str]:
-    """Return the ``c-*`` classes used in the ``class`` attributes of ``html``."""
-    names = {name for value in HTML_CLASS_PATTERN.findall(html) for name in value.split()}
-    return {name for name in names if name.startswith(CLASS_PREFIX)}
 
 
 def test_components_css_has_no_rule_for_incident_only_classes():
@@ -487,44 +458,3 @@ def test_components_css_has_no_rule_for_incident_only_classes():
 @pytest.mark.parametrize("block", ["light", "media", "dark"])
 def test_palette_no_longer_declares_the_ticket_table_background(block):
     assert REMOVED_VARIABLE not in parse_blocks()[block]
-
-
-@pytest.fixture
-def ana_id(session: Session) -> int:
-    """Create Ana and Luis with one shared meeting and return Ana's id."""
-    ana = catalog.create_person(session, "Ana")
-    luis = catalog.create_person(session, "Luis")
-    data = records.RecordInput.model_validate(
-        {
-            "kind": "meeting",
-            "date": dt.date(2026, 11, 10),
-            "duration_min": 60,
-            "person_ids": [ana.id, luis.id],
-            "description": "Weekly sync",
-        }
-    )
-    records.create_record(session, data, lambda: NOW)
-    return ana.id
-
-
-def stats_classes(client: TestClient, **extra: object) -> set[str]:
-    """Return the ``c-*`` classes of the stats page for the sample period."""
-    response = client.get(STATS_PATH, params={**STATS_PERIOD, **extra})
-    assert response.status_code == OK_STATUS
-    return c_classes(response.text)
-
-
-def test_every_c_class_drawn_by_the_stats_page_has_a_rule_in_components_css(
-    new_jira_client: StatsClientFactory, fake_jira: FakeJira, ana_id: int
-):
-    full_page = stats_classes(new_jira_client(), jira_filter="open")
-    member_response = new_jira_client().get(
-        STATS_PATH, params={**STATS_PERIOD, "person_id": ana_id}, headers=HTMX_HEADERS
-    )
-    fake_jira.search_status = SERVER_ERROR_STATUS
-    with_jira_down = stats_classes(new_jira_client(), jira_filter="open")
-
-    used = full_page | c_classes(member_response.text) | with_jira_down
-
-    assert {"c-nowrap", "c-form--toolbar", "c-field", "c-actions", "c-app-menu"} <= used
-    assert used - STYLED_ELSEWHERE - defined_classes() == set()

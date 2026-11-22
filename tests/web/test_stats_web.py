@@ -584,6 +584,8 @@ def test_stats_filter_button_sits_inside_the_actions_of_the_same_row(
     buttons = [b for b in parse_elements(response.text, "button") if inside_stats_filter(b)]
     assert len(buttons) == 1
     assert buttons[0]["attrs"].get("type") == "submit"
+    assert has_class(buttons[0]["attrs"], "c-btn")
+    assert has_class(buttons[0]["attrs"], "c-btn--primary")
     assert buttons[0]["parent"][0] == "div"
     assert has_class(buttons[0]["parent"][1], "c-actions")
     row_attrs = buttons[0]["ancestors"][-2][1]
