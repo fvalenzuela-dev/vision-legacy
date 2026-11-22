@@ -28,6 +28,8 @@ from radar_equipo.jira.jql import (
     JiraFilter,
     build_filter_clause,
     build_final_jql,
+    build_open_jql,
+    build_resolved_jql,
     cache_key,
     filter_label,
 )
@@ -43,6 +45,8 @@ MAX_TICKETS = MAX_PAGES * PAGE_SIZE
 PERSON_TAB_KEY = "person-{person_id}"
 UNASSIGNED_TAB_KEY = "unassigned"
 OUTSIDE_TAB_KEY = "outside"
+SUMMARY_RESOLVED_LABEL = "Summary: resolved {date_from} to {date_to}"
+SUMMARY_OPEN_LABEL = "Summary: open"
 
 
 class IncidentsStatus(StrEnum):
@@ -157,6 +161,36 @@ class IncidentsView(BaseModel):
     unassigned: list[IncidentTicket] = []
     people: list[PersonIncidents] = []
     outside: list[OutsideAssignee] = []
+
+
+class SummaryReason(StrEnum):
+    """Why a summary section was not queried."""
+
+    NO_JIRA = "no_jira"
+    NO_HISTORY_JQL = "no_history_jql"
+
+
+class SummarySection(BaseModel):
+    """Issues of one section of the period summary, with their own state and notices."""
+
+    status: IncidentsStatus
+    reason: SummaryReason | None = None
+    issues: list[JiraIssue] = []
+    fetched_at: dt.datetime | None = None
+    stale: bool = False
+    truncated: bool = False
+    error_kind: IncidentErrorKind | None = None
+    error_message: str | None = None
+    warnings: list[str] = []
+
+
+class SummaryIssues(BaseModel):
+    """The four sections of the period summary: resolved and open tickets and stories."""
+
+    tickets_resolved: SummarySection
+    tickets_open: SummarySection
+    stories_resolved: SummarySection
+    stories_open: SummarySection
 
 
 class IncidentTabKind(StrEnum):
@@ -289,6 +323,16 @@ def failure_message(error: JiraError) -> str:
     return error.details if isinstance(error, JiraQueryError) else str(error)
 
 
+def _stale_text(fetched_at: dt.datetime) -> str:
+    """Return the notice shown when data comes from a snapshot because Jira failed."""
+    return ui_messages.STALE_WARNING.format(fetched_at=local_time_text(fetched_at))
+
+
+def _truncated_text() -> str:
+    """Return the notice shown when a search reached the page cap."""
+    return ui_messages.TRUNCATED_WARNING.format(max_tickets=MAX_TICKETS)
+
+
 def _load_payload(snapshot: JiraSnapshot | None) -> _Payload | None:
     """Return the issues of a successful snapshot, or ``None`` if there is no usable one."""
     if snapshot is None or not snapshot.success or snapshot.issues_json is None:
@@ -382,13 +426,89 @@ class IncidentService:
             )
         view = self._build_view(label, cached.fetched_at, cached.payload)
         if cached.stale:
-            stale_warning = ui_messages.STALE_WARNING.format(
-                fetched_at=local_time_text(cached.fetched_at)
-            )
             view.stale = True
             view.error_kind = cached.error_kind
-            view.warnings.insert(0, stale_warning)
+            view.warnings.insert(0, _stale_text(cached.fetched_at))
         return view
+
+    def get_summary_issues(self, date_from: dt.date, date_to: dt.date) -> SummaryIssues:
+        """Return the issues of the period summary: resolved and open tickets and stories.
+
+        Tickets come from ``JIRA_JQL`` and stories from ``JIRA_JQL_HISTORY``. Each section goes
+        through the same cache, TTL and ``/myself`` read as the incidents, so the open tickets
+        share their snapshot with the ``open`` incidents filter. Every section reports its own
+        state: one that fails does not hide the others.
+
+        Args:
+            date_from: First day of the period.
+            date_to: Last day of the period (inclusive).
+
+        Returns:
+            The four sections; without Jira all are ``NOT_CONFIGURED``, and without
+            ``JIRA_JQL_HISTORY`` only the stories are.
+
+        Raises:
+            InvalidPeriodError: If the period is reversed, too long or out of the calendar.
+        """
+        base_jql = self._settings.jira_jql
+        if self._client is None or base_jql is None:
+            unavailable = SummarySection(
+                status=IncidentsStatus.NOT_CONFIGURED, reason=SummaryReason.NO_JIRA
+            )
+            return SummaryIssues(
+                tickets_resolved=unavailable,
+                tickets_open=unavailable,
+                stories_resolved=unavailable,
+                stories_open=unavailable,
+            )
+        tickets_resolved, tickets_open = self._summary_pair(base_jql, date_from, date_to)
+        history_jql = self._settings.jira_jql_history
+        if history_jql is None:
+            no_history = SummarySection(
+                status=IncidentsStatus.NOT_CONFIGURED, reason=SummaryReason.NO_HISTORY_JQL
+            )
+            stories_resolved, stories_open = no_history, no_history
+        else:
+            stories_resolved, stories_open = self._summary_pair(history_jql, date_from, date_to)
+        return SummaryIssues(
+            tickets_resolved=tickets_resolved,
+            tickets_open=tickets_open,
+            stories_resolved=stories_resolved,
+            stories_open=stories_open,
+        )
+
+    def _summary_pair(
+        self, base_jql: str, date_from: dt.date, date_to: dt.date
+    ) -> tuple[SummarySection, SummarySection]:
+        """Query the resolved and the open sections of one base JQL."""
+        resolved_label = SUMMARY_RESOLVED_LABEL.format(date_from=date_from, date_to=date_to)
+        resolved = self._summary_section(
+            build_resolved_jql(base_jql, date_from, date_to), resolved_label
+        )
+        open_jql = build_open_jql(base_jql, self._settings.jira_date_field)
+        return resolved, self._summary_section(open_jql, SUMMARY_OPEN_LABEL)
+
+    def _summary_section(self, final_jql: str, label: str) -> SummarySection:
+        """Query one summary section through the cache and describe its outcome."""
+        cached = self._cached_payload(final_jql, label)
+        if cached.payload is None or cached.fetched_at is None:
+            return SummarySection(
+                status=IncidentsStatus.ERROR,
+                error_kind=cached.error_kind,
+                error_message=cached.error_message,
+            )
+        warnings = [_stale_text(cached.fetched_at)] if cached.stale else []
+        if cached.payload.truncated:
+            warnings.append(_truncated_text())
+        return SummarySection(
+            status=IncidentsStatus.OK,
+            issues=cached.payload.issues,
+            fetched_at=cached.fetched_at,
+            stale=cached.stale,
+            truncated=cached.payload.truncated,
+            error_kind=cached.error_kind,
+            warnings=warnings,
+        )
 
     def _cached_payload(self, final_jql: str, label: str) -> _CachedPayload:
         """Return the payload of a final JQL from the cache or from Jira.
@@ -497,7 +617,7 @@ class IncidentService:
         """Build the view of a payload, distributing its tickets."""
         tickets = [self._ticket(issue, payload.viewer_account_id) for issue in payload.issues]
         unassigned, people, outside = self._distribute(tickets)
-        warnings = [ui_messages.TRUNCATED_WARNING.format(max_tickets=MAX_TICKETS)]
+        warnings = [_truncated_text()]
         return IncidentsView(
             status=IncidentsStatus.OK,
             label=label,

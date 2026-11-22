@@ -369,6 +369,17 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   agregó `LastComment.text`, que se quitó después sin subir la versión: un snapshot v5 con `text`
   se lee igual y el campo se ignora; uno anterior a la 5 se pide de nuevo dentro del TTL y, servido
   como dato viejo, no trae orígenes).
+- `IncidentService.get_summary_issues(date_from, date_to)` devuelve `SummaryIssues` con cuatro
+  `SummarySection` (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`): los
+  tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`, con `build_resolved_jql` y
+  `build_open_jql`. Cada sección pasa por `_cached_payload` (el mismo ciclo, TTL y `fetch` con
+  `/myself` que `get_incidents`), así que `tickets_open` comparte snapshot con el filtro `open` de
+  Incidencias (misma JQL) y `comment_unseen` sigue valiendo. No depende del filtro de Jira. Cada
+  sección trae su `status` (`ok`, `not_configured` o `error`), `reason` (`SummaryReason`: `no_jira`
+  o `no_history_jql`), `issues` (`JiraIssue`), `fetched_at`, `stale`, `truncated`, `warnings`
+  (aviso de dato viejo primero) y su error: si una falla, las demás se muestran igual. Sin
+  `JIRA_JQL_HISTORY` las historias no consultan Jira; sin Jira no se busca nada. Una carga en frío
+  hace hasta 4 búsquedas (3 si el filtro `open` está en caché) y con la caché caliente, ninguna.
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante. `RecordPeriod` (`StrEnum`: `current_week`,
   `current_month`, `current_year`, `all`) y `period_bounds(period, today)` dan los extremos de un
