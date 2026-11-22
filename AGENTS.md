@@ -442,11 +442,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     (`indeterminate` en curso, `new` por hacer); lo demás es `other`, que siempre existe aunque valga 0.
   - Historias en curso (`stories_open`): una sola clasificación (`_story_bucket`): estado bloqueado
     (`_is_blocked_story`) en cualquier categoría gana y cuenta como `blocked`; si no, solo la categoría
-    `indeterminate` se reparte por nombre en desarrollo y QA, y lo demás es `other`. `total` es
-    desarrollo + QA + bloqueadas (sin `other`), por fila y en la fila Total; cada fila y `InProgressSummary`
-    llevan `blocked`. Tiene fila quien tenga historias de desarrollo, QA, bloqueadas, `other` en
-    `indeterminate` o finalizadas del período; el desglose trae además las finalizadas y una fila Total. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre), si no el de Jira,
-    si no "Sin asignar"; orden por cantidad descendente y luego nombre.
+    `indeterminate` se reparte por nombre en desarrollo y QA, y lo demás no tiene grupo (`None`) y no se
+    cuenta en ningún contador. `total` es desarrollo + QA + bloqueadas, por fila y en la fila Total; cada
+    fila y `InProgressSummary` llevan `blocked` y no hay campo `other`. Tiene fila quien tenga historias
+    de desarrollo, QA, bloqueadas o finalizadas del período (con ceros si solo tiene finalizadas); quien
+    solo tiene historias de otros estados y ninguna finalizada no aparece. El desglose trae además las
+    finalizadas y una fila Total. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre),
+    si no el de Jira, si no "Sin asignar"; orden por cantidad descendente y luego nombre.
   - Historias por hacer sin asignar (`unassigned_todo_stories`): de `stories_open`, categoría `new` y sin
     `assignee` (cuenta e id vacíos), sin mirar el nombre del estado; `None` si la sección no se usa.
   - Historias bloqueadas (`blocked_stories`): de `stories_open`, las de estado en `BLOCKED_STATUS_NAMES` en
