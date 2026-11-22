@@ -188,6 +188,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-ticket-group` (`1.5rem` entre grupos consecutivos). Ninguna fija `padding`, `border-bottom`, `vertical-align` ni fondo, que son de
   `.c-table th/td`; si hiciera falta, el selector debe ser `.c-table .c-…` para ganarles en especificidad.
   `tests/web/test_app_css.py` lo vigila.
+- Estadísticas tiene su bloque "Stats" en `styles/app.css` (`@layer components`, antes de la Palette; solo
+  `var(--c-*)` y `rem`, sin media queries; todavía ninguna página lo usa): `c-stat__label` (`muted`, `.8rem`,
+  `600`, mayúsculas, `letter-spacing` en `em`), `c-stat__value` (`block`, `1.75rem`, `700`, color `text`),
+  `c-stat__note` (`muted`, `.875rem`), `c-stats-results` (columna `flex` con `gap` de `1.5rem`) y
+  `c-stats-toolbar` (`flex` alineado al final). `c-stat` es solo una marca sobre `c-card`: no redefine `padding`,
+  `border` ni `background`. `tests/web/test_app_css.py` lo vigila.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
