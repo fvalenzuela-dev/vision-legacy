@@ -301,7 +301,11 @@ def test_without_people_the_kind_cards_show_zero_and_no_data(
 def test_person_names_are_escaped(new_jira_client: JiraClientFactory, team: dict[str, int]):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
-    meeting = results_of(response.text).by_id("stats-meeting-heading").parent
+    meeting = next(
+        section
+        for section in results_of(response.text).find_all("section", "c-card")
+        if section.attrs["aria-labelledby"] == "stats-meeting-heading"
+    )
     assert SCRIPT_NAME not in response.text
     assert ESCAPED_SCRIPT in response.text
     assert SCRIPT_NAME in "".join(td.text for td in meeting.find_all("td"))
