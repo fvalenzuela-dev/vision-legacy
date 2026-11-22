@@ -138,7 +138,7 @@ def test_build_passes_the_pinned_version_and_flags(tmp_path: Path, source: Path,
     runner = RecordingRunner()
 
     build_css.build(
-        runner, source=source, templates_dir=templates, output_path=tmp_path / "app.css"
+        runner, source=source, templates_dir=templates, output_path=tmp_path / "out" / "app.css"
     )
 
     assert "--minify" in runner.args
@@ -150,7 +150,7 @@ def test_build_passes_the_pinned_version_and_flags(tmp_path: Path, source: Path,
 def test_build_leaves_no_output_when_the_runner_fails(
     tmp_path: Path, source: Path, templates: Path
 ):
-    output = tmp_path / "app.css"
+    output = tmp_path / "out" / "app.css"
 
     def failing_runner(args: Sequence[str], env: Mapping[str, str]) -> None:
         Path(args[args.index("-o") + 1]).write_text("partial", encoding="utf-8")
@@ -160,7 +160,7 @@ def test_build_leaves_no_output_when_the_runner_fails(
         build_css.build(failing_runner, source=source, templates_dir=templates, output_path=output)
 
     assert not output.exists()
-    assert list(tmp_path.glob("app.css*")) == []
+    assert list(output.parent.glob("*")) == []
 
 
 def test_repo_stamp_is_up_to_date():
