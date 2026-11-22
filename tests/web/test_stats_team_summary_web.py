@@ -718,6 +718,11 @@ def test_the_source_line_comes_after_the_story_cards(
 STORY_CARDS_ID = "stats-stories-cards"
 STORY_CARD_LABELS = ["Finalizados", "En QA", "En Desarrollo", "Pendientes"]
 PENDING_NOTE_TEXT = "Por hacer y sin persona asignada."
+EXTRA_QA_STORY = issue_json("HIST-14", status="En QA", status_category="indeterminate")
+TOTAL_DEVELOPMENT_COLUMN = 1
+TOTAL_QA_COLUMN = 2
+QA_STORIES = 2
+DEVELOPMENT_STORIES = 1
 UNASSIGNED_TODO_STORIES = (
     issue_json("HIST-20", None, status="To do", status_category="new"),
     issue_json("HIST-21", None, status="En QA", status_category="new"),
@@ -759,7 +764,10 @@ def test_story_cards_match_the_summary_and_the_story_tables(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_catalog(session)
-    fake_jira.search_by_jql = open_stories_with_unassigned()
+    open_stories = story_replies()[STORIES_OPEN]["issues"]
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_OPEN: body(*open_stories, EXTRA_QA_STORY, *UNASSIGNED_TODO_STORIES)}
+    )
 
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
@@ -768,8 +776,10 @@ def test_story_cards_match_the_summary_and_the_story_tables(
     total_row = table_rows(section_of(html, PROGRESS_ID))[-1]
     assert cards[0] == f"Finalizados|{card_text(summary_cards(html)[1]).split('|')[1]}"
     assert cards[0] == f"Finalizados|{len(finished_rows)}"
-    assert cards[1] == f"En QA|{total_row[2]}"
-    assert cards[2] == f"En Desarrollo|{total_row[1]}"
+    assert cards[1] == f"En QA|{total_row[TOTAL_QA_COLUMN]}"
+    assert cards[2] == f"En Desarrollo|{total_row[TOTAL_DEVELOPMENT_COLUMN]}"
+    assert cards[1] == f"En QA|{QA_STORIES}"
+    assert cards[2] == f"En Desarrollo|{DEVELOPMENT_STORIES}"
 
 
 def test_story_cards_come_after_warroom_and_before_the_finished_stories(
