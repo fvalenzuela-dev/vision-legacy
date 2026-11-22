@@ -54,12 +54,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   cada bloque declara `color-scheme`. Por cada tipo (`primary`, `secondary`, `success`, `danger`,
   `warning`, `info`) hay `--c-<tipo>`, `-foreground`, `-soft` y `-soft-foreground`; además
   `--c-background`, `surface`, `surface-alt`, `border`, `text`, `muted`, `selected`,
-  `selected-foreground`, `focus` y `shadow`. `@theme inline` los mapea a `--color-<nombre>` (clases
+  `selected-foreground`, `focus`, `shadow`, `table-stripe` y `table-hover`. La paleta se llama "Piedra y ámbar"
+  (stone + amber de Tailwind). `@theme inline` los mapea a `--color-<nombre>` (clases
   `bg-primary`, `text-danger-soft-foreground`, `bg-surface`…) y `--shadow-card`; `--color-*: initial`
   y `--shadow-*: initial` quitan la paleta por defecto, y `--breakpoint-sm` vale `36rem`. Fuera de
   ese bloque no hay colores fijos. `tests/web/test_tokens_css.py` vigila que cada token exista en los
-  cuatro contextos, los valores base, el contraste AA (4.5:1) de texto sobre fondo y de cada
-  `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
+  cuatro contextos, los valores aprobados de todos los tokens, el contraste AA (4.5:1) de texto sobre fondo,
+  sobre la franja y el hover de la tabla y de cada `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
 - Convivencia Pico/Tailwind: una página no puede cargar los dos (el preflight de Tailwind borra los
   estilos de Pico y Pico, sin capa, les gana a las utilidades). `base.html` pone sus enlaces en
   `{% block styles %}` (por defecto `pico.min.css` y `components.css`) y `layout.html` extiende
@@ -103,7 +104,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Los componentes de formulario para Tailwind viven en `styles/app.css` (`@layer components`, mobile-first
   con el corte `sm` de 36rem, solo `var(--c-*)`): `c-form`, `c-field` (`--narrow`, `--date`), `c-row--auto|split|inline|toolbar`,
   `c-actions`, `c-row-actions`, `c-segmented`, `c-chips`/`c-chip`, `c-button-group` y `c-btn`
-  (`c-btn--primary|secondary|danger` y `c-btn--sm`). Los campos usan `border`, `surface-alt` y `focus`
+  (`c-btn--primary|secondary|danger` y `c-btn--sm`; `c-btn--secondary` es un botón con borde sobre `surface`,
+  con `surface-alt` y borde `muted` en `:hover`). Los campos usan `border`, `surface-alt` y `focus`
   con altura común de 2.4rem. Las pruebas de estos estilos leen el compilado con `tests/css_rules.py`
   (`tests/web/test_app_css.py`).
 - `forms.button(text, variant="primary", type="submit", size=none, attrs={})` dibuja
@@ -116,8 +118,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   variante `soft` mantiene el aspecto de `.notice`/`.error`). Errores → `danger`, avisos de Jira → `warning`,
   confirmaciones → `success`.
 - También en `styles/app.css`: `c-badge` (por defecto `primary`; `c-badge--primary|success|danger|warning|info`
-  con los tokens `soft` y borde en el tipo), `c-table-wrap` (`overflow-x: auto`) con `c-table` (celdas
-  compactas con línea inferior `border`, encabezado en negrita), `c-card` (`surface`, `border` y `--c-shadow`)
+  con los tokens `soft`, borde en el tipo y forma de píldora), `c-table-wrap` (`overflow-x: auto`, borde `border` y
+  radio `.625rem`) con `c-table` (celdas compactas con línea inferior `border`; encabezado sombreado en
+  `surface-alt` con texto `muted` en mayúsculas pequeñas; filas pares con `table-stripe` y `tr:hover` con
+  `table-hover`, declarado después para que gane; sin línea bajo la última fila), `c-card` (`surface`, `border`, `--c-shadow` y radio `.625rem`)
   con `c-card-grid` (una columna bajo `sm`, varias desde `sm`) y `c-tabs`: las mismas reglas de pestañas sin JS
   (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
   `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus

@@ -42,6 +42,8 @@
   --color-selected: var(--c-selected);
   --color-selected-foreground: var(--c-selected-foreground);
   --color-focus: var(--c-focus);
+  --color-table-stripe: var(--c-table-stripe);
+  --color-table-hover: var(--c-table-hover);
   --shadow-card: var(--c-shadow);
 }
 
@@ -189,7 +191,7 @@
     padding: 0.4rem 0.9rem;
     border-width: 1px;
     border-style: solid;
-    border-radius: 0.25rem;
+    border-radius: 0.5rem;
     font-size: 1rem;
     font-weight: 500;
     line-height: 1.25;
@@ -216,7 +218,12 @@
   }
 
   .c-btn--secondary {
-    @apply bg-secondary text-secondary-foreground border-secondary;
+    @apply bg-surface text-text border-border;
+  }
+
+  .c-btn--secondary:hover {
+    @apply bg-surface-alt border-muted;
+    opacity: 1;
   }
 
   .c-btn--danger {
@@ -523,7 +530,7 @@
     border-width: 1px;
     border-style: solid;
     border-color: var(--c-primary);
-    border-radius: 0.25rem;
+    border-radius: 9999px;
     font-size: 0.85em;
     font-weight: 600;
     line-height: 1.4;
@@ -562,6 +569,8 @@
 
   .c-table-wrap {
     overflow-x: auto;
+    border: 1px solid var(--c-border);
+    border-radius: 0.625rem;
   }
 
   .c-table {
@@ -579,14 +588,39 @@
   }
 
   .c-table th {
+    @apply bg-surface-alt text-muted;
+    font-size: 0.75rem;
     font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .c-table th a {
+    color: inherit;
+  }
+
+  .c-table th a:hover {
+    text-decoration: underline;
+  }
+
+  .c-table tbody tr:nth-child(even) {
+    background-color: var(--c-table-stripe);
+  }
+
+  .c-table tbody tr:hover {
+    background-color: var(--c-table-hover);
+  }
+
+  .c-table tbody tr:last-child td,
+  .c-table tbody tr:last-child th {
+    border-bottom: 0;
   }
 
   .c-card {
     @apply bg-surface;
     padding: 1.25rem;
     border: 1px solid var(--c-border);
-    border-radius: 0.5rem;
+    border-radius: 0.625rem;
     box-shadow: var(--c-shadow);
   }
 
@@ -695,19 +729,19 @@
   }
 }
 
-/* Palette "Graphite and amber": the only place with fixed colors (hex, in --c-* variables). */
+/* Palette "Stone and amber": the only place with fixed colors (hex, in --c-* variables). */
 :root:not([data-theme=dark]),
 [data-theme=light] {
   color-scheme: light;
   --c-primary: #b45309;
   --c-primary-foreground: #ffffff;
-  --c-primary-soft: #fdf3e7;
+  --c-primary-soft: #fef3c7;
   --c-primary-soft-foreground: #92400e;
-  --c-secondary: #625d55;
+  --c-secondary: #57534e;
   --c-secondary-foreground: #ffffff;
-  --c-secondary-soft: #ece9e4;
-  --c-secondary-soft-foreground: #1f1d1a;
-  --c-success: #166534;
+  --c-secondary-soft: #f5f5f4;
+  --c-secondary-soft-foreground: #1c1917;
+  --c-success: #15803d;
   --c-success-foreground: #ffffff;
   --c-success-soft: #dcfce7;
   --c-success-soft-foreground: #14532d;
@@ -723,35 +757,37 @@
   --c-info-foreground: #ffffff;
   --c-info-soft: #dbeafe;
   --c-info-soft-foreground: #1e3a8a;
-  --c-background: #ffffff;
-  --c-surface: #faf9f7;
-  --c-surface-alt: #f6f5f3;
-  --c-border: #dcd9d3;
-  --c-text: #1f1d1a;
-  --c-muted: #625d55;
-  --c-selected: #fdf3e7;
+  --c-background: #fafaf9;
+  --c-surface: #ffffff;
+  --c-surface-alt: #f5f5f4;
+  --c-border: #e7e5e4;
+  --c-text: #1c1917;
+  --c-muted: #57534e;
+  --c-selected: #fef3c7;
   --c-selected-foreground: #92400e;
   --c-focus: #b4530966;
-  --c-shadow: 0 1px 2px #1f1d1a1f, 0 1px 3px #1f1d1a14;
+  --c-table-stripe: #fafaf9;
+  --c-table-hover: #fffbeb;
+  --c-shadow: 0 1px 2px #1c19170f, 0 2px 8px #1c19170a;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
     --c-primary: #f59e0b;
-    --c-primary-foreground: #121212;
+    --c-primary-foreground: #1c1917;
     --c-primary-soft: #3a2a12;
     --c-primary-soft-foreground: #fcd9a0;
-    --c-secondary: #a39d93;
-    --c-secondary-foreground: #121212;
-    --c-secondary-soft: #2a2824;
+    --c-secondary: #a8a29e;
+    --c-secondary-foreground: #1c1917;
+    --c-secondary-soft: #292524;
     --c-secondary-soft-foreground: #ece9e4;
     --c-success: #4ade80;
     --c-success-foreground: #052e16;
     --c-success-soft: #14532d;
     --c-success-soft-foreground: #dcfce7;
     --c-danger: #f87171;
-    --c-danger-foreground: #450a0a;
+    --c-danger-foreground: #1f0707;
     --c-danger-soft: #7f1d1d;
     --c-danger-soft-foreground: #fee2e2;
     --c-warning: #facc15;
@@ -762,35 +798,37 @@
     --c-info-foreground: #172554;
     --c-info-soft: #1e3a8a;
     --c-info-soft-foreground: #dbeafe;
-    --c-background: #121212;
-    --c-surface: #1a1917;
-    --c-surface-alt: #1c1b19;
-    --c-border: #34312c;
+    --c-background: #121110;
+    --c-surface: #1c1a18;
+    --c-surface-alt: #262321;
+    --c-border: #33302c;
     --c-text: #ece9e4;
-    --c-muted: #a39d93;
+    --c-muted: #a8a29e;
     --c-selected: #3a2a12;
     --c-selected-foreground: #fcd9a0;
     --c-focus: #f59e0b66;
-    --c-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
+    --c-table-stripe: #211f1c;
+    --c-table-hover: #2c2721;
+    --c-shadow: 0 1px 2px #00000099;
   }
 }
 
 [data-theme=dark] {
   color-scheme: dark;
   --c-primary: #f59e0b;
-  --c-primary-foreground: #121212;
+  --c-primary-foreground: #1c1917;
   --c-primary-soft: #3a2a12;
   --c-primary-soft-foreground: #fcd9a0;
-  --c-secondary: #a39d93;
-  --c-secondary-foreground: #121212;
-  --c-secondary-soft: #2a2824;
+  --c-secondary: #a8a29e;
+  --c-secondary-foreground: #1c1917;
+  --c-secondary-soft: #292524;
   --c-secondary-soft-foreground: #ece9e4;
   --c-success: #4ade80;
   --c-success-foreground: #052e16;
   --c-success-soft: #14532d;
   --c-success-soft-foreground: #dcfce7;
   --c-danger: #f87171;
-  --c-danger-foreground: #450a0a;
+  --c-danger-foreground: #1f0707;
   --c-danger-soft: #7f1d1d;
   --c-danger-soft-foreground: #fee2e2;
   --c-warning: #facc15;
@@ -801,14 +839,16 @@
   --c-info-foreground: #172554;
   --c-info-soft: #1e3a8a;
   --c-info-soft-foreground: #dbeafe;
-  --c-background: #121212;
-  --c-surface: #1a1917;
-  --c-surface-alt: #1c1b19;
-  --c-border: #34312c;
+  --c-background: #121110;
+  --c-surface: #1c1a18;
+  --c-surface-alt: #262321;
+  --c-border: #33302c;
   --c-text: #ece9e4;
-  --c-muted: #a39d93;
+  --c-muted: #a8a29e;
   --c-selected: #3a2a12;
   --c-selected-foreground: #fcd9a0;
   --c-focus: #f59e0b66;
-  --c-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
+  --c-table-stripe: #211f1c;
+  --c-table-hover: #2c2721;
+  --c-shadow: 0 1px 2px #00000099;
 }
