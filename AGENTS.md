@@ -215,7 +215,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. Cada `NavItem` lleva `icon` (obligatorio: un nombre del
-  conjunto de `icons.html`, como constante de módulo) y el logo sale de `APP_ICON`, que `install`
+  conjunto de `icons.html`, como constante de módulo; Historias usa `book` y va después de Incidencias Jira) y el logo sale de `APP_ICON`, que `install`
   publica como global `app_icon`. `layout.html` importa `icons`: cada enlace dibuja su ícono antes del
   texto y el título lleva el logo (`app_icon`); `layout.html` está en `COLOR_CHECKED_TEMPLATES`. El
   enlace activo (`aria-current="page"`) es el de mayor prefijo de ruta por segmento completo.

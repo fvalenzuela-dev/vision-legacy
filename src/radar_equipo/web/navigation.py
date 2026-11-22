@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from jinja2 import Environment
 
 from radar_equipo.web import ui_messages
+from radar_equipo.web.routes_history import HISTORY_PATH
 from radar_equipo.web.routes_incidents import INCIDENTS_PATH
 from radar_equipo.web.routes_records import NEW_RECORD_PATH, RECORDS_PATH
 from radar_equipo.web.routes_settings import SETTINGS_PATH
@@ -19,6 +20,7 @@ PATH_SEPARATOR = "/"
 RECORDS_ICON = "list"
 RECORD_FORM_ICON = "pencil"
 INCIDENTS_ICON = "alert"
+HISTORY_ICON = "book"
 STATS_ICON = "chart"
 SETTINGS_ICON = "gear"
 APP_ICON = "radar"
@@ -43,6 +45,7 @@ MENU_ITEMS: tuple[NavItem, ...] = (
     NavItem(path=RECORDS_PATH, label=ui_messages.MENU_RECORDS, icon=RECORDS_ICON),
     NavItem(path=NEW_RECORD_PATH, label=ui_messages.MENU_RECORD_FORM, icon=RECORD_FORM_ICON),
     NavItem(path=INCIDENTS_PATH, label=ui_messages.MENU_INCIDENTS, icon=INCIDENTS_ICON),
+    NavItem(path=HISTORY_PATH, label=ui_messages.MENU_HISTORY, icon=HISTORY_ICON),
     NavItem(path=STATS_PATH, label=ui_messages.MENU_STATS, icon=STATS_ICON),
     NavItem(path=SETTINGS_PATH, label=ui_messages.MENU_SETTINGS, icon=SETTINGS_ICON),
 )

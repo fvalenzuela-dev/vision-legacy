@@ -205,7 +205,7 @@ resultados se guardan en caché `JIRA_CACHE_TTL_MIN` minutos por filtro; pasado 
 JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
 actividades y las estadísticas funcionan igual con Jira caído o sin configurar.
 
-**Historias** (`/history`) funciona como Incidencias pero con las historias de `JIRA_JQL_HISTORY`:
+**Historias** (`/history`, en el menú después de Incidencias Jira) funciona como Incidencias pero con las historias de `JIRA_JQL_HISTORY`:
 pestañas por ingeniero activo, «Sin asignar» y «Otros», con las columnas Clave, Resumen, Épica
 (enlace a la épica con su resumen, o su clave si no tiene resumen), Estado, Creación y Comentario.
 Ofrece los mismos filtros que Incidencias (otro valor responde `400`) y, con `open`, comparte la
