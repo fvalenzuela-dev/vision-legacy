@@ -181,3 +181,12 @@ def test_coverage_measures_the_tools_folder():
     sources = pyproject["tool"]["coverage"]["run"]["source"]
 
     assert "tools" in sources
+
+
+def test_inputs_digest_ignores_hidden_files(source: Path, templates: Path):
+    before = build_css.inputs_digest(source, templates, VERSION)
+
+    (templates / ".DS_Store").write_bytes(b"\x00junk")
+    (templates / "components" / ".hidden.html").write_text("<x>", encoding="utf-8")
+
+    assert build_css.inputs_digest(source, templates, VERSION) == before
