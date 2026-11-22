@@ -84,7 +84,6 @@ flowchart LR
    - Un selector de filtro (abiertas / última semana / último mes / último año / rango).
    - Secciones: por miembro, "Sin asignar" y "Asignadas a personas fuera del catálogo".
    - Cada fila muestra clave con enlace, resumen, estado, prioridad, fecha de creación y última actualización.
-   - Indicador "Actualizado a las HH:MM" y botón "Refrescar".
 4. **Estadísticas** (rango de fechas; del equipo y por miembro): % de tiempo por tipo, horas-persona, top de solicitantes, serie semanal y conteo de tickets de Jira por persona según el filtro elegido. Todo en tablas, con exportación CSV.
 5. **Configuración.** Personas (con `accountId` de Jira) y sincronización desde Jira.
 
@@ -150,7 +149,7 @@ La JQL final es siempre:
 - **Clave de caché** = `sha256(JQL final)`. Como incluye la JQL base y la cláusula, cambiar la configuración o el filtro nunca devuelve datos de otra consulta. Los filtros relativos (`-7d`) generan siempre el mismo texto y, por lo tanto, la misma clave.
 - **Cada entrada guarda:** clave, descripción legible del filtro, JQL final, fecha de obtención, último uso, resultado (éxito o error) e issues en JSON.
 - **Retención:** se conserva el último resultado exitoso por clave, con un máximo de 20 claves; se eliminan primero las menos usadas.
-- **Refresco:** al abrir una vista, si la entrada tiene más de `JIRA_CACHE_TTL_MIN` minutos; el botón "Refrescar" fuerza la consulta. No hay tareas periódicas.
+- **Refresco:** al abrir una vista, si la entrada tiene más de `JIRA_CACHE_TTL_MIN` minutos. No hay botón para forzarlo ni tareas periódicas.
 - El conteo de tickets abiertos por persona en "Estadísticas" usa siempre la entrada del filtro `abiertas`.
 
 **Si Jira falla.**

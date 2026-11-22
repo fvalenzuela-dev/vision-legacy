@@ -349,8 +349,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `build_period_summary` (`domain/summary.py`) devuelve `PeriodSummary` (`stats`, `records`, `jira`,
   `meta`), sin áreas ni issues: es el contrato de la fase 2 (`resumen_periodo` en la arquitectura, ya
   actualizada). Cambiar sus campos exige actualizar esa arquitectura y el plan de la fase 2.
-  Reutiliza `compute_stats` (no recalcula cifras) y lee Jira vía `IncidentService` sin forzar
-  refresco.
+  Reutiliza `compute_stats` (no recalcula cifras) y lee Jira vía `IncidentService` (con su
+  caché).
 - Los totales de la pantalla salen de `period_totals` (`domain/stats.py`) y de `ticket_total`
   (`jira/incidents.py`); la web y las plantillas no suman cifras. `period_totals` deriva de
   `StatsReport` sin cambiar `PeriodSummary`.

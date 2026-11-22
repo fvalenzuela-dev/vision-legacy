@@ -304,19 +304,17 @@ class IncidentService:
         jira_filter: JiraFilter,
         date_from: dt.date | None,
         date_to: dt.date | None,
-        force_refresh: bool = False,
     ) -> IncidentsView:
         """Return the incidents of a filter, from the cache or from Jira.
 
-        A successful snapshot younger than ``JIRA_CACHE_TTL_MIN`` minutes is reused unless
-        ``force_refresh`` is set. If Jira fails, the last successful snapshot is served as stale;
-        a success is never overwritten by an error.
+        A successful snapshot younger than ``JIRA_CACHE_TTL_MIN`` minutes is reused. If Jira
+        fails, the last successful snapshot is served as stale; a success is never overwritten by
+        an error.
 
         Args:
             jira_filter: Selected filter.
             date_from: First day of the range (only for ``JiraFilter.RANGE``).
             date_to: Last day of the range (only for ``JiraFilter.RANGE``).
-            force_refresh: Skip the cache and ask Jira.
 
         Returns:
             The view; ``status`` tells whether Jira is configured and whether it answered.
@@ -339,7 +337,7 @@ class IncidentService:
         if snapshot is not None and payload is not None:
             age = now - snapshot.fetched_at
             fresh = age < dt.timedelta(minutes=self._settings.jira_cache_ttl_min)
-            if not force_refresh and fresh and payload.version == PAYLOAD_VERSION:
+            if fresh and payload.version == PAYLOAD_VERSION:
                 snapshot.used_at = now
                 self._session.commit()
                 return self._build_view(label, snapshot.fetched_at, payload)
