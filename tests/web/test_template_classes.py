@@ -20,7 +20,12 @@ MIGRATED_TEMPLATES = [
     "records_table.html",
     "record_form.html",
 ]
-COLOR_CHECKED_TEMPLATES = [*MIGRATED_TEMPLATES, "components/forms.html", "components/icons.html"]
+COLOR_CHECKED_TEMPLATES = [
+    *MIGRATED_TEMPLATES,
+    "base.html",
+    "components/forms.html",
+    "components/icons.html",
+]
 MIGRATED_PAGES = ["/settings", "/records", "/records/new"]
 CLASS_ATTRIBUTE_PATTERN = re.compile(r'\bclass="([^"]*)"')
 JINJA_STRING_PATTERN = re.compile(r"""'([^']*)'|"([^"]*)\"""")

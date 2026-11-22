@@ -19,6 +19,7 @@ EXPECTED_CARDS = 2
 FILTERS_HEADING_TEXT = "Filtros"
 LISTING_HEADING_TEXT = "Registros"
 CENTER_CLASS = "c-cell-center"
+MAIN_BLOCK = re.compile(r"<main\b.*?</main>", re.DOTALL)
 EDIT_WITH_PENCIL = re.compile(
     r'<a class="c-btn c-btn--info-soft[^"]*"[^>]*>\s*'
     r'<svg [^>]*data-icon="pencil"[^>]*aria-hidden="true"'
@@ -185,7 +186,9 @@ def test_htmx_partial_shows_the_export_download_icon(new_client: ClientFactory, 
 def test_listing_without_records_has_no_action_icons(new_client: ClientFactory):
     html = new_client().get(LIST_PATH).text
 
-    icons = {s["attrs"].get("data-icon") for s in parse_elements(html, "svg")}
+    main = MAIN_BLOCK.search(html)
+    assert main is not None
+    icons = {s["attrs"].get("data-icon") for s in parse_elements(main.group(0), "svg")}
     assert not icons & {"pencil", "trash"}
 
 

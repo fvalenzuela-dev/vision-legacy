@@ -4,32 +4,58 @@
 .notice { background: var(--c-notice-background); color: var(--c-notice-color); border-radius: var(--pico-border-radius); padding: .75rem; margin-bottom: 1rem; }
 .inactive { color: var(--pico-muted-color); }
 .c-app-header { background: var(--c-header-background); border-bottom: 1px solid var(--c-header-border); margin-bottom: var(--pico-spacing); }
-.c-app-header > nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
-.c-app-header > nav > ul:nth-of-type(1) { justify-self: start; }
-.c-app-header > nav > ul:nth-of-type(3) { justify-self: end; }
-.c-app-header nav ul:nth-of-type(2) a {
-  padding: .3rem .5rem;
-  margin: -.3rem -.5rem;
-  border-radius: var(--pico-border-radius);
+.c-app-header > nav { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 1rem; }
+.c-app-header nav ul { margin: 0; }
+.c-app-header nav li { padding: 0; }
+.c-app-brand { justify-self: start; }
+.c-app-tools { justify-self: end; }
+.c-app-header .c-app-brand { grid-row: 1; grid-column: 1; }
+.c-app-header .c-app-tools { grid-row: 1; grid-column: 2; }
+.c-app-header .c-app-menu {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .75rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--c-header-border);
+  --c-menu-color: var(--pico-color);
+  --c-menu-hover-background: var(--pico-background-color);
 }
-.c-app-header nav ul:nth-of-type(2) a:hover { background: var(--c-selected-background); }
-.c-app-header nav ul:nth-of-type(2) a[aria-current="page"] {
-  background: var(--c-selected-background);
-  color: var(--c-selected-color);
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--pico-primary);
-}
-.c-app-header nav ul:nth-of-type(2) a[aria-current="page"]:focus-visible {
-  box-shadow: inset 0 -2px 0 var(--pico-primary), 0 0 0 var(--pico-outline-width) var(--pico-primary-focus);
-}
-@media (max-width: 576px) {
-  .c-app-header > nav { display: flex; flex-direction: column; align-items: flex-start; }
-  .c-app-header > nav > ul {
-    flex-wrap: wrap;
-    justify-self: auto;
-    margin-inline-start: calc(var(--pico-nav-element-spacing-horizontal) * -1);
+@media (min-width: 576px) {
+  .c-app-header > nav { grid-template-columns: auto 1fr auto; }
+  .c-app-header .c-app-menu {
+    grid-row: 1;
+    grid-column: 2;
+    margin-top: 0;
+    padding-top: 0;
+    padding-left: 1rem;
+    border-top: 0;
+    border-left: 1px solid var(--c-header-border);
   }
+  .c-app-header .c-app-tools { grid-column: 3; }
 }
+.c-app-menu a {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+  padding: .3rem .75rem;
+  border-radius: 9999px;
+  color: var(--c-menu-color);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.c-app-menu a:hover { background: var(--c-menu-hover-background); }
+.c-app-menu a[aria-current="page"] {
+  background: var(--c-primary-soft);
+  color: var(--c-primary-soft-foreground);
+  font-weight: 600;
+}
+.c-app-menu a:focus-visible { box-shadow: 0 0 0 var(--pico-outline-width) var(--pico-primary-focus); }
+.c-app-title { display: inline-flex; align-items: center; gap: .4rem; }
+.c-app-title svg { color: var(--pico-primary); width: 1.25em; height: 1.25em; }
 
 /* Compact density: 93.75% is 15px with the default browser font, and it keeps following the user's
    font preference. Pico raises --pico-font-size at five breakpoints, so each one is pinned again. */
@@ -433,6 +459,8 @@ label.c-chip { width: 100%; }
   --pico-secondary-hover-border: #dcd9d3;
   --c-selected-background: #fdf3e7;
   --c-selected-color: #92400e;
+  --c-primary-soft: #fef3c7;
+  --c-primary-soft-foreground: #92400e;
   --c-notice-background: #166534;
   --c-notice-color: #ffffff;
   --c-error-background: #b91c1c;
@@ -492,6 +520,8 @@ label.c-chip { width: 100%; }
     --pico-secondary-hover-border: #34312c;
     --c-selected-background: #3a2a12;
     --c-selected-color: #fcd9a0;
+    --c-primary-soft: #3a2a12;
+    --c-primary-soft-foreground: #fcd9a0;
     --c-notice-background: #14532d;
     --c-notice-color: #dcfce7;
     --c-error-background: #7f1d1d;
@@ -551,6 +581,8 @@ label.c-chip { width: 100%; }
   --pico-secondary-hover-border: #34312c;
   --c-selected-background: #3a2a12;
   --c-selected-color: #fcd9a0;
+  --c-primary-soft: #3a2a12;
+  --c-primary-soft-foreground: #fcd9a0;
   --c-notice-background: #14532d;
   --c-notice-color: #dcfce7;
   --c-error-background: #7f1d1d;

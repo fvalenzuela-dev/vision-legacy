@@ -90,7 +90,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   lugar con colores fijos: hex de 6 u 8 dígitos y solo en variables `--pico-*` o `--c-*`. La sombra
   de las tarjetas (`--pico-card-box-shadow`) es corta y graduada, con capas de hex de 8 dígitos. Ninguna
   regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
-  cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`.
+  cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`. La Palette incluye
+  `--c-primary-soft` y `--c-primary-soft-foreground` (los valores de Tailwind) para la píldora activa del menú.
 - `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
   la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
   escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
@@ -126,11 +127,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `danger`, `success-soft`, `danger-soft`, `info-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
   los atributos extra pasan por `attrs`.
 - `web/templates/components/icons.html` define `icon(name)` (`{% import "components/icons.html" as icons %}`):
-  conjunto cerrado `pencil`, `trash` y `download`; un nombre desconocido no dibuja nada. Dibuja un SVG con
+  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear` y `radar`; un nombre desconocido no dibuja nada. Dibuja un SVG con
   `class="c-icon"`, `data-icon`, `viewBox="0 0 24 24"`, `width`/`height` de `1em`, `fill="none"` y
   `stroke="currentColor"` (toma el color del botón, también en `:hover`), `aria-hidden="true"` y
   `focusable="false"`; sin colores fijos, sin `|safe` y sin CSS propio (el `gap` de `.c-btn` lo
-  separa del texto). El nombre sale del código; para sumar un ícono se agrega una rama. Está en
+  separa del texto). El nombre sale del código; para sumar un ícono se agrega su nombre a la tupla y una rama. Está en
   `COLOR_CHECKED_TEMPLATES`. Editar y Eliminar del listado de Registros llevan lápiz y papelera
   y Exportar CSV el ícono de descarga, antes del texto.
 - `forms.alert(kind, text)` dibuja `<p class="c-alert c-alert--<kind>">`: `danger` y `warning` llevan
@@ -186,18 +187,39 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
   ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border`
   del bloque "Palette" de `components.css`, en los cuatro contextos de tema.
-- El `nav` de la franja es una grilla `1fr auto 1fr` en escritorio: título a la izquierda, enlaces
-  (segundo `ul`) centrados en la ventana y botón de tema a la derecha; en móvil (≤ 576 px) vuelve a
-  apilarse. Los enlaces usan `--c-selected-background` en `:hover` y, en `aria-current="page"`,
-  además `--c-selected-color`, `font-weight: 600` y una barra inferior de 2 px en `--pico-primary`.
-  En `app.css` (layout de Tailwind) es mobile-first: columna hasta 36rem y grilla desde ahí; usa
-  `--c-surface-alt` y `--c-border` en la franja, `--c-selected` en `:hover` y, en el enlace activo,
-  `--c-selected-foreground`, `font-weight: 600` y la barra de 2 px en `--c-primary` (con
-  `:focus-visible` suma el anillo `--c-focus`). `nav` y `main` llevan `container c-container`.
+- El `nav` de la franja tiene tres `ul` con clase, en el orden del foco (marca, enlaces, tema):
+  `c-app-brand` (logo y título), `c-app-menu` (enlaces) y `c-app-tools` (botón de tema). Desde `sm`
+  (36rem; 576px en Pico) es una sola fila, grilla `auto 1fr auto`: marca, enlaces con una línea
+  vertical (`border-left: 1px solid` y `padding-left: 1rem`) y tema a la derecha. En móvil es una
+  grilla `1fr auto`: marca y tema en la fila 1 y `c-app-menu` en la fila 2, a todo el ancho
+  (`grid-column: 1 / -1`), con `border-top: 1px solid` (`--c-border` en `app.css`,
+  `--c-header-border` en `components.css`) y sin línea vertical. Las posiciones salen de
+  `grid-row`/`grid-column` explícitos en `.c-app-header .c-app-brand|menu|tools`, así que en móvil
+  el tema se ve antes que los enlaces aunque el foco pase por ellos primero. Los enlaces son `inline-flex` con `white-space: nowrap`
+  y la fila usa `flex-wrap: wrap`: en móvil se envuelven, sin desplazamiento de la página. No hay
+  `nth-of-type`; la única media query de la franja es la de `sm`; en Pico los `ul` del `nav` llevan
+  `margin: 0` y los `li` `padding: 0`, y el enlace `margin: 0`, para anular lo que Pico les pone;
+  la regla de la fila es `.c-app-header .c-app-menu` (mayor especificidad que el reinicio de los
+  `ul`) para que su `margin-top` y su `gap` (`.5rem`, igual en `app.css`) se apliquen. Los
+  enlaces son píldoras (`border-radius: 9999px`) con texto neutro y sin subrayado; en `:hover`
+  muestran un fondo `--c-surface` (`app.css`) o `--c-menu-hover-background` (Pico), y el activo
+  (`aria-current="page"`) usa `--c-primary-soft` / `--c-primary-soft-foreground`, `font-weight: 600`
+  y ninguna barra inferior; su regla va después de `:hover` para conservar el fondo. En Pico el
+  enlace redefine `--pico-color` y `--pico-background-color` (primario y transparente), así que el
+  `ul.c-app-menu` declara `--c-menu-color: var(--pico-color)` y
+  `--c-menu-hover-background: var(--pico-background-color)` y los enlaces los leen de ahí. El foco
+  es el global `:focus-visible` (`--c-focus`) en `app.css`, sin regla propia; en Pico, `box-shadow`
+  con `--pico-primary-focus`. El logo del título (`<strong class="c-app-title">`) es `inline-flex`
+  con `gap`, y su SVG mide `1.25em` y usa `--c-primary` (`app.css`) o `--pico-primary` (Pico).
+  `app.css` (layout de Tailwind) usa `--c-surface-alt` y `--c-border` en la franja. `nav` y `main` llevan
+  `container c-container`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
-  ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
-  prefijo de ruta por segmento completo.
+  ningún `routes_*` importa `navigation`. Cada `NavItem` lleva `icon` (obligatorio: un nombre del
+  conjunto de `icons.html`, como constante de módulo) y el logo sale de `APP_ICON`, que `install`
+  publica como global `app_icon`. `base.html` importa `icons`: cada enlace dibuja su ícono antes del
+  texto y el título lleva el logo (`app_icon`); `base.html` está en `COLOR_CHECKED_TEMPLATES`. El
+  enlace activo (`aria-current="page"`) es el de mayor prefijo de ruta por segmento completo.
 - El tema claro/oscuro sale de `theme_toggle(request)` (`web/routes_theme.py`), que `create_app`
   registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `base.html`
   elige el ícono) en los dos entornos Jinja; `base.html` lo llama y ningún
