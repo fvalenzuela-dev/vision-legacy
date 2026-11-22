@@ -21,12 +21,12 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira)
-  web/     routes_*.py · csv_export.py · static/htmx.min.js · app.css
+  web/     routes_*.py (incl. `routes_history.py`, Historias) · csv_export.py · static/htmx.min.js · app.css
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
            `components/tables.html`, macro de tabla;
-           `routes_history.py` y `history.html` (pantalla Historias, `/history`)
+           `history.html` (pantalla Historias, `/history`),
            `components/jira_issues.html`, macros de las tablas de Jira: celdas de clave y comentario y bloque de resultados con pestañas)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            stats_jira_view.py (resumen de Jira y Warroom de Estadísticas, ya formateados para la plantilla)
