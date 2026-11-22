@@ -4,13 +4,13 @@
       hx-target="#people-grid" hx-swap="outerHTML" hx-push-url="true">
   {{ forms.field(ui.STATUS_FILTER_LABEL, "status", value=view.status, control="select", options=status_options, id="status-filter") }}
   {{ forms.hidden_fields([("sort", view.sort), ("order", view.order)]) }}
-  <noscript><button type="submit">{{ ui.FILTER_BUTTON }}</button></noscript>
+  <noscript>{{ forms.button(ui.FILTER_BUTTON) }}</noscript>
 </form>
 {% if not people %}
 <p>{{ ui.NO_PEOPLE_MATCH_TEXT if view.status != all_status else ui.NO_PEOPLE_TEXT }}</p>
 {% else %}
-<div class="overflow-auto">
-<table>
+<div class="c-table-wrap">
+<table class="c-table">
   <thead>
     <tr>
       {% for header in headers %}
@@ -24,7 +24,7 @@
   </thead>
   <tbody>
     {% for person in people %}
-    <tr class="{{ '' if person.active else 'inactive' }}">
+    <tr class="{{ '' if person.active else 'text-muted' }}">
       <td>{{ person.name }}</td>
       <td>{{ person.email or person.jira_account_id or ui.NO_JIRA_ACCOUNT_TEXT }}</td>
       <td>{{ ui.ACTIVE_STATUS if person.active else ui.INACTIVE_STATUS }}</td>
@@ -32,7 +32,7 @@
         <form method="post" action="/settings/people/{{ person.id }}" class="c-inline-form"
               hx-post="/settings/people/{{ person.id }}" hx-target="#people-grid" hx-swap="outerHTML">
           {{ forms.hidden_fields([("action", deactivate_action if person.active else activate_action), ("status", view.status), ("sort", view.sort), ("order", view.order)]) }}
-          <button type="submit" class="secondary outline">{{ ui.DEACTIVATE_BUTTON if person.active else ui.ACTIVATE_BUTTON }}</button>
+          {{ forms.button(ui.DEACTIVATE_BUTTON if person.active else ui.ACTIVATE_BUTTON, variant="secondary", size="sm") }}
         </form>
       </td>
     </tr>

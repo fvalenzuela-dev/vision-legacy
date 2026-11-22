@@ -168,6 +168,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   El filtro (`field`, `id="status-filter"`) y los campos ocultos de cada fila salen de `field` y
   `hidden_fields` de `components/forms.html`; los formularios de fila llevan `c-inline-form` y
   Sincronizar va dentro de `actions()`.
+  `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
+  `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
+  `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`)
+  solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
+  clases de Pico, `style=` ni `<style>`; esa prueba lo vigila.
 - En Incidencias no hay barra de estado ni texto "Actualizado". El botón Refrescar
   (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
   de `#incident-results`, con `formmethod="post"` y `formaction` a `/incidents/refresh`: envía el
