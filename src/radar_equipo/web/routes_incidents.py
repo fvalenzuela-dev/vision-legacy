@@ -21,7 +21,7 @@ from radar_equipo.jira.incidents import (
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import ui_messages
 from radar_equipo.web.deps import get_incident_service
-from radar_equipo.web.names import short_person_name
+from radar_equipo.web.names import WORD_SEPARATOR, short_person_name
 from radar_equipo.web.routes_settings import templates
 
 INCIDENTS_PATH = "/incidents"
@@ -38,7 +38,6 @@ INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURREN
 SINGLE_OPEN_LINK = 1
 COMMENT_EXCERPT_LENGTH = 140
 ELLIPSIS = "…"
-WORD_SEPARATOR = " "
 
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]

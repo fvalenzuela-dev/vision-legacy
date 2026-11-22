@@ -10,7 +10,7 @@ UNIQUE_COUNT = 1
 
 
 def short_person_name(full_name: str) -> str:
-    """Shorten a person name to first name and surname for a tab label.
+    """Shorten a person name to first name and surname for display.
 
     With three or more words it keeps the first and the penultimate one (``Fernando Andrés
     Valenzuela Soto`` becomes ``Fernando Valenzuela``); with fewer it keeps them all. Repeated

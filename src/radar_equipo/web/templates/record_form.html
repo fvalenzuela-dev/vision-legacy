@@ -17,7 +17,7 @@
     {% endcall %}
   {% endcall %}
 
-  {{ forms.chips(ui.PEOPLE_LEGEND, "person_ids", people_options, selected=form.person_ids, columns=4, empty_text=ui.NO_ACTIVE_PEOPLE_TEXT) }}
+  {{ forms.chips(ui.PEOPLE_LEGEND, "person_ids", people_options, selected=form.person_ids, columns="auto", empty_text=ui.NO_ACTIVE_PEOPLE_TEXT) }}
 
   {% call forms.field_row("split") %}
     {{ forms.field(ui.REQUESTER_LABEL, "requester", value=form.requester, placeholder=ui.OPTIONAL_PLACEHOLDER) }}

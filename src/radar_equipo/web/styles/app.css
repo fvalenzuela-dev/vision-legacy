@@ -471,6 +471,24 @@
     border-color: var(--c-primary);
   }
 
+  .c-chips--auto {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .c-chips--auto p {
+    flex-basis: 100%;
+  }
+
+  .c-chips--auto .c-chip {
+    width: auto;
+    min-height: 2rem;
+    padding: 0.3rem 0.75rem;
+    border-radius: 9999px;
+    white-space: nowrap;
+  }
+
   .c-button-group {
     display: flex;
     flex-wrap: nowrap;

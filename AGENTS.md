@@ -100,6 +100,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   parámetro, desde `ui_messages.py`), los atributos extra pasan por `attrs` con `|xmlattr` y está
   prohibido usar `|safe` con datos.
 - `segmented` y `chips` son radios y checkboxes reales estilizados con `:has()`, sin JS.
+  `chips(..., columns=2|3|4|"auto")`: con números es una grilla de columnas iguales; con `"auto"`
+  (`c-chips--auto`, lo usa el formulario de registro) es un `flex` con `flex-wrap` donde cada chip
+  mide lo que su texto, en forma de píldora; el aviso de "sin personas" ocupa su propia fila.
   `button_group` usa el único `onclick` permitido: una constante que copia `data-value` al campo
   `data-target` del mismo formulario y no interpola datos; sus botones son
   `c-btn c-btn--secondary`.

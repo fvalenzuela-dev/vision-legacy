@@ -103,7 +103,8 @@ def _render_form(
         errors: Error texts; the response then has status 422.
         notice: Informative text (success or warning) that is not an error.
         record_id: Id of the record being edited, ``None`` for a new record. When editing,
-            people that were deactivated since but are still in the record stay selectable.
+            people that were deactivated since but are still in the record stay selectable, and
+            the Delete action (``delete_action``) is enabled.
 
     Returns:
         The rendered screen.
