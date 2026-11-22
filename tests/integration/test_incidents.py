@@ -760,7 +760,7 @@ def test_the_payload_version_is_stored_in_the_snapshot(session: Session):
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
-    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 5
+    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 6
 
 
 BLOCKS = "Blocks"
@@ -963,14 +963,14 @@ def stored_payload(session: Session) -> dict[str, Any]:
     return json.loads(only_snapshot(session).issues_json or "")
 
 
-def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_five(session: Session):
+def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_six(session: Session):
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
     assert fake.calls == ["myself", "search"]
     payload = stored_payload(session)
-    assert payload.get("version") == 5
+    assert payload.get("version") == 6
     assert payload.get("viewer_account_id") == LEAD_ACCOUNT
 
 
@@ -1199,3 +1199,46 @@ def test_a_version_two_snapshot_served_as_stale_has_no_unseen_comments(session: 
 @pytest.mark.parametrize("name", ["linked_total", "linked_open"])
 def test_incident_ticket_has_no_link_count_fields(name: str):
     assert name not in incidents.IncidentTicket.model_fields
+
+
+def downgrade_to_version_five(session: Session) -> None:
+    row = only_snapshot(session)
+    payload = json.loads(row.issues_json or "")
+    payload["version"] = 5
+    for issue in payload["issues"]:
+        for field in ("status_category", "epic_key", "epic_summary"):
+            issue.pop(field, None)
+    row.issues_json = json.dumps(payload)
+    session.commit()
+
+
+def test_a_version_five_snapshot_inside_the_ttl_is_fetched_again(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None)), ok(issue_json("OPS-2", None))])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_five(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert [t.issue_key for t in view.unassigned] == ["OPS-2"]
+    assert stored_payload(session).get("version") == incidents.PAYLOAD_VERSION
+
+
+def test_a_version_five_snapshot_served_as_stale_has_empty_new_fields(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None)), httpx.Response(503), httpx.Response(503)])
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_five(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.stale is True
+    ticket = first_ticket(view)
+    assert ticket.status_category == ""
+    assert ticket.epic_key is None
+    assert ticket.epic_summary is None

@@ -33,6 +33,7 @@ EXPECTED_FIELDS = [
     "resolutiondate",
     "issuelinks",
     "comment",
+    "parent",
 ]
 MAX_PAGES = 20
 PAGE_SIZE = 100
@@ -1201,3 +1202,88 @@ def test_the_fake_still_rejects_writes_to_myself():
 
     with pytest.raises(AssertionError):
         fake(httpx.Request("PUT", f"{BASE_URL}{MYSELF_PATH}"))
+
+
+EPIC_PARENT = {
+    "key": "LLT-10",
+    "fields": {"summary": "Pagos", "issuetype": {"hierarchyLevel": 1}},
+}
+
+
+def parsed_issue(**fields: Any) -> Any:
+    reply = httpx.Response(200, json={"issues": [issue_json("OPS-1", **fields)]})
+    return make_client(FakeJira([reply])).search_issues(JQL).issues[0]
+
+
+def test_status_category_and_epic_are_parsed_from_status_and_parent():
+    status = {"name": "In progress", "statusCategory": {"key": "indeterminate"}}
+
+    issue = parsed_issue(status=status, parent=EPIC_PARENT)
+
+    assert issue.status_category == "indeterminate"
+    assert issue.epic_key == "LLT-10"
+    assert issue.epic_summary == "Pagos"
+
+
+def test_a_parent_that_is_not_an_epic_leaves_the_epic_empty():
+    parent = {"key": "LLT-11", "fields": {"summary": "Task", "issuetype": {"hierarchyLevel": 0}}}
+
+    issue = parsed_issue(parent=parent)
+
+    assert issue.epic_key is None
+    assert issue.epic_summary is None
+
+
+@pytest.mark.parametrize(
+    "parent",
+    [
+        None,
+        {"key": "LLT-10"},
+        {"key": "LLT-10", "fields": {"summary": "Pagos"}},
+        {"key": "LLT-10", "fields": {"summary": "Pagos", "issuetype": {"hierarchyLevel": "1"}}},
+        {"key": "LLT-10", "fields": {"summary": "Pagos", "issuetype": {"hierarchyLevel": True}}},
+        "unexpected",
+    ],
+    ids=["none", "no-fields", "no-type", "text-level", "bool-level", "not-a-mapping"],
+)
+def test_a_parent_without_a_usable_epic_level_gives_default_epic_values(parent: Any):
+    issue = parsed_issue(parent=parent)
+
+    assert issue.epic_key is None
+    assert issue.epic_summary is None
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        {"name": "Open"},
+        {"name": "Open", "statusCategory": None},
+        {"name": "Open", "statusCategory": {}},
+        {"name": "Open", "statusCategory": {"key": 5}},
+    ],
+    ids=["missing", "null", "no-key", "not-text"],
+)
+def test_a_status_without_category_key_gives_an_empty_category(status: dict[str, Any]):
+    issue = parsed_issue(status=status)
+
+    assert issue.status_category == ""
+
+
+def test_a_stored_issue_without_the_new_fields_validates_with_defaults():
+    stored = {
+        "issue_key": "OPS-1",
+        "summary": "Old",
+        "status": "Open",
+        "assignee_account_id": None,
+        "assignee_name": None,
+        "priority": None,
+        "created": None,
+        "updated": None,
+        "resolved": None,
+    }
+
+    issue = jira_client.JiraIssue.model_validate(stored)
+
+    assert issue.status_category == ""
+    assert issue.epic_key is None
+    assert issue.epic_summary is None
