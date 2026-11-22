@@ -49,6 +49,8 @@ KEY_VARIABLES = [
     "--pico-table-border-color",
     "--c-selected-background",
     "--c-selected-color",
+    "--c-primary-soft",
+    "--c-primary-soft-foreground",
     "--c-notice-background",
     "--c-notice-color",
     "--c-error-background",
@@ -63,6 +65,8 @@ APPROVED_VALUES = [
     ("--pico-background-color", "#ffffff", "#121212"),
     ("--pico-primary", "#b45309", "#f59e0b"),
     ("--pico-primary-hover", "#92400e", "#fbbf24"),
+    ("--c-primary-soft", "#fef3c7", "#3a2a12"),
+    ("--c-primary-soft-foreground", "#92400e", "#fcd9a0"),
     ("--c-header-background", "#f6f5f3", "#1c1b19"),
     ("--c-header-border", "#dcd9d3", "#34312c"),
     ("--c-table-background", "#faf9f7", "#1a1917"),
@@ -71,6 +75,7 @@ CONTRAST_PAIRS = [
     ("--pico-color", "--pico-background-color"),
     ("--pico-primary-inverse", "--pico-primary-background"),
     ("--c-selected-color", "--c-selected-background"),
+    ("--c-primary-soft-foreground", "--c-primary-soft"),
     ("--c-notice-color", "--c-notice-background"),
     ("--c-error-color", "--c-error-background"),
     ("--pico-muted-color", "--pico-background-color"),
@@ -317,13 +322,56 @@ def test_pico_menu_row_margin_top_beats_the_list_margin_reset():
     assert rule_bodies(css, ".c-app-menu") == []
 
 
-def test_pico_current_link_keeps_selection_colours_and_the_bottom_bar():
-    body = one_rule(read_css(), MENU_LINK_RULE + '[aria-current="page"]')
+def test_pico_menu_row_defines_neutral_link_colours_pico_would_override_on_the_link():
+    body = one_rule(read_css(), MENU_RULE)
 
-    assert "var(--c-selected-background)" in body
-    assert "var(--c-selected-color)" in body
+    assert "--c-menu-color: var(--pico-color)" in body
+    assert "--c-menu-hover-background: var(--pico-background-color)" in body
+
+
+def test_pico_menu_link_is_a_neutral_pill_without_underline():
+    body = one_rule(read_css(), MENU_LINK_RULE)
+
+    assert "border-radius: 9999px" in body
+    assert "color: var(--c-menu-color)" in body
+    assert "text-decoration: none" in body
+
+
+def test_pico_menu_link_hover_shows_a_background_pill():
+    body = one_rule(read_css(), MENU_LINK_RULE + ":hover")
+
+    assert "background: var(--c-menu-hover-background)" in body
+    assert "font-weight" not in body
+
+
+def test_pico_current_link_is_a_soft_primary_pill_without_a_bottom_bar():
+    css = read_css()
+    body = one_rule(css, MENU_LINK_RULE + '[aria-current="page"]')
+
+    assert "background: var(--c-primary-soft)" in body
+    assert "color: var(--c-primary-soft-foreground)" in body
     assert "font-weight: 600" in body
-    assert "inset 0 -2px 0 var(--pico-primary)" in body
+    assert "box-shadow" not in body
+    assert css.index(MENU_LINK_RULE + ":hover {") < css.index(
+        MENU_LINK_RULE + '[aria-current="page"] {'
+    )
+
+
+def test_pico_menu_link_focus_ring_uses_the_pico_focus_colour():
+    body = one_rule(read_css(), MENU_LINK_RULE + ":focus-visible")
+
+    assert "box-shadow: 0 0 0 var(--pico-outline-width) var(--pico-primary-focus)" in body
+    assert rule_bodies(read_css(), MENU_LINK_RULE + '[aria-current="page"]:focus-visible') == []
+
+
+def test_pico_app_title_aligns_its_logo_and_paints_it_with_the_primary_variable():
+    css = read_css()
+
+    assert "display: inline-flex" in one_rule(css, ".c-app-title")
+    assert "gap:" in one_rule(css, ".c-app-title")
+    logo = one_rule(css, ".c-app-title svg")
+    assert "color: var(--pico-primary)" in logo
+    assert "1.25em" in logo
 
 
 def test_pico_header_has_no_nth_of_type_selector_nor_narrow_media_rule():
@@ -337,7 +385,18 @@ def test_pico_menu_rules_use_no_hex_colours():
     css = read_css()
     bodies = [
         one_rule(css, selector)
-        for selector in (NAV_RULE, MENU_RULE, MENU_LINK_RULE, ".c-app-tools", ".c-app-brand")
+        for selector in (
+            NAV_RULE,
+            MENU_RULE,
+            MENU_LINK_RULE,
+            MENU_LINK_RULE + ":hover",
+            MENU_LINK_RULE + '[aria-current="page"]',
+            MENU_LINK_RULE + ":focus-visible",
+            ".c-app-title",
+            ".c-app-title svg",
+            ".c-app-tools",
+            ".c-app-brand",
+        )
     ]
 
     assert not any(HEX_ANYWHERE.search(body) for body in bodies)

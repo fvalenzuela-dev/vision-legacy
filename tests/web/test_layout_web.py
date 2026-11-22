@@ -612,19 +612,12 @@ def test_compiled_header_has_no_nth_of_type_selector_nor_media_rule():
     assert ".c-app-header" not in at_rule_body(css, "")
 
 
-def test_compiled_current_menu_link_uses_selection_and_primary_tokens():
+def test_compiled_current_menu_link_uses_primary_soft_tokens_and_no_bar():
     body = one_rule(compiled_css(), MENU_LINKS + "[aria-current=page]")
 
-    assert "var(--c-selected)" in body
-    assert "var(--c-selected-foreground)" in body
-    assert "inset 0 -2px 0 var(--c-primary)" in body
-
-
-def test_compiled_current_menu_link_keeps_its_bar_and_adds_the_focus_ring():
-    body = one_rule(compiled_css(), MENU_LINKS + "[aria-current=page]:focus-visible")
-
-    assert "inset 0 -2px 0 var(--c-primary)" in body
-    assert "var(--c-focus)" in body
+    assert "var(--c-primary-soft)" in body
+    assert "var(--c-primary-soft-foreground)" in body
+    assert "box-shadow" not in body
 
 
 def test_pico_theme_toggle_keeps_the_secondary_outline_colours_and_focus_ring():

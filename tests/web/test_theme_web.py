@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_layout_web import PAGES, compiled_css, one_rule
 
+from css_rules import rule_bodies
 from html_tree import has_class, parse_elements
 from radar_equipo import app as app_module
 from radar_equipo.web import routes_records, routes_settings, routes_theme
@@ -298,35 +299,77 @@ def test_menu_links_have_compact_padding_and_rounded_corners():
     assert "border-radius:" in body
 
 
-def test_menu_link_hover_uses_the_selection_background_without_changing_weight():
+def test_menu_link_is_a_neutral_pill_without_shadow_or_outline():
+    body = one_rule(compiled_css(), LINKS)
+
+    assert "border-radius:9999px" in body
+    assert "color:var(--c-text)" in body
+    assert "box-shadow" not in body
+    assert "outline" not in body
+
+
+def test_menu_link_hover_shows_a_surface_pill_without_changing_weight():
     body = one_rule(compiled_css(), LINKS + ":hover")
 
-    assert "var(--c-selected)" in body
+    assert "background-color:var(--c-surface)" in body
     assert "font-weight" not in body
 
 
-def test_menu_current_link_is_highlighted_with_selection_tokens_and_a_bottom_bar():
+def test_menu_current_link_is_a_soft_primary_pill_without_a_bottom_bar():
     body = one_rule(compiled_css(), CURRENT)
 
-    assert "background-color:var(--c-selected)" in body
-    assert "color:var(--c-selected-foreground)" in body
+    assert "background-color:var(--c-primary-soft)" in body
+    assert "color:var(--c-primary-soft-foreground)" in body
     assert "font-weight:600" in body
-    assert "inset 0 -2px 0 var(--c-primary)" in body
+    assert "box-shadow" not in body
 
 
-def test_menu_current_link_keeps_a_visible_focus_ring_next_to_the_bottom_bar():
-    body = one_rule(compiled_css(), CURRENT + ":focus-visible")
-
-    assert "inset 0 -2px 0 var(--c-primary)" in body
-    assert "0 0 0 2px var(--c-focus)" in body
-
-
-def test_menu_other_links_do_not_override_the_focus_ring():
+def test_menu_current_rule_comes_after_the_hover_rule():
     css = compiled_css()
 
-    bodies = [one_rule(css, LINKS), one_rule(css, LINKS + ":hover")]
+    hover = css.index(LINKS + ":hover{")
+    current = css.index(CURRENT + "{")
 
-    assert not any("box-shadow" in body for body in bodies)
+    assert current > hover
+
+
+def test_menu_links_use_the_global_focus_ring():
+    css = compiled_css()
+
+    assert rule_bodies(css, LINKS + ":focus-visible") == []
+    assert rule_bodies(css, CURRENT + ":focus-visible") == []
+    assert "outline:2px solid var(--c-focus)" in one_rule(css, ":focus-visible")
+
+
+def test_app_title_aligns_its_logo_and_paints_it_with_the_primary_token():
+    css = compiled_css()
+
+    title = one_rule(css, ".c-app-title")
+    logo = one_rule(css, ".c-app-title svg")
+
+    assert "display:inline-flex" in title
+    assert "gap:" in title
+    assert "color:var(--c-primary)" in logo
+    assert "1.25em" in logo
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_every_page_title_wraps_the_radar_logo_in_c_app_title(new_client, path):
+    client = new_client()
+
+    html = client.get(path).text
+
+    titles = [s for s in parse_elements(html, "strong") if has_class(s["attrs"], "c-app-title")]
+    icons = [
+        i
+        for i in parse_elements(html, "svg")
+        if i["attrs"].get("data-icon") == "radar"
+        and any(
+            tag == "strong" and has_class(attrs, "c-app-title") for tag, attrs in i["ancestors"]
+        )
+    ]
+    assert len(titles) == 1
+    assert len(icons) == 1
 
 
 def test_menu_link_has_no_negative_margin():
@@ -338,6 +381,7 @@ def test_menu_link_has_no_negative_margin():
 def test_menu_link_rules_use_no_fixed_colors():
     css = compiled_css()
     bodies = [one_rule(css, LINKS + suffix) for suffix in ("", ":hover", "[aria-current=page]")]
+    bodies.append(one_rule(css, ".c-app-title svg"))
 
     assert not any(HEX_PATTERN.search(body) for body in bodies)
 
