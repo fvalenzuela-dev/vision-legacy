@@ -1,19 +1,25 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 {% import "components/forms.html" as forms %}
 {% block title %}{{ ui.SETTINGS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% block content %}
 <h1>{{ ui.SETTINGS_TITLE }}</h1>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-{% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+{% if error %}{{ forms.alert("danger", error) }}{% endif %}
+{% if notice %}{{ forms.alert("success", notice) }}{% endif %}
 
-<h2>{{ ui.PEOPLE_HEADING }}</h2>
-{% include "settings_people.html" %}
+<div class="c-card-stack">
+  <section class="c-card" aria-labelledby="settings-people-heading">
+    <h2 id="settings-people-heading">{{ ui.PEOPLE_HEADING }}</h2>
+    {% include "settings_people.html" %}
+  </section>
 
-<h2>{{ ui.JIRA_HEADING }}</h2>
-{% if not jira_configured %}<p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>{% endif %}
-<form method="post" action="/settings/jira/sync" class="c-form">
-  {% call forms.actions() %}
-  <button type="submit">{{ ui.SYNC_BUTTON }}</button>
-  {% endcall %}
-</form>
+  <section class="c-card" aria-labelledby="settings-jira-heading">
+    <h2 id="settings-jira-heading">{{ ui.JIRA_HEADING }}</h2>
+    {% if not jira_configured %}<p>{{ ui.JIRA_NOT_CONFIGURED_TEXT }}</p>{% endif %}
+    <form method="post" action="/settings/jira/sync" class="c-form">
+      {% call forms.actions() %}
+      {{ forms.button(ui.SYNC_BUTTON) }}
+      {% endcall %}
+    </form>
+  </section>
+</div>
 {% endblock %}

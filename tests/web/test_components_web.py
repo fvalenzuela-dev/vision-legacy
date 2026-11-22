@@ -4,20 +4,16 @@ from pathlib import Path
 
 import pytest
 
+from css_rules import RULE_PATTERN
 from radar_equipo.web import routes_settings
 
 COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
 IMPORT_FORMS = '{% import "components/forms.html" as forms %}'
 SCRIPT_PAYLOAD = "<script>alert(1)</script>"
 QUOTE_PAYLOAD = '"><script>alert(1)</script>'
-FIXED_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
-FUNCTIONAL_COLOR_PATTERN = re.compile(r"rgba?\(|hsla?\(")
-HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+FIXED_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(|color-mix")
 PALETTE_MARKER = "/* Palette"
-DECLARATION_PATTERN = re.compile(r"([\w-]+)\s*:\s*([^;{}]+);")
-PALETTE_VARIABLE_PREFIXES = ("--pico-", "--c-")
 CLASS_SELECTOR_PATTERN = re.compile(r"\.([A-Za-z_][\w-]*)")
-LEGACY_CLASSES = {"error", "notice", "inactive"}
 BUTTON_GROUP_ONCLICK = "this.form.elements[this.dataset.target].value = this.dataset.value"
 
 
@@ -221,34 +217,34 @@ def test_hidden_fields_escape_values():
     assert "<script>" not in html
 
 
-def test_components_stylesheet_is_served_as_css(new_client):
-    response = new_client().get("/static/components.css")
+def test_app_stylesheet_is_served_as_css(new_client):
+    response = new_client().get("/static/app.css")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/css")
 
 
-def test_components_stylesheet_keeps_legacy_classes_and_has_no_fixed_colors(new_client):
-    css = new_client().get("/static/components.css").text
+def test_app_stylesheet_component_rules_have_no_fixed_colors(new_client):
+    css = new_client().get("/static/app.css").text
 
-    for name in LEGACY_CLASSES:
-        assert f".{name} " in css
-    assert PALETTE_MARKER in css
-    rules, palette = css.split(PALETTE_MARKER, 1)
-    assert not FIXED_COLOR_PATTERN.findall(rules)
-    assert HEX_PATTERN.findall(palette)
-    assert not FUNCTIONAL_COLOR_PATTERN.findall(palette)
-    for name, value in DECLARATION_PATTERN.findall(palette):
-        if HEX_PATTERN.search(value):
-            assert name.startswith(PALETTE_VARIABLE_PREFIXES)
+    component_bodies = [body for selectors, body in RULE_PATTERN.findall(css) if ".c-" in selectors]
+    assert component_bodies
+    assert not any(FIXED_COLOR_PATTERN.search(body) for body in component_bodies)
 
 
-def test_components_stylesheet_prefixes_new_classes_with_c(new_client):
-    css = new_client().get("/static/components.css").text
+def test_app_stylesheet_prefixes_its_component_classes_with_c(new_client):
+    css = new_client().get("/static/app.css").text
 
-    new_classes = set(CLASS_SELECTOR_PATTERN.findall(css)) - LEGACY_CLASSES
-    assert new_classes
-    assert all(name.startswith("c-") for name in new_classes)
+    component_selectors = " ".join(
+        selectors for selectors, _ in RULE_PATTERN.findall(css) if ".c-" in selectors
+    )
+    new_classes = {
+        name
+        for name in CLASS_SELECTOR_PATTERN.findall(component_selectors)
+        if name.startswith("c-")
+    }
+    assert {"c-field", "c-btn", "c-segmented", "c-chip", "c-row"} <= new_classes
+    assert all(re.fullmatch(r"c-[a-z0-9_-]+", name) for name in new_classes)
 
 
 KIND_OPTIONS = '[("meeting","Reunión"),("emergency","Emergencia")]'
@@ -346,6 +342,12 @@ def test_chips_columns_set_the_modifier_class():
     assert '<fieldset class="c-chips c-chips--2">' in html
 
 
+def test_chips_auto_columns_set_the_auto_modifier_class():
+    html = render(f'{{{{ forms.chips("P", "person_ids", {PEOPLE_OPTIONS}, columns="auto") }}}}')
+
+    assert '<fieldset class="c-chips c-chips--auto">' in html
+
+
 def test_button_group_renders_shortcut_buttons_with_a_constant_onclick():
     html = render(
         f'{{{{ forms.button_group("Duraciones frecuentes", {SHORTCUTS}, target="duration_min") }}}}'
@@ -356,7 +358,7 @@ def test_button_group_renders_shortcut_buttons_with_a_constant_onclick():
     assert [button["data-value"] for button in buttons] == ["15", "60"]
     for button in buttons:
         assert button["type"] == "button"
-        assert button["class"] == "secondary outline"
+        assert button["class"] == "c-btn c-btn--secondary"
         assert button["data-target"] == "duration_min"
     assert {button["onclick"] for button in buttons} == {BUTTON_GROUP_ONCLICK}
 
@@ -388,8 +390,6 @@ TAB_ITEMS = '[("a","Uno","p1"),("b","Dos","p2"),("c","Tres","p3")]'
 TABS_CALL = (
     '{% call(payload) forms.tabs("Responsable", "t", ITEMS) %}<i>{{ payload }}</i>{% endcall %}'
 )
-PANEL_SELECTOR = ".c-tabs__radio:checked + .c-tabs__tab + .c-tabs__panel"
-FOCUS_SELECTOR = ".c-tabs__radio:focus-visible + .c-tabs__tab"
 
 
 def render_tabs(items: str = TAB_ITEMS, legend: str = "Responsable") -> str:
@@ -502,39 +502,6 @@ def test_tabs_html_has_no_script_handlers_or_htmx():
     assert "hx-" not in html
 
 
-def test_tabs_stylesheet_defines_the_four_classes_outside_the_palette():
-    rules = COMPONENTS_CSS.read_text().split(PALETTE_MARKER, 1)[0]
-
-    for name in ("c-tabs", "c-tabs__radio", "c-tabs__tab", "c-tabs__panel"):
-        assert f".{name}" in rules
-
-
-def test_tabs_stylesheet_hides_panels_and_shows_the_selected_one_with_siblings():
-    assert "display: none" in css_body(".c-tabs__panel")
-    assert "display: block" in css_body(PANEL_SELECTOR)
-    assert ":has(" not in PANEL_SELECTOR
-
-
-def test_tabs_stylesheet_wraps_the_bar_and_allows_shrinking():
-    body = css_body(".c-tabs")
-
-    assert "flex-wrap: wrap" in body
-    assert "min-width: 0" in body
-    assert "min-width: 0" in css_body(".c-tabs__panel")
-
-
-def test_tabs_stylesheet_marks_the_selected_tab_with_selected_tokens():
-    body = css_body(".c-tabs__radio:checked + .c-tabs__tab")
-
-    assert "background: var(--c-selected-background)" in body
-    assert "color: var(--c-selected-color)" in body
-    assert "var(--pico-primary)" in body
-
-
-def test_tabs_stylesheet_shows_focus_on_the_label():
-    assert "outline: 2px solid var(--pico-primary)" in css_body(FOCUS_SELECTOR)
-
-
 def test_links_stylesheet_styles_the_summary_and_gives_the_open_cell_a_minimum_width():
     closed = css_body(".c-links")
     opened = css_body(".c-links[open]")
@@ -547,3 +514,60 @@ def test_links_stylesheet_styles_the_summary_and_gives_the_open_cell_a_minimum_w
 
 def test_links_stylesheet_shows_focus_on_the_summary():
     assert "outline: 2px solid var(--pico-primary)" in css_body(".c-links summary:focus-visible")
+
+
+def test_button_defaults_to_a_primary_submit_button():
+    html = render('{{ forms.button("Guardar") }}')
+
+    assert html.strip() == '<button type="submit" class="c-btn c-btn--primary">Guardar</button>'
+
+
+def test_button_takes_variant_size_and_type():
+    html = render('{{ forms.button("Eliminar", variant="danger", size="sm", type="button") }}')
+
+    attrs = tags_of(html, "button")[0]
+    assert attrs == {"type": "button", "class": "c-btn c-btn--danger c-btn--sm"}
+
+
+def test_button_renders_extra_attributes():
+    source = '{{ forms.button("Ir", attrs={"formaction": "/x", "formmethod": "post"}) }}'
+
+    attrs = tags_of(render(source), "button")[0]
+
+    assert attrs["formaction"] == "/x"
+    assert attrs["formmethod"] == "post"
+    assert attrs["class"] == "c-btn c-btn--primary"
+
+
+def test_button_escapes_text_and_attributes():
+    source = '{{ forms.button(payload, attrs={"data-x": quote}) }}'
+
+    html = render(source, payload=SCRIPT_PAYLOAD, quote=QUOTE_PAYLOAD)
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;</button>" in html
+    assert tags_of(html, "button")[0]["data-x"] == QUOTE_PAYLOAD
+
+
+@pytest.mark.parametrize(
+    ("kind", "role"),
+    [("danger", "alert"), ("warning", "alert"), ("success", "status"), ("info", "status")],
+)
+def test_alert_is_a_paragraph_with_its_kind_class_and_role(kind, role):
+    html = render("{{ forms.alert(kind, 'Falló') }}", kind=kind)
+
+    assert html.strip() == f'<p class="c-alert c-alert--{kind}" role="{role}">Falló</p>'
+
+
+def test_alert_escapes_the_text():
+    html = render("{{ forms.alert('danger', payload) }}", payload=SCRIPT_PAYLOAD)
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;</p>" in html
+
+
+@pytest.mark.parametrize("kind", ["otro", "primary", "", "Danger"])
+def test_alert_with_an_unknown_kind_renders_nothing(kind):
+    html = render("{{ forms.alert(kind, 'x') }}", kind=kind)
+
+    assert html.strip() == ""

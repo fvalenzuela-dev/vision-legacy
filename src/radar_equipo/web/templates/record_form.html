@@ -1,11 +1,12 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 {% import "components/forms.html" as forms %}
 {% block title %}{{ form_title }} · {{ ui.APP_TITLE }}{% endblock %}
 {% block content %}
 <h1>{{ form_title }}</h1>
-{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
-{% for error in errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+{% if notice %}{{ forms.alert("success", notice) }}{% endif %}
+{% for error in errors %}{{ forms.alert("danger", error) }}{% endfor %}
 
+<section class="c-card">
 <form method="post" action="{{ form_action }}" class="c-form">
   {% call forms.field_row("split") %}
     {{ forms.segmented(ui.KIND_LEGEND, "kind", ui.KIND_LABELS.items(), selected=form.kind, required=true) }}
@@ -16,7 +17,7 @@
     {% endcall %}
   {% endcall %}
 
-  {{ forms.chips(ui.PEOPLE_LEGEND, "person_ids", people_options, selected=form.person_ids, columns=4, empty_text=ui.NO_ACTIVE_PEOPLE_TEXT) }}
+  {{ forms.chips(ui.PEOPLE_LEGEND, "person_ids", people_options, selected=form.person_ids, columns="auto", empty_text=ui.NO_ACTIVE_PEOPLE_TEXT) }}
 
   {% call forms.field_row("split") %}
     {{ forms.field(ui.REQUESTER_LABEL, "requester", value=form.requester, placeholder=ui.OPTIONAL_PLACEHOLDER) }}
@@ -26,7 +27,16 @@
   {{ forms.field(ui.DESCRIPTION_LABEL, "description", value=form.description, control="textarea", rows=3, required=true) }}
 
   {% call forms.actions() %}
-    <button type="submit">{{ ui.SAVE_RECORD_BUTTON }}</button>
+    {{ forms.button(ui.SAVE_RECORD_BUTTON) }}
   {% endcall %}
 </form>
+{% if delete_action %}
+{% call forms.actions() %}
+  <form method="post" action="{{ delete_action }}" class="c-inline-form"
+        onsubmit="return confirm('{{ ui.DELETE_CONFIRMATION }}')">
+    {{ forms.button(ui.DELETE_BUTTON, variant="danger") }}
+  </form>
+{% endcall %}
+{% endif %}
+</section>
 {% endblock %}

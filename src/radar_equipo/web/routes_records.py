@@ -20,6 +20,7 @@ from radar_equipo.messages import INVALID_FILTER_MESSAGE
 from radar_equipo.models import Record, RecordPerson
 from radar_equipo.web import csv_export, ui_messages
 from radar_equipo.web.deps import HTMX_REQUEST_HEADER, get_clock, get_session
+from radar_equipo.web.names import short_person_labels
 from radar_equipo.web.routes_settings import TEMPLATES_DIR
 
 NEW_RECORD_PATH = "/records/new"
@@ -102,7 +103,8 @@ def _render_form(
         errors: Error texts; the response then has status 422.
         notice: Informative text (success or warning) that is not an error.
         record_id: Id of the record being edited, ``None`` for a new record. When editing,
-            people that were deactivated since but are still in the record stay selectable.
+            people that were deactivated since but are still in the record stay selectable, and
+            the Delete action (``delete_action``) is enabled.
 
     Returns:
         The rendered screen.
@@ -118,7 +120,14 @@ def _render_form(
         "impact_control": _impact_control(form.impact),
         "form_title": ui_messages.RECORD_EDIT_TITLE if editing else ui_messages.RECORD_FORM_TITLE,
         "form_action": f"{RECORDS_PATH}/{record_id}" if editing else RECORDS_PATH,
-        "people_options": [(person.id, person.name) for person in people],
+        "delete_action": f"{RECORDS_PATH}/{record_id}/delete" if editing else None,
+        "people_options": list(
+            zip(
+                (person.id for person in people),
+                short_person_labels([person.name for person in people]),
+                strict=True,
+            )
+        ),
         "errors": errors or [],
         "notice": notice,
         "ui": ui_messages,

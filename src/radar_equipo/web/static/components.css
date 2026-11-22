@@ -114,6 +114,10 @@ body > main { padding-block: 1rem; }
 /* Keeps the summary readable: the table scrolls inside its wrapper instead of squeezing it. */
 .c-ticket-summary { min-width: 24rem; }
 
+/* Ticket table: its own background, slightly apart from the page. */
+.c-ticket-table th,
+.c-ticket-table td { background-color: var(--c-table-background); }
+
 /* Comment cell: wraps inside a bounded width so the excerpt does not stretch the table. */
 .c-comment-cell { min-width: 14rem; max-width: 24rem; }
 .c-comment-excerpt { margin: 0; }
@@ -140,17 +144,6 @@ body > main { padding-block: 1rem; }
   font-weight: 600;
   line-height: 1.4;
 }
-
-.c-status-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .5rem 1rem;
-  margin-bottom: var(--pico-spacing);
-}
-
-.c-status-bar > p { margin: 0; }
 
 .c-row-actions {
   display: flex;
@@ -305,7 +298,18 @@ label.c-chip { width: 100%; }
   margin: 0;
   padding: .3rem .45rem;
   line-height: 1;
+  background-color: transparent;
+  border-color: var(--pico-secondary);
+  color: var(--pico-secondary);
 }
+
+.c-theme-toggle:hover {
+  border-color: var(--pico-secondary-hover);
+  color: var(--pico-secondary-hover);
+}
+
+.c-theme-toggle:focus,
+.c-theme-toggle:focus-visible { box-shadow: 0 0 0 var(--pico-outline-width) var(--pico-secondary-focus); }
 
 .c-theme-toggle svg { display: block; }
 
@@ -314,9 +318,28 @@ label.c-chip { width: 100%; }
   flex-wrap: wrap;
   position: relative;
   min-width: 0;
-  margin: 0;
+  margin: 0 0 var(--pico-spacing);
   padding: 0;
   border: 0;
+}
+
+.c-tabs legend {
+  flex-basis: 100%;
+  width: 100%;
+  margin-bottom: .35rem;
+  padding: 0;
+  font-size: .8rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--pico-muted-color);
+}
+
+.c-tabs::after {
+  content: "";
+  order: 0;
+  flex: 1 1 0;
+  border-bottom: 1px solid var(--pico-muted-border-color);
 }
 
 .c-tabs__radio {
@@ -332,6 +355,8 @@ label.c-chip { width: 100%; }
   cursor: pointer;
   padding: .4rem .8rem;
   white-space: nowrap;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius) var(--pico-border-radius) 0 0;
 }
 
 .c-tabs__tab:hover { background: var(--c-selected-background); }
@@ -353,6 +378,7 @@ label.c-chip { width: 100%; }
   flex-basis: 100%;
   display: none;
   min-width: 0;
+  padding-top: calc(var(--pico-spacing) * 1.25);
 }
 
 .c-tabs__radio:checked + .c-tabs__tab + .c-tabs__panel { display: block; }
@@ -413,6 +439,7 @@ label.c-chip { width: 100%; }
   --c-error-color: #ffffff;
   --c-header-background: #f6f5f3;
   --c-header-border: #dcd9d3;
+  --c-table-background: #faf9f7;
   --pico-card-box-shadow: 0 1px 2px #1f1d1a1f, 0 1px 3px #1f1d1a14;
 }
 
@@ -471,6 +498,7 @@ label.c-chip { width: 100%; }
     --c-error-color: #fee2e2;
     --c-header-background: #1c1b19;
     --c-header-border: #34312c;
+    --c-table-background: #1a1917;
     --pico-card-box-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
   }
 }
@@ -529,5 +557,6 @@ label.c-chip { width: 100%; }
   --c-error-color: #fee2e2;
   --c-header-background: #1c1b19;
   --c-header-border: #34312c;
+  --c-table-background: #1a1917;
   --pico-card-box-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
 }

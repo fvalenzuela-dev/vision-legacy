@@ -27,6 +27,7 @@ dev = [
     "diff-cover",
     "ruff",
     "mypy",
+    "pytailwindcss",
 ]
 
 [build-system]
@@ -38,10 +39,10 @@ packages = ["src/radar_equipo"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tools"]
 
 [tool.coverage.run]
-source = ["src/radar_equipo"]
+source = ["src/radar_equipo", "tools"]
 branch = true
 
 [tool.coverage.report]
@@ -63,7 +64,7 @@ convention = "google"
 
 [tool.mypy]
 strict = true
-files = ["src"]
+files = ["src", "tools"]
 
 [tool.alembic]
 script_location = "%(here)s/migrations"

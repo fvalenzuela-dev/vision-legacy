@@ -7,7 +7,7 @@ Guía para agentes de IA. Descripción general e instalación: ver `README.md`.
 Python 3.15 (`requires-python = ">=3.15"`), gestionado con `uv`. FastAPI + Jinja2 + HTMX,
 SQLAlchemy + Alembic sobre SQLite, `httpx` para Jira, `pydantic`, `pydantic-settings`,
 `python-multipart` (formularios), `tzdata`.
-Desarrollo: `pytest`, `pytest-cov`, `diff-cover`, `ruff`, `mypy`.
+Desarrollo: `pytest`, `pytest-cov`, `diff-cover`, `ruff`, `mypy`, `pytailwindcss` (Tailwind CSS v4 sin Node).
 
 ## Estructura
 
@@ -22,10 +22,15 @@ src/radar_equipo/
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
   web/     routes_*.py · csv_export.py · static/htmx.min.js · pico.min.css · components.css
-           templates/ (incl. `settings_people.html`, parcial de la grilla;
-           `components/forms.html`, macros de formulario)
+           templates/ (incl. `layout.html`, el layout de Tailwind sobre `base.html`;
+           `settings_people.html`, parcial de la grilla;
+           `components/forms.html`, macros de formulario;
+           `components/tables.html`, macro de tabla)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
-           ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
+           names.py (nombres cortos de personas) · ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
+  web/styles/app.css          # Tailwind source (stamped build input)
+  web/static/app.css          # compiled, minified, stamped CSS (committed)
+tools/build_css.py  # compiles Tailwind and writes the stamp
 migrations/         # Alembic
 tests/  unit/ · integration/ · web/
 ```
@@ -34,6 +39,43 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 
 ## Interfaz
 
+- `static/app.css` (Tailwind v4; solo lo enlazan las páginas que extienden `layout.html`) lo genera `tools/build_css.py`
+  desde `styles/app.css`: minificado y con el sello `/*! radar-css tailwind=<versión> inputs=<sha256>
+  output=<sha256> */` en la primera línea. La versión sale de la constante `TAILWIND_VERSION` y se
+  pasa a `pytailwindcss` con `TAILWINDCSS_VERSION` (el paquete no fija versión por sí mismo).
+  `inputs` hashea la fuente, todas las plantillas y la versión; `output`, el CSS generado.
+  `tests/unit/test_build_css.py` recalcula ambos hashes sin ejecutar Tailwind y falla si alguien
+  tocó una plantilla o la fuente sin recompilar, o editó el compilado a mano.
+  Los hashes ignoran los archivos ocultos de las plantillas (`.DS_Store`), que git no versiona.
+  `.gitattributes` marca `static/app.css` como `-diff linguist-generated`: se revisa la fuente, no el
+  minificado.
+- Los colores de Tailwind son tokens semánticos y viven solo en el bloque "Palette" al final de
+  `styles/app.css`, con los selectores de Pico (`:root:not([data-theme=dark]), [data-theme=light]`,
+  la media query `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`);
+  cada bloque declara `color-scheme`. Por cada tipo (`primary`, `secondary`, `success`, `danger`,
+  `warning`, `info`) hay `--c-<tipo>`, `-foreground`, `-soft` y `-soft-foreground`; además
+  `--c-background`, `surface`, `surface-alt`, `border`, `text`, `muted`, `selected`,
+  `selected-foreground`, `focus`, `shadow`, `table-stripe` y `table-hover`. La paleta se llama "Piedra y ámbar"
+  (stone + amber de Tailwind). `@theme inline` los mapea a `--color-<nombre>` (clases
+  `bg-primary`, `text-danger-soft-foreground`, `bg-surface`…) y `--shadow-card`; `--color-*: initial`
+  y `--shadow-*: initial` quitan la paleta por defecto, y `--breakpoint-sm` vale `36rem`. Fuera de
+  ese bloque no hay colores fijos. `tests/web/test_tokens_css.py` vigila que cada token exista en los
+  cuatro contextos, los valores aprobados de todos los tokens, el contraste AA (4.5:1) de texto sobre fondo,
+  sobre la franja y el hover de la tabla y de cada `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
+- Convivencia Pico/Tailwind: una página no puede cargar los dos (el preflight de Tailwind borra los
+  estilos de Pico y Pico, sin capa, les gana a las utilidades). `base.html` pone sus enlaces en
+  `{% block styles %}` (por defecto `pico.min.css` y `components.css`) y `layout.html` extiende
+  `base.html` y solo cambia ese bloque por `app.css`. Migrar una página es cambiar su
+  `{% extends "base.html" %}` por `{% extends "layout.html" %}`; hasta entonces ninguna lo hace. Lo
+  común (menú, `main`, botón de tema) usa solo clases `c-*` y `container c-container`
+  (`c-container` solo lo define `app.css`; con Pico basta `container`); al final
+  `layout.html` pasa a ser el esqueleto completo y `base.html` se borra.
+- Densidad en Tailwind: la capa `base` de `styles/app.css` fija `html { font-size: 93.75% }`
+  (porcentaje, nunca px, para respetar la letra del usuario) y todo el espaciado en `rem` queda
+  compacto; los títulos cumplen `h1 > h2 > h3`, los enlaces usan `primary` y el foco visible usa
+  `--c-focus`. El CSS de las clases de layout (`c-container`, `c-app-header`, `c-theme-toggle`) está
+  en `@layer components` y solo usa tokens (`var(--c-*)`; con `@theme inline` las variables
+  `--color-*` no existen en tiempo de ejecución, así que el CSS propio lee `--c-*`).
 - `web/static/pico.min.css` es Pico CSS 2.1.1 (MIT), copia exacta de `css/pico.min.css` del paquete
   npm `@picocss/pico@2.1.1`, comprobada contra su `dist.integrity`. No se edita ni se reemplaza por
   un CDN.
@@ -58,13 +100,68 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   parámetro, desde `ui_messages.py`), los atributos extra pasan por `attrs` con `|xmlattr` y está
   prohibido usar `|safe` con datos.
 - `segmented` y `chips` son radios y checkboxes reales estilizados con `:has()`, sin JS.
+  `chips(..., columns=2|3|4|"auto")`: con números es una grilla de columnas iguales; con `"auto"`
+  (`c-chips--auto`, lo usa el formulario de registro) es un `flex` con `flex-wrap` donde cada chip
+  mide lo que su texto, en forma de píldora; el aviso de "sin personas" ocupa su propia fila.
   `button_group` usa el único `onclick` permitido: una constante que copia `data-value` al campo
-  `data-target` del mismo formulario y no interpola datos.
+  `data-target` del mismo formulario y no interpola datos; sus botones son
+  `c-btn c-btn--secondary`.
+- `record_form.html` (alta y edición) extiende `layout.html`: el aviso es `forms.alert("success")`,
+  cada error un `forms.alert("danger")` y el formulario va en una `c-card`, con Guardar
+  (`forms.button`) en `actions()`. En edición, `routes_records._render_form` pasa `delete_action`
+  y la plantilla agrega bajo el formulario, en otro `actions()`, un formulario propio (no anidado)
+  con `POST` a `/records/{id}/delete`, el mismo `confirm` que el listado y `forms.button` `danger`;
+  en alta no aparece.
+- Los componentes de formulario para Tailwind viven en `styles/app.css` (`@layer components`,
+  mobile-first con el corte `sm` de 36rem, solo `var(--c-*)`): `c-form`, `c-field` (`--narrow`,
+  `--date`), `c-row--auto|split|inline|toolbar`, `c-actions`, `c-row-actions`, `c-segmented`,
+  `c-chips`/`c-chip`, `c-button-group` y `c-btn` (`c-btn--primary|secondary|danger|success-soft|`
+  `danger-soft` y `c-btn--sm`; las variantes `soft` usan `--c-<tipo>-soft`, `-soft-foreground` y
+  borde `--c-<tipo>`, con el tipo sólido en `:hover`, y comparten `min-width: 7rem` para que Activar
+  y Desactivar midan igual; la grilla de personas usa `danger-soft` en Desactivar y `success-soft`
+  en Activar; `c-btn--secondary` es un botón con borde sobre `surface`, con `surface-alt` y borde
+  `muted` en `:hover`). Los campos usan `border`, `surface-alt` y `focus` con altura común de
+  2.4rem. Las pruebas de estos estilos leen el compilado con `tests/css_rules.py`
+  (`tests/web/test_app_css.py`).
+- `forms.button(text, variant="primary", type="submit", size=none, attrs={})` dibuja
+  `<button type=… class="c-btn c-btn--<variant>[ c-btn--sm]">`; `variant` (`primary`, `secondary`,
+  `danger`, `success-soft`, `danger-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
+  los atributos extra pasan por `attrs`.
+- `forms.alert(kind, text)` dibuja `<p class="c-alert c-alert--<kind>">`: `danger` y `warning` llevan
+  `role="alert"`, `success` e `info` llevan `role="status"`, y un tipo distinto no dibuja nada. Cada tipo usa
+  `--c-<tipo>-soft`, `--c-<tipo>-soft-foreground` y el borde izquierdo en `--c-<tipo>` (en oscuro, la
+  variante `soft` mantiene el aspecto de `.notice`/`.error`). Errores → `danger`, avisos de Jira → `warning`,
+  confirmaciones → `success`.
+- También en `styles/app.css`: `c-badge` (por defecto `primary`; `c-badge--primary|success|danger|warning|info`
+  con los tokens `soft`, borde en el tipo y forma de píldora), `c-table-wrap` (`overflow-x: auto`, borde `border` y
+  radio `.625rem`) con `c-table` (celdas compactas con línea inferior `border`; encabezado sombreado en
+  `surface-alt` con texto `muted` en mayúsculas pequeñas; filas pares con `table-stripe` y `tr:hover` con
+  `table-hover`, declarado después para que gane; sin línea bajo la última fila), `c-card` (`surface`, `border`, `--c-shadow` y radio `.625rem`)
+  con `c-card-grid` (una columna bajo `sm`, varias desde `sm`) y `c-tabs`: las mismas reglas de pestañas sin JS
+  (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
+  `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
+  pruebas viven en `tests/web/test_app_css.py`.
+- Toda tabla de datos de las pantallas migradas (Configuración y Registros; Estadísticas e
+  Incidencias migran después) se dibuja con la macro `table(headers, caption, attrs)` de
+  `web/templates/components/tables.html`, que se importa con `{% import "components/tables.html" as
+  tables %}` y se usa como `{% call tables.table(headers) %}…filas…{% endcall %}`: dibuja
+  `div.c-table-wrap > table.c-table` con `thead` (solo si hay `headers`) y deja en el `tbody` lo que
+  dibuja el bloque. Un encabezado es un texto o un par `(texto, attrs)`: el par dibuja un enlace con
+  `attrs` (por `|xmlattr`), salvo `aria-sort`, que va en el `th`. Un mapa `{"text": …, "class": …}`
+  dibuja un `th` simple con esa clase (sin enlace); así la columna Acción usa `c-cell-center`
+  (`text-align: center`) en el `th` y en sus `td`. Un `class` en el `attrs` de la tabla se une tras
+  `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no
+  escribe `<table>` a mano. Configuración (grilla de personas) y Registros (`records_list.html`,
+  `records_table.html`, sobre `layout.html`) ya la usan; en Registros, Eliminar es `c-btn
+  c-btn--danger c-btn--sm` y conserva su `confirm`.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
   `<name>-<key>`, con claves seguras (constantes o enteros), y la barra de etiquetas se envuelve en
-  varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada.
+  varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada. Aspecto: el `legend` es
+  un rótulo chico, atenuado y en mayúsculas en su propia fila; cada pestaña lleva una línea inferior
+  (`--pico-muted-border-color`) que un `::after` del `fieldset` completa a todo el ancho, y el panel
+  deja espacio arriba para que la tabla no quede pegada.
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
@@ -74,6 +171,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (segundo `ul`) centrados en la ventana y botón de tema a la derecha; en móvil (≤ 576 px) vuelve a
   apilarse. Los enlaces usan `--c-selected-background` en `:hover` y, en `aria-current="page"`,
   además `--c-selected-color`, `font-weight: 600` y una barra inferior de 2 px en `--pico-primary`.
+  En `app.css` (layout de Tailwind) es mobile-first: columna hasta 36rem y grilla desde ahí; usa
+  `--c-surface-alt` y `--c-border` en la franja, `--c-selected` en `:hover` y, en el enlace activo,
+  `--c-selected-foreground`, `font-weight: 600` y la barra de 2 px en `--c-primary` (con
+  `:focus-visible` suma el anillo `--c-focus`). `nav` y `main` llevan `container c-container`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. El enlace activo (`aria-current="page"`) es el de mayor
@@ -84,10 +185,14 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `routes_*` pasa el tema a mano. `data-theme` de `<html>` solo toma valores de `ThemeChoice` y se
   omite en `system` (el sistema decide). El botón del menú es un `<form method="post"
   action="/theme">` sin `hx-*` ni JavaScript; el ícono (SVG inline sin colores fijos) y su
-  `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El campo oculto `next` repite la
+  `aria-label`/`title` salen de `ui_messages.THEME_TOGGLE_LABELS`. El botón lleva solo
+  `c-theme-toggle` (sin `secondary` ni `outline`: en Tailwind `outline` es una utilidad); con Pico,
+  `components.css` le da fondo transparente y borde con variables de Pico, y en `app.css` usa
+  `--c-border`, `--c-muted` y `--c-selected`. El campo oculto `next` repite la
   URL de la página al renderizarla solo si responde a un `GET` (en otro método vale `/`), así que
   las pruebas que miran el texto de toda la página usan
   `without_theme_form` (`tests/html_tree.py`).
+- Los chips de personas del formulario de registro (alta y edición) muestran `short_person_labels` (`web/names.py`): nombre corto (`short_person_name`) y, si dos personas quedan con el mismo nombre corto (sin distinguir mayúsculas), el nombre completo de ambas. El valor del chip sigue siendo el id; la columna de personas del listado y el CSV no cambian.
 - La grilla de personas (`web/templates/settings_people.html`, dentro de `#people-grid`) usa HTMX
   (`hx-get` en encabezados y filtro, `hx-post` en Activar/Desactivar), sin JavaScript propio ni
   dependencias. `status`, `sort` y `order` se validan contra los `StrEnum` de `catalog` (otro valor
@@ -96,8 +201,20 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   El filtro (`field`, `id="status-filter"`) y los campos ocultos de cada fila salen de `field` y
   `hidden_fields` de `components/forms.html`; los formularios de fila llevan `c-inline-form` y
   Sincronizar va dentro de `actions()`.
-- En Incidencias, `.c-status-bar` lleva solo el texto "Incidencias abiertas · Actualizado …". El
-  botón Refrescar (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
+  `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
+  `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
+  `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`)
+  solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
+  clases de Pico, `style=` ni `<style>`; esa prueba lo vigila.
+  `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
+  dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
+  título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`
+  de `1.25rem` (`1.5rem` desde `sm`) y su `h2` `margin-bottom: 1rem`. Las alertas quedan arriba,
+  fuera de las tarjetas, y el parcial `#people-grid` sigue siendo solo la grilla (la tabla se
+  desplaza en su `c-table-wrap`). Las filas activas de la grilla no llevan atributo `class`.
+- En Incidencias no hay barra de estado ni texto "Actualizado". El botón Refrescar
+  (`secondary outline`) va en la fila del selector, dentro de su formulario y fuera
   de `#incident-results`, con `formmethod="post"` y `formaction` a `/incidents/refresh`: envía el
   `filter` elegido en el selector y, como el formulario solo escucha `change`, htmx no lo intercepta
   (`POST` nativo). Se muestra siempre que Jira esté configurado (`not_configured` falso); no
@@ -120,17 +237,18 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   La columna Origen (`c-origin-cell`, antes de Enlazados) lista `IncidentTicket.origins` en una
   `<ul class="c-origin-list">` (clave con enlace seguro, `ORIGIN_TEXT_SEPARATOR` y estado, uno por
   línea) o `EMPTY_CELL_TEXT`; la plantilla no filtra ni cuenta.
+  La tabla lleva `c-ticket-table`: sus celdas usan `--c-table-background` (token de Palette, un poco distinto del fondo de la página; las demás tablas no cambian).
   La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
   extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
   primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.
   El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
   `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
   página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no
-  configurado", barra de estado y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza.
+  configurado" y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza.
   El botón Filtrar queda dentro de `<noscript>`.
 - Los tickets de Incidencias se muestran con `forms.tabs` alimentado por `incident_tabs`
   (`jira/incidents.py`); las etiquetas ("Nombre (n)") las arma `routes_incidents.tab_label`, que acorta
-  los nombres de persona con `short_person_name` (3 o más palabras: la primera y la penúltima), y la
+  los nombres de persona con `short_person_name` (`web/names.py`; 3 o más palabras: la primera y la penúltima), y la
   plantilla no cuenta ni suma tickets. El filtro de Incidencias ofrece solo `INCIDENT_FILTERS`
   (`open`, `current_month`, `current_year`; sin fechas). Ambas pantallas validan con
   `parse_offered_filter`: Incidencias responde `400` ante `week`, `month`, `year` y `range`, que
@@ -254,7 +372,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - Pruebas con cobertura: `uv run python -m pytest --cov --cov-branch --cov-report=xml`
 - Cobertura sobre el diff: `uv run diff-cover coverage.xml --compare-branch=<base> --fail-under=80`
 - Lint: `uv run ruff check` y `uv run ruff format --check`
-- Tipos: `uv run mypy src`
+- Tipos: `uv run mypy src` y `uv run mypy tools`
+- Compilar CSS: `uv run python tools/build_css.py`. Si tocas una plantilla o `styles/app.css`,
+  recompila y commitea `static/app.css`.
 
 ## Convenciones
 

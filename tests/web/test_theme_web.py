@@ -1,22 +1,16 @@
 import re
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from test_layout_web import PAGES
+from test_layout_web import PAGES, at_rule_body, compiled_css, one_rule
 
-from html_tree import parse_elements
+from html_tree import has_class, parse_elements
 from radar_equipo import app as app_module
 from radar_equipo.web import routes_records, routes_settings, routes_theme
 from radar_equipo.web import ui_messages as ui
 
 THEME_PATH = "/theme"
 SYNC_PATH = "/settings/jira/sync"
-COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
-COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
-NAV = r"\.c-app-header > nav"
-LINKS = r"\.c-app-header nav ul:nth-of-type\(2\) a"
-MOBILE_MEDIA = re.compile(r"@media \(max-width: 576px\)\s*\{(.*?)\n\}", re.DOTALL)
 ORIGIN = {"Origin": "http://127.0.0.1:8000"}
 YEAR_SECONDS = "31536000"
 SCRIPT_PAYLOAD = '"><script>alert(1)</script>'
@@ -289,76 +283,73 @@ def test_theme_icon_is_chosen_with_theme_choice_globals():
         assert templates.env.globals["ThemeChoice"] is routes_theme.ThemeChoice
 
 
-def menu_css() -> str:
-    return COMMENT_PATTERN.sub("", COMPONENTS_CSS.read_text())
+LINKS = ".c-app-header nav ul:nth-of-type(2) a"
+NAV = ".c-app-header>nav"
+SM_MEDIA = "(min-width:36rem)"
+PADDING_PATTERN = re.compile(r"padding:\s*([\d.]+)rem ([\d.]+)rem")
+MARGIN_PATTERN = re.compile(r"margin:\s*-([\d.]+)rem -([\d.]+)rem")
+HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+CURRENT = LINKS + "[aria-current=page]"
 
 
-def rule_body(css: str, selector: str) -> str:
-    match = re.search(r"(?:^|\s)" + selector + r"\s*\{([^{}]*)\}", css)
-    assert match, selector
-    return match[1]
+def test_menu_nav_is_a_three_column_grid_from_the_small_breakpoint():
+    body = one_rule(at_rule_body(compiled_css(), SM_MEDIA), NAV)
 
-
-def test_menu_nav_is_a_three_column_grid_on_desktop():
-    css = MOBILE_MEDIA.sub("", menu_css())
-
-    body = rule_body(css, NAV)
-
-    assert "display: grid" in body
-    assert "grid-template-columns: 1fr auto 1fr" in body
-    assert "align-items: center" in body
+    assert "display:grid" in body
+    assert "grid-template-columns:1fr auto 1fr" in body
+    assert "align-items:center" in body
 
 
 def test_menu_title_is_at_the_start_and_theme_button_at_the_end():
-    css = menu_css()
+    css = at_rule_body(compiled_css(), SM_MEDIA)
 
-    assert "justify-self: start" in rule_body(css, r"\.c-app-header > nav > ul:nth-of-type\(1\)")
-    assert "justify-self: end" in rule_body(css, r"\.c-app-header > nav > ul:nth-of-type\(3\)")
+    assert "justify-self:start" in one_rule(css, NAV + ">ul:first-of-type")
+    assert "justify-self:end" in one_rule(css, NAV + ">ul:nth-of-type(3)")
 
 
 def test_menu_links_have_compact_padding_and_rounded_corners():
-    body = rule_body(menu_css(), LINKS)
+    body = one_rule(compiled_css(), LINKS)
 
-    assert re.search(r"padding:\s*[\d.]+rem [\d.]+rem", body)
-    assert "border-radius: var(--pico-border-radius)" in body
+    assert PADDING_PATTERN.search(body)
+    assert "border-radius:" in body
 
 
 def test_menu_link_hover_uses_the_selection_background_without_changing_weight():
-    body = rule_body(menu_css(), LINKS + r":hover")
+    body = one_rule(compiled_css(), LINKS + ":hover")
 
-    assert "background: var(--c-selected-background)" in body
+    assert "var(--c-selected)" in body
     assert "font-weight" not in body
 
 
 def test_menu_current_link_is_highlighted_with_selection_tokens_and_a_bottom_bar():
-    body = rule_body(menu_css(), LINKS + r'\[aria-current="page"\]')
+    body = one_rule(compiled_css(), CURRENT)
 
-    assert "background: var(--c-selected-background)" in body
-    assert "color: var(--c-selected-color)" in body
-    assert "font-weight: 600" in body
-    assert "inset 0 -2px 0 var(--pico-primary)" in body
+    assert "background-color:var(--c-selected)" in body
+    assert "color:var(--c-selected-foreground)" in body
+    assert "font-weight:600" in body
+    assert "inset 0 -2px 0 var(--c-primary)" in body
 
 
 def test_menu_current_link_keeps_a_visible_focus_ring_next_to_the_bottom_bar():
-    body = rule_body(menu_css(), LINKS + r'\[aria-current="page"\]:focus-visible')
+    body = one_rule(compiled_css(), CURRENT + ":focus-visible")
 
-    assert "inset 0 -2px 0 var(--pico-primary)" in body
-    assert "0 0 0 var(--pico-outline-width) var(--pico-primary-focus)" in body
+    assert "inset 0 -2px 0 var(--c-primary)" in body
+    assert "0 0 0 2px var(--c-focus)" in body
 
 
-def test_menu_other_links_do_not_override_the_pico_focus_ring():
-    css = menu_css()
+def test_menu_other_links_do_not_override_the_focus_ring():
+    css = compiled_css()
 
-    bodies = [rule_body(css, LINKS), rule_body(css, LINKS + r":hover")]
+    bodies = [one_rule(css, LINKS), one_rule(css, LINKS + ":hover")]
 
     assert not any("box-shadow" in body for body in bodies)
 
 
 def test_menu_link_margin_cancels_its_padding_to_align_with_the_title():
-    body = rule_body(menu_css(), LINKS)
+    body = one_rule(compiled_css(), LINKS)
 
-    padding = re.search(r"padding:\s*([\d.]+)rem ([\d.]+)rem", body)
-    margin = re.search(r"margin:\s*-([\d.]+)rem -([\d.]+)rem", body)
+    padding = PADDING_PATTERN.search(body)
+    margin = MARGIN_PATTERN.search(body)
 
     assert padding
     assert margin
@@ -366,31 +357,31 @@ def test_menu_link_margin_cancels_its_padding_to_align_with_the_title():
 
 
 def test_menu_link_rules_use_no_fixed_colors():
-    css = menu_css()
-    bodies = [
-        rule_body(css, LINKS + suffix) for suffix in ("", ":hover", r'\[aria-current="page"\]')
-    ]
+    css = compiled_css()
+    bodies = [one_rule(css, LINKS + suffix) for suffix in ("", ":hover", "[aria-current=page]")]
 
-    assert not any(re.search(r"#[0-9a-fA-F]{3,8}\b", body) for body in bodies)
+    assert not any(HEX_PATTERN.search(body) for body in bodies)
 
 
-def test_menu_stacked_lists_share_the_title_left_edge_on_mobile():
-    media = MOBILE_MEDIA.search(menu_css())
+def test_theme_toggle_is_styled_with_tokens_in_the_compiled_bundle():
+    body = one_rule(compiled_css(), ".c-theme-toggle")
 
-    assert media
-    body = rule_body(media[1], r"\.c-app-header > nav > ul")
-    assert "margin-inline-start: calc(var(--pico-nav-element-spacing-horizontal) * -1)" in body
+    assert "var(--c-border)" in body
+    assert not HEX_PATTERN.search(body)
 
 
-def test_menu_stacks_again_on_mobile():
-    media = MOBILE_MEDIA.search(menu_css())
+@pytest.mark.parametrize("cookie", [None, "light", "dark"])
+def test_button_has_the_toggle_class_and_no_pico_button_modifiers(new_client, cookie):
+    client = new_client()
+    if cookie is not None:
+        client.cookies.set("theme", cookie)
 
-    assert media
-    body = rule_body(media[1], NAV)
-    assert "display: flex" in body
-    assert "flex-direction: column" in body
-    assert "align-items: flex-start" in body
-    assert "justify-self: auto" in rule_body(media[1], r"\.c-app-header > nav > ul")
+    html = client.get("/records").text
+
+    toggle = [b for b in parse_elements(html, "button") if has_class(b["attrs"], "c-theme-toggle")]
+    assert len(toggle) == 1
+    assert not has_class(toggle[0]["attrs"], "secondary")
+    assert not has_class(toggle[0]["attrs"], "outline")
 
 
 def test_post_with_referer_and_without_next_redirects_to_root(new_client):

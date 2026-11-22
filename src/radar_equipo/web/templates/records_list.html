@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 {% import "components/forms.html" as forms %}
 {% block title %}{{ ui.RECORDS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% block content %}
@@ -6,7 +6,7 @@
 {% set kind_options = [("", ui.ALL_OPTION)] + kinds.items()|list %}
 {% set person_options = [("", ui.ALL_OPTION)] %}
 {% for person in people %}{% set _ = person_options.append((person.id, person.name)) %}{% endfor %}
-{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+{% if notice %}{{ forms.alert("success", notice) }}{% endif %}
 
 <form method="get" action="{{ records_path }}" hx-get="{{ records_path }}" hx-target="#records-table"
       hx-trigger="change" hx-push-url="true" class="c-form c-form--toolbar">
@@ -16,7 +16,7 @@
   {{ forms.field(ui.KIND_LEGEND, "kind", value=filters.kind or "", control="select", options=kind_options) }}
   {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=filters.person_id, control="select", options=person_options) }}
   {% call forms.actions() %}
-  <button type="submit">{{ ui.FILTER_BUTTON }}</button>
+  {{ forms.button(ui.FILTER_BUTTON) }}
   {% endcall %}
   {% endcall %}
 </form>

@@ -77,7 +77,22 @@
 {%- macro button_group(label, items, target) -%}
 <div role="group" class="c-button-group" aria-label="{{ label }}">
 {% for item_value, item_text in items -%}
-<button type="button" class="secondary outline" data-target="{{ target }}" data-value="{{ item_value }}" onclick="this.form.elements[this.dataset.target].value = this.dataset.value">{{ item_text }}</button>
+<button type="button" class="c-btn c-btn--secondary" data-target="{{ target }}" data-value="{{ item_value }}" onclick="this.form.elements[this.dataset.target].value = this.dataset.value">{{ item_text }}</button>
 {% endfor -%}
 </div>
+{%- endmacro -%}
+
+{#- A button styled by the `c-btn` component. `variant` is `primary`, `secondary`, `danger`, `success-soft` or `danger-soft` and
+    `size` is none or `sm`; both come from code, never from user input. -#}
+{%- macro button(text, variant="primary", type="submit", size=none, attrs={}) -%}
+<button type="{{ type }}" class="c-btn c-btn--{{ variant }}{% if size %} c-btn--{{ size }}{% endif %}"{{ attrs|xmlattr }}>{{ text }}</button>
+{%- endmacro -%}
+
+{#- A message box with the `c-alert` component. `kind` is `danger` or `warning` (announced with
+    `role="alert"`) or `success` or `info` (`role="status"`); any other kind draws nothing. -#}
+{%- macro alert(kind, text) -%}
+{%- set roles = {"danger": "alert", "warning": "alert", "success": "status", "info": "status"} -%}
+{%- if kind in roles -%}
+<p class="c-alert c-alert--{{ kind }}" role="{{ roles[kind] }}">{{ text }}</p>
+{%- endif -%}
 {%- endmacro -%}
