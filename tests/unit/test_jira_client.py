@@ -1253,6 +1253,42 @@ def test_a_parent_without_a_usable_epic_level_gives_default_epic_values(parent: 
     assert issue.epic_summary is None
 
 
+def test_a_parent_above_the_epic_level_leaves_the_epic_empty():
+    parent = {
+        "key": "LLT-12",
+        "fields": {"summary": "Initiative", "issuetype": {"hierarchyLevel": 2}},
+    }
+
+    issue = parsed_issue(parent=parent)
+
+    assert issue.epic_key is None
+    assert issue.epic_summary is None
+
+
+@pytest.mark.parametrize(
+    "parent",
+    [
+        {"fields": {"summary": "Pagos", "issuetype": {"hierarchyLevel": 1}}},
+        {"key": "", "fields": {"summary": "Pagos", "issuetype": {"hierarchyLevel": 1}}},
+    ],
+    ids=["no-key", "empty-key"],
+)
+def test_an_epic_parent_without_a_usable_key_leaves_the_epic_empty(parent: Any):
+    issue = parsed_issue(parent=parent)
+
+    assert issue.epic_key is None
+    assert issue.epic_summary is None
+
+
+def test_an_epic_parent_without_summary_keeps_the_key_and_an_empty_summary():
+    parent = {"key": "LLT-10", "fields": {"issuetype": {"hierarchyLevel": 1}}}
+
+    issue = parsed_issue(parent=parent)
+
+    assert issue.epic_key == "LLT-10"
+    assert issue.epic_summary == ""
+
+
 @pytest.mark.parametrize(
     "status",
     [
