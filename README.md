@@ -131,7 +131,7 @@ responde `400`.
 El CSS de Tailwind se compila a `src/radar_equipo/web/static/app.css` desde
 `src/radar_equipo/web/styles/app.css`. Tras tocar una plantilla o esa fuente, recompile con
 `uv run python tools/build_css.py` (la primera vez descarga el ejecutable de Tailwind, por lo que
-necesita internet). Configuración, Registros e Incidencias usan ese archivo; Estadísticas sigue con Pico.
+necesita internet). Todas las pantallas usan ese archivo.
 
 ## Jira
 

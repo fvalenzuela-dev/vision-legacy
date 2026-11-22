@@ -92,7 +92,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
   cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`. La Palette incluye
   `--c-primary-soft` y `--c-primary-soft-foreground` (los valores de Tailwind) para la píldora activa del menú.
-- `components.css` solo lo carga Estadísticas (la única página en Pico) y ya no define nada de
+- `components.css` ya no lo carga ninguna página (se borra en la etapa 7 de `migrar-estadisticas`) y ya no define nada de
   Incidencias: ni `c-ticket-*`, `c-comment-*`, `c-origin-list`, `c-links`, `c-badge` y `c-tabs*`, ni
   `--c-table-background` en su Palette. Conserva `--c-selected-background` (chips y segmented) y todo lo que
   dibuja Estadísticas; `tests/web/test_palette_css.py` vigila que cada clase `c-*` de `/stats` (con datos,
@@ -155,8 +155,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
   `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
   pruebas viven en `tests/web/test_app_css.py`.
-- Toda tabla de datos de las pantallas migradas (Configuración, Registros e Incidencias;
-  Estadísticas migra después) se dibuja con la macro `table(headers, caption, attrs)` de
+- Toda tabla de datos de las pantallas migradas (Configuración, Registros, Incidencias y
+  Estadísticas) se dibuja con la macro `table(headers, caption, attrs)` de
   `web/templates/components/tables.html`, que se importa con `{% import "components/tables.html" as
   tables %}` y se usa como `{% call tables.table(headers) %}…filas…{% endcall %}`: dibuja
   `div.c-table-wrap > table.c-table` con `thead` (solo si hay `headers`) y deja en el `tbody` lo que
@@ -166,7 +166,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`text-align: center`) en el `th` y en sus `td`. Un `class` en el `attrs` de la tabla se une tras
   `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no
   escribe `<table>` a mano. Configuración (grilla de personas), Registros (`records_list.html`,
-  `records_table.html`, sobre `layout.html`) e Incidencias ya la usan; Estadísticas migra después; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
+  `records_table.html`, sobre `layout.html`) e Incidencias ya la usan, igual que Estadísticas; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
   c-btn--danger-soft c-btn--sm` (conserva su `confirm`), Editar es un enlace `c-btn c-btn--info-soft c-btn--sm` y Exportar CSV
   un enlace `c-btn c-btn--success-soft c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
   `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
@@ -189,7 +189,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `.c-table th/td`; si hiciera falta, el selector debe ser `.c-table .c-…` para ganarles en especificidad.
   `tests/web/test_app_css.py` lo vigila.
 - Estadísticas tiene su bloque "Stats" en `styles/app.css` (`@layer components`, antes de la Palette; solo
-  `var(--c-*)` y `rem`, sin media queries; todavía ninguna página lo usa): `c-stat__label` (`muted`, `.8rem`,
+  `var(--c-*)` y `rem`, sin media queries; lo usa `stats.html`): `c-stat__label` (`muted`, `.8rem`,
   `600`, mayúsculas, `letter-spacing` en `em`), `c-stat__value` (`block`, `1.75rem`, `700`, color `text`),
   `c-stat__note` (`muted`, `.875rem`), `c-stats-results` (columna `flex` con `gap` de `1.5rem`) y
   `c-stats-toolbar` (`flex` alineado al final). `c-stat` es solo una marca sobre `c-card`: no redefine `padding`,
@@ -266,10 +266,20 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
   `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
   `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
-  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`)
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `stats.html` y `stats_member.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
   clases de Pico, `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros e Incidencias) es el texto compartido `ui_messages.FILTERS_HEADING`.
+- `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
+  (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período, Persona y Filtro de Jira y Filtrar como
+  `forms.button`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
+  `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), un
+  `c-card-grid` de cuatro `article.c-card.c-stat` (`c-stat__label`, `c-stat__value`, `c-stat__note`; sin cifra de Jira
+  la nota trae el motivo) y una `section.c-card` por tabla (`stats-<sección>-heading`), con `c-card-header` (`h2` y
+  Exportar CSV `c-btn--success-soft`) salvo Tickets de Jira, que no tiene CSV. Las cinco tablas usan `tables.table`;
+  `stats_member.html` (la tabla de miembros, dentro de `#member-detail`) pone `text-muted` en la fila de un inactivo y
+  las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`; el selector de persona conserva sus
+  `hx-*` hasta la etapa 5.
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
   título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`
