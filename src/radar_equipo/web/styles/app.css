@@ -145,7 +145,7 @@
     border-top: 1px solid var(--c-border);
   }
 
-  @media (min-width: 36rem) {
+  @media (min-width: theme(--breakpoint-sm)) {
     .c-app-header > nav {
       grid-template-columns: auto 1fr auto;
     }
