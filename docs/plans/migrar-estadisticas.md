@@ -493,7 +493,7 @@ Excede el tope de 8 archivos (son 10): uno es el CSS compilado, y `test_layout_w
 - Documentación al día: `AGENTS.md` y `README.md` describen el filtro con HTMX de Estadísticas.
 
 ### Etapa 6 — `layout.html` es el esqueleto completo y se borra `base.html`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 5
 
 **Qué vamos a hacer:** movemos todo `base.html` a `layout.html` (decisión 9) con un solo `<link rel="stylesheet" href="/static/app.css">`, sin `{% block styles %}` y sin `extends`, y borramos `base.html`. Lo que se ve no cambia: todas las páginas ya extienden `layout.html`.
@@ -991,3 +991,5 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
 - SHA base tanda 3: `2f64ee4`
 - Tanda 3 (base `2f64ee4`): E4 APROBADA tras 1 rechazo (R-09) — reviewer 0.90, test-reviewer 0.92. Cobertura global 99.79 %. El usuario aprobó la base visual y pidió sumar contenido de Jira (se replanifica). Tiempos en el reporte.
 - Tanda 4 (base `48ffa3a`): E5 APROBADA — reviewer 0.88, test-reviewer 0.93. Cobertura global 99.79 %. Tiempos en el reporte.
+- SHA base tanda 5: `a3894d4`
+- Tanda 5 (base `a3894d4`): E6 APROBADA — reviewer 0.90, test-reviewer 0.93. Cobertura global 99.79 %. Tiempos en el reporte.
