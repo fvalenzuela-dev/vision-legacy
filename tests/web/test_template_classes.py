@@ -244,6 +244,10 @@ def test_incidents_pages_render_no_raw_colors_or_pico_classes(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
     catalog.activate_person(session, catalog.create_person(session, "Ana Pérez").id)
+    fake_jira.search_status = 401
+    fake_jira.search_body = {}
+    auth_error_page = new_jira_client().get("/incidents").text
+    fake_jira.search_status = OK_STATUS
     fake_jira.search_body = {
         "issues": [rich_incident_issue(), issue_json("OPS-3", "acc-zoe", "Zoe")]
     }
@@ -253,10 +257,8 @@ def test_incidents_pages_render_no_raw_colors_or_pico_classes(
         client.get("/incidents", headers={"HX-Request": "true"}).text,
         client.get("/incidents", params={"filter": "range"}).text,
         new_jira_client(configured=False).get("/incidents").text,
+        auth_error_page,
     ]
-    fake_jira.search_status = 401
-    fake_jira.search_body = {}
-    pages.append(new_jira_client().get("/incidents").text)
 
     for page in pages:
         assert forbidden_classes(page) == []

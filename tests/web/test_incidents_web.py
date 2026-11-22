@@ -1803,7 +1803,7 @@ def test_the_first_card_holds_the_filter_form_under_the_filters_heading(
     assert any(attrs == section["attrs"] for _, attrs in form["ancestors"])
     selects = [s for s in parse_elements(html, "select") if inside_form(s, form)]
     assert len(selects) == 1
-    assert html.index(FILTERS_HEADING_ID) < html.index("<form")
+    assert html.index(f'id="{FILTERS_HEADING_ID}"') < html.index('<form method="get"')
 
 
 def test_the_second_card_holds_the_only_results_block_under_the_tickets_heading(
