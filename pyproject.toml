@@ -42,7 +42,7 @@ testpaths = ["tests"]
 pythonpath = ["src", "tools"]
 
 [tool.coverage.run]
-source = ["src/radar_equipo"]
+source = ["src/radar_equipo", "tools"]
 branch = true
 
 [tool.coverage.report]
