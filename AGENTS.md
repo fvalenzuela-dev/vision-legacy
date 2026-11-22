@@ -24,7 +24,8 @@ src/radar_equipo/
   web/     routes_*.py · csv_export.py · static/htmx.min.js · pico.min.css · components.css
            templates/ (incl. `layout.html`, el layout de Tailwind sobre `base.html`;
            `settings_people.html`, parcial de la grilla;
-           `components/forms.html`, macros de formulario)
+           `components/forms.html`, macros de formulario;
+           `components/tables.html`, macro de tabla)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
            ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
   web/styles/app.css          # Tailwind source (stamped build input)
@@ -126,6 +127,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
   `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
   pruebas viven en `tests/web/test_app_css.py`.
+- Toda tabla de datos se dibuja con la macro `table(headers, caption, attrs)` de
+  `web/templates/components/tables.html`, que se importa con
+  `{% import "components/tables.html" as tables %}` y se usa como
+  `{% call tables.table(headers) %}…filas…{% endcall %}`: dibuja `div.c-table-wrap > table.c-table` con
+  `thead` (solo si hay `headers`) y deja en el `tbody` lo que dibuja el bloque. Un encabezado es un texto
+  o un par `(texto, attrs)`: el par dibuja un enlace con `attrs` (por `|xmlattr`), salvo `aria-sort`, que
+  va en el `th`. Todo se escapa y no se usa `|safe`. Una tabla nueva no escribe `<table>` a mano.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son

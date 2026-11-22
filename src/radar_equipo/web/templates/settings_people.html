@@ -1,4 +1,5 @@
 {% import "components/forms.html" as forms %}
+{% import "components/tables.html" as tables %}
 <div id="people-grid">
 <form method="get" action="/settings" class="c-form c-form--toolbar" hx-get="/settings" hx-trigger="change"
       hx-target="#people-grid" hx-swap="outerHTML" hx-push-url="true">
@@ -9,20 +10,12 @@
 {% if not people %}
 <p>{{ ui.NO_PEOPLE_MATCH_TEXT if view.status != all_status else ui.NO_PEOPLE_TEXT }}</p>
 {% else %}
-<div class="c-table-wrap">
-<table class="c-table">
-  <thead>
-    <tr>
-      {% for header in headers %}
-      <th scope="col"{% if header.aria_sort %} aria-sort="{{ header.aria_sort }}"{% endif %}>
-        <a href="{{ header.url }}" hx-get="{{ header.url }}" hx-target="#people-grid"
-           hx-swap="outerHTML" hx-push-url="true" aria-label="{{ header.label }}">{{ header.title }}</a>
-      </th>
-      {% endfor %}
-      <th scope="col">{{ ui.ACTION_COLUMN }}</th>
-    </tr>
-  </thead>
-  <tbody>
+{% set table_headers = [] %}
+{% for header in headers %}
+{% set _ = table_headers.append((header.title, {"href": header.url, "hx-get": header.url, "hx-target": "#people-grid", "hx-swap": "outerHTML", "hx-push-url": "true", "aria-label": header.label, "aria-sort": header.aria_sort})) %}
+{% endfor %}
+{% set _ = table_headers.append(ui.ACTION_COLUMN) %}
+{% call tables.table(table_headers) %}
     {% for person in people %}
     <tr{% if not person.active %} class="text-muted"{% endif %}>
       <td>{{ person.name }}</td>
@@ -37,8 +30,6 @@
       </td>
     </tr>
     {% endfor %}
-  </tbody>
-</table>
-</div>
+{% endcall %}
 {% endif %}
 </div>
