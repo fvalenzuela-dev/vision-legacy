@@ -29,7 +29,7 @@ EIGHT_DIGIT_HEX_PATTERN = re.compile(r"^#[0-9a-fA-F]{8}$")
 ANY_HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 COLOR_FUNCTION_PATTERN = re.compile(r"\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(", re.IGNORECASE)
 COLOR_NAME_PATTERN = re.compile(
-    r"\b(?:red|blue|green|white|black|gray|grey|orange|yellow|purple|pink|teal|cyan)\b",
+    r"(?<![\w-])(?:red|blue|green|white|black|gray|grey|orange|yellow|purple|pink|teal|cyan)(?![\w-])",
     re.IGNORECASE,
 )
 DEFAULT_PALETTE_PATTERN = re.compile(
@@ -250,6 +250,19 @@ def test_no_fixed_colors_outside_the_palette_block(source_css):
     assert not ANY_HEX_PATTERN.search(outside)
     assert not COLOR_FUNCTION_PATTERN.search(outside)
     assert not COLOR_NAME_PATTERN.search(outside)
+
+
+@pytest.mark.parametrize(
+    ("css", "expected"),
+    [
+        ("white-space:nowrap", False),
+        ("color:white", True),
+        ("border-color:red;", True),
+        ("--c-red-soft:1", False),
+    ],
+)
+def test_color_name_pattern_ignores_hyphenated_words(css, expected):
+    assert bool(COLOR_NAME_PATTERN.search(css)) is expected
 
 
 def test_palette_declares_colors_only_in_c_variables(source_css):
