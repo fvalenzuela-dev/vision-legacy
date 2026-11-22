@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/migrar-incidencias` (ya existe y está activa, creada desde `main` en `815c4b7`)
 **Fecha:** 2026-11-22
-**Estado:** ✅ Terminado
+**Estado:** 🟡 En curso
 
 ## ¿Qué queremos lograr?
 
@@ -16,6 +16,12 @@ Este plan reemplaza la etapa 11 de `docs/plans/migracion-tailwind.md` (sigue en 
 - Separamos **Origen** en dos columnas: **Origen** (la clave con enlace) y **Estado origen**, alineadas línea a línea cuando hay varios orígenes.
 
 La tabla pasa de 9 a 8 columnas: quitamos 2 y sumamos 1. Las etapas 4 a 7 hacen estos cambios. La limpieza de `components.css` pasa a ser la etapa 8.
+
+**Segunda enmienda del 2026-11-22 (pedido del usuario tras el PR #10).** Con las 8 etapas aprobadas, el usuario pidió simplificar dos columnas:
+- **Enlazados** deja de ser un `<details>` con resumen y lista larga. Cada ticket enlazado es una insignia con enlace que solo dice su clave (`LLT-123`), todas en una sola línea: verde si está finalizado, roja si está rechazado y azul en cualquier otro estado.
+- **Comentario** pasa a ser la última columna y solo muestra quién escribió el último comentario. La insignia "Nuevo" pasa a decir "Último". Sin fecha, sin extracto y sin "Ver completo".
+
+Las etapas 9 a 14 hacen estos cambios y después borran lo que queda sin uso (CSS, conteos de enlaces y el texto del comentario). El contrato `PeriodSummary` no cambia.
 
 ## Lo que sabemos hoy
 
@@ -209,6 +215,93 @@ Reemplazan en parte las decisiones 3, 5, 8 y 9. La etapa 3 queda tal como se apr
       - Antes de escribir las pruebas, el implementer mira cómo minifica Tailwind la lista de selectores: puede dejarla con coma o escribir `:is(...)`.
 14. **Limpieza de `components.css` (etapa 8, antes 4).** Lo de la decisión 9 no cambia. `components.css` nunca tuvo `c-origin-status-cell`, y `.c-origin-list` y `.c-origin-list li` se borran igual.
 
+### Lo que sabemos hoy para la segunda enmienda (2026-11-22, sobre `65f4bee`)
+
+- **Celdas actuales** (`src/radar_equipo/web/templates/incidents.html`):
+  - `:7-16` encabezados en el orden Clave, Resumen, Estado, Creación, Comentario, Origen, Estado origen y Enlazados.
+  - `:24-29` Comentario: `td.c-comment-cell` con `<strong class="c-badge">` (si `comment_unseen`), `comment_text(...)` ("autor · fecha"), `p.c-comment-excerpt` y `details.c-comment-full`.
+  - `:40-47` Enlazados: `td` sin clase con `details.c-links`, `summary` de `links_summary(ticket)` y un `li` por enlace con relación, clave, resumen y estado.
+- **Web** (`src/radar_equipo/web/routes_incidents.py`):
+  - `:37` `SINGLE_OPEN_LINK`, `:92-104` `links_summary`: solo los usa la celda de Enlazados.
+  - `:38-39` `COMMENT_EXCERPT_LENGTH` y `ELLIPSIS`, `:107-115` `comment_text`, `:118-137` `CommentExcerpt` y `comment_excerpt`: solo los usa la celda de Comentario. El import de `LastComment` (`:9`) solo sirve a `comment_text` y el de `WORD_SEPARATOR` (`:24`), solo a `comment_excerpt`.
+  - `format_ticket_date` (`:71`) sigue en uso por Creación.
+  - `:164-166` publica los tres helpers en el contexto.
+- **Textos** (`src/radar_equipo/web/ui_messages.py:173-184`): `COMMENT_HEADING`, `NEW_COMMENT_BADGE = "Nuevo"`, `COMMENT_CELL_TEXT`, `COMMENT_UNKNOWN_AUTHOR_TEXT`, `COMMENT_UNKNOWN_TEXT`, `COMMENT_FULL_SUMMARY`, `LINKED_HEADING`, `LINKS_SUMMARY_TEXT`, `OPEN_LINK_WORD` y `OPEN_LINKS_WORD`. Ninguno se usa fuera de Incidencias.
+- **Dominio** (`src/radar_equipo/jira/incidents.py`):
+  - `:77-80` `IncidentLink(LinkedIssue)` solo suma `url`. `LinkedIssue` (`jira/client.py:109-124`) trae `relation`, `issue_key`, `summary`, `status` (nombre del estado), `done` (solo de la categoría, `DONE_CATEGORY_KEY`), `link_type` y `side`.
+  - `:83-96` `IncidentTicket` trae `links`, `linked_total` y `linked_open`. `:445-470` `_ticket` arma los `IncidentLink`, ordena `links` con los abiertos primero (`sorted(..., key=lambda link: link.done)`) y calcula los dos conteos.
+  - `IncidentLink` se arma al construir la vista: no se guarda en el snapshot. Un campo nuevo calculado ahí no obliga a subir `PAYLOAD_VERSION`.
+- **Qué usa `summary.py`**: `_summary_tickets` (`domain/summary.py:111-125`) copia solo clave, resumen, estado, prioridad, responsable y fechas. No lee `links`, `linked_total`, `linked_open` ni `last_comment`. `tests/integration/test_summary.py:23` (`NEW_TICKET_FIELDS`) vigila que esos nombres no aparezcan en el resumen.
+- **Texto del comentario** (`jira/client.py`):
+  - `:55-62` constantes que solo usa la conversión ADF (`MAX_COMMENT_TEXT`, `MAX_ADF_DEPTH`, `TEXT_NODE`, `MENTION_NODE`, `HARD_BREAK_NODE`, `LINE_BREAK`, `BLOCK_NODES`, `OMITTED_NODES`).
+  - `:127-139` `LastComment.text`; `:275-320` `_collect_adf_text` y `adf_to_text`; `:342` `_parse_comment` llena `text`.
+  - Tras la etapa 11, solo la web usaba `text` (extracto y "Ver completo"). Nada del dominio ni de `summary.py` lo lee.
+  - `LastComment` y `JiraIssue` usan `ConfigDict(frozen=True)`, sin `extra="forbid"`: un snapshot guardado con `text` se sigue leyendo si el campo desaparece.
+  - `README.md:163-166` dice que ese texto se guarda en la caché local (recortado a 2000 caracteres).
+- **CSS** (`src/radar_equipo/web/styles/app.css`, bloque "Incidents", `:841-894`): `.c-comment-cell`, `.c-comment-excerpt`, `.c-comment-full`, `.c-comment-full-text`, `.c-links[open]`, `.c-links ul` y `.c-links summary, .c-comment-full summary` quedan sin uso tras las etapas 10 y 11. `.c-ticket-summary`, la regla de origen y `.c-ticket-group` siguen.
+- **Insignias ya disponibles** (`styles/app.css:623-665`): `.c-badge` (píldora, `font-size: .85em`, `display: inline-block`) y `c-badge--success|danger|warning|info|primary` con `-soft`, `-soft-foreground` y borde en el tipo. Sus pares de contraste los vigila `tests/web/test_tokens_css.py`. `.c-badge` va en `@layer components` y gana a `a { color: var(--c-primary) }` de la capa `base`.
+- **Pruebas afectadas**:
+  - `tests/web/test_incidents_web.py`:
+    - `:45-51` `EXPECTED_COLUMNS`, `COMMENT_COLUMN = 4`, `ORIGIN_STATUS_COLUMN = 6`, `LINKED_COLUMN = 7`;
+    - `:540-550` celdas sin `c-nowrap` (resumen, comentario y enlazados);
+    - `:859-1170` Enlazados (`link_json`, `linked_cells`, `test_links_summary_…`, `details`, escapado de relación y resumen);
+    - `:1175-1440` Comentario (insignia, autor, fecha, extracto, "Ver completo", ancho de la celda);
+    - `:1470-1560` orden de Origen frente a Enlazados.
+  - `tests/web/test_template_classes.py:265-268` exige `c-badge`, `c-comment-full` y `c-links` en la página.
+  - `tests/web/test_app_css.py:648-740` `INCIDENT_SELECTORS`, `INCIDENT_CLASSES` y las pruebas de comentario y enlaces.
+  - `tests/integration/test_incidents.py:674-697` y `:808-832` (conteos), `tests/unit/test_jira_client.py` (ADF y `LastComment.text`).
+- **Documentación**: `AGENTS.md:284-307` (tabla, Comentario y Enlazados), `:383-390` (`comment_unseen` y `PAYLOAD_VERSION`), `:413-430` (Jira: `done`, comentarios y ADF). `README.md:160-172` (Comentario y Enlazados).
+
+### Decisiones de la segunda enmienda (2026-11-22)
+
+Reemplazan lo que dicen las decisiones 6, 8 y 13 sobre Comentario y Enlazados. Las etapas 9 a 14 las aplican.
+
+15. **Estado de un enlace: lo calcula el dominio (etapa 9).**
+    - `jira/incidents.py` suma `LinkState(StrEnum)` con `DONE = "done"`, `REJECTED = "rejected"` y `OTHER = "other"`, la constante `REJECTED_STATUS_NAMES = frozenset({"rechazado"})` y la función pública `link_state(link: LinkedIssue) -> LinkState`.
+    - Regla, en este orden:
+      1. si `link.status.strip().casefold()` está en `REJECTED_STATUS_NAMES` → `REJECTED`;
+      2. si no, si `link.done` → `DONE`;
+      3. si no → `OTHER`.
+    - Por qué "rechazado" gana a `done`: en Jira un estado "Rechazado" suele estar en la categoría Done. Si `done` mandara, saldría verde.
+    - `IncidentLink` suma el campo `state: LinkState`, que `_ticket` llena con `link_state` (igual que `url`). Se calcula al armar la vista, no se guarda: `PAYLOAD_VERSION` no cambia y un snapshot viejo también tiene estado.
+    - **Excepción documentada** a la regla de `AGENTS.md` ("`done` sale solo de la categoría, nunca de su nombre"): `done` sigue saliendo solo de la categoría; "rechazado" es un estado aparte que solo se reconoce por el nombre, porque Jira no tiene una categoría para él. Por eso es una lista cerrada en una constante, sin comparaciones sueltas (`R-05`).
+    - El orden de `links` no cambia (abiertos primero, el orden de Jira dentro de cada grupo). Un rechazado suele estar en Done y queda con los finalizados, al final. No hay motivo para cambiarlo.
+    - ❓ **Decisión pendiente (no bloquea):** ¿hay estados como "Rechazada", "Rejected" o "Cancelado" que también deban salir en rojo? Recomendación: empezar con `{"rechazado"}`, como pidió el usuario. Ampliar es sumar un nombre a la constante y un caso de prueba.
+16. **Enlazados: insignias con enlace, en una sola línea (etapa 10).**
+    - Celda: `td.c-nowrap` con un `<a class="c-badge c-badge--<tipo>">` por enlace, separados por un espacio. El texto es solo `link.issue_key`. Lleva `href="{{ link.url }}"` (de `browse_url`), `target="_blank"` y `rel="noopener noreferrer"`. Sin enlaces: `EMPTY_CELL_TEXT`.
+    - **Una sola línea con `nowrap`, no `flex-wrap`.** El usuario pidió "una sola línea". Con `c-nowrap` en la celda, las insignias (`inline-block`) nunca bajan de línea y cada fila mide lo mismo. Si un ticket tiene muchos enlaces, la tabla se alarga y se desplaza dentro de `c-table-wrap`, como ya pasa con el resumen de 24rem. La página no se desplaza. Envolver rompería el pedido y haría filas de alturas distintas.
+    - **Insignia (`c-badge--*`), no botón (`c-btn--*-soft`).** Un enlace a Jira no es una acción de la app. `c-btn--*-soft` tiene `min-width: 7rem`, más relleno y se pinta del color sólido en `:hover`; con claves cortas, la celda quedaría enorme. `c-badge--*` ya es una píldora compacta con fondo `-soft`, texto `-soft-foreground` y borde del tipo, con contraste AA probado. No se agrega CSS ni variantes nuevas.
+    - Color: `DONE` → `c-badge--success` (verde), `REJECTED` → `c-badge--danger` (rojo), `OTHER` → `c-badge--info` (azul). El mapa `LINK_BADGE_CLASSES: dict[LinkState, str]` vive en `routes_incidents.py`, junto a `FIXED_TAB_NAMES`. El dominio decide el estado y la web, el color. La plantilla no compara nombres ni estados: toma la clase con `link_badge_class(link)`.
+    - **El color no es la única señal (WCAG 1.4.1).** Cada insignia lleva:
+      - `title` con el nombre del estado en Jira (`link.status`) o, si llega vacío o solo con espacios, el texto de su `LinkState` (`LINK_STATE_TEXTS`: "Finalizado", "Rechazado", "Otro estado", en `ui_messages.py`). Lo arma `link_status_text(link)`.
+      - `aria-label` con clave y estado (`LINKED_ISSUE_LABEL = "{key}, estado {status}"`), armado por `link_aria_label(link)`, que reutiliza `link_status_text` (`R-10`).
+    - Sin `ul`: las insignias van en línea dentro de la celda. Así no hace falta CSS nuevo y el `aria-label` de cada enlace da el contexto.
+    - Se borran de la web `links_summary`, `SINGLE_OPEN_LINK`, `LINKS_SUMMARY_TEXT`, `OPEN_LINK_WORD` y `OPEN_LINKS_WORD`. `LINKED_HEADING` ("Enlazados") se queda.
+17. **Comentario: última columna, solo el autor (etapa 11).**
+    - Orden final, 8 columnas (índices 0 a 7): Clave, Resumen, Estado, Creación, Origen, Estado origen, Enlazados y Comentario.
+    - Encabezado: `COMMENT_HEADING` pasa a "Último comentario". Dice exactamente lo que muestra la celda.
+    - Celda: `td.c-nowrap`, sin `c-comment-cell`. En este orden:
+      - `comments_incomplete` → `COMMENT_UNKNOWN_TEXT`;
+      - hay `last_comment` → si `comment_unseen`, `<strong class="c-badge">Último</strong>` y un espacio; luego `last_comment.author_name` o, si falta, `COMMENT_UNKNOWN_AUTHOR_TEXT`;
+      - si no → `EMPTY_CELL_TEXT`.
+    - Sin fecha, sin extracto y sin "Ver completo". El nombre es el `displayName` completo, como hoy: no se acorta con `short_person_name`, porque dos personas podrían quedar con el mismo nombre corto.
+    - La insignia sigue siendo `c-badge` sólida y sigue dependiendo solo de `comment_unseen`. El texto lo pidió el usuario ("cambia nuevo x ultimo"): `NEW_COMMENT_BADGE` se renombra a `LAST_COMMENT_BADGE = "Último"`, porque el nombre viejo ya no describe el valor.
+    - ❓ **Decisión pendiente (no bloquea, se ve en la revisión visual):** "Último" dentro de la columna "Último comentario" repite la palabra. Recomendación: dejar los dos textos como los pidió el usuario y revisarlo en la revisión visual de la tanda 8. Si molesta, el encabezado vuelve a "Comentario" cambiando una constante.
+    - Se borran de la web `comment_text`, `CommentExcerpt`, `comment_excerpt`, `COMMENT_EXCERPT_LENGTH`, `ELLIPSIS`, los imports de `LastComment` y `WORD_SEPARATOR` en `routes_incidents.py`, `COMMENT_CELL_TEXT` y `COMMENT_FULL_SUMMARY`. `format_ticket_date` se queda (Creación).
+    - Con esto, todas las celdas de la tabla, salvo el resumen, llevan `c-nowrap`.
+18. **Limpieza del CSS (etapa 12).** Del bloque "Incidents" de `styles/app.css` salen `.c-comment-cell`, `.c-comment-excerpt`, `.c-comment-full`, `.c-comment-full-text`, `.c-links[open]`, `.c-links ul` y `.c-links summary, .c-comment-full summary`. Se quedan `.c-ticket-summary`, la regla de origen y `.c-ticket-group + .c-ticket-group`. El comentario del bloque deja de nombrar "comment and link details". Va en una etapa aparte porque la tanda 8 ya llega al tope de 8 archivos y porque `MIGRATED_TEMPLATES` no se queja de reglas sobrantes, así que el orden es seguro.
+19. **`linked_total` y `linked_open` salen del dominio (etapa 13).**
+    - Sin `links_summary`, nadie los lee: ni la web, ni `summary.py`, ni `PeriodSummary`. Son cálculo muerto en `_ticket` (`R-10`, regla de "lo muerto se borra").
+    - Las pruebas que los usaban para comprobar que los orígenes no cuentan pasan a mirar `links` directamente (claves y orden), con la misma intención.
+    - `NEW_TICKET_FIELDS` de `test_summary.py` no se toca: sigue siendo una guarda válida (esos nombres no deben aparecer en el resumen) y tocarla no aporta.
+    - `LinkedIssue.relation` y `.summary`, y `LastComment.created`, se quedan: son datos crudos de Jira que llegan en la misma respuesta, cuestan poco y el `_parse_link` documentado en `AGENTS.md` los describe. Quitarlos es otro trabajo (ver "Fuera de alcance").
+20. **El texto del comentario sale del cliente (etapa 14).**
+    - Sin extracto ni "Ver completo", `LastComment.text` no lo lee nadie. Se borran `text`, `adf_to_text`, `_collect_adf_text` y las constantes que solo usa la conversión ADF (`MAX_COMMENT_TEXT`, `MAX_ADF_DEPTH`, `TEXT_NODE`, `MENTION_NODE`, `HARD_BREAK_NODE`, `LINE_BREAK`, `BLOCK_NODES`, `OMITTED_NODES`; el implementer confirma con `grep` que no tienen otro uso).
+    - Ventaja además del código: la app deja de guardar el texto de los comentarios en la caché local (`data/radar.db`). Guarda menos datos de terceros.
+    - La búsqueda sigue pidiendo `comment`: el autor y `comment_unseen` salen de ahí.
+    - `PAYLOAD_VERSION` no sube: la regla es subirla cuando el payload **gana** datos. Un snapshot v5 con `text` se lee igual (pydantic ignora el campo sobrante) y se reutiliza dentro del TTL. Una prueba de caracterización lo deja fijado.
+    - No toca el dominio ni `summary.py`, que no leían `text`.
+
 ## Tandas
 
 | Tanda | Etapas | Por qué juntas |
@@ -219,6 +312,10 @@ Reemplazan en parte las decisiones 3, 5, 8 y 9. La etapa 3 queda tal como se apr
 | 4 | 5, 6 | Las dos quitan lo que la etapa 4 dejó sin uso (el ícono `refresh` y `force_refresh`), en archivos distintos y con el diseño fijado en la decisión 11. Suman 7 archivos y unas 150 líneas. |
 | 5 | 7 | Va sola: pide la revisión visual manual del usuario, que cubre también la tarjeta de filtros sin Refrescar. Toca 8 archivos y unas 300 líneas. |
 | 6 | 8 | Va sola: borra CSS de Pico, y eso solo se puede juzgar con la etapa 3 aprobada (Incidencias ya no lo usa). |
+| 7 | 9 | Va sola: tiene una ❓ no bloqueante (qué nombres cuentan como rechazado) y sumarle la 10 o la 11 pasaría de 8 archivos. Toca 4 archivos y unas 120 líneas. |
+| 8 | 10, 11 | Las dos cambian celdas de la misma tabla con el diseño fijado en las decisiones 16 y 17, y comparten la revisión visual del usuario al final. Suman 8 archivos (plantilla, rutas, textos, CSS compilado, dos archivos de pruebas web, `AGENTS.md` y `README.md`) y unas 500 líneas, casi la mitad pruebas que se borran. |
+| 9 | 12, 13 | Las dos borran lo que la tanda 8 dejó sin uso (CSS de comentario y enlaces, y los conteos de enlaces), en archivos distintos y con el diseño fijado en las decisiones 18 y 19. Suman 6 archivos y unas 200 líneas. |
+| 10 | 14 | Va sola por el tope de tamaño: con la tanda 9 sumaría 10 archivos. Toca 5 archivos y unas 250 líneas, casi todas borradas. |
 
 ## Etapas
 
@@ -733,6 +830,325 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - `--c-selected-background` y las reglas de chips y segmented siguen en su lugar.
 - Documentación al día: `AGENTS.md` ya no describe en `components.css` reglas de Incidencias ni `--c-table-background`.
 
+### Pasos comunes de las etapas 9 a 14
+
+Valen para toda etapa con código de la segunda enmienda (lección del rechazo de E7):
+- **Antes del 🔴:** `uv run ruff check <pruebas tocadas>`, `uv run ruff format --check <pruebas tocadas>` y `uv run python -m py_compile <pruebas tocadas>`. El rojo debe fallar por aserción o por el símbolo nuevo, nunca por sintaxis.
+- **En el 🔴:** las pruebas existentes que cambian de comportamiento se ajustan o se borran ahí, nunca en el 🟢. Cuentan como nuevas y deben fallar por una razón válida de `T-12`. Las que pasen en rojo se justifican como caracterización.
+- **Antes del 🟢:** suite completa con `uv run python -m pytest --cov --cov-branch --cov-report=xml` y comparar la cobertura **global** con la referencia **99.79 %** (bitácora). Si baja, se agrega antes del 🟢 la prueba que cubre la rama perdida, o se borra el código que quedó muerto. Después, `uv run diff-cover coverage.xml --compare-branch=<SHA base de la tanda> --fail-under=80`.
+- Si la etapa toca una plantilla o `styles/app.css`: `uv run python tools/build_css.py` y el compilado `static/app.css` en el mismo commit que la fuente.
+- Cierre: `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` y `uv run mypy tools`.
+
+### Etapa 9 — Estado de cada enlace en el dominio
+**Estado:** ⬜ Pendiente
+**Tanda:** 7
+
+**Qué vamos a hacer:** aplicamos la decisión 15. Agregamos `LinkState`, `REJECTED_STATUS_NAMES` y `link_state` en `jira/incidents.py`, y el campo `state` en `IncidentLink`, que `_ticket` llena para enlaces y orígenes. La pantalla no cambia todavía.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/incidents.py` — `LinkState`, `REJECTED_STATUS_NAMES`, `link_state`, `IncidentLink.state` y su cálculo en `_ticket`; docstrings.
+- `tests/unit/test_link_state.py` — nuevo: casos de `link_state` y de la constante.
+- `tests/integration/test_incidents.py` — el servicio arma `state` en enlaces y orígenes, también desde caché.
+- `AGENTS.md` — "Dominio" y "Jira".
+
+**Documentación (R-09):**
+- `AGENTS.md`:
+  - "Dominio", viñeta de `IncidentTicket`: cada `IncidentLink` lleva `state` (`LinkState`: `done`, `rejected`, `other`), calculado por `link_state` al armar la vista (no se guarda; `PAYLOAD_VERSION` no cambia).
+  - "Jira", viñeta de `issuelinks`: después de "`done` sale solo de la categoría del estado, nunca de su nombre", la excepción: "rechazado" se reconoce solo por el nombre normalizado (`strip` y `casefold`) en la lista cerrada `REJECTED_STATUS_NAMES`, y gana a `done`.
+- `README.md` — sin cambios de documentación: la pantalla no cambia en esta etapa.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias (`link_state`) e integración con la base SQLite temporal (servicio y caché).
+- Crítica: no.
+- Casos de prueba (se escriben primero; `tests/unit/test_link_state.py` usa `import radar_equipo.jira.incidents as incidents` para que cada caso falle por separado con `AttributeError` sobre el símbolo nuevo):
+  - Estado "Rechazado" con `done=True` → `REJECTED` (gana a la categoría).
+  - "rechazado" con `done=False` → `REJECTED`.
+  - "  RECHAZADO  " → `REJECTED` (mayúsculas y espacios en los extremos).
+  - "Finalizado" con `done=True` → `DONE`.
+  - Nombre vacío con `done=True` → `DONE`.
+  - "En curso" con `done=False` → `OTHER`.
+  - Nombre vacío con `done=False` → `OTHER`.
+  - "Rechazada" con `done=True` → `DONE` (no está en la lista: la lista es cerrada).
+  - "No rechazado" con `done=False` → `OTHER` (se compara el nombre entero, no una parte).
+  - `REJECTED_STATUS_NAMES` es un `frozenset`, contiene "rechazado" y cada nombre ya está normalizado (igual a su `strip().casefold()`).
+  - Los valores de `LinkState` son exactamente `done`, `rejected` y `other`.
+  - Integración: un ticket con tres enlaces (finalizado, rechazado en categoría Done y en curso) → `links[i].state` es `OTHER`, `DONE`, `REJECTED` en el orden de hoy (abiertos primero; el orden de Jira dentro de cada grupo).
+  - Integración: un origen también trae `state`.
+  - Integración: la segunda lectura dentro del TTL (sin llamar a Jira) trae el mismo `state`.
+  - Caracterización: `PAYLOAD_VERSION` sigue en 5 y el orden de `links` no cambia (pruebas existentes).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/unit/test_link_state.py tests/integration/test_incidents.py tests/integration/test_summary.py`.
+- `git diff <base> -- src/radar_equipo/domain/summary.py` vacío.
+- Pasos comunes.
+
+**Lista para aprobar cuando:**
+- `link_state` devuelve `REJECTED` para "Rechazado" aunque `done` sea verdadero, `DONE` para la categoría Done y `OTHER` para el resto, con todos los casos de arriba en verde.
+- La comparación usa solo `REJECTED_STATUS_NAMES` (sin literales sueltos, `R-05`), con `strip().casefold()`.
+- Cada `IncidentLink` de `links` y `origins` trae `state`, también al leer desde caché, y el orden de `links` no cambia.
+- `PAYLOAD_VERSION`, `summary.py` y `PeriodSummary` no cambian.
+- La cobertura global no baja de 99.79 %.
+- Documentación al día: `AGENTS.md` describe `IncidentLink.state` y la excepción de "rechazado" en "Jira".
+
+### Etapa 10 — Enlazados como insignias de color en una línea
+**Estado:** ⬜ Pendiente
+**Tanda:** 8
+
+**Qué vamos a hacer:** aplicamos la decisión 16. La celda Enlazados deja el `<details>` y muestra una insignia con enlace por ticket enlazado, solo con la clave, en una línea. El color sale de `link.state`. Borramos `links_summary` y sus textos. Comentario sigue donde está (lo mueve la etapa 11).
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/templates/incidents.html` — celda de Enlazados.
+- `src/radar_equipo/web/routes_incidents.py` — `LINK_BADGE_CLASSES`, `LINK_STATE_TEXTS`, `link_badge_class`, `link_status_text` y `link_aria_label` (publicados en el contexto); sin `links_summary` ni `SINGLE_OPEN_LINK`.
+- `src/radar_equipo/web/ui_messages.py` — `LINK_DONE_TEXT = "Finalizado"`, `LINK_REJECTED_TEXT = "Rechazado"`, `LINK_OTHER_TEXT = "Otro estado"` y `LINKED_ISSUE_LABEL = "{key}, estado {status}"`; sin `LINKS_SUMMARY_TEXT`, `OPEN_LINK_WORD` ni `OPEN_LINKS_WORD`.
+- `src/radar_equipo/web/static/app.css` — recompilado (cambió una plantilla).
+- `tests/web/test_incidents_web.py` — pruebas de Enlazados.
+- `tests/web/test_template_classes.py` — `:268` deja de exigir `c-links` y exige las insignias.
+- `AGENTS.md` — "Interfaz", viñeta de Enlazados.
+- `README.md` — "Jira", párrafo de Incidencias.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Interfaz", viñeta de Enlazados (`:305-307`): la celda es `td.c-nowrap` con un `<a class="c-badge c-badge--success|danger|info">` por enlace (solo la clave, `target="_blank"`, `rel="noopener noreferrer"`, URL de `browse_url`), en una línea; la clase sale de `link_badge_class` según `IncidentLink.state` y `title`/`aria-label` de `link_status_text`/`link_aria_label`; la plantilla no compara estados; sin enlaces, `EMPTY_CELL_TEXT`. Sale la mención de `links_summary` y de `<details class="c-links">`.
+- `README.md` — "Jira", Incidencias (`:170-172`): **Enlazados** muestra la clave de cada ticket enlazado (sin los orígenes) en una línea, como insignia que abre Jira en otra pestaña: verde si está finalizado, roja si está rechazado y azul en cualquier otro estado; al pasar el mouse se ve el estado. Sale «3 · 2 abiertos» y la lista con relación y resumen.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: componente (HTML de `/incidents` vía `TestClient` con el doble de Jira) y unitarias (helpers de `routes_incidents`).
+- Crítica: no.
+- Pruebas existentes que se ajustan o borran **en el 🔴**:
+  - `test_ticket_cells_do_not_wrap_except_summary_comment_and_links` (`:540`): Enlazados pasa a llevar `c-nowrap`; solo resumen y comentario no lo llevan. Se renombra.
+  - Se borran `test_links_summary_writes_total_and_open_count_in_singular_or_plural`, `test_a_ticket_with_links_has_a_closed_details_with_the_summary_first`, `test_the_details_lists_one_item_per_link_with_open_ones_first` y `test_link_summary_and_relation_are_escaped`; los reemplazan los casos nuevos.
+  - `test_each_link_opens_jira_in_another_tab_safely`, `test_a_ticket_without_links_shows_a_dash_and_no_details`, `test_a_stale_snapshot_without_links_…`, `test_linked_issues_leave_out_the_origin_in_list_and_summary` y `test_a_ticket_with_only_an_origin_…` se ajustan a las insignias.
+  - `test_template_classes.py:268`: `"c-links" not in pages[0]` y `"c-badge--success"` (o el tipo que dé el doble) en `pages[0]`.
+- Casos de prueba nuevos (se escriben primero):
+  - Enlace finalizado (`Finalizado`, categoría `done`) → `a.c-badge.c-badge--success` cuyo texto es solo la clave, con `href` de `/browse/<clave>`, `target="_blank"` y `rel="noopener noreferrer"`.
+  - Enlace "Rechazado" en categoría `done` → `c-badge--danger`.
+  - Enlace "En curso" (categoría `indeterminate`) → `c-badge--info`.
+  - `title` = nombre del estado en Jira y `aria-label` = "LLT-2, estado Finalizado".
+  - Estado vacío y categoría abierta → `c-badge--info`, `title="Otro estado"` y `aria-label` "LLT-2, estado Otro estado".
+  - Tres enlaces → tres `a.c-badge` en el orden del dominio (abiertos primero). La celda lleva `c-nowrap` y no contiene `details`, `summary`, `ul` ni `li`, ni la relación, ni el resumen del enlazado.
+  - Sin enlaces, o solo con un origen → la celda es `—` y no tiene `a`.
+  - Escapado: un estado con `<b>x</b>` sale escapado en `title` y en `aria-label`.
+  - Unitarias: `link_badge_class` da `c-badge--success`, `c-badge--danger` y `c-badge--info` para cada `LinkState`; `LINK_BADGE_CLASSES` y `LINK_STATE_TEXTS` tienen una entrada por cada miembro de `LinkState`; `link_status_text` prefiere `link.status` y cae al texto del estado si está vacío o solo tiene espacios.
+  - La plantilla no compara estados: su fuente no contiene `link.status`, `link.done`, `link.state ==` ni "rechaz" (sin distinguir mayúsculas).
+  - `routes_incidents` ya no tiene `links_summary` ni `SINGLE_OPEN_LINK`, y `ui_messages` ya no tiene `LINKS_SUMMARY_TEXT`, `OPEN_LINK_WORD` ni `OPEN_LINKS_WORD`.
+  - Caracterización: `MIGRATED_TEMPLATES` sigue pasando (`c-badge--*` ya tiene reglas), y `COUNT_FILTER_PATTERN` (sin `|length` ni `count`) también.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/web/test_incidents_web.py tests/web/test_template_classes.py tests/unit/test_build_css.py`.
+- `grep -rnE "links_summary|SINGLE_OPEN_LINK|LINKS_SUMMARY_TEXT|OPEN_LINKS?_WORD" src tests` no devuelve nada.
+- Pasos comunes.
+- Chrome sin interfaz (decisión 10) sobre el HTML real de `/incidents`, con un ticket de 6 enlaces (2 de cada estado), en claro y oscuro, a 1280 y 375 px:
+  - Todas las `a.c-badge` de la celda tienen el mismo `top` (diferencia menor a 1px): una sola línea.
+  - Fondo y texto: claro `success` `rgb(220, 252, 231)` / `rgb(20, 83, 45)`, `danger` `rgb(254, 226, 226)` / `rgb(127, 29, 29)`, `info` `rgb(219, 234, 254)` / `rgb(30, 58, 138)`; oscuro `success` `rgb(20, 83, 45)` / `rgb(220, 252, 231)`, `danger` `rgb(127, 29, 29)` / `rgb(254, 226, 226)`, `info` `rgb(30, 58, 138)` / `rgb(219, 234, 254)`. Así se comprueba que la regla de `a` de la capa `base` no pisa el color.
+  - A 375 px, `document.documentElement.scrollWidth` es como máximo 375.
+
+**Lista para aprobar cuando:**
+- Cada ticket enlazado (sin orígenes) es un `a.c-badge` con solo su clave, enlace seguro a Jira y el color de su estado: verde finalizado, rojo rechazado, azul el resto.
+- Cada insignia tiene `title` y `aria-label` con el estado; el color no es la única señal.
+- Todas las insignias de una celda quedan en una línea (`c-nowrap`, confirmado en Chrome).
+- La plantilla no compara estados ni nombres; la clase sale de `link_badge_class`.
+- `links_summary`, `SINGLE_OPEN_LINK` y sus textos ya no existen.
+- `static/app.css` recompilado y `test_build_css.py` pasa. La cobertura global no baja de 99.79 %.
+- Las pruebas ajustadas o borradas están en el commit 🔴.
+- Documentación al día: `AGENTS.md` y `README.md` describen Enlazados con insignias de color en una línea.
+
+### Etapa 11 — Comentario al final, solo con el autor
+**Estado:** ⬜ Pendiente
+**Tanda:** 8
+
+**Qué vamos a hacer:** aplicamos la decisión 17. Movemos Comentario al final, con el encabezado "Último comentario". La celda solo muestra el autor, con la insignia "Último" si `comment_unseen`. Borramos el extracto, "Ver completo" y los helpers que quedan sin uso en la web.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/templates/incidents.html` — orden de encabezados y celdas; celda de Comentario.
+- `src/radar_equipo/web/routes_incidents.py` — sin `comment_text`, `CommentExcerpt`, `comment_excerpt`, `COMMENT_EXCERPT_LENGTH`, `ELLIPSIS` ni los imports de `LastComment` y `WORD_SEPARATOR`; el contexto deja de publicar `comment_text` y `comment_excerpt`.
+- `src/radar_equipo/web/ui_messages.py` — `COMMENT_HEADING = "Último comentario"`; `NEW_COMMENT_BADGE` pasa a `LAST_COMMENT_BADGE = "Último"`; sin `COMMENT_CELL_TEXT` ni `COMMENT_FULL_SUMMARY`.
+- `src/radar_equipo/web/static/app.css` — recompilado.
+- `tests/web/test_incidents_web.py` — columnas y pruebas de Comentario.
+- `tests/web/test_template_classes.py` — `:266` deja de exigir `c-comment-full`.
+- `AGENTS.md` — "Interfaz", viñetas de la tabla y de Comentario.
+- `README.md` — "Jira", párrafo de Incidencias.
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Interfaz":
+  - Viñeta de la tabla (`:284-289`): las 8 columnas son clave, resumen, estado, creación, Origen, Estado origen, Enlazados y Último comentario; todas las celdas salvo el resumen llevan `c-nowrap`.
+  - Viñeta de Comentario (`:290-300`): es la última columna; la celda (`td.c-nowrap`) muestra solo `last_comment.author_name` (o `COMMENT_UNKNOWN_AUTHOR_TEXT`) y, si `comment_unseen`, antes la insignia sólida `c-badge` "Último"; `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale `EMPTY_CELL_TEXT`. Salen `comment_text`, `comment_excerpt`, `COMMENT_EXCERPT_LENGTH`, "Ver completo" y `.c-comment-cell`.
+  - Viñeta de Origen: "van antes de Enlazados" se mantiene.
+- `README.md` — "Jira", Incidencias (`:159-166`): el orden de columnas termina en **Enlazados** y **Último comentario**; **Último comentario** muestra quién escribió el último comentario y **Último** cuando fue otra persona distinta de la cuenta de `JIRA_EMAIL`. Salen la fecha, el extracto y **Ver completo**. La frase sobre guardar el texto en la caché queda hasta la etapa 14, que la quita junto con el dato.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: componente (HTML de `/incidents`) y unitarias (textos y símbolos borrados).
+- Crítica: no.
+- Pruebas existentes que se ajustan o borran **en el 🔴**:
+  - Constantes: `ORIGIN_COLUMN = 4` (si existe; si no, se suma), `ORIGIN_STATUS_COLUMN = 5`, `LINKED_COLUMN = 6`, `COMMENT_COLUMN = 7`; `COMMENT_HEADING = "Último comentario"` en la prueba.
+  - La prueba de celdas sin `c-nowrap`: ahora solo el resumen no lo lleva.
+  - Pruebas de orden (`:954` y `:1470`): Enlazados ya no es el último encabezado; el último es "Último comentario" y Origen, Estado origen y Enlazados van seguidos antes de él.
+  - `:1175-1270` (insignia, autor, fecha, sin autor, escapado, snapshot viejo): la insignia dice "Último" y la celda ya no tiene la fecha.
+  - Se borran `:1285-1440`: extracto, "Ver completo", ancho de `c-comment-cell` y las pruebas unitarias de `comment_excerpt`.
+  - `test_template_classes.py:266`: `"c-comment-" not in pages[0]`.
+- Casos de prueba nuevos (se escriben primero):
+  - Encabezados en orden: Clave, Resumen, Estado, Creación, Origen, Estado origen, Enlazados, Último comentario (8 `th`).
+  - Comentario de otra persona → la celda (índice 7) tiene `strong.c-badge` con texto "Último" seguido del nombre del autor, y nada más: ni la fecha (`01-11-2026`), ni el texto del comentario, ni `p`, ni `details`.
+  - Comentario propio → solo el nombre, sin `strong`.
+  - Sin nombre de autor → "Autor desconocido".
+  - `comments_incomplete` → "Sin datos", sin insignia.
+  - Sin comentarios, o solo de cuentas `app` → `—`.
+  - Escapado: un autor con `<script>` sale escapado.
+  - Un comentario largo del doble no aparece en la página (ni recortado).
+  - La celda tiene exactamente `class="c-nowrap"`.
+  - La página no contiene "Nuevo" ni "Ver completo".
+  - `ui_messages.LAST_COMMENT_BADGE == "Último"`, `COMMENT_HEADING == "Último comentario"`, y no existen `NEW_COMMENT_BADGE`, `COMMENT_CELL_TEXT` ni `COMMENT_FULL_SUMMARY`.
+  - `routes_incidents` no tiene `comment_text`, `comment_excerpt`, `CommentExcerpt`, `COMMENT_EXCERPT_LENGTH` ni `ELLIPSIS`.
+  - Caracterización: la insignia sigue dependiendo solo de `comment_unseen` (la prueba existente de la plantilla que no compara cuentas), `format_ticket_date` sigue formando Creación.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/web/test_incidents_web.py tests/web/test_template_classes.py tests/unit/test_build_css.py tests/integration/test_summary.py`.
+- `grep -rnE "comment_text|comment_excerpt|CommentExcerpt|COMMENT_EXCERPT_LENGTH|NEW_COMMENT_BADGE|COMMENT_CELL_TEXT|COMMENT_FULL_SUMMARY" src tests` no devuelve nada.
+- Pasos comunes.
+- Chrome sin interfaz (decisión 10), mismo HTML que la etapa 10, en claro y oscuro, a 1280 y 375 px:
+  - Cada tabla tiene 8 `th` y el último dice "Último comentario" (el CSS lo pone en mayúsculas).
+  - La celda de comentario mide una sola línea: su `height` es menor que dos veces su `line-height` más el `padding`.
+  - `strong.c-badge` tiene fondo `primary` (claro `rgb(180, 83, 9)`, oscuro `rgb(245, 158, 11)`).
+  - A 375 px, `document.documentElement.scrollWidth` es como máximo 375.
+- **Manual (usuario), al final de la tanda 8.** Con la app levantada y Jira configurado, o con los datos de prueba, en escritorio y a 375 px, en claro y oscuro:
+  - Enlazados en una línea, con insignias verde, roja y azul, y el estado al pasar el mouse;
+  - la columna "Último comentario" al final, solo con el nombre y la insignia "Último";
+  - las ❓ de las decisiones 15 y 17 (nombres de rechazado y "Último" dentro de "Último comentario");
+  - cambiar el filtro y recorrer las pestañas.
+
+**Lista para aprobar cuando:**
+- Las 8 columnas siguen el orden de la decisión 17 y Comentario es la última, con el encabezado "Último comentario".
+- La celda muestra solo el nombre del autor (o "Autor desconocido"), con "Último" si `comment_unseen`; "Sin datos" y `—` como antes; sin fecha, extracto ni "Ver completo".
+- Los helpers, constantes e imports de la decisión 17 ya no existen y `format_ticket_date` sigue en uso.
+- `static/app.css` recompilado y `test_build_css.py` pasa. La cobertura global no baja de 99.79 %.
+- Las pruebas ajustadas o borradas están en el commit 🔴.
+- El usuario confirma la revisión visual de la tanda 8.
+- Documentación al día: `AGENTS.md` y `README.md` describen el nuevo orden y la columna "Último comentario".
+
+### Etapa 12 — Quitar de `app.css` el CSS de comentario y enlaces
+**Estado:** ⬜ Pendiente
+**Tanda:** 9
+
+**Qué vamos a hacer:** aplicamos la decisión 18. Borramos del bloque "Incidents" las reglas que dejaron sin uso las etapas 10 y 11, y las pruebas que las vigilaban. Ninguna pantalla cambia.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/styles/app.css` — se borran las reglas y se ajusta el comentario del bloque.
+- `src/radar_equipo/web/static/app.css` — recompilado.
+- `tests/web/test_app_css.py` — `INCIDENT_SELECTORS` e `INCIDENT_CLASSES` sin esas entradas; se borran sus pruebas; prueba nueva de ausencia.
+- `AGENTS.md` — "Interfaz", viñeta del bloque "Incidents" (`:184-191`).
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Interfaz", viñeta "Incidencias también tiene sus reglas en `styles/app.css`": quedan `c-ticket-summary`, la regla de origen y `c-ticket-group`; salen `c-comment-cell`, `c-comment-excerpt`, `c-comment-full`, `c-comment-full-text` y `c-links`.
+- `README.md` — sin cambios de documentación: no cambia nada visible.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias sobre el CSS fuente y el compilado (`tests/css_rules.py`).
+- Crítica: no.
+- Pruebas existentes que se borran o ajustan **en el 🔴**: las entradas de `.c-comment-*` y `.c-links*` en `INCIDENT_SELECTORS`/`INCIDENT_CLASSES` y `test_comment_cell_limits_its_width_in_rem`, `test_comment_blocks_are_separated_…`, `test_comment_full_text_keeps_line_breaks_…`, `test_open_links_keep_a_minimum_width_in_rem`, `test_links_list_is_a_spaced_column` y `test_details_summaries_look_like_links_…`.
+- Casos de prueba (se escriben primero):
+  - El compilado no tiene ninguna regla cuyo selector contenga `c-comment-` o `c-links` → falla hasta borrarlas.
+  - El bloque "Incidents" de la fuente tampoco (entre `INCIDENTS_MARKER` y `PALETTE_MARKER`) → falla hasta borrarlas.
+  - Caracterización: siguen `c-ticket-summary` (`min-width: 24rem`), la regla de origen de las dos celdas y `c-ticket-group + c-ticket-group`; `MIGRATED_TEMPLATES` sigue pasando (ninguna clase de la página quedó sin regla); `summary { cursor: pointer }` de la capa `base` no se toca.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas (solo cambian pruebas y CSS; `diff-cover` no tiene líneas de Python que medir).
+
+**Cómo lo comprobamos:**
+- `grep -nE "c-comment|c-links" src/radar_equipo/web/styles/app.css src/radar_equipo/web/static/app.css src/radar_equipo/web/templates -r` no devuelve nada.
+- `uv run python -m pytest tests/web/test_app_css.py tests/web/test_template_classes.py tests/unit/test_build_css.py tests/web/test_incidents_web.py`.
+- Pasos comunes.
+
+**Lista para aprobar cuando:**
+- Ni la fuente ni el compilado tienen reglas `c-comment-*` o `c-links*`; siguen las de resumen, origen y grupos.
+- `static/app.css` recompilado y `test_build_css.py` pasa.
+- Las pruebas borradas o ajustadas están en el commit 🔴.
+- Documentación al día: `AGENTS.md` ya no describe reglas de comentario ni de enlaces en el bloque "Incidents".
+
+### Etapa 13 — Quitar `linked_total` y `linked_open` del dominio
+**Estado:** ⬜ Pendiente
+**Tanda:** 9
+
+**Qué vamos a hacer:** aplicamos la decisión 19. `IncidentTicket` pierde los dos conteos y `_ticket` deja de calcularlos. Las pruebas que los usaban miran `links`.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/incidents.py` — campos, cálculo y docstring de `IncidentTicket`.
+- `tests/integration/test_incidents.py` — `:674-697` y `:808-832` pasan a mirar `links`.
+- `AGENTS.md` — "Dominio", viñeta de `IncidentTicket` (`:379-382`).
+
+**Documentación (R-09):**
+- `AGENTS.md` — "Dominio": `IncidentTicket` trae `origins` y `links` (con `state`); sale "`linked_total` y `linked_open`, que cuentan solo `links`".
+- `README.md` — sin cambios de documentación: no cambia nada visible.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: integración con la base SQLite temporal.
+- Crítica: no.
+- Pruebas existentes que se ajustan **en el 🔴**: las aserciones de conteo pasan a `[link.issue_key for link in ticket.links] == [...]` (los orígenes no están; abiertos primero) y a `ticket.links == ()` cuando solo hay un origen. Pasan desde el inicio: caracterización.
+- Casos de prueba (se escriben primero):
+  - `"linked_total" not in IncidentTicket.model_fields` y `"linked_open" not in IncidentTicket.model_fields` → fallan hasta borrarlos.
+  - Caracterización: `NEW_TICKET_FIELDS` de `test_summary.py` sigue pasando sin cambios.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `grep -rnE "linked_total|linked_open" src` no devuelve nada (en `tests` solo queda `NEW_TICKET_FIELDS`).
+- `uv run python -m pytest tests/integration/test_incidents.py tests/integration/test_summary.py tests/web/test_incidents_web.py`.
+- Pasos comunes.
+
+**Lista para aprobar cuando:**
+- `IncidentTicket` ya no tiene `linked_total` ni `linked_open` y `_ticket` no los calcula.
+- Las pruebas ajustadas siguen comprobando que los orígenes no cuentan como enlazados y el orden abiertos primero.
+- `summary.py` y `PeriodSummary` no cambian.
+- La cobertura global no baja de 99.79 %.
+- Documentación al día: `AGENTS.md` ya no menciona los conteos.
+
+### Etapa 14 — Quitar el texto del comentario del cliente de Jira
+**Estado:** ⬜ Pendiente
+**Tanda:** 10
+
+**Qué vamos a hacer:** aplicamos la decisión 20. `LastComment` se queda con autor y fecha. Borramos la conversión ADF y sus constantes. La caché deja de guardar el texto de los comentarios.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/jira/client.py` — sin `LastComment.text`, `adf_to_text`, `_collect_adf_text` ni las constantes de ADF; `_parse_comment` y su docstring.
+- `tests/unit/test_jira_client.py` — se borran las pruebas de ADF y de `text`; casos nuevos.
+- `tests/integration/test_incidents.py` — caracterización del snapshot v5 con `text`.
+- `AGENTS.md` — "Dominio" (`PAYLOAD_VERSION`) y "Jira" (comentarios).
+- `README.md` — "Jira", Incidencias.
+
+**Documentación (R-09):**
+- `AGENTS.md`:
+  - "Jira", viñeta de `comment`: solo se conservan autor y fecha del último comentario que no sea de una cuenta `app`; no se lee ni se guarda el `body`. Sale todo lo de `adf_to_text`, `MAX_ADF_DEPTH` y `MAX_COMMENT_TEXT`.
+  - "Dominio", viñeta de `comment_unseen`: `PAYLOAD_VERSION` sigue en 5; la 4 agregó `LastComment.text`, que se quitó después sin subir la versión (un snapshot con `text` se lee igual).
+- `README.md` — "Jira", Incidencias: sale la frase de que el texto del comentario (2000 caracteres) se guarda en la caché local. Queda que no se guarda qué se leyó.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: unitarias (cliente con `httpx.MockTransport`) e integración con la base SQLite temporal (snapshot).
+- Crítica: no.
+- Pruebas existentes que se borran **en el 🔴**: todas las de `adf_to_text`, profundidad máxima y recorte, y las aserciones sobre `last_comment.text`.
+- Casos de prueba (se escriben primero):
+  - `"text" not in LastComment.model_fields` → falla hasta borrarlo.
+  - `client` ya no tiene `adf_to_text`, `MAX_ADF_DEPTH` ni `MAX_COMMENT_TEXT` → falla hasta borrarlos.
+  - Un comentario con `body` ADF → `LastComment` con autor, cuenta y fecha; su `model_dump()` tiene solo `author_account_id`, `author_name` y `created`.
+  - Caracterización: un comentario de cuenta `app` se sigue saltando; con la lista cortada, `comments_incomplete` sigue verdadero; la búsqueda sigue pidiendo `comment`.
+  - Caracterización (integración): un snapshot v5 guardado con `last_comment.text` se reutiliza dentro del TTL sin llamar a Jira y trae el autor; el `payload` que se guarda después de una búsqueda nueva no contiene la clave `text`.
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `grep -rnE "adf_to_text|_collect_adf_text|MAX_ADF_DEPTH|MAX_COMMENT_TEXT|\.text\b" src/radar_equipo/jira` no devuelve usos del texto del comentario.
+- `uv run python -m pytest tests/unit/test_jira_client.py tests/integration/test_incidents.py tests/integration/test_summary.py tests/web/test_incidents_web.py`.
+- Pasos comunes.
+
+**Lista para aprobar cuando:**
+- `LastComment` solo tiene autor (cuenta y nombre) y fecha; no queda código de conversión ADF.
+- Un snapshot v5 con `text` se sigue leyendo y el payload nuevo ya no guarda texto.
+- `PAYLOAD_VERSION` sigue en 5. `summary.py`, `PeriodSummary` y la pantalla no cambian.
+- La cobertura global no baja de 99.79 %.
+- Las pruebas borradas están en el commit 🔴.
+- Documentación al día: `AGENTS.md` y `README.md` ya no dicen que se guarda ni convierte el texto del comentario.
+
 ## Riesgos y cosas a vigilar
 
 - **Sello de `static/app.css`.** Si una plantilla cambia sin recompilar, `test_build_css.py` falla. Mitigación: recompilar en las etapas 1, 2, 3, 4, 5 y 7, en el mismo commit que la fuente.
@@ -751,6 +1167,12 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - **Alineación de Origen y Estado origen.** Si un `li` se partiera en dos líneas, las listas se desalinearían. Mitigación: las dos celdas son `c-nowrap`, comparten `gap` y un estado vacío dibuja `—`. Chrome compara el `top` de cada par (etapa 7).
 - **Minificación de la lista de selectores.** Tailwind podría escribir `:is(.c-origin-cell,.c-origin-status-cell) .c-origin-list`. Mitigación: el implementer mira el compilado antes de fijar el selector esperado (etapa 7).
 - **Contradicción con la arquitectura.** `docs/architecture/radar-equipo.md` describe Refrescar. Mitigación: la etapa 6 la corrige (`:87`, `:153`). La lista de columnas (`:86`) no se toca porque nunca siguió la presentación.
+- **Muchos enlaces en una fila (segunda enmienda).** Con `nowrap`, un ticket con muchos enlaces alarga la tabla. Mitigación: la tabla ya se desplaza dentro de `c-table-wrap`; Chrome comprueba a 375 px que la página no se desplaza (etapa 10) y el usuario lo juzga en la revisión visual de la tanda 8.
+- **"Rechazado" por nombre.** Si en Jira el estado se llama distinto ("Rechazada", "Rejected"), saldrá verde o azul. Mitigación: lista cerrada y ampliable `REJECTED_STATUS_NAMES`, con la ❓ de la decisión 15 a la vista en la revisión visual.
+- **Insignias como enlace.** `a { color: var(--c-primary) }` de la capa `base` podría pisar el color de la insignia. Mitigación: `.c-badge--*` vive en `@layer components`, que gana a `base`; Chrome comprueba los colores calculados (etapa 10). La insignia no se subraya al pasar el mouse; el cursor y el foco global la marcan como enlace.
+- **Índices de columna en las pruebas.** Las etapas 10 y 11 tocan las mismas constantes de `test_incidents_web.py`. Mitigación: la 10 no mueve columnas; solo la 11 cambia los índices, en su 🔴.
+- **Cobertura global al borrar código.** Borrar ramas cubiertas puede bajar el porcentaje global (rechazo de E7). Mitigación: comparar con 99.79 % antes de cada 🟢 (pasos comunes).
+- **Snapshots guardados con `text`.** Si `LastComment` prohibiera campos extra, un snapshot viejo fallaría al leerse. Mitigación: no usa `extra="forbid"` y la etapa 14 fija con una prueba que un snapshot v5 con `text` se sigue leyendo.
 - **Chrome sin interfaz no disponible** o con otra ruta. Mitigación: el revisor lo dice en su reporte y pide al usuario la verificación manual equivalente, sin aprobar a ciegas.
 
 ## Fuera de alcance
@@ -760,7 +1182,10 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - Cambiar columnas, textos de las celdas, rutas, el contexto de `routes_incidents.py`, la JQL, la caché o el dominio, salvo lo que pide la enmienda:
   - quitar Refrescar y `force_refresh` (etapas 4 a 6);
   - quitar Prioridad y Actualización (etapa 7);
-  - separar Origen y Estado origen (etapa 7).
+  - separar Origen y Estado origen (etapa 7);
+  - Enlazados con insignias de color, Comentario al final solo con el autor, y borrar lo que queda sin uso (etapas 9 a 14).
+- Quitar `LinkedIssue.relation` o `.summary`, o `LastComment.created`, aunque la pantalla ya no los muestre (decisión 19). Si se quiere, es un trabajo aparte que también toca la documentación de `_parse_link`.
+- Cambiar el orden de `links` (abiertos primero) o subir `PAYLOAD_VERSION`.
 - Quitar `priority` o `updated` de `IncidentTicket`, `SummaryTicket` o `PeriodSummary`, o cambiar el `ORDER BY priority` de la JQL.
 - Actualizar la lista de columnas de `docs/architecture/radar-equipo.md:86`.
 - Guardar la pestaña elegida en la URL, agregar JavaScript o cambiar el aspecto de `c-tabs`.
@@ -776,3 +1201,4 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - Tanda 4 (E5, E6) · base `ff11270` · E5: reviewer APROBADA (0.92), test-reviewer APROBADA (0.93) · E6: reviewer APROBADA (0.92), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - Tanda 5 (E7) · base `e4d868e` · E7: reviewer APROBADA (0.90), test-reviewer APROBADA (0.95, tras 1 rechazo por T-01: cobertura global bajó a 99.71 % al quitar Actualización); el usuario aprobó el aspecto · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - Tanda 6 (E8) · base `26e292c` · E8: reviewer APROBADA (0.90), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
+- 2026-11-22 · Segunda enmienda (pedido del usuario tras el PR #10): Enlazados pasa a insignias con solo la clave, en una línea, verdes si están finalizados, rojas si están rechazados y azules en otro estado; Comentario pasa al final con solo el autor y la insignia "Último". Se agregan las decisiones 15 a 20, las etapas 9 (estado del enlace en el dominio), 10 (Enlazados), 11 (Comentario), 12 (CSS sin uso), 13 (`linked_total`/`linked_open`) y 14 (texto del comentario), y las tandas 7 a 10. "Rechazado" se reconoce por el nombre del estado: excepción documentada a la regla de `done`. `PeriodSummary` no cambia. Las etapas 1 a 8 siguen aprobadas y el plan vuelve a 🟡 En curso.
