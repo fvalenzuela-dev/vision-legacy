@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from html_tree import has_class, parse_elements
-from jira_fakes import LEAD_ACCOUNT, ZOE_ACCOUNT, FakeJira, issue_json
+from jira_fakes import ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
 
@@ -31,13 +31,11 @@ TOKEN_VALUE = "secret-token-xyz"
 STALE_TEXT = "Datos del 20-11-2026 12:00; Jira no respondió."
 NO_STORIES_TEXT = "Sin historias."
 EMPTY_CELL = "—"
-UNKNOWN_COMMENT_TEXT = "Sin datos"
 RAW_SUMMARY = "<script>alert(1)</script>"
 ESCAPED_SUMMARY = "&lt;script&gt;alert(1)&lt;/script&gt;"
-EXPECTED_HEADERS = ["Clave", "Resumen", "Épica", "Estado", "Creación", "Comentario"]
+EXPECTED_HEADERS = ["Clave", "Resumen", "Épica", "Estado", "Creación"]
 EPIC_COLUMN = 2
 CREATED_COLUMN = 4
-COMMENT_COLUMN = 5
 CREATED_TEXT = "01-11-2026 10:00"
 COMMENT_DATE = "2026-11-19T10:21:54.473-0500"
 RESULTS_ID = "history-results"
@@ -118,13 +116,6 @@ def comment_json(account_id: str, name: str, total: int = 1) -> dict:
     }
 
 
-def comment_cell_of(new_jira_client: JiraClientFactory, session: Session) -> str:
-    make_person(session, "Ana Gómez", ANA_ACCOUNT)
-    cells = row_cells(new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH).text)
-    assert len(cells) == 1
-    return cells[0][COMMENT_COLUMN]
-
-
 def test_tabs_group_stories_by_person_unassigned_and_outside(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
@@ -197,7 +188,7 @@ def test_key_links_to_the_issue_in_a_new_tab(
     assert 'rel="noopener noreferrer"' in key_cell
 
 
-def test_epic_with_summary_links_to_the_epic_with_the_summary_as_text(
+def test_epic_with_summary_links_to_the_epic_with_the_key_as_text(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
     serve_story(fake_jira, parent=epic_parent("EP-7", "Payments"))
@@ -207,7 +198,7 @@ def test_epic_with_summary_links_to_the_epic_with_the_summary_as_text(
     assert f'href="{JIRA_URL}/browse/EP-7"' in cell
     assert 'target="_blank"' in cell
     assert 'rel="noopener noreferrer"' in cell
-    assert plain(cell) == "Payments"
+    assert plain(cell) == "EP-7"
 
 
 def test_epic_without_summary_shows_its_key(
@@ -231,46 +222,17 @@ def test_story_without_epic_shows_a_dash(
     assert cell.strip() == EMPTY_CELL
 
 
-def test_comment_from_another_account_shows_the_last_badge_and_the_author(
+def test_comment_column_and_last_badge_are_not_drawn(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
     serve_story(fake_jira, comment=comment_json("acc-zoe", "Zoe"))
+    make_person(session, "Ana Gómez", ANA_ACCOUNT)
 
-    cell = comment_cell_of(new_jira_client, session)
+    html = new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH).text
 
-    assert "c-badge" in cell
-    assert plain(cell) == "Último Zoe"
-
-
-def test_comment_from_the_token_account_shows_only_the_author(
-    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
-):
-    serve_story(fake_jira, comment=comment_json(LEAD_ACCOUNT, "Lead"))
-
-    cell = comment_cell_of(new_jira_client, session)
-
-    assert plain(cell) == "Lead"
-    assert "c-badge" not in cell
-
-
-def test_cut_comment_list_shows_unknown_data(
-    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
-):
-    serve_story(fake_jira, comment=comment_json("acc-zoe", "Zoe", total=25))
-
-    cell = comment_cell_of(new_jira_client, session)
-
-    assert cell.strip() == UNKNOWN_COMMENT_TEXT
-
-
-def test_story_without_comment_shows_a_dash(
-    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
-):
-    serve_story(fake_jira)
-
-    cell = comment_cell_of(new_jira_client, session)
-
-    assert cell.strip() == EMPTY_CELL
+    assert "Comentario" not in html
+    assert "Último" not in html
+    assert "Zoe" not in "".join(cell for cells in row_cells(html) for cell in cells)
 
 
 def test_created_date_is_shown_in_santiago_time(
