@@ -157,8 +157,8 @@ inactivas nunca tienen pestaña propia). Las pestañas de
 personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida no se guarda en la URL: al
 recargar la página o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
-estado, creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Último comentario**.
-**Último comentario** muestra quién escribió el último comentario y **Último** cuando fue otra
+estado, creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
+**Comentario** muestra quién escribió el último comentario y **Último** cuando fue otra
 persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. El texto del comentario, en versión simple y recortado a 2000 caracteres, se guarda en la caché local
 de Jira (la base `data/radar.db`) junto con el resto de la información del ticket; no se guardan los
 demás comentarios. No se guarda qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no

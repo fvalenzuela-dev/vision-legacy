@@ -286,8 +286,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`th` por el mapa `{"text", "class"}` y `td`) llevan `.c-ticket-summary` (`min-width` en `rem`), así
   que la tabla se desplaza dentro de su contenedor y no comprime el resumen, sin depender del número
   de columnas; la página no se desplaza. La tabla tiene 8 columnas: clave, resumen, estado, creación,
-  Origen, Estado origen, Enlazados y Último comentario; todas las celdas salvo el resumen llevan `c-nowrap`.
-  La columna Último comentario es la última y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
+  Origen, Estado origen, Enlazados y Comentario; todas las celdas salvo el resumen llevan `c-nowrap`.
+  La columna Comentario es la última y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
   `last_comment.author_name` (o `COMMENT_UNKNOWN_AUTHOR_TEXT`) y, antes, si `comment_unseen`, la insignia
   sólida `<strong class="c-badge">` "Último" (`primary` con `primary-foreground`; la plantilla no compara
   cuentas ni fechas); `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
