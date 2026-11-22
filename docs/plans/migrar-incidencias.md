@@ -442,7 +442,7 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - Documentación al día: `AGENTS.md` describe Incidencias en Tailwind (tarjetas, macro, botones, alertas, insignia, `h3` de grupos) y `README.md` dice qué páginas usan `app.css`.
 
 ### Etapa 4 — Quitar el botón y la ruta Refrescar
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** aplicamos la primera parte de la decisión 11.
@@ -772,3 +772,4 @@ Renombramos `RECORDS_FILTERS_HEADING` a `FILTERS_HEADING`. La plantilla entra en
 - Tanda 1 (E1, E2) · base `039b029` · E1: reviewer APROBADA (0.93), test-reviewer APROBADA (0.95) · E2: reviewer APROBADA (0.93), test-reviewer APROBADA (0.93); 8 guardas `test_incident_classes_are_not_inside_a_media_query` pasan en rojo como caracterización (verificadas por mutación) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - 2026-11-22 · Enmienda (pedido del usuario en la revisión visual de E3): sin Refrescar, sin las columnas Prioridad y Actualización, y Origen separado en Origen y Estado origen. Se agregan las etapas 4 (botón y ruta), 5 (ícono `refresh`), 6 (`force_refresh` del servicio) y 7 (tabla), y las decisiones 11 a 14. La antigua etapa 4 pasa a ser la 8 (tanda 6). El dominio y `PeriodSummary` no cambian. E1 y E2 siguen aprobadas y E3 sigue en revisión, sin cambios.
 - Tanda 2 (E3) · base `ed986a4` · E3: reviewer APROBADA (0.85), test-reviewer APROBADA (0.93); el usuario aprobó la migración en la revisión visual y pidió los cambios de las etapas 4 a 7 · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
+- Tanda 3 (E4) · base `517faab` · E4: reviewer APROBADA (0.90), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
