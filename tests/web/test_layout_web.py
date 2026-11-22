@@ -30,9 +30,11 @@ LAYOUT_PROBE_TEMPLATE = (
 PROBE_PATH = "/records"
 MENU_LINKS = ".c-app-menu a"
 MENU_ROW = ".c-app-header .c-app-menu"
+BRAND_ROW = ".c-app-header .c-app-brand"
+TOOLS_ROW = ".c-app-header .c-app-tools"
 ROW_GAP = re.compile(r"(?<![-\w])gap:\s*([\d.]+)rem")
 COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
-NAV_LIST_CLASSES = ["c-app-brand", "c-app-tools", "c-app-menu"]
+NAV_LIST_CLASSES = ["c-app-brand", "c-app-menu", "c-app-tools"]
 MENU_LINK_COUNT = 5
 FONT_SIZE_PX_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
 
@@ -247,7 +249,7 @@ def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
     parser = parse_nav(client.get("/stats").text)
 
     assert [nav_list["classes"] for nav_list in parser.lists] == NAV_LIST_CLASSES
-    brand_list, _tools_list, menu_list = parser.lists
+    brand_list, menu_list, _tools_list = parser.lists
     assert "Radar Equipo" in brand_list["text"]
     assert not brand_list["links"]
     assert [link["text"].strip() for link in menu_list["links"]] == [
@@ -556,15 +558,17 @@ def test_compiled_header_uses_surface_and_border_tokens():
     assert "var(--c-border)" in body
 
 
-def test_compiled_nav_is_a_two_column_grid_at_every_width():
+def test_compiled_nav_is_a_two_column_grid_on_mobile_and_three_columns_from_sm():
     css = compiled_css()
 
-    body = one_rule(strip_at_rule(css, SM_MEDIA), ".c-app-header>nav")
+    mobile = one_rule(strip_at_rule(css, SM_MEDIA), ".c-app-header>nav")
+    desktop = one_rule(at_rule_body(css, SM_MEDIA), ".c-app-header>nav")
 
-    assert "display:grid" in body
-    assert "grid-template-columns:1fr auto" in body
+    assert "display:grid" in mobile
+    assert "grid-template-columns:1fr auto" in mobile
+    assert "align-items:center" in mobile
+    assert "grid-template-columns:auto 1fr auto" in desktop
     assert "1fr auto 1fr" not in css
-    assert "align-items:center" in body
 
 
 def test_compiled_menu_row_spans_the_grid_wraps_and_is_split_by_a_border_token():
@@ -608,11 +612,47 @@ def test_compiled_menu_links_keep_icon_and_text_on_one_line():
     assert "white-space:nowrap" in body
 
 
-def test_compiled_header_has_no_nth_of_type_selector_nor_media_rule():
+def test_compiled_header_has_no_nth_of_type_selector_and_only_the_sm_media_rule():
     css = compiled_css()
 
     assert not re.search(r"\.c-app-header[^{}]*nth-of-type", css)
-    assert ".c-app-header" not in at_rule_body(css, "")
+    assert ".c-app-header" in at_rule_body(css, SM_MEDIA)
+    assert ".c-app-header" not in at_rule_body(css, "max-width")
+    assert ".c-app-header" not in at_rule_body(css, "prefers-color-scheme")
+
+
+def test_compiled_mobile_places_brand_and_tools_on_row_one_and_the_menu_on_row_two():
+    mobile = strip_at_rule(compiled_css(), SM_MEDIA)
+
+    brand = one_rule(mobile, BRAND_ROW)
+    tools = one_rule(mobile, TOOLS_ROW)
+    menu = one_rule(mobile, MENU_ROW)
+
+    assert "grid-row:1" in brand
+    assert "grid-column:1" in brand
+    assert "grid-row:1" in tools
+    assert "grid-column:2" in tools
+    assert "grid-row:2" in menu
+    assert re.search(r"grid-column:1\s*/\s*-1", menu)
+    assert "border-top:1px solid var(--c-border)" in menu
+    assert "border-left" not in menu
+
+
+def test_compiled_desktop_puts_the_menu_beside_the_brand_split_by_a_vertical_line():
+    desktop = at_rule_body(compiled_css(), SM_MEDIA)
+
+    menu = one_rule(desktop, MENU_ROW)
+    tools = one_rule(desktop, TOOLS_ROW)
+
+    assert "grid-row:1" in menu
+    assert "grid-column:2" in menu
+    assert "border-left:1px solid var(--c-border)" in menu
+    assert "border-top:0" in menu
+    assert "margin-top:0" in menu
+    assert "padding-top:0" in menu
+    assert re.search(r"padding-left:[\d.]+rem", menu)
+    assert "grid-row:1" in tools
+    assert "grid-column:3" in tools
 
 
 def test_compiled_current_menu_link_uses_primary_soft_tokens_and_no_bar():

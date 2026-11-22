@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from css_rules import at_rule_body, one_rule, rule_bodies
+from css_rules import at_rule_body, one_rule, rule_bodies, strip_at_rule
 from radar_equipo.web import routes_settings
 
 COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
@@ -275,20 +275,25 @@ def test_ticket_table_cells_are_painted_with_the_table_token():
 
 NAV_RULE = ".c-app-header > nav"
 MENU_RULE = ".c-app-header .c-app-menu"
+BRAND_RULE = ".c-app-header .c-app-brand"
+TOOLS_RULE = ".c-app-header .c-app-tools"
+SM_PICO = "(min-width: 576px)"
 ZERO_MARGIN = re.compile(r"(?<![-\w])margin:\s*0\s*(;|$)")
 MENU_LINK_RULE = ".c-app-menu a"
 HEX_ANYWHERE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 
 
-def test_pico_nav_is_a_two_column_grid_with_the_tools_at_the_end():
+def test_pico_nav_is_a_two_column_grid_on_mobile_and_three_columns_from_sm():
     css = read_css()
 
-    nav = one_rule(css, NAV_RULE)
+    mobile = one_rule(strip_at_rule(css, SM_PICO), NAV_RULE)
+    desktop = one_rule(at_rule_body(css, SM_PICO), NAV_RULE)
 
-    assert "display: grid" in nav
-    assert "grid-template-columns: 1fr auto" in nav
+    assert "display: grid" in mobile
+    assert "grid-template-columns: 1fr auto" in mobile
+    assert "align-items: center" in mobile
+    assert "grid-template-columns: auto 1fr auto" in desktop
     assert "1fr auto 1fr" not in css
-    assert "align-items: center" in nav
     assert "justify-self: end" in one_rule(css, ".c-app-tools")
 
 
@@ -374,11 +379,47 @@ def test_pico_app_title_aligns_its_logo_and_paints_it_with_the_primary_variable(
     assert "1.25em" in logo
 
 
-def test_pico_header_has_no_nth_of_type_selector_nor_narrow_media_rule():
+def test_pico_header_has_no_nth_of_type_selector_and_only_the_sm_media_rule():
     css = read_css()
 
     assert not re.search(r"\.c-app-header[^{}]*nth-of-type", css)
-    assert not re.search(r"\.c-app-(header|menu|brand|tools)", at_rule_body(css, ""))
+    assert re.search(r"\.c-app-(header|menu|brand|tools)", at_rule_body(css, SM_PICO))
+    assert not re.search(r"\.c-app-(header|menu|brand|tools)", at_rule_body(css, "max-width"))
+    assert not re.search(r"\.c-app-(header|menu|brand|tools)", at_rule_body(css, "prefers-color"))
+
+
+def test_pico_mobile_places_brand_and_tools_on_row_one_and_the_menu_on_row_two():
+    mobile = strip_at_rule(read_css(), SM_PICO)
+
+    brand = one_rule(mobile, BRAND_RULE)
+    tools = one_rule(mobile, TOOLS_RULE)
+    menu = one_rule(mobile, MENU_RULE)
+
+    assert "grid-row: 1" in brand
+    assert "grid-column: 1" in brand
+    assert "grid-row: 1" in tools
+    assert "grid-column: 2" in tools
+    assert "grid-row: 2" in menu
+    assert "grid-column: 1 / -1" in menu
+    assert "border-top: 1px solid var(--c-header-border)" in menu
+    assert "border-left" not in menu
+
+
+def test_pico_desktop_puts_the_menu_beside_the_brand_split_by_a_vertical_line():
+    desktop = at_rule_body(read_css(), SM_PICO)
+
+    menu = one_rule(desktop, MENU_RULE)
+    tools = one_rule(desktop, TOOLS_RULE)
+
+    assert "grid-row: 1" in menu
+    assert "grid-column: 2" in menu
+    assert "border-left: 1px solid var(--c-header-border)" in menu
+    assert "border-top: 0" in menu
+    assert "margin-top: 0" in menu
+    assert "padding-top: 0" in menu
+    assert re.search(r"padding-left: [\d.]+rem", menu)
+    assert "grid-row: 1" in tools
+    assert "grid-column: 3" in tools
 
 
 def test_pico_menu_rules_use_no_hex_colours():
