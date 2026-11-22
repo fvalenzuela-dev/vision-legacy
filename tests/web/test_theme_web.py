@@ -192,7 +192,7 @@ def test_button_shows_icon_and_label_of_the_current_theme(new_client, cookie, ic
     assert attrs["aria-label"] == ui.THEME_TOGGLE_LABELS[icon]
     assert attrs["title"] == ui.THEME_TOGGLE_LABELS[icon]
     assert attrs["type"] == "submit"
-    svgs = parse_elements(html, "svg")
+    svgs = [s for s in parse_elements(html, "svg") if s["attrs"].get("data-icon") in THEME_ICONS]
     assert [s["attrs"].get("data-icon") for s in svgs] == [icon]
     assert svgs[0]["attrs"]["aria-hidden"] == "true"
     assert svgs[0]["attrs"]["stroke"] == "currentColor"
