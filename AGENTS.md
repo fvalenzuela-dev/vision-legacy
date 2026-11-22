@@ -439,6 +439,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     desarrollo, QA y `other`; el desglose por asignado trae además las finalizadas del período y una
     fila Total. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre), si no el de Jira,
     si no "Sin asignar"; orden por cantidad descendente y luego nombre.
+  - Historias por hacer sin asignar (`unassigned_todo_stories`): de `stories_open`, categoría `new` y sin
+    `assignee` (cuenta e id vacíos), sin mirar el nombre del estado; `None` si la sección no se usa.
   - Resueltos por día: un período de hasta 7 días muestra lunes a viernes completos; hasta 31 días, los
     días hábiles hasta hoy; más largo, una fila por semana ISO (su lunes) hasta la de hoy. En todos se
     suman los fines de semana (o días futuros) que tengan resueltos, así el total es la suma de las filas.

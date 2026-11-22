@@ -124,6 +124,7 @@ class TeamSummary(BaseModel):
     finished_count: int | None
     finished_stories: list[StoryRow]
     in_progress: InProgressSummary | None
+    unassigned_todo_stories: int | None
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,20 @@ def _person_name(issue: JiraIssue, people: Mapping[str, str]) -> str:
     account_id = issue.assignee_account_id
     catalog_name = people.get(account_id) if account_id else None
     return catalog_name or issue.assignee_name or ui_messages.UNASSIGNED_HEADING
+
+
+def _is_unassigned(issue: JiraIssue) -> bool:
+    """Tell whether an issue has neither an assignee account id nor an assignee name."""
+    return not issue.assignee_account_id and not issue.assignee_name
+
+
+def _unassigned_todo_count(open_stories: SummarySection) -> int:
+    """Count the open stories in the to-do category that nobody has taken."""
+    return sum(
+        1
+        for issue in open_stories.issues
+        if issue.status_category == TO_DO_CATEGORY and _is_unassigned(issue)
+    )
 
 
 def _by_person(resolved: Iterable[_Resolved], people: Mapping[str, str]) -> list[PersonCount]:
@@ -389,5 +404,8 @@ def build_team_summary(
             )
             if open_stories_state.available
             else None
+        ),
+        unassigned_todo_stories=(
+            _unassigned_todo_count(issues.stories_open) if open_stories_state.available else None
         ),
     )
