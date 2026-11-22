@@ -226,6 +226,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `POST /settings/jira/sync` avisa y no llama a Jira.
 - No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
 - Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
+- `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
+  dentro de `.c-card-stack` (columna con separación `1rem`); las alertas quedan arriba, fuera de las
+  tarjetas, y el parcial `#people-grid` sigue siendo solo la grilla (la tabla se desplaza en su
+  `c-table-wrap`). Las filas activas de la grilla no llevan atributo `class`.
 
 ## Base de datos
 

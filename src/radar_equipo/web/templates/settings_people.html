@@ -24,7 +24,7 @@
   </thead>
   <tbody>
     {% for person in people %}
-    <tr class="{{ '' if person.active else 'text-muted' }}">
+    <tr{% if not person.active %} class="text-muted"{% endif %}>
       <td>{{ person.name }}</td>
       <td>{{ person.email or person.jira_account_id or ui.NO_JIRA_ACCOUNT_TEXT }}</td>
       <td>{{ ui.ACTIVE_STATUS if person.active else ui.INACTIVE_STATUS }}</td>
