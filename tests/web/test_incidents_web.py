@@ -17,7 +17,6 @@ from radar_equipo.jira.incidents import (
     IncidentLink,
     IncidentTab,
     IncidentTabKind,
-    IncidentTicket,
     LinkState,
 )
 from radar_equipo.models import JiraSnapshot
@@ -543,7 +542,7 @@ def test_incidents_invalid_filter_value_is_not_echoed_raw(new_jira_client: JiraC
     assert has_class(page_forms(response.text, "get")[0]["attrs"], "c-form")
 
 
-def test_ticket_cells_do_not_wrap_except_summary_comment_and_links(
+def test_ticket_cells_do_not_wrap_except_summary_and_comment(
     new_jira_client: JiraClientFactory,
 ):
     response = new_jira_client().get(INCIDENTS_PATH)
@@ -552,7 +551,7 @@ def test_ticket_cells_do_not_wrap_except_summary_comment_and_links(
     assert cells
     assert len(cells) % EXPECTED_COLUMNS == 0
     for index, cell in enumerate(cells):
-        wraps = index % EXPECTED_COLUMNS in (SUMMARY_COLUMN, COMMENT_COLUMN, LINKED_COLUMN)
+        wraps = index % EXPECTED_COLUMNS in (SUMMARY_COLUMN, COMMENT_COLUMN)
         assert has_class(cell["attrs"], "c-nowrap") is not wraps
 
 
@@ -883,32 +882,15 @@ COMMENT_CELL_PATTERN = re.compile(
 )
 
 
-def make_ticket(total: int, open_count: int) -> IncidentTicket:
-    return IncidentTicket(
-        issue_key="OPS-1",
+def make_link(state: LinkState, status: str = "Open") -> IncidentLink:
+    return IncidentLink(
+        relation="blocks",
+        issue_key="LLT-2",
         summary="s",
-        status="Open",
-        assignee_account_id=None,
-        assignee_name=None,
-        priority=None,
-        created=None,
-        updated=None,
-        resolved=None,
-        url=f"{JIRA_URL}/browse/OPS-1",
-        links=tuple(
-            IncidentLink(
-                relation="blocks",
-                issue_key=f"OPS-{index}",
-                summary="s",
-                status="Open",
-                done=False,
-                url=f"{JIRA_URL}/browse/OPS-{index}",
-                state=LinkState.OTHER,
-            )
-            for index in range(total)
-        ),
-        linked_total=total,
-        linked_open=open_count,
+        status=status,
+        done=state is not LinkState.OTHER,
+        url=f"{JIRA_URL}/browse/LLT-2",
+        state=state,
     )
 
 
@@ -944,18 +926,6 @@ def linked_cells(html: str) -> list[str]:
         for table in TABLE_PATTERN.findall(html)
         for match in LINKED_CELL_PATTERN.finditer(table)
     ]
-
-
-@pytest.mark.parametrize(
-    ("total", "open_count", "expected"),
-    [(3, 2, "3 · 2 abiertos"), (2, 1, "2 · 1 abierto"), (2, 0, "2 · 0 abiertos")],
-)
-def test_links_summary_writes_total_and_open_count_in_singular_or_plural(
-    total: int, open_count: int, expected: str
-):
-    ticket = make_ticket(total, open_count)
-
-    assert routes_incidents.links_summary(ticket) == expected
 
 
 def test_incidents_linked_heading_is_the_last_header_of_every_table(
@@ -1004,37 +974,10 @@ def linked_ticket_html(new_jira_client: JiraClientFactory, fake_jira: FakeJira, 
     return new_jira_client().get(INCIDENTS_PATH).text
 
 
-def test_a_ticket_with_links_has_a_closed_details_with_the_summary_first(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    html = linked_ticket_html(new_jira_client, fake_jira, session)
-
-    details = parse_elements(html, "details")
-    assert len(details) == 1
-    assert "open" not in details[0]["attrs"]
-    assert ("td", {}) in [(tag, {}) for tag, _ in details[0]["ancestors"]]
-    assert re.search(r"<details[^>]*>\s*<summary[^>]*>\s*3 · 2 abiertos\s*</summary>", html)
-
-
-def test_the_details_lists_one_item_per_link_with_open_ones_first(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    html = linked_ticket_html(new_jira_client, fake_jira, session)
-
-    details = DETAILS_PATTERN.findall(html)
-    assert len(details) == 1
-    items = LIST_ITEM_PATTERN.findall(details[0])
-    assert len(items) == 3
-    expected = [
-        ("blocks", "OPS-10", "First open", "To Do"),
-        ("is blocked by", "OPS-11", "Second open", "In Progress"),
-        ("relates to", "DONE-1", "Closed one", "Closed"),
+def linked_badges(html: str) -> list[dict]:
+    return [
+        element for element in parse_elements(html, "a") if has_class(element["attrs"], "c-badge")
     ]
-    for item, (relation, key, summary, state) in zip(items, expected, strict=True):
-        assert relation in item
-        assert f'href="{JIRA_URL}/browse/{key}"' in item
-        assert summary in item
-        assert state in item
 
 
 def test_each_link_opens_jira_in_another_tab_safely(
@@ -1042,11 +985,7 @@ def test_each_link_opens_jira_in_another_tab_safely(
 ):
     html = linked_ticket_html(new_jira_client, fake_jira, session)
 
-    anchors = [
-        element
-        for element in parse_elements(html, "a")
-        if any(tag == "details" for tag, _ in element["ancestors"])
-    ]
+    anchors = linked_badges(html)
     assert [a["attrs"]["href"] for a in anchors] == [
         f"{JIRA_URL}/browse/{key}" for key in ("OPS-10", "OPS-11", "DONE-1")
     ]
@@ -1067,18 +1006,7 @@ def test_a_ticket_without_links_shows_a_dash_and_no_details(
     assert cells
     assert all(cell.strip() == EMPTY_CELL for cell in cells)
     assert not parse_elements(html, "details")
-
-
-def test_link_summary_and_relation_are_escaped(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    create_ana(session)
-    serve_links(fake_jira, [link_json("OPS-10", relation=SCRIPT_PAYLOAD, summary=SCRIPT_PAYLOAD)])
-
-    html = new_jira_client().get(INCIDENTS_PATH).text
-
-    assert SCRIPT_PAYLOAD not in html
-    assert html.count(ESCAPED_SCRIPT_PAYLOAD) == 2
+    assert not linked_badges(html)
 
 
 def test_the_tables_add_no_script_handlers_or_htmx_attributes(
@@ -1088,7 +1016,7 @@ def test_the_tables_add_no_script_handlers_or_htmx_attributes(
 
     tables = TABLE_PATTERN.findall(html)
     assert tables
-    assert parse_elements(html, "details")
+    assert linked_badges(html)
     for table in tables:
         assert "onclick" not in table
         assert "<script" not in table
@@ -1124,6 +1052,166 @@ def test_a_stale_snapshot_without_links_shows_dashes_and_the_warning(
     cells = linked_cells(html)
     assert cells
     assert all(cell.strip() == EMPTY_CELL for cell in cells)
+
+
+LINK_TOP_TOLERANCE = 1
+DONE_BADGE_CLASS = "c-badge--success"
+REJECTED_BADGE_CLASS = "c-badge--danger"
+OTHER_BADGE_CLASS = "c-badge--info"
+BADGE_CLASSES = (DONE_BADGE_CLASS, REJECTED_BADGE_CLASS, OTHER_BADGE_CLASS)
+REJECTED_STATUS = "Rechazado"
+ESCAPED_BOLD_STATUS = "&lt;b&gt;x&lt;/b&gt;"
+RAW_BOLD_STATUS = "<b>x</b>"
+OTHER_STATE_TEXT = "Otro estado"
+REMOVED_LINK_NAMES = ("links_summary", "SINGLE_OPEN_LINK")
+REMOVED_LINK_TEXTS = ("LINKS_SUMMARY_TEXT", "OPEN_LINK_WORD", "OPEN_LINKS_WORD")
+TEMPLATE_STATE_WORDS = ("link.status", "link.done", "link.state ==", "rechaz")
+
+
+def linked_badges_of(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session, links: list[dict]
+) -> list[dict]:
+    create_ana(session)
+    serve_links(fake_jira, links)
+    return linked_badges(new_jira_client().get(INCIDENTS_PATH).text)
+
+
+def test_a_done_link_is_a_green_badge_with_only_the_key_and_a_safe_link(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "done", status="Finalizado")]
+    html = serve_origin_page(new_jira_client, fake_jira, session, links)
+
+    badges = linked_badges(html)
+
+    assert len(badges) == 1
+    attrs = badges[0]["attrs"]
+    assert has_class(attrs, DONE_BADGE_CLASS)
+    assert attrs["href"] == f"{JIRA_URL}/browse/LLT-2"
+    assert attrs["target"] == "_blank"
+    assert attrs["rel"] == "noopener noreferrer"
+    assert re.search(r"<a [^>]*c-badge[^>]*>\s*LLT-2\s*</a>", html)
+
+
+def test_a_rejected_link_in_the_done_category_is_a_red_badge(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "done", status=REJECTED_STATUS)]
+
+    badges = linked_badges_of(new_jira_client, fake_jira, session, links)
+
+    assert has_class(badges[0]["attrs"], REJECTED_BADGE_CLASS)
+    assert not has_class(badges[0]["attrs"], DONE_BADGE_CLASS)
+
+
+def test_an_in_progress_link_is_a_blue_badge(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "indeterminate", status="En curso")]
+
+    badges = linked_badges_of(new_jira_client, fake_jira, session, links)
+
+    assert has_class(badges[0]["attrs"], OTHER_BADGE_CLASS)
+
+
+def test_each_badge_has_the_jira_status_as_title_and_in_the_aria_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "done", status="Finalizado")]
+
+    badges = linked_badges_of(new_jira_client, fake_jira, session, links)
+
+    assert badges[0]["attrs"]["title"] == "Finalizado"
+    assert badges[0]["attrs"]["aria-label"] == "LLT-2, estado Finalizado"
+
+
+def test_a_link_without_status_names_its_state_in_title_and_aria_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", "indeterminate", status="")]
+
+    badges = linked_badges_of(new_jira_client, fake_jira, session, links)
+
+    assert has_class(badges[0]["attrs"], OTHER_BADGE_CLASS)
+    assert badges[0]["attrs"]["title"] == OTHER_STATE_TEXT
+    assert badges[0]["attrs"]["aria-label"] == f"LLT-2, estado {OTHER_STATE_TEXT}"
+
+
+def test_three_links_are_three_badges_in_one_plain_nowrap_cell_with_open_ones_first(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    html = linked_ticket_html(new_jira_client, fake_jira, session)
+
+    badges = linked_badges(html)
+    assert [a["attrs"]["href"].rsplit("/", 1)[1] for a in badges] == ["OPS-10", "OPS-11", "DONE-1"]
+    cell = linked_cells(html)[0]
+    for tag in ("details", "summary", "<ul", "<li", "blocks", "relates to", "First open"):
+        assert tag not in cell
+    assert badges[0]["parent"] == ("td", {"class": "c-nowrap"})
+
+
+def test_an_escaped_status_stays_escaped_in_title_and_aria_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    links = [link_json("LLT-2", status=RAW_BOLD_STATUS)]
+    create_ana(session)
+    serve_links(fake_jira, links)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert RAW_BOLD_STATUS not in html
+    assert f'title="{ESCAPED_BOLD_STATUS}"' in html
+    assert f'aria-label="LLT-2, estado {ESCAPED_BOLD_STATUS}"' in html
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        (LinkState.DONE, DONE_BADGE_CLASS),
+        (LinkState.REJECTED, REJECTED_BADGE_CLASS),
+        (LinkState.OTHER, OTHER_BADGE_CLASS),
+    ],
+)
+def test_link_badge_class_maps_each_state_to_its_color(state: LinkState, expected: str):
+    assert routes_incidents.link_badge_class(make_link(state)) == expected
+
+
+def test_the_badge_and_text_maps_have_one_entry_per_state():
+    assert set(routes_incidents.LINK_BADGE_CLASSES) == set(LinkState)
+    assert set(routes_incidents.LINK_STATE_TEXTS) == set(LinkState)
+    assert routes_incidents.LINK_STATE_TEXTS == {
+        LinkState.DONE: "Finalizado",
+        LinkState.REJECTED: "Rechazado",
+        LinkState.OTHER: OTHER_STATE_TEXT,
+    }
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_link_status_text_prefers_the_jira_status_and_falls_back_to_the_state_text(blank: str):
+    assert routes_incidents.link_status_text(make_link(LinkState.DONE, "Closed")) == "Closed"
+    assert routes_incidents.link_status_text(make_link(LinkState.REJECTED, blank)) == "Rechazado"
+
+
+def test_link_aria_label_joins_the_key_and_the_status_text():
+    link = make_link(LinkState.OTHER, "")
+
+    assert routes_incidents.link_aria_label(link) == f"LLT-2, estado {OTHER_STATE_TEXT}"
+
+
+def test_the_template_compares_no_states_nor_names():
+    template = TEMPLATE_PATH.read_text().casefold()
+
+    for word in TEMPLATE_STATE_WORDS:
+        assert word.casefold() not in template
+    assert "link_badge_class" in template
+
+
+def test_the_links_summary_names_were_removed():
+    for name in REMOVED_LINK_NAMES:
+        assert not hasattr(routes_incidents, name)
+    for name in REMOVED_LINK_TEXTS:
+        assert not hasattr(ui_messages, name)
+    assert ui_messages.LINKED_ISSUE_LABEL == "{key}, estado {status}"
 
 
 NEW_BADGE = '<strong class="c-badge">Nuevo</strong>'
@@ -1551,16 +1639,16 @@ def test_a_blocks_inward_link_stays_in_linked_issues_not_in_origin(
     assert "OPS-10" in linked_cells(html)[0]
 
 
-def test_linked_issues_leave_out_the_origin_in_list_and_summary(
+def test_linked_issues_leave_out_the_origin(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     links = [origin_link(), link_json("OPS-10", "new")]
     html = serve_origin_page(new_jira_client, fake_jira, session, links)
 
     linked = linked_cells(html)[0]
-    assert "1 · 1 abierto" in linked
     assert ORIGIN_KEY not in linked
     assert "OPS-10" in linked
+    assert [a["attrs"]["href"] for a in linked_badges(html)] == [f"{JIRA_URL}/browse/OPS-10"]
     assert ORIGIN_KEY in origin_cell(html)
 
 
@@ -1570,7 +1658,7 @@ def test_a_ticket_with_only_an_origin_shows_a_dash_in_linked_issues(
     html = serve_origin_page(new_jira_client, fake_jira, session, [origin_link()])
 
     assert linked_cells(html)[0].strip() == EMPTY_CELL
-    assert not parse_elements(html, "details")
+    assert not linked_badges(html)
 
 
 def test_origin_key_and_status_are_escaped(

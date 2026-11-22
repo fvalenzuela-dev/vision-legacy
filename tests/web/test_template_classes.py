@@ -265,7 +265,8 @@ def test_incidents_pages_render_no_raw_colors_or_pico_classes(
     assert "c-badge" in pages[0]
     assert "c-comment-full" in pages[0]
     assert "c-origin-list" in pages[0]
-    assert "c-links" in pages[0]
+    assert "c-links" not in pages[0]
+    assert "c-badge--info" in pages[0]
     assert "c-alert--danger" in pages[2]
     assert "c-alert--danger" in pages[4]
 
