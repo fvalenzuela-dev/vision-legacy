@@ -2,6 +2,7 @@
 
 import datetime as dt
 from collections import defaultdict
+from dataclasses import dataclass
 from enum import StrEnum
 
 from pydantic import BaseModel, ValidationError
@@ -259,6 +260,17 @@ class _Payload(BaseModel):
     issues: list[JiraIssue]
 
 
+@dataclass(frozen=True)
+class _CachedPayload:
+    """Outcome of a cached Jira query: the payload (fresh, cached or stale) or its error."""
+
+    payload: _Payload | None
+    fetched_at: dt.datetime | None
+    stale: bool = False
+    error_kind: IncidentErrorKind | None = None
+    error_message: str | None = None
+
+
 def classify_error(error: JiraError) -> IncidentErrorKind:
     """Classify a Jira error."""
     if isinstance(error, JiraAuthError):
@@ -359,8 +371,43 @@ class IncidentService:
         date_field = self._settings.jira_date_field
         clause = build_filter_clause(jira_filter, date_field, date_from, date_to)
         final_jql = build_final_jql(base_jql, clause, date_field)
-        key = cache_key(final_jql)
         label = filter_label(jira_filter, date_from, date_to)
+        cached = self._cached_payload(final_jql, label)
+        if cached.payload is None or cached.fetched_at is None:
+            return IncidentsView(
+                status=IncidentsStatus.ERROR,
+                label=label,
+                error_kind=cached.error_kind,
+                error_message=cached.error_message,
+            )
+        view = self._build_view(label, cached.fetched_at, cached.payload)
+        if cached.stale:
+            stale_warning = ui_messages.STALE_WARNING.format(
+                fetched_at=local_time_text(cached.fetched_at)
+            )
+            view.stale = True
+            view.error_kind = cached.error_kind
+            view.warnings.insert(0, stale_warning)
+        return view
+
+    def _cached_payload(self, final_jql: str, label: str) -> _CachedPayload:
+        """Return the payload of a final JQL from the cache or from Jira.
+
+        A successful snapshot of the current payload version younger than ``JIRA_CACHE_TTL_MIN``
+        minutes is reused. Otherwise Jira is asked (``/myself`` first, then the search) and the
+        result is stored. If Jira fails, the last successful snapshot is served as stale; without
+        one, the error is stored and reported. A success is never overwritten by an error.
+
+        Args:
+            final_jql: Complete JQL, with its ``ORDER BY``.
+            label: Human label stored with the snapshot.
+
+        Returns:
+            The payload with its fetch time, or ``None`` payload with the error of the failure.
+        """
+        client = self._client
+        assert client is not None
+        key = cache_key(final_jql)
         now = self._clock()
         snapshot = self._session.get(JiraSnapshot, key)
         payload = _load_payload(snapshot)
@@ -370,10 +417,10 @@ class IncidentService:
             if fresh and payload.version == PAYLOAD_VERSION:
                 snapshot.used_at = now
                 self._session.commit()
-                return self._build_view(label, snapshot.fetched_at, payload)
+                return _CachedPayload(payload=payload, fetched_at=snapshot.fetched_at)
         try:
-            viewer_account_id = self._client.current_account_id()
-            result = self._client.search_issues(final_jql)
+            viewer_account_id = client.current_account_id()
+            result = client.search_issues(final_jql)
         except JiraError as error:
             return self._handle_failure(error, key, label, final_jql, now, snapshot, payload)
         stored = _Payload(
@@ -383,7 +430,7 @@ class IncidentService:
             issues=result.issues,
         )
         self._save(key, label, final_jql, now, stored.model_dump_json(), None)
-        return self._build_view(label, now, stored)
+        return _CachedPayload(payload=stored, fetched_at=now)
 
     def _handle_failure(
         self,
@@ -394,28 +441,18 @@ class IncidentService:
         now: dt.datetime,
         snapshot: JiraSnapshot | None,
         payload: _Payload | None,
-    ) -> IncidentsView:
+    ) -> _CachedPayload:
         """Serve the last good snapshot as stale, or store and report the error."""
         kind = classify_error(error)
         if snapshot is not None and payload is not None:
             snapshot.used_at = now
             self._session.commit()
-            view = self._build_view(label, snapshot.fetched_at, payload)
-            stale_warning = ui_messages.STALE_WARNING.format(
-                fetched_at=local_time_text(snapshot.fetched_at)
+            return _CachedPayload(
+                payload=payload, fetched_at=snapshot.fetched_at, stale=True, error_kind=kind
             )
-            view.stale = True
-            view.error_kind = kind
-            view.warnings.insert(0, stale_warning)
-            return view
         message = failure_message(error)
         self._save(key, label, final_jql, now, None, message)
-        return IncidentsView(
-            status=IncidentsStatus.ERROR,
-            label=label,
-            error_kind=kind,
-            error_message=message,
-        )
+        return _CachedPayload(payload=None, fetched_at=None, error_kind=kind, error_message=message)
 
     def _save(
         self,
