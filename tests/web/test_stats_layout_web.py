@@ -183,7 +183,7 @@ def test_filters_card_and_results_are_the_two_children_of_the_card_stack(
     form = filters.find("form")
     assert form.attrs["method"] == "get"
     names = [select.attrs["name"] for select in form.find_all("select")]
-    assert names == ["period", "person_id", "jira_filter"]
+    assert names == ["period", "person_id"]
     assert results.tag == "div"
     assert results.attrs["id"] == "stats-results"
     assert has_class(results.attrs, "c-stats-results")
@@ -209,7 +209,7 @@ def test_results_hold_toolbar_cards_and_five_sections_in_order(
     toolbar = results.children[0]
     link = toolbar.find("a")
     assert link.classes() == ["c-btn", "c-btn--secondary", "c-btn--sm"]
-    assert link.attrs["href"] == f"{SUMMARY_PATH}?period=current_month&jira_filter=open"
+    assert link.attrs["href"] == f"{SUMMARY_PATH}?period=current_month"
     assert link.children[0].tag == "svg"
     assert link.children[0].attrs["data-icon"] == "download"
     grid = results.children[1]

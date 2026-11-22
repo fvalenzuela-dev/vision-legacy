@@ -23,7 +23,7 @@ NOT_CONFIGURED_TEXT = "Jira no está configurado."
 OLD_TOTALS_TEXT = "Registros: 3 · Minutos"
 TRUNCATED_NOTICE = "Puede haber más tickets"
 CARD_COUNT = 4
-JIRA_QUERIES_WITHOUT_HISTORY = 2  # the open snapshot and the resolved tickets
+JIRA_QUERIES_WITHOUT_HISTORY = 3  # the period range, the open snapshot and the resolved tickets
 JIRA_CARD = -1
 TEXT_OCCURRENCES = 3  # the card, the alert of the Jira summary and the tickets table
 
@@ -91,7 +91,7 @@ def test_cards_of_an_empty_period_show_zeros(new_jira_client: JiraClientFactory)
     assert '<strong class="c-stat__value">0</strong>' in found[2]
 
 
-def test_jira_card_shows_the_open_ticket_count_and_filter_label(
+def test_jira_card_shows_the_period_ticket_count_and_dates(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_body = {"issues": [issue_json(f"OPS-{n}") for n in range(4)]}
@@ -101,14 +101,15 @@ def test_jira_card_shows_the_open_ticket_count_and_filter_label(
     card = jira_card(response.text)
     assert "Tickets de Jira" in card
     assert '<strong class="c-stat__value">4</strong>' in card
-    assert "Incidencias abiertas" in card
+    assert "Del 2026-11-01 al 2026-11-30" in card
+    assert "Incidencias abiertas" not in card
     assert TRUNCATED_NOTICE not in card
 
 
-def test_jira_card_with_the_range_filter_shows_the_period_dates(
+def test_jira_card_shows_the_period_dates_without_a_filter_parameter(
     new_jira_client: JiraClientFactory,
 ):
-    response = new_jira_client().get(STATS_PATH, params={**PERIOD, "jira_filter": "range"})
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
 
     card = jira_card(response.text)
     assert "Del 2026-11-01 al 2026-11-30" in card

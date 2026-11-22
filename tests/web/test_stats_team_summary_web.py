@@ -322,7 +322,7 @@ def test_without_history_jql_the_stories_card_says_so_and_stories_are_not_search
     assert cards[1] == f"Historias finalizadas|{STORIES_NOT_CONFIGURED_TEXT}"
     assert cards[3].startswith("Tickets pendientes|6")
     assert not any("HIST" in jql for jql in fake_jira.jqls())
-    assert len(fake_jira.requests) == 2
+    assert len(fake_jira.requests) == 3
 
 
 def test_without_jira_the_block_says_it_is_not_configured_and_warroom_still_shows(
@@ -409,28 +409,32 @@ def test_a_failing_section_does_not_hide_the_others(
     assert 'class="c-alert c-alert--danger"' in section_of(response.text, SUMMARY_ID)
 
 
-def test_cold_load_with_the_open_filter_searches_four_times(
+def test_cold_load_searches_five_times_whatever_the_jira_filter_in_the_url(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = summary_replies()
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL)
 
-    new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(
-        STATS_PATH, params={**WEEK, "jira_filter": "open"}
-    )
-
-    assert len(fake_jira.requests) == 4
-
-
-def test_cold_load_with_the_week_filter_searches_five_times(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    fake_jira.search_by_jql = summary_replies()
-
-    new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(
-        STATS_PATH, params={**WEEK, "jira_filter": "week"}
-    )
+    client.get(STATS_PATH, params={**WEEK, "jira_filter": "open"})
 
     assert len(fake_jira.requests) == 5
+
+
+def test_changing_the_period_searches_only_what_depends_on_the_period(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies()
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL)
+    client.get(STATS_PATH, params=WEEK)
+    first = len(fake_jira.requests)
+
+    client.get(STATS_PATH, params={"period": "current_month"})
+
+    new_jqls = fake_jira.jqls()[first:]
+    assert first == 5
+    assert len(new_jqls) == 3
+    assert sum('created >= "2026-11-01"' in jql for jql in new_jqls) == 1
+    assert sum("resolutiondate" in jql for jql in new_jqls) == 2
 
 
 def test_htmx_request_for_another_person_reuses_the_cache_and_the_summary(

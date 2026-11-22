@@ -594,7 +594,15 @@ def test_ui_messages_dropped_the_date_texts_and_routes_the_default_range():
     assert not hasattr(routes_stats, "DEFAULT_RANGE_DAYS")
 
 
-FILTER_NAMES = ["period", "person_id", "jira_filter"]
+def test_stats_has_no_jira_filter_constants_left():
+    for name in ("STATS_FILTERS", "FILTER_OPTION_LABELS", "JiraFilterQuery", "_jira_filter"):
+        assert not hasattr(routes_stats, name)
+    for name in ("FILTER_OPTION_RANGE", "JIRA_FILTER_LABEL"):
+        assert not hasattr(ui_messages, name)
+    assert routes_stats.STATS_JIRA_FILTER.value == "range"
+
+
+FILTER_NAMES = ["period", "person_id"]
 FORM_HTMX_ATTRIBUTES = {
     "hx-get": "/stats",
     "hx-trigger": "change",
@@ -715,7 +723,7 @@ def test_stats_filter_button_sits_inside_noscript_in_the_actions_of_the_same_row
     assert has_class(buttons[0]["ancestors"][-3][1], "c-row--toolbar")
 
 
-def test_stats_filter_marks_the_selected_person_and_jira_filter(
+def test_stats_filter_marks_the_selected_period_and_person(
     new_client: ClientFactory, people: dict[str, int]
 ):
     params = {**PERIOD, "person_id": str(people["Eva"]), "jira_filter": "week"}
@@ -730,7 +738,6 @@ def test_stats_filter_marks_the_selected_person_and_jira_filter(
     assert selected == {
         "period": "current_month",
         "person_id": str(people["Eva"]),
-        "jira_filter": "week",
     }
     assert f'<option value="{people["Eva"]}" selected>' in response.text
     assert has_class(stats_filter_form(response.text)["attrs"], "c-form")
