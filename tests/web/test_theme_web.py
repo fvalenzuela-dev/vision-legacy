@@ -14,6 +14,7 @@ SYNC_PATH = "/settings/jira/sync"
 ORIGIN = {"Origin": "http://127.0.0.1:8000"}
 YEAR_SECONDS = "31536000"
 SCRIPT_PAYLOAD = '"><script>alert(1)</script>'
+THEME_ICONS = {"system", "light", "dark"}
 MALICIOUS_NEXT = [
     "//evil.com",
     "https://evil.com",
