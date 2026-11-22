@@ -901,12 +901,12 @@ def test_filter_button_is_a_primary_button(new_client: ClientFactory):
         for b in parse_elements(page, "button")
         if b["attrs"].get("type") == "submit"
         and has_class(b["attrs"], "c-btn")
-        and not has_class(b["attrs"], "c-btn--danger")
+        and not has_class(b["attrs"], "c-btn--danger-soft")
     ]
     assert any(has_class(b["attrs"], "c-btn--primary") for b in buttons)
 
 
-def test_delete_button_is_a_small_danger_button_and_keeps_its_confirmation(
+def test_delete_button_is_a_small_danger_soft_button_and_keeps_its_confirmation(
     new_client: ClientFactory, session: Session
 ):
     person = catalog.create_person(session, "Ana")
@@ -923,7 +923,7 @@ def test_delete_button_is_a_small_danger_button_and_keeps_its_confirmation(
         if b["parent"][1].get("action", "").endswith("/delete")
     )
     assert CONFIRM_TEXT in delete["attrs"]["onsubmit"]
-    assert button["attrs"]["class"] == "c-btn c-btn--danger c-btn--sm"
+    assert button["attrs"]["class"] == "c-btn c-btn--danger-soft c-btn--sm"
     assert "secondary" not in page
 
 
@@ -951,7 +951,7 @@ def test_table_headers_are_plain_column_headings(new_client: ClientFactory, sess
 
     page = new_client().get(LIST_PATH).text
 
-    headings = re.findall(r'<th scope="col">([^<]*)</th>', page)
+    headings = re.findall(r'<th scope="col"[^>]*>([^<]*)</th>', page)
     assert headings == [
         "Fecha",
         "Tipo",
