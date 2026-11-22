@@ -893,7 +893,7 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - Documentación al día: `AGENTS.md` describe `IncidentLink.state` y la excepción de "rechazado" en "Jira".
 
 ### Etapa 10 — Enlazados como insignias de color en una línea
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 8
 
 **Qué vamos a hacer:** aplicamos la decisión 16. La celda Enlazados deja el `<details>` y muestra una insignia con enlace por ticket enlazado, solo con la clave, en una línea. El color sale de `link.state`. Borramos `links_summary` y sus textos. Comentario sigue donde está (lo mueve la etapa 11).
@@ -956,7 +956,7 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - Documentación al día: `AGENTS.md` y `README.md` describen Enlazados con insignias de color en una línea.
 
 ### Etapa 11 — Comentario al final, solo con el autor
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 8
 
 **Qué vamos a hacer:** aplicamos la decisión 17. Movemos Comentario al final, con el encabezado "Último comentario". La celda solo muestra el autor, con la insignia "Último" si `comment_unseen`. Borramos el extracto, "Ver completo" y los helpers que quedan sin uso en la web.
@@ -1203,3 +1203,4 @@ Valen para toda etapa con código de la segunda enmienda (lección del rechazo d
 - Tanda 6 (E8) · base `26e292c` · E8: reviewer APROBADA (0.90), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
 - 2026-11-22 · Segunda enmienda (pedido del usuario tras el PR #10): Enlazados pasa a insignias con solo la clave, en una línea, verdes si están finalizados, rojas si están rechazados y azules en otro estado; Comentario pasa al final con solo el autor y la insignia "Último". Se agregan las decisiones 15 a 20, las etapas 9 (estado del enlace en el dominio), 10 (Enlazados), 11 (Comentario), 12 (CSS sin uso), 13 (`linked_total`/`linked_open`) y 14 (texto del comentario), y las tandas 7 a 10. "Rechazado" se reconoce por el nombre del estado: excepción documentada a la regla de `done`. `PeriodSummary` no cambia. Las etapas 1 a 8 siguen aprobadas y el plan vuelve a 🟡 En curso.
 - Tanda 7 (E9) · base `96622e8` · E9: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
+- Tanda 8 (E10, E11) · base `812b6e4` · E10: reviewer APROBADA (0.92), test-reviewer APROBADA (0.95) · E11: reviewer APROBADA (0.88), test-reviewer APROBADA (0.95) · el usuario aprobó el aspecto y pidió el encabezado "Comentario" (se aplica como menor de E11 en la tanda 9); `REJECTED_STATUS_NAMES` queda solo con "rechazado" · cobertura global 99.79 % · tiempos en `<dir>/vision-legacy/20261122_migrar-incidencias.md`.
