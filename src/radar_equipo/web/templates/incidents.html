@@ -4,7 +4,7 @@
 {% macro ticket_rows(tickets) %}
 {% if not tickets %}<p>{{ ui.NO_TICKETS_TEXT }}</p>{% else %}
 <div class="overflow-auto">
-<table>
+<table class="c-ticket-table">
   <thead>
     <tr>
       <th>{{ ui.KEY_HEADING }}</th>

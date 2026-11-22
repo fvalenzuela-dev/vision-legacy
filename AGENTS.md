@@ -123,6 +123,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   La columna Origen (`c-origin-cell`, antes de Enlazados) lista `IncidentTicket.origins` en una
   `<ul class="c-origin-list">` (clave con enlace seguro, `ORIGIN_TEXT_SEPARATOR` y estado, uno por
   línea) o `EMPTY_CELL_TEXT`; la plantilla no filtra ni cuenta.
+  La tabla lleva `c-ticket-table`: sus celdas usan `--c-table-background` (token de Palette, un poco distinto del fondo de la página; las demás tablas no cambian).
   La columna Enlazados es un `<details class="c-links">` nativo dentro de la celda (sin JS ni fila
   extra): su resumen sale de `routes_incidents.links_summary` y la lista, ya ordenada (abiertos
   primero), de `IncidentTicket.links`; la plantilla no cuenta y sin enlaces muestra `EMPTY_CELL_TEXT`.

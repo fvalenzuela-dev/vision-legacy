@@ -114,6 +114,10 @@ body > main { padding-block: 1rem; }
 /* Keeps the summary readable: the table scrolls inside its wrapper instead of squeezing it. */
 .c-ticket-summary { min-width: 24rem; }
 
+/* Ticket table: its own background, slightly apart from the page. */
+.c-ticket-table th,
+.c-ticket-table td { background-color: var(--c-table-background); }
+
 /* Comment cell: wraps inside a bounded width so the excerpt does not stretch the table. */
 .c-comment-cell { min-width: 14rem; max-width: 24rem; }
 .c-comment-excerpt { margin: 0; }
@@ -424,6 +428,7 @@ label.c-chip { width: 100%; }
   --c-error-color: #ffffff;
   --c-header-background: #f6f5f3;
   --c-header-border: #dcd9d3;
+  --c-table-background: #faf9f7;
   --pico-card-box-shadow: 0 1px 2px #1f1d1a1f, 0 1px 3px #1f1d1a14;
 }
 
@@ -482,6 +487,7 @@ label.c-chip { width: 100%; }
     --c-error-color: #fee2e2;
     --c-header-background: #1c1b19;
     --c-header-border: #34312c;
+    --c-table-background: #1a1917;
     --pico-card-box-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
   }
 }
@@ -540,5 +546,6 @@ label.c-chip { width: 100%; }
   --c-error-color: #fee2e2;
   --c-header-background: #1c1b19;
   --c-header-border: #34312c;
+  --c-table-background: #1a1917;
   --pico-card-box-shadow: 0 1px 2px #00000099, 0 1px 3px #00000066;
 }

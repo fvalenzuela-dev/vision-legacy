@@ -258,7 +258,9 @@ def test_app_header_rule_paints_a_full_width_strip_with_palette_tokens():
 def test_ticket_table_cells_are_painted_with_the_table_token():
     css = read_css()
 
-    rule = re.search(r"^\.c-ticket-table th,\s*\.c-ticket-table td\s*\{([^{}]*)\}", css, re.MULTILINE)
+    rule = re.search(
+        r"^\.c-ticket-table th,\s*\.c-ticket-table td\s*\{([^{}]*)\}", css, re.MULTILINE
+    )
 
     assert rule
     assert "background-color: var(--c-table-background)" in rule[1]
