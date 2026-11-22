@@ -17,15 +17,10 @@
   {% set current_path = current_menu_path(request.url.path) %}
   <header class="c-app-header">
     <nav class="container c-container">
-      <ul>
+      <ul class="c-app-brand">
         <li><strong>{{ icons.icon(app_icon) }} {{ ui.APP_TITLE }}</strong></li>
       </ul>
-      <ul>
-        {% for item in menu_items %}
-        <li><a href="{{ item.path }}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ icons.icon(item.icon) }} {{ item.label }}</a></li>
-        {% endfor %}
-      </ul>
-      <ul>
+      <ul class="c-app-tools">
         <li>
           <form method="post" action="/theme" class="c-inline-form">
             <input type="hidden" name="next" value="{{ toggle.return_path }}">
@@ -34,6 +29,11 @@
             </button>
           </form>
         </li>
+      </ul>
+      <ul class="c-app-menu">
+        {% for item in menu_items %}
+        <li><a href="{{ item.path }}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ icons.icon(item.icon) }} {{ item.label }}</a></li>
+        {% endfor %}
       </ul>
     </nav>
   </header>

@@ -186,21 +186,28 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
   ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border`
   del bloque "Palette" de `components.css`, en los cuatro contextos de tema.
-- El `nav` de la franja es una grilla `1fr auto 1fr` en escritorio: título a la izquierda, enlaces
-  (segundo `ul`) centrados en la ventana y botón de tema a la derecha; en móvil (≤ 576 px) vuelve a
-  apilarse. Los enlaces usan `--c-selected-background` en `:hover` y, en `aria-current="page"`,
-  además `--c-selected-color`, `font-weight: 600` y una barra inferior de 2 px en `--pico-primary`.
-  En `app.css` (layout de Tailwind) es mobile-first: columna hasta 36rem y grilla desde ahí; usa
-  `--c-surface-alt` y `--c-border` en la franja, `--c-selected` en `:hover` y, en el enlace activo,
-  `--c-selected-foreground`, `font-weight: 600` y la barra de 2 px en `--c-primary` (con
-  `:focus-visible` suma el anillo `--c-focus`). `nav` y `main` llevan `container c-container`.
+- El `nav` de la franja tiene tres `ul` con clase, en el orden del foco (marca, tema, enlaces):
+  `c-app-brand` (logo y título), `c-app-tools` (botón de tema) y `c-app-menu` (enlaces). Es una
+  grilla `1fr auto` en todos los anchos: la marca a la izquierda y el tema a la derecha
+  (`justify-self: end`) en la primera fila, y `c-app-menu` en la segunda, a todo el ancho del
+  contenedor (`grid-column: 1 / -1`), con `border-top: 1px solid` (`--c-border` en `app.css`,
+  `--c-header-border` en `components.css`). Los enlaces son `inline-flex` con `white-space: nowrap`
+  y la fila usa `flex-wrap: wrap`: en móvil se envuelven, sin desplazamiento de la página. No hay
+  `nth-of-type` ni media queries de la franja; en Pico los `ul` y los `li` del `nav` llevan
+  `margin: 0` y `padding: 0`, y el enlace `margin: 0`, para anular los márgenes de Pico. Los
+  enlaces usan `--c-selected-background` en `:hover` y, en `aria-current="page"`, además
+  `--c-selected-color`, `font-weight: 600` y una barra inferior de 2 px en `--pico-primary`. En
+  `app.css` (layout de Tailwind) usa `--c-surface-alt` y `--c-border` en la franja, `--c-selected`
+  en `:hover` y, en el enlace activo, `--c-selected-foreground`, `font-weight: 600` y la barra de
+  2 px en `--c-primary` (con `:focus-visible` suma el anillo `--c-focus`). `nav` y `main` llevan
+  `container c-container`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. Cada `NavItem` lleva `icon` (obligatorio: un nombre del
   conjunto de `icons.html`, como constante de módulo) y el logo sale de `APP_ICON`, que `install`
   publica como global `app_icon`. `base.html` importa `icons`: cada enlace dibuja su ícono antes del
-  texto y el título lleva el logo (`app_icon`); `base.html` está en `COLOR_CHECKED_TEMPLATES`. El enlace activo (`aria-current="page"`) es el de mayor
-  prefijo de ruta por segmento completo.
+  texto y el título lleva el logo (`app_icon`); `base.html` está en `COLOR_CHECKED_TEMPLATES`. El
+  enlace activo (`aria-current="page"`) es el de mayor prefijo de ruta por segmento completo.
 - El tema claro/oscuro sale de `theme_toggle(request)` (`web/routes_theme.py`), que `create_app`
   registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `base.html`
   elige el ícono) en los dos entornos Jinja; `base.html` lo llama y ningún
