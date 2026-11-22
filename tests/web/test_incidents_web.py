@@ -13,7 +13,13 @@ from html_tree import has_class, parse_elements, without_theme_form
 from jira_fakes import LEAD_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
-from radar_equipo.jira.incidents import IncidentLink, IncidentTab, IncidentTabKind, IncidentTicket
+from radar_equipo.jira.incidents import (
+    IncidentLink,
+    IncidentTab,
+    IncidentTabKind,
+    IncidentTicket,
+    LinkState,
+)
 from radar_equipo.models import JiraSnapshot
 from radar_equipo.web import routes_incidents, ui_messages
 
@@ -897,6 +903,7 @@ def make_ticket(total: int, open_count: int) -> IncidentTicket:
                 status="Open",
                 done=False,
                 url=f"{JIRA_URL}/browse/OPS-{index}",
+                state=LinkState.OTHER,
             )
             for index in range(total)
         ),
