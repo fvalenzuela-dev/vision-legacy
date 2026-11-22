@@ -5,9 +5,11 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
-from conftest import ClientFactory
+from conftest import ClientFactory, JiraClientFactory
 from css_rules import compiled_css
+from radar_equipo.domain import catalog
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "src" / "radar_equipo" / "web" / "templates"
 MIGRATED_TEMPLATES = ["settings.html", "settings_people.html"]
@@ -98,7 +100,8 @@ def test_component_classes_of_migrated_templates_exist_in_the_compiled_css(name:
 
     assert components
     for component in sorted(components):
-        assert f".{component}" in css, f"{component} is not defined in app.css"
+        pattern = rf"\.{re.escape(component)}(?![\w-])"
+        assert re.search(pattern, css), f"{component} is not defined in app.css"
 
 
 @pytest.mark.parametrize("path", MIGRATED_PAGES)
@@ -111,8 +114,30 @@ def test_migrated_pages_link_only_the_compiled_bundle(new_client: ClientFactory,
     assert links == ["/static/app.css"]
 
 
-@pytest.mark.parametrize("path", MIGRATED_PAGES)
-def test_migrated_pages_render_no_raw_colors_or_pico_classes(new_client: ClientFactory, path: str):
-    page = new_client().get(path).text
+def test_component_lookup_does_not_confuse_a_modifier_with_its_base():
+    css = ".c-alert--danger{color:red}"
 
-    assert forbidden_classes(page) == []
+    assert re.search(rf"\.{re.escape('c-alert')}(?![\w-])", css) is None
+
+
+def test_migrated_pages_render_no_raw_colors_or_pico_classes(
+    new_jira_client: JiraClientFactory, session: Session, app_url: str
+):
+    ana = catalog.create_person(session, "Ana Pérez")
+    beto = catalog.create_person(session, "Beto Ruiz")
+    catalog.deactivate_person(session, beto.id)
+    catalog.activate_person(session, ana.id)
+    client = new_jira_client()
+    headers = {"Origin": app_url}
+    pages = [
+        client.get("/settings").text,
+        client.get("/settings", headers={"HX-Request": "true"}).text,
+        client.post("/settings/jira/sync", data={}, headers=headers).text,
+        new_jira_client(configured=False)
+        .post("/settings/jira/sync", data={}, headers=headers)
+        .text,
+    ]
+
+    for page in pages:
+        assert forbidden_classes(page) == []
+    assert "text-muted" in pages[0]
