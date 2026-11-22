@@ -12,6 +12,7 @@ from radar_equipo.domain.periods import (
 )
 from radar_equipo.jira import jql
 from radar_equipo.jira.jql import JiraFilter
+from radar_equipo.messages import PERIOD_OUT_OF_RANGE_MESSAGE
 
 JAN_1 = date(2026, 1, 1)
 JAN_31 = date(2026, 1, 31)
@@ -420,3 +421,13 @@ def test_open_jql_wraps_an_or_base_in_parentheses_and_orders_by_the_field():
 def test_open_jql_rejects_a_date_field_outside_the_closed_list(field: str):
     with pytest.raises(jql.InvalidDateFieldError):
         jql.build_open_jql(OPS_BASE, field)
+
+
+@pytest.mark.parametrize(
+    "day",
+    [date(1, 1, 1), date(9999, 12, 31)],
+    ids=["first-supported-day", "last-supported-day"],
+)
+def test_resolved_jql_of_a_single_edge_day_overflows_only_when_widening(day: date):
+    with pytest.raises(InvalidPeriodError, match=re.escape(PERIOD_OUT_OF_RANGE_MESSAGE)):
+        jql.build_resolved_jql(OPS_BASE, day, day)
