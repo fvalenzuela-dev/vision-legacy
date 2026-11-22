@@ -572,3 +572,7 @@ def test_card_heading_leaves_room_before_the_content():
     body = one_rule(compiled_css(), ".c-card h2")
 
     assert "margin-bottom:1rem" in body
+
+
+def test_nowrap_keeps_a_cell_on_one_line():
+    assert "white-space:nowrap" in one_rule(compiled_css(), ".c-nowrap")

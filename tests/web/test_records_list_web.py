@@ -1,9 +1,11 @@
 import csv
 import datetime as dt
 import io
+import re
 from collections.abc import Callable
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -873,3 +875,89 @@ def test_filter_button_shares_the_row_of_the_filter_fields(new_client: ClientFac
     assert has_class(actions_parent_attrs, "c-row")
     assert has_class(actions_parent_attrs, "c-row--toolbar")
     assert label["parent"][1] == actions_parent_attrs
+
+
+def test_list_links_only_the_compiled_bundle(new_client: ClientFactory):
+    page = new_client().get(LIST_PATH).text
+
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', page) == ["/static/app.css"]
+
+
+def test_done_notice_is_a_success_alert_with_status_role(new_client: ClientFactory):
+    page = new_client().get(LIST_PATH, params={"done": "updated"}).text
+
+    alerts = [p for p in parse_elements(page, "p") if has_class(p["attrs"], "c-alert")]
+    assert len(alerts) == 1
+    assert has_class(alerts[0]["attrs"], "c-alert--success")
+    assert alerts[0]["attrs"]["role"] == "status"
+    assert f">{UPDATED_NOTICE}<" in page
+
+
+def test_filter_button_is_a_primary_button(new_client: ClientFactory):
+    page = new_client().get(LIST_PATH).text
+
+    buttons = [
+        b
+        for b in parse_elements(page, "button")
+        if b["attrs"].get("type") == "submit"
+        and has_class(b["attrs"], "c-btn")
+        and not has_class(b["attrs"], "c-btn--danger")
+    ]
+    assert any(has_class(b["attrs"], "c-btn--primary") for b in buttons)
+
+
+def test_delete_button_is_a_small_danger_button_and_keeps_its_confirmation(
+    new_client: ClientFactory, session: Session
+):
+    person = catalog.create_person(session, "Ana")
+    add_record(session, [person.id])
+
+    page = new_client().get(LIST_PATH).text
+
+    delete = next(
+        f for f in parse_elements(page, "form") if f["attrs"].get("action", "").endswith("/delete")
+    )
+    button = next(
+        b
+        for b in parse_elements(page, "button")
+        if b["parent"][1].get("action", "").endswith("/delete")
+    )
+    assert CONFIRM_TEXT in delete["attrs"]["onsubmit"]
+    assert button["attrs"]["class"] == "c-btn c-btn--danger c-btn--sm"
+    assert "secondary" not in page
+
+
+@pytest.mark.parametrize("headers", [{}, {"HX-Request": "true"}], ids=["full-page", "htmx-partial"])
+def test_table_is_a_direct_child_of_the_table_wrap_and_uses_c_table(
+    new_client: ClientFactory, session: Session, headers: dict[str, str]
+):
+    person = catalog.create_person(session, "Ana")
+    add_record(session, [person.id])
+
+    page = new_client().get(LIST_PATH, headers=headers).text
+
+    tables = parse_elements(page, "table")
+    assert len(tables) == 1
+    assert has_class(tables[0]["attrs"], "c-table")
+    parent_tag, parent_attrs = tables[0]["parent"]
+    assert parent_tag == "div"
+    assert has_class(parent_attrs, "c-table-wrap")
+    assert "overflow-auto" not in page
+
+
+def test_table_headers_are_plain_column_headings(new_client: ClientFactory, session: Session):
+    person = catalog.create_person(session, "Ana")
+    add_record(session, [person.id])
+
+    page = new_client().get(LIST_PATH).text
+
+    headings = re.findall(r'<th scope="col">([^<]*)</th>', page)
+    assert headings == [
+        "Fecha",
+        "Tipo",
+        "Minutos",
+        "Personas",
+        "Solicitante",
+        "Descripción",
+        "Acciones",
+    ]

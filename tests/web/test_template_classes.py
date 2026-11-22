@@ -1,5 +1,6 @@
 """Class rules of the templates already migrated to Tailwind, and the pages that render them."""
 
+import datetime as dt
 import re
 from pathlib import Path
 
@@ -9,11 +10,16 @@ from sqlalchemy.orm import Session
 
 from conftest import ClientFactory, JiraClientFactory
 from css_rules import compiled_css
-from radar_equipo.domain import catalog
+from radar_equipo.domain import catalog, records
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "src" / "radar_equipo" / "web" / "templates"
-MIGRATED_TEMPLATES = ["settings.html", "settings_people.html"]
-MIGRATED_PAGES = ["/settings"]
+MIGRATED_TEMPLATES = [
+    "settings.html",
+    "settings_people.html",
+    "records_list.html",
+    "records_table.html",
+]
+MIGRATED_PAGES = ["/settings", "/records"]
 CLASS_ATTRIBUTE_PATTERN = re.compile(r'\bclass="([^"]*)"')
 JINJA_STRING_PATTERN = re.compile(r"""'([^']*)'|"([^"]*)\"""")
 JINJA_EXPRESSION_PATTERN = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.DOTALL)
@@ -127,11 +133,24 @@ def test_migrated_pages_render_no_raw_colors_or_pico_classes(
     beto = catalog.create_person(session, "Beto Ruiz")
     catalog.deactivate_person(session, beto.id)
     catalog.activate_person(session, ana.id)
+    records.create_record(
+        session,
+        records.RecordInput(
+            kind=records.RecordKind.MEETING,
+            date=dt.date(2026, 3, 10),
+            duration_min=30,
+            person_ids=[ana.id],
+            description="Weekly sync",
+        ),
+    )
     client = new_jira_client()
     headers = {"Origin": app_url}
     pages = [
         client.get("/settings").text,
         client.get("/settings", headers={"HX-Request": "true"}).text,
+        client.get("/records").text,
+        client.get("/records", headers={"HX-Request": "true"}).text,
+        client.get("/records", params={"done": "deleted"}).text,
         client.post("/settings/jira/sync", data={}, headers=headers).text,
         new_jira_client(configured=False)
         .post("/settings/jira/sync", data={}, headers=headers)
@@ -143,7 +162,7 @@ def test_migrated_pages_render_no_raw_colors_or_pico_classes(
     assert "text-muted" in pages[0]
 
 
-@pytest.mark.parametrize("name", ["settings_people.html"])
+@pytest.mark.parametrize("name", ["settings_people.html", "records_table.html"])
 def test_data_tables_are_drawn_by_the_tables_macro(name: str):
     source = template_source(name)
 
