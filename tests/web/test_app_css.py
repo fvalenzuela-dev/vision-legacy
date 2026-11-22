@@ -1,0 +1,320 @@
+"""Component rules of the compiled Tailwind bundle (`static/app.css`), the CSS the browser gets."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from css_rules import (
+    RULE_PATTERN,
+    SM_MEDIA,
+    at_rule_body,
+    compiled_css,
+    normalize_selector,
+    one_rule,
+    rule_bodies,
+    strip_at_rule,
+)
+
+FORMS_TEMPLATE = (
+    Path(__file__).resolve().parents[2]
+    / "src"
+    / "radar_equipo"
+    / "web"
+    / "templates"
+    / "components"
+    / "forms.html"
+)
+CLASS_PATTERN = re.compile(r"\bc-[a-z]+(?:__[a-z]+)?(?:--?[a-z0-9]+)*")
+FIXED_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(|color-mix")
+FIXED_FONT_PIXELS_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
+DYNAMIC_CLASSES = [
+    "c-field--narrow",
+    "c-field--date",
+    "c-row--auto",
+    "c-row--split",
+    "c-row--inline",
+    "c-row--toolbar",
+    "c-chips--2",
+    "c-chips--3",
+    "c-chips--4",
+    "c-btn--primary",
+    "c-btn--secondary",
+    "c-btn--danger",
+    "c-btn--sm",
+]
+BUTTON_VARIANTS = ["primary", "secondary", "danger"]
+FOCUS_SELECTORS = [
+    ".c-btn:focus-visible",
+    ".c-segmented__option:has(:focus-visible)",
+    ".c-chip:has(:focus-visible)",
+]
+OPTION_SELECTORS = [".c-segmented__option:has(:checked)", ".c-chip:has(:checked)"]
+HEIGHT_SELECTORS = [".c-field select", ".c-segmented__option", ".c-button-group>button"]
+COMMON_HEIGHT = "height:2.4rem"
+LABEL_FONT_SIZE = "font-size:.8667rem"
+OPTION_FONT_SIZE = "font-size:.9333rem"
+CONTROL_FONT_SIZE = "font-size:1rem"
+
+
+def defined_classes(css: str) -> set[str]:
+    """Return every class name that appears in a selector of ``css``."""
+    selectors = " ".join(selectors for selectors, _ in RULE_PATTERN.findall(css))
+    return {name for name in re.findall(r"\.([A-Za-z_][\w-]*)", selectors)}
+
+
+def used_classes(template: Path) -> set[str]:
+    """Return the literal ``c-*`` classes written in ``template``."""
+    return set(CLASS_PATTERN.findall(template.read_text(encoding="utf-8")))
+
+
+def test_every_form_class_is_defined_in_the_compiled_bundle():
+    wanted = used_classes(FORMS_TEMPLATE) | set(DYNAMIC_CLASSES)
+
+    missing = sorted(name for name in wanted if name not in defined_classes(compiled_css()))
+
+    assert missing == []
+
+
+@pytest.mark.parametrize("variant", BUTTON_VARIANTS)
+def test_button_variant_uses_its_solid_and_foreground_tokens(variant):
+    body = one_rule(compiled_css(), f".c-btn--{variant}")
+
+    assert f"var(--c-{variant})" in body
+    assert f"var(--c-{variant}-foreground)" in body
+
+
+def test_button_is_a_clickable_centered_flex_box_and_small_size_is_tighter():
+    css = compiled_css()
+    base = one_rule(css, ".c-btn")
+    small = one_rule(css, ".c-btn--sm")
+
+    assert "cursor:pointer" in base
+    assert "justify-content:center" in base
+    assert "align-items:center" in base
+    assert "padding" in small
+    assert "font-size:.8667rem" in small
+
+
+@pytest.mark.parametrize("selector", OPTION_SELECTORS)
+def test_checked_option_uses_semantic_tokens(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert "var(--c-" in body
+
+
+def test_checked_segmented_option_is_solid_primary_and_checked_chip_is_selected():
+    css = compiled_css()
+    segmented = one_rule(css, ".c-segmented__option:has(:checked)")
+    chip = one_rule(css, ".c-chip:has(:checked)")
+
+    assert "var(--c-primary)" in segmented
+    assert "var(--c-primary-foreground)" in segmented
+    assert "var(--c-selected)" in chip
+    assert "var(--c-selected-foreground)" in chip
+
+
+def test_option_inputs_are_hidden_by_size_and_opacity_and_never_with_display_none():
+    body = one_rule(compiled_css(), ".c-segmented__option input")
+
+    assert "opacity:0" in body
+    assert "width:1px" in body
+    assert "height:1px" in body
+    assert "display:none" not in body
+    assert rule_bodies(compiled_css(), ".c-chip input") == rule_bodies(
+        compiled_css(), ".c-segmented__option input"
+    )
+
+
+@pytest.mark.parametrize("selector", FOCUS_SELECTORS)
+def test_focusable_component_draws_a_visible_outline_with_a_focus_or_primary_token(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert "outline:2px solid" in body
+    assert "var(--c-focus)" in body or "var(--c-primary)" in body
+
+
+def test_text_inputs_selects_and_textareas_use_border_surface_and_focus_tokens():
+    css = compiled_css()
+    control = one_rule(css, ".c-field input")
+    focus = one_rule(css, ".c-field input:focus")
+
+    assert "var(--c-border)" in control
+    assert "var(--c-surface-alt)" in control
+    assert "var(--c-focus)" in focus
+    assert one_rule(css, ".c-field textarea") == one_rule(css, ".c-field select")
+
+
+def test_text_inputs_share_the_common_height_but_not_checkbox_or_radio():
+    selectors = [
+        selectors
+        for selectors, body in RULE_PATTERN.findall(compiled_css())
+        if COMMON_HEIGHT in body.replace(" ", "") and ".c-field input" in selectors
+    ]
+
+    assert len(selectors) == 1
+    assert "checkbox" in selectors[0]
+    assert "radio" in selectors[0]
+
+
+@pytest.mark.parametrize("selector", HEIGHT_SELECTORS)
+def test_controls_share_one_height_with_border_box_sizing(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert COMMON_HEIGHT in body
+    assert "box-sizing:border-box" in body
+
+
+def test_chip_grows_instead_of_clipping_a_long_name():
+    body = one_rule(compiled_css(), ".c-chip")
+
+    assert "min-height:2.4rem" in body
+    assert not re.search(r"(?<!min-)height:", body)
+
+
+def test_font_sizes_follow_the_compact_scale_and_none_is_fixed_in_pixels():
+    css = compiled_css()
+
+    assert LABEL_FONT_SIZE in one_rule(css, ".c-field")
+    assert OPTION_FONT_SIZE in one_rule(css, ".c-segmented__option")
+    assert CONTROL_FONT_SIZE in one_rule(css, ".c-field input")
+    assert not FIXED_FONT_PIXELS_PATTERN.search(css)
+
+
+@pytest.mark.parametrize("selector", [".c-row--auto", ".c-row--split"])
+def test_two_column_rows_are_one_column_below_sm_and_wide_only_inside_the_sm_query(selector):
+    css = compiled_css()
+    mobile = strip_at_rule(css, SM_MEDIA)
+    desktop = at_rule_body(css, SM_MEDIA)
+
+    assert "grid-template-columns:1fr" in one_rule(mobile, selector)
+    assert "repeat(" not in one_rule(mobile, selector)
+    assert "repeat(" in one_rule(desktop, selector)
+
+
+@pytest.mark.parametrize(("selector", "columns"), [(".c-chips--3", "3"), (".c-chips--4", "4")])
+def test_wide_chip_grids_use_two_columns_below_sm_and_their_own_count_from_sm(selector, columns):
+    css = compiled_css()
+    mobile = one_rule(strip_at_rule(css, SM_MEDIA), selector)
+    desktop = one_rule(at_rule_body(css, SM_MEDIA), selector)
+
+    assert "repeat(2,minmax(0,1fr))" in mobile
+    assert f"repeat({columns},minmax(0,1fr))" in desktop
+
+
+def test_labels_and_legends_wrap_below_sm_and_never_wrap_from_sm():
+    css = compiled_css()
+    mobile = strip_at_rule(css, SM_MEDIA)
+    desktop = at_rule_body(css, SM_MEDIA)
+
+    for selector in (".c-field", ".c-segmented legend", ".c-chips legend"):
+        assert "white-space:nowrap" in one_rule(desktop, selector)
+        assert "white-space:nowrap" not in ";".join(rule_bodies(mobile, selector))
+
+
+def test_labels_and_legends_are_small_and_semibold():
+    css = compiled_css()
+
+    for selector in (".c-field", ".c-segmented legend", ".c-chips legend"):
+        body = one_rule(css, selector)
+        assert LABEL_FONT_SIZE in body
+        assert "font-weight:600" in body
+
+
+def test_controls_use_regular_weight():
+    assert "font-weight:400" in one_rule(compiled_css(), ".c-field input")
+
+
+@pytest.mark.parametrize(
+    ("selector", "width"), [(".c-field--narrow", "7rem"), (".c-field--date", "10rem")]
+)
+def test_fixed_width_fields(selector, width):
+    assert f"width:{width}" in one_rule(compiled_css(), selector)
+
+
+def test_inline_row_wraps_and_split_row_aligns_to_the_end():
+    css = compiled_css()
+    inline = one_rule(css, ".c-row--inline")
+
+    assert "flex-wrap:wrap" in inline
+    assert "gap:.75rem" in inline
+    assert "align-items:end" in one_rule(css, ".c-row--split")
+
+
+def test_shortcut_group_never_breaks_internally_and_its_buttons_use_the_option_size():
+    css = compiled_css()
+
+    assert "flex-wrap:nowrap" in one_rule(css, ".c-button-group")
+    assert OPTION_FONT_SIZE in one_rule(css, ".c-button-group>button")
+
+
+def test_segmented_options_hug_their_content_and_wrap():
+    css = compiled_css()
+    options = one_rule(css, ".c-segmented__options")
+
+    assert "width:max-content" in options
+    assert "flex-wrap:wrap" in options
+    assert "flex:0 0 auto" in one_rule(css, ".c-segmented__option")
+
+
+def test_chips_fill_their_grid_cell():
+    body = one_rule(compiled_css(), ".c-chip")
+
+    assert "width:100%" in body
+    assert "display:flex" in body
+    assert "align-items:center" in body
+    assert OPTION_FONT_SIZE in body
+
+
+def test_action_buttons_get_extra_horizontal_padding_also_inside_noscript():
+    css = compiled_css()
+
+    assert "padding-inline:1.5rem" in one_rule(css, ".c-actions>.c-btn")
+    assert "padding-inline:1.5rem" in one_rule(css, ".c-actions>noscript>.c-btn")
+
+
+def test_row_actions_sit_side_by_side_without_wrapping():
+    body = one_rule(compiled_css(), ".c-row-actions")
+
+    assert "display:flex" in body
+    assert "align-items:center" in body
+    assert "flex-wrap:nowrap" in body
+    assert "gap:" in body
+
+
+def test_toolbar_row_stacks_below_sm_and_aligns_to_the_bottom_of_one_line_from_sm():
+    css = compiled_css()
+    mobile = strip_at_rule(css, SM_MEDIA)
+    desktop = at_rule_body(css, SM_MEDIA)
+
+    assert "flex-direction:column" in one_rule(mobile, ".c-row--toolbar")
+    assert "flex-direction:row" in one_rule(desktop, ".c-row--toolbar")
+    assert "align-items:flex-end" in one_rule(desktop, ".c-row--toolbar")
+    assert "flex:0 0 auto" in one_rule(mobile, ".c-row--toolbar>.c-field")
+    assert "flex:1 1 10rem" in one_rule(desktop, ".c-row--toolbar>.c-field")
+    assert "flex:0 0 auto" in one_rule(css, ".c-row--toolbar>.c-actions")
+
+
+def test_toolbar_form_keeps_a_gap_below():
+    assert "margin-bottom:.75rem" in one_rule(compiled_css(), ".c-form--toolbar")
+
+
+def test_form_is_a_column_of_fields():
+    body = one_rule(compiled_css(), ".c-form")
+
+    assert "display:flex" in body
+    assert "flex-direction:column" in body
+
+
+def test_component_rules_use_no_fixed_colors():
+    offenders = [
+        selectors.strip()
+        for selectors, body in RULE_PATTERN.findall(compiled_css())
+        if ".c-" in normalize_selector(selectors) and FIXED_COLOR_PATTERN.search(body)
+    ]
+
+    assert offenders == []
+
+
+def test_status_bar_rule_is_gone_from_the_compiled_bundle():
+    assert ".c-status-bar" not in compiled_css()

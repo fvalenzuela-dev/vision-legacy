@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from starlette.requests import Request
 
+from css_rules import SM_MEDIA, at_rule_body, compiled_css, one_rule, rule_bodies, strip_at_rule
 from html_tree import has_class, parse_elements
 from radar_equipo.domain import catalog, records
 from radar_equipo.web import routes_settings, ui_messages
@@ -15,7 +16,6 @@ STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
 COMPONENTS_LINK = '<link rel="stylesheet" href="/static/components.css">'
 APP_LINK = '<link rel="stylesheet" href="/static/app.css">'
 MAIN_CONTAINER = '<main class="container c-container">'
-COMPILED_CSS = Path(routes_settings.__file__).parent / "static" / "app.css"
 COMPONENTS_CSS = Path(routes_settings.__file__).parent / "static" / "components.css"
 FONT_SIZE_PATTERN = re.compile(r"font-size:\s*([\d.]+)rem")
 STYLE_SETS = {
@@ -23,7 +23,6 @@ STYLE_SETS = {
     "tailwind": (APP_LINK,),
 }
 ALL_STYLE_LINKS = (STYLESHEET_LINK, COMPONENTS_LINK, APP_LINK)
-SM_MEDIA = "(min-width:36rem)"
 LAYOUT_PROBE = '<p id="probe">layout probe</p>'
 LAYOUT_PROBE_TEMPLATE = (
     '{% extends "layout.html" %}{% block content %}' + LAYOUT_PROBE + "{% endblock %}"
@@ -31,60 +30,7 @@ LAYOUT_PROBE_TEMPLATE = (
 PROBE_PATH = "/records"
 MENU_LINKS = ".c-app-header nav ul:nth-of-type(2) a"
 MENU_LINK_COUNT = 5
-RULE_PATTERN = re.compile(r"([^{}@]+)\{([^{}]*)\}")
-COMBINATOR_PATTERN = re.compile(r"\s*>\s*")
 FONT_SIZE_PX_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
-
-
-def compiled_css() -> str:
-    """Return the compiled Tailwind bundle the browser receives."""
-    return COMPILED_CSS.read_text(encoding="utf-8")
-
-
-def normalize_selector(selector: str) -> str:
-    """Drop quotes and the spaces around ``>`` so selectors compare after minification."""
-    return COMBINATOR_PATTERN.sub(">", selector.replace('"', "").strip())
-
-
-def media_spans(css: str, prelude: str) -> list[tuple[int, int]]:
-    """Return the (start, end) offsets of the content of every ``@media`` block with ``prelude``."""
-    spans = []
-    for match in re.finditer(r"@media[^{]*" + re.escape(prelude) + r"[^{]*\{", css):
-        depth, index = 1, match.end()
-        while depth:
-            depth += {"{": 1, "}": -1}.get(css[index], 0)
-            index += 1
-        spans.append((match.end(), index - 1))
-    return spans
-
-
-def at_rule_body(css: str, prelude: str) -> str:
-    """Return the text inside every ``@media`` block whose prelude contains ``prelude``."""
-    return "".join(css[start:end] for start, end in media_spans(css, prelude))
-
-
-def strip_at_rule(css: str, prelude: str) -> str:
-    """Return ``css`` without the content of the ``@media`` blocks with ``prelude``."""
-    for start, end in reversed(media_spans(css, prelude)):
-        css = css[:start] + css[end:]
-    return css
-
-
-def rule_bodies(css: str, selector: str) -> list[str]:
-    """Return the declarations of every rule whose selector list contains ``selector``."""
-    wanted = normalize_selector(selector)
-    return [
-        body
-        for selectors, body in RULE_PATTERN.findall(css)
-        if wanted in [normalize_selector(item) for item in selectors.split(",")]
-    ]
-
-
-def one_rule(css: str, selector: str) -> str:
-    """Return the joined declarations of the rules for ``selector`` (fails if there is none)."""
-    bodies = rule_bodies(css, selector)
-    assert bodies, selector
-    return ";".join(bodies)
 
 
 HTMX_CONFIG_META = '<meta name="htmx-config" content=\'{"historyRestoreAsHxRequest":false}\'>'
