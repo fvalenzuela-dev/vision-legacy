@@ -1,0 +1,719 @@
+"""Tests for ``team_summary.build_team_summary``: classification and figures of the Jira summary."""
+
+import datetime as dt
+
+import pytest
+
+from radar_equipo.jira import team_summary
+from radar_equipo.jira.client import JiraIssue
+from radar_equipo.jira.incidents import (
+    IncidentsStatus,
+    SummaryIssues,
+    SummaryReason,
+    SummarySection,
+)
+
+WEEK_FROM = dt.date(2026, 11, 9)
+WEEK_TO = dt.date(2026, 11, 15)
+FRIDAY = dt.date(2026, 11, 13)
+MONTH_FROM = dt.date(2026, 11, 1)
+MONTH_TO = dt.date(2026, 11, 30)
+YEAR_FROM = dt.date(2026, 1, 1)
+YEAR_TO = dt.date(2026, 12, 31)
+ANA_ACCOUNT = "acc-ana"
+BRUNO_ACCOUNT = "acc-bruno"
+PEOPLE = {ANA_ACCOUNT: "Ana Gómez", BRUNO_ACCOUNT: "Bruno Díaz"}
+MONDAY_RESOLVED = "2026-11-09T15:00:00.000+0000"
+TUESDAY_RESOLVED = "2026-11-10T15:00:00.000+0000"
+FRIDAY_RESOLVED = "2026-11-13T15:00:00.000+0000"
+SATURDAY_RESOLVED = "2026-11-14T15:00:00.000+0000"
+UNASSIGNED_NAME = "Sin asignar"
+
+
+def issue(
+    key: str = "OPS-1",
+    status: str = "Done",
+    resolved: str | None = None,
+    category: str = "",
+    account: str | None = None,
+    name: str | None = None,
+    epic: str | None = None,
+    summary: str = "Summary",
+) -> JiraIssue:
+    return JiraIssue(
+        issue_key=key,
+        summary=summary,
+        status=status,
+        assignee_account_id=account,
+        assignee_name=name,
+        priority=None,
+        created=None,
+        updated=None,
+        resolved=resolved,
+        status_category=category,
+        epic_key=None if epic is None else "EPIC-1",
+        epic_summary=epic,
+    )
+
+
+def section(*issues: JiraIssue, truncated: bool = False) -> SummarySection:
+    return SummarySection(status=IncidentsStatus.OK, issues=list(issues), truncated=truncated)
+
+
+def error_section(message: str = "Jira down") -> SummarySection:
+    return SummarySection(status=IncidentsStatus.ERROR, error_message=message)
+
+
+def skipped_section(reason: SummaryReason) -> SummarySection:
+    return SummarySection(status=IncidentsStatus.NOT_CONFIGURED, reason=reason)
+
+
+def make_issues(
+    tickets_resolved: SummarySection | None = None,
+    tickets_open: SummarySection | None = None,
+    stories_resolved: SummarySection | None = None,
+    stories_open: SummarySection | None = None,
+) -> SummaryIssues:
+    return SummaryIssues(
+        tickets_resolved=tickets_resolved or section(),
+        tickets_open=tickets_open or section(),
+        stories_resolved=stories_resolved or section(),
+        stories_open=stories_open or section(),
+    )
+
+
+def week_summary(issues: SummaryIssues, today: dt.date = FRIDAY) -> team_summary.TeamSummary:
+    return team_summary.build_team_summary(issues, WEEK_FROM, WEEK_TO, today, PEOPLE)
+
+
+def day_counts(summary: team_summary.TeamSummary) -> list[tuple[dt.date, int]]:
+    return [(row.day, row.count) for row in summary.resolved_by_day]
+
+
+def pending_of(status: str, category: str) -> team_summary.PendingCounts:
+    issues = make_issues(tickets_open=section(issue(status=status, category=category)))
+    pending = week_summary(issues).pending
+    assert pending is not None
+    return pending
+
+
+def test_resolved_tickets_count_and_days_of_the_week():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved=MONDAY_RESOLVED),
+            issue("OPS-2", resolved=TUESDAY_RESOLVED),
+            issue("OPS-3", resolved=FRIDAY_RESOLVED),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.resolved_count == 3
+    assert day_counts(summary) == [
+        (dt.date(2026, 11, 9), 1),
+        (dt.date(2026, 11, 10), 1),
+        (dt.date(2026, 11, 11), 0),
+        (dt.date(2026, 11, 12), 0),
+        (dt.date(2026, 11, 13), 1),
+    ]
+
+
+def test_resolution_is_read_in_santiago_time():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved="2026-11-14T01:30:00.000+0000"),
+            issue("OPS-2", resolved="2026-11-09T02:00:00.000+0000"),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.resolved_count == 1
+    assert (dt.date(2026, 11, 13), 1) in day_counts(summary)
+    assert dt.date(2026, 11, 8) not in [day for day, _ in day_counts(summary)]
+
+
+def test_last_minute_of_the_period_counts_and_the_next_one_does_not():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved="2026-11-16T02:59:59.999+0000"),
+            issue("OPS-2", resolved="2026-11-16T03:00:00.000+0000"),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.resolved_count == 1
+    assert (dt.date(2026, 11, 15), 1) in day_counts(summary)
+
+
+def test_first_minute_of_the_period_counts_and_the_previous_one_does_not():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved="2026-11-09T03:00:00.000+0000"),
+            issue("OPS-2", resolved="2026-11-09T02:59:59.999+0000"),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.resolved_count == 1
+    assert (dt.date(2026, 11, 9), 1) in day_counts(summary)
+
+
+@pytest.mark.parametrize("resolved", [None, "", "not a date", "2026-11-10T15:00:00"])
+def test_issue_without_a_usable_resolution_date_is_ignored(resolved):
+    issues = make_issues(
+        tickets_resolved=section(issue(resolved=resolved)),
+        stories_resolved=section(issue(resolved=resolved)),
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.resolved_count == 0
+    assert summary.finished_stories == []
+    assert summary.finished_count == 0
+
+
+@pytest.mark.parametrize("status", [" Desestimado ", "RECHAZADO", "desestimado", "Rechazado"])
+def test_dismissed_ticket_is_listed_and_not_counted(status):
+    dismissed = issue("OPS-9", status=status, resolved=TUESDAY_RESOLVED, account=ANA_ACCOUNT)
+    done = issue("OPS-1", resolved=TUESDAY_RESOLVED, account=ANA_ACCOUNT)
+    issues = make_issues(tickets_resolved=section(dismissed, done))
+
+    summary = week_summary(issues)
+
+    assert [item.issue_key for item in summary.dismissed] == ["OPS-9"]
+    assert summary.resolved_count == 1
+    assert (dt.date(2026, 11, 10), 1) in day_counts(summary)
+    assert [(row.name, row.count) for row in summary.resolved_by_person] == [("Ana Gómez", 1)]
+
+
+def test_dismissed_ticket_outside_the_period_is_not_listed():
+    outside = issue("OPS-9", status="Desestimado", resolved="2026-11-02T15:00:00.000+0000")
+    issues = make_issues(tickets_resolved=section(outside))
+
+    summary = week_summary(issues)
+
+    assert summary.dismissed == []
+    assert summary.resolved_count == 0
+
+
+def test_dismissed_story_is_not_a_finished_story():
+    issues = make_issues(
+        stories_resolved=section(
+            issue("ST-1", status="Desestimado", resolved=TUESDAY_RESOLVED),
+            issue("ST-2", status=" rechazado ", resolved=TUESDAY_RESOLVED),
+            issue("ST-3", resolved=TUESDAY_RESOLVED),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    assert [row.issue_key for row in summary.finished_stories] == ["ST-3"]
+    assert summary.finished_count == 1
+    assert summary.dismissed == []
+
+
+def test_finished_story_carries_key_summary_epic_assignee_and_date():
+    story = issue(
+        "ST-1",
+        resolved=FRIDAY_RESOLVED,
+        account=ANA_ACCOUNT,
+        epic="Epic title",
+        summary="Story title",
+    )
+    issues = make_issues(stories_resolved=section(story))
+
+    summary = week_summary(issues)
+
+    assert summary.finished_stories == [
+        team_summary.StoryRow(
+            issue_key="ST-1",
+            summary="Story title",
+            epic="Epic title",
+            assignee="Ana Gómez",
+            finished=dt.date(2026, 11, 13),
+        )
+    ]
+
+
+def test_finished_story_outside_the_period_is_left_out():
+    issues = make_issues(
+        stories_resolved=section(
+            issue("ST-1", resolved="2026-11-08T15:00:00.000+0000"),
+            issue("ST-2", resolved="2026-11-16T15:00:00.000+0000"),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.finished_stories == []
+    assert summary.finished_count == 0
+
+
+@pytest.mark.parametrize("epic", [None, ""])
+def test_story_without_an_epic_summary_has_no_epic(epic):
+    issues = make_issues(stories_resolved=section(issue(resolved=FRIDAY_RESOLVED, epic=epic)))
+
+    summary = week_summary(issues)
+
+    assert summary.finished_stories[0].epic is None
+
+
+def test_finished_stories_keep_the_order_of_jira():
+    issues = make_issues(
+        stories_resolved=section(
+            issue("ST-2", resolved=FRIDAY_RESOLVED),
+            issue("ST-1", resolved=MONDAY_RESOLVED),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    assert [row.issue_key for row in summary.finished_stories] == ["ST-2", "ST-1"]
+
+
+def test_the_origin_section_decides_between_ticket_and_story():
+    issues = make_issues(
+        tickets_resolved=section(issue("OPS-1", resolved=MONDAY_RESOLVED)),
+        stories_resolved=section(issue("ST-1", resolved=MONDAY_RESOLVED)),
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.resolved_count == 1
+    assert [row.issue_key for row in summary.finished_stories] == ["ST-1"]
+    assert summary.finished_count == 1
+
+
+def test_a_deploy_status_is_deploy():
+    assert pending_of(" En Deploy ", "indeterminate") == team_summary.PendingCounts(deploy=1)
+    assert pending_of("DEPLOY", "new") == team_summary.PendingCounts(deploy=1)
+
+
+def test_a_blocked_status_is_blocked_even_with_an_active_category():
+    assert pending_of("Bloqueado", "indeterminate") == team_summary.PendingCounts(blocked=1)
+    assert pending_of(" BLOQUEADO ", "") == team_summary.PendingCounts(blocked=1)
+
+
+def test_other_statuses_are_split_by_category():
+    assert pending_of("Working", "indeterminate") == team_summary.PendingCounts(in_progress=1)
+    assert pending_of("Backlog", "new") == team_summary.PendingCounts(todo=1)
+
+
+@pytest.mark.parametrize("category", ["", "done", "unknown"])
+def test_an_unrecognized_category_is_other(category):
+    assert pending_of("Whatever", category) == team_summary.PendingCounts(other=1)
+
+
+def test_pending_total_is_the_sum_of_every_group():
+    open_tickets = [
+        issue("OPS-1", "En Deploy", category="new"),
+        issue("OPS-2", "Bloqueado", category="new"),
+        issue("OPS-3", "Working", category="indeterminate"),
+        issue("OPS-4", "Backlog", category="new"),
+        issue("OPS-5", "Backlog", category="new"),
+        issue("OPS-6", "Odd"),
+    ]
+
+    summary = week_summary(make_issues(tickets_open=section(*open_tickets)))
+
+    assert summary.pending == team_summary.PendingCounts(
+        deploy=1, blocked=1, in_progress=1, todo=2, other=1
+    )
+    assert summary.pending is not None
+    assert summary.pending.total == 6
+
+
+def test_pending_ignores_the_resolution_date():
+    open_ticket = issue("OPS-1", "Backlog", category="new", resolved=MONDAY_RESOLVED)
+
+    summary = week_summary(make_issues(tickets_open=section(open_ticket)))
+
+    assert summary.resolved_count == 0
+    assert summary.pending == team_summary.PendingCounts(todo=1)
+
+
+def in_progress_issues() -> SummaryIssues:
+    ana = {"account": ANA_ACCOUNT}
+    bruno = {"account": BRUNO_ACCOUNT}
+    return make_issues(
+        stories_open=section(
+            issue("ST-1", "En Desarrollo", category="indeterminate", **ana),
+            issue("ST-2", " en desarrollo ", category="indeterminate", **bruno),
+            issue("ST-3", "En QA", category="indeterminate", **ana),
+            issue("ST-4", "QA", category="indeterminate", **ana),
+            issue("ST-5", "EN QA", category="indeterminate", **bruno),
+            issue("ST-6", "Revisión", category="indeterminate", **bruno),
+            issue("ST-7", "Backlog", category="new", **ana),
+            issue("ST-8", "En QA", category="new", **ana),
+            issue("ST-9", "En desarrollo", category="done", **ana),
+        ),
+        stories_resolved=section(
+            issue("ST-10", resolved=MONDAY_RESOLVED, **ana),
+            issue("ST-11", resolved=TUESDAY_RESOLVED, **ana),
+            issue("ST-12", resolved=TUESDAY_RESOLVED, **bruno),
+        ),
+    )
+
+
+def test_stories_in_progress_are_split_by_status_name():
+    summary = week_summary(in_progress_issues())
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.development == 2
+    assert summary.in_progress.qa == 3
+    assert summary.in_progress.other == 1
+    assert summary.in_progress.total == 6
+
+
+def test_in_progress_rows_by_assignee_have_a_total_row():
+    summary = week_summary(in_progress_issues())
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.rows == [
+        team_summary.StoryProgressRow(
+            name="Ana Gómez", development=1, qa=2, other=0, total=3, finished=2
+        ),
+        team_summary.StoryProgressRow(
+            name="Bruno Díaz", development=1, qa=1, other=1, total=3, finished=1
+        ),
+    ]
+    assert summary.in_progress.total_row == team_summary.StoryProgressRow(
+        name="Total", development=2, qa=2 + 1, other=1, total=6, finished=3
+    )
+
+
+def test_in_progress_rows_are_ordered_by_total_then_name_and_include_finishers():
+    issues = make_issues(
+        stories_open=section(
+            issue("ST-1", "En QA", category="indeterminate", account=BRUNO_ACCOUNT),
+            issue("ST-2", "En QA", category="indeterminate", account=BRUNO_ACCOUNT),
+            issue("ST-3", "En QA", category="indeterminate", account=ANA_ACCOUNT),
+            issue("ST-4", "En QA", category="indeterminate", name="Zoe", account="acc-zoe"),
+        ),
+        stories_resolved=section(
+            issue("ST-5", resolved=MONDAY_RESOLVED, name="Aaron", account="acc-aaron")
+        ),
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.in_progress is not None
+    assert [(row.name, row.total, row.finished) for row in summary.in_progress.rows] == [
+        ("Bruno Díaz", 2, 0),
+        ("Ana Gómez", 1, 0),
+        ("Zoe", 1, 0),
+        ("Aaron", 0, 1),
+    ]
+
+
+def test_in_progress_total_row_is_zero_without_stories():
+    summary = week_summary(make_issues())
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.rows == []
+    assert summary.in_progress.total_row == team_summary.StoryProgressRow(
+        name="Total", development=0, qa=0, other=0, total=0, finished=0
+    )
+
+
+def test_people_come_from_the_catalog_then_jira_then_unassigned():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT, name="Ana (Jira)"),
+            issue("OPS-2", resolved=MONDAY_RESOLVED, account="acc-x", name="Xavier"),
+            issue("OPS-3", resolved=MONDAY_RESOLVED, account="acc-y", name=None),
+            issue("OPS-4", resolved=MONDAY_RESOLVED),
+            issue("OPS-5", resolved=MONDAY_RESOLVED, name="Loose name"),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    names = {row.name for row in summary.resolved_by_person}
+    assert names == {"Ana Gómez", "Xavier", UNASSIGNED_NAME, "Loose name"}
+
+
+def test_resolved_by_person_is_ordered_by_count_then_name():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved=MONDAY_RESOLVED, name="Zoe", account="acc-z"),
+            issue("OPS-2", resolved=MONDAY_RESOLVED, name="beto", account="acc-b"),
+            issue("OPS-3", resolved=MONDAY_RESOLVED, name="Carla", account="acc-c"),
+            issue("OPS-4", resolved=MONDAY_RESOLVED, name="Carla", account="acc-c"),
+            issue("OPS-5", resolved=MONDAY_RESOLVED, name="Aaron", account="acc-a"),
+            issue("OPS-6", resolved=MONDAY_RESOLVED, name="Aaron", account="acc-a"),
+        )
+    )
+
+    summary = week_summary(issues)
+
+    assert [(row.name, row.count) for row in summary.resolved_by_person] == [
+        ("Aaron", 2),
+        ("Carla", 2),
+        ("beto", 1),
+        ("Zoe", 1),
+    ]
+
+
+def test_week_shows_saturday_with_resolved_but_not_sunday():
+    issues = make_issues(tickets_resolved=section(issue(resolved=SATURDAY_RESOLVED)))
+
+    summary = week_summary(issues)
+
+    assert day_counts(summary) == [
+        (dt.date(2026, 11, 9), 0),
+        (dt.date(2026, 11, 10), 0),
+        (dt.date(2026, 11, 11), 0),
+        (dt.date(2026, 11, 12), 0),
+        (dt.date(2026, 11, 13), 0),
+        (dt.date(2026, 11, 14), 1),
+    ]
+
+
+def test_week_shows_the_whole_working_week_even_before_friday():
+    summary = week_summary(make_issues(), today=dt.date(2026, 11, 10))
+
+    assert [row.day for row in summary.resolved_by_day] == [
+        dt.date(2026, 11, day) for day in (9, 10, 11, 12, 13)
+    ]
+
+
+def test_month_shows_working_days_up_to_today_plus_weekends_with_resolved():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved="2026-11-07T15:00:00.000+0000"),
+            issue("OPS-2", resolved="2026-11-07T16:00:00.000+0000"),
+            issue("OPS-3", resolved="2026-11-20T15:00:00.000+0000"),
+        )
+    )
+
+    summary = team_summary.build_team_summary(
+        issues, MONTH_FROM, MONTH_TO, dt.date(2026, 11, 20), PEOPLE
+    )
+
+    expected_days = [
+        dt.date(2026, 11, day) for day in (2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20)
+    ]
+    assert [row.day for row in summary.resolved_by_day] == expected_days
+    assert dict(day_counts(summary))[dt.date(2026, 11, 7)] == 2
+    assert dict(day_counts(summary))[dt.date(2026, 11, 20)] == 1
+    assert summary.resolved_count == 3
+    assert sum(row.count for row in summary.resolved_by_day) == summary.resolved_count
+
+
+def test_month_keeps_a_working_day_after_today_when_it_has_resolved():
+    issues = make_issues(tickets_resolved=section(issue(resolved="2026-11-24T15:00:00.000+0000")))
+
+    summary = team_summary.build_team_summary(
+        issues, MONTH_FROM, MONTH_TO, dt.date(2026, 11, 20), PEOPLE
+    )
+
+    assert summary.resolved_by_day[-1] == team_summary.DayCount(day=dt.date(2026, 11, 24), count=1)
+    assert dt.date(2026, 11, 23) not in [row.day for row in summary.resolved_by_day]
+
+
+def test_a_period_of_thirty_one_days_is_a_month():
+    summary = team_summary.build_team_summary(
+        make_issues(), dt.date(2026, 1, 1), dt.date(2026, 1, 31), dt.date(2026, 1, 8), PEOPLE
+    )
+
+    assert [row.day for row in summary.resolved_by_day] == [
+        dt.date(2026, 1, 1),
+        dt.date(2026, 1, 2),
+        dt.date(2026, 1, 5),
+        dt.date(2026, 1, 6),
+        dt.date(2026, 1, 7),
+        dt.date(2026, 1, 8),
+    ]
+
+
+def test_a_period_of_twenty_eight_days_is_a_month():
+    summary = team_summary.build_team_summary(
+        make_issues(), dt.date(2026, 2, 1), dt.date(2026, 2, 28), dt.date(2026, 2, 3), PEOPLE
+    )
+
+    assert [row.day for row in summary.resolved_by_day] == [
+        dt.date(2026, 2, 2),
+        dt.date(2026, 2, 3),
+    ]
+
+
+def test_month_today_after_the_period_shows_the_whole_period():
+    summary = team_summary.build_team_summary(
+        make_issues(), dt.date(2026, 2, 1), dt.date(2026, 2, 28), dt.date(2026, 6, 1), PEOPLE
+    )
+
+    assert summary.resolved_by_day[-1].day == dt.date(2026, 2, 27)
+    assert len(summary.resolved_by_day) == 20
+
+
+def test_year_has_one_row_per_iso_week_up_to_the_current_one():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved="2026-01-05T15:00:00.000+0000"),
+            issue("OPS-2", resolved="2026-01-11T15:00:00.000+0000"),
+            issue("OPS-3", resolved="2026-11-20T15:00:00.000+0000"),
+        )
+    )
+
+    summary = team_summary.build_team_summary(
+        issues, YEAR_FROM, YEAR_TO, dt.date(2026, 11, 20), PEOPLE
+    )
+
+    rows = summary.resolved_by_day
+    assert len(rows) == 47
+    assert rows[0] == team_summary.DayCount(day=dt.date(2025, 12, 29), count=0)
+    assert rows[1] == team_summary.DayCount(day=dt.date(2026, 1, 5), count=2)
+    assert rows[-1] == team_summary.DayCount(day=dt.date(2026, 11, 16), count=1)
+    assert all(row.day.weekday() == 0 for row in rows)
+    assert sum(row.count for row in rows) == summary.resolved_count == 3
+
+
+def test_year_keeps_a_later_week_that_has_resolved():
+    issues = make_issues(tickets_resolved=section(issue(resolved="2026-12-02T15:00:00.000+0000")))
+
+    summary = team_summary.build_team_summary(
+        issues, YEAR_FROM, YEAR_TO, dt.date(2026, 11, 20), PEOPLE
+    )
+
+    assert summary.resolved_by_day[-1] == team_summary.DayCount(day=dt.date(2026, 11, 30), count=1)
+    assert summary.resolved_by_day[-2].day == dt.date(2026, 11, 16)
+
+
+def test_without_issues_every_figure_is_zero_and_lists_are_empty():
+    summary = week_summary(make_issues())
+
+    assert summary.resolved_count == 0
+    assert summary.resolved_by_person == []
+    assert summary.dismissed == []
+    assert summary.finished_stories == []
+    assert summary.finished_count == 0
+    assert summary.pending == team_summary.PendingCounts()
+    assert [row.count for row in summary.resolved_by_day] == [0, 0, 0, 0, 0]
+    assert len(summary.resolved_by_day) == 5
+    for state in (
+        summary.tickets_resolved_state,
+        summary.tickets_open_state,
+        summary.stories_resolved_state,
+        summary.stories_open_state,
+    ):
+        assert state == team_summary.SectionState(available=True)
+
+
+def test_failed_resolved_tickets_leave_their_figures_empty_and_keep_the_rest():
+    issues = make_issues(
+        tickets_resolved=error_section("Jira down"),
+        tickets_open=section(issue("OPS-1", "Backlog", category="new")),
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.resolved_count is None
+    assert summary.resolved_by_day == []
+    assert summary.resolved_by_person == []
+    assert summary.dismissed == []
+    assert summary.tickets_resolved_state == team_summary.SectionState(
+        available=False, error_message="Jira down"
+    )
+    assert summary.pending == team_summary.PendingCounts(todo=1)
+    assert summary.tickets_open_state.available is True
+
+
+def test_failed_open_tickets_have_no_pending_counts():
+    summary = week_summary(make_issues(tickets_open=error_section("boom")))
+
+    assert summary.pending is None
+    assert summary.tickets_open_state == team_summary.SectionState(
+        available=False, error_message="boom"
+    )
+    assert summary.resolved_count == 0
+
+
+def test_stories_without_history_jql_have_no_story_figures():
+    reason = SummaryReason.NO_HISTORY_JQL
+    issues = make_issues(
+        stories_resolved=skipped_section(reason), stories_open=skipped_section(reason)
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.finished_count is None
+    assert summary.finished_stories == []
+    assert summary.in_progress is None
+    assert summary.stories_resolved_state == team_summary.SectionState(
+        available=False, reason=reason
+    )
+    assert summary.stories_open_state == team_summary.SectionState(available=False, reason=reason)
+    assert summary.resolved_count == 0
+
+
+def test_without_jira_nothing_is_available():
+    reason = SummaryReason.NO_JIRA
+    no_jira = skipped_section(reason)
+    issues = SummaryIssues(
+        tickets_resolved=no_jira,
+        tickets_open=no_jira,
+        stories_resolved=no_jira,
+        stories_open=no_jira,
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.resolved_count is None
+    assert summary.pending is None
+    assert summary.finished_count is None
+    assert summary.in_progress is None
+    assert summary.tickets_open_state.reason is SummaryReason.NO_JIRA
+
+
+def test_open_stories_without_finished_stories_have_unknown_finished_counts():
+    issues = make_issues(
+        stories_open=section(issue("ST-1", "En QA", category="indeterminate", account=ANA_ACCOUNT)),
+        stories_resolved=error_section(),
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.in_progress is not None
+    assert summary.in_progress.rows == [
+        team_summary.StoryProgressRow(
+            name="Ana Gómez", development=0, qa=1, other=0, total=1, finished=None
+        )
+    ]
+    assert summary.in_progress.total_row.finished is None
+    assert summary.finished_count is None
+
+
+def test_finished_stories_without_open_stories_have_no_progress():
+    issues = make_issues(
+        stories_open=error_section(),
+        stories_resolved=section(issue("ST-1", resolved=MONDAY_RESOLVED)),
+    )
+
+    summary = week_summary(issues)
+
+    assert summary.in_progress is None
+    assert summary.finished_count == 1
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["tickets_resolved", "tickets_open", "stories_resolved", "stories_open"],
+)
+def test_a_truncated_section_marks_only_its_part_as_incomplete(field):
+    sections = {field: section(truncated=True)}
+    states = {
+        "tickets_resolved": "tickets_resolved_state",
+        "tickets_open": "tickets_open_state",
+        "stories_resolved": "stories_resolved_state",
+        "stories_open": "stories_open_state",
+    }
+
+    summary = week_summary(make_issues(**sections))
+
+    flags = {name: getattr(summary, attribute).incomplete for name, attribute in states.items()}
+    assert flags == {name: name == field for name in states}
+    assert getattr(summary, states[field]).available is True
