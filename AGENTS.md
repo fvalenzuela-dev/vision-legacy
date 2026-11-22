@@ -22,7 +22,7 @@ src/radar_equipo/
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira)
   web/     routes_*.py · csv_export.py · static/htmx.min.js · pico.min.css · components.css
-           templates/ (incl. `layout.html`, el layout de Tailwind sobre `base.html`;
+           templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
            `components/tables.html`, macro de tabla)
@@ -62,14 +62,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   ese bloque no hay colores fijos. `tests/web/test_tokens_css.py` vigila que cada token exista en los
   cuatro contextos, los valores aprobados de todos los tokens, el contraste AA (4.5:1) de texto sobre fondo,
   sobre la franja y el hover de la tabla y de cada `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
-- Convivencia Pico/Tailwind: una página no puede cargar los dos (el preflight de Tailwind borra los
-  estilos de Pico y Pico, sin capa, les gana a las utilidades). `base.html` pone sus enlaces en
-  `{% block styles %}` (por defecto `pico.min.css` y `components.css`) y `layout.html` extiende
-  `base.html` y solo cambia ese bloque por `app.css`. Migrar una página es cambiar su
-  `{% extends "base.html" %}` por `{% extends "layout.html" %}`; hasta entonces ninguna lo hace. Lo
-  común (menú, `main`, botón de tema) usa solo clases `c-*` y `container c-container`
-  (`c-container` solo lo define `app.css`; con Pico basta `container`); al final
-  `layout.html` pasa a ser el esqueleto completo y `base.html` se borra.
+- `layout.html` es el único esqueleto de las páginas (menú, `main`, botón de tema) y enlaza solo
+  `app.css`: Pico y Tailwind no pueden convivir en una página (el preflight de Tailwind borra los
+  estilos de Pico y Pico, sin capa, les gana a las utilidades). Usa clases `c-*` y
+  `container c-container`.
 - Densidad en Tailwind: la capa `base` de `styles/app.css` fija `html { font-size: 93.75% }`
   (porcentaje, nunca px, para respetar la letra del usuario) y todo el espaciado en `rem` queda
   compacto; los títulos cumplen `h1 > h2 > h3`, los enlaces usan `primary` y el foco visible usa
@@ -81,7 +77,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   un CDN.
 - Para actualizarlo: cambiar el archivo, la versión en `README.md` y la prueba de versión en
   `tests/web/test_layout_web.py`.
-- Los estilos propios viven en `web/static/components.css` (sin `<style>` en `base.html`), se enlazan
+- Los estilos propios viven en `web/static/components.css` (sin `<style>` en `layout.html`), se enlazan
   después de Pico, sus clases nuevas llevan el prefijo `c-` y solo usan variables (el tema
   claro/oscuro sigue al sistema).
 - La paleta "Grafito y ámbar" vive en el bloque "Palette" al final de `components.css`, con los
@@ -200,7 +196,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`--c-border`) que un `::after` del `fieldset` completa a todo el ancho, y el panel deja espacio
   arriba para que la tabla no quede pegada. Sus reglas `c-tabs*` viven solo en `styles/app.css`
   (`components.css` ya no las define: ninguna página de Pico dibuja pestañas).
-- `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
+- `layout.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
   ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border`
@@ -235,12 +231,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
   ningún `routes_*` importa `navigation`. Cada `NavItem` lleva `icon` (obligatorio: un nombre del
   conjunto de `icons.html`, como constante de módulo) y el logo sale de `APP_ICON`, que `install`
-  publica como global `app_icon`. `base.html` importa `icons`: cada enlace dibuja su ícono antes del
-  texto y el título lleva el logo (`app_icon`); `base.html` está en `COLOR_CHECKED_TEMPLATES`. El
+  publica como global `app_icon`. `layout.html` importa `icons`: cada enlace dibuja su ícono antes del
+  texto y el título lleva el logo (`app_icon`); `layout.html` está en `COLOR_CHECKED_TEMPLATES`. El
   enlace activo (`aria-current="page"`) es el de mayor prefijo de ruta por segmento completo.
 - El tema claro/oscuro sale de `theme_toggle(request)` (`web/routes_theme.py`), que `create_app`
-  registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `base.html`
-  elige el ícono) en los dos entornos Jinja; `base.html` lo llama y ningún
+  registra con `routes_theme.install` (junto con el global `ThemeChoice`, con el que `layout.html`
+  elige el ícono) en los dos entornos Jinja; `layout.html` lo llama y ningún
   `routes_*` pasa el tema a mano. `data-theme` de `<html>` solo toma valores de `ThemeChoice` y se
   omite en `system` (el sistema decide). El botón del menú es un `<form method="post"
   action="/theme">` sin `hx-*` ni JavaScript; el ícono (SVG inline sin colores fijos) y su
