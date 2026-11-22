@@ -14,17 +14,16 @@
 <div class="c-card-stack">
   <section class="c-card" aria-labelledby="stats-filters-heading">
     <h2 id="stats-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
-    <form method="get" action="{{ stats_path }}" class="c-form c-form--toolbar">
+    <form method="get" action="{{ stats_path }}" class="c-form c-form--toolbar" hx-get="{{ stats_path }}"
+          hx-trigger="change" hx-target="#stats-results" hx-select="#stats-results" hx-swap="outerHTML"
+          hx-push-url="true" hx-select-oob="#stats-person-filter">
       {% call forms.field_row("toolbar") %}
       {{ forms.field(ui.PERIOD_FILTER_LABEL, "period", value=period, control="select", options=period_options) }}
-      {% if report %}
       {% set person_options = [("", ui.ALL_OPTION)] %}
-      {% for member in report.members %}{% set _ = person_options.append((member.person_id, member.name)) %}{% endfor %}
-      {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=selected_person_id, control="select", options=person_options,
-                     attrs={"hx-get": stats_path, "hx-trigger": "change", "hx-target": "#member-detail", "hx-include": "closest form"}) }}
-      {% endif %}
+      {% if report %}{% for member in report.members %}{% set _ = person_options.append((member.person_id, member.name)) %}{% endfor %}{% endif %}
+      {{ forms.field(ui.PERSON_FILTER_LABEL, "person_id", value=selected_person_id, control="select", options=person_options, id="stats-person-filter") }}
       {{ forms.field(ui.JIRA_FILTER_LABEL, "jira_filter", value=jira_filter, control="select", options=jira_filter_options) }}
-      {% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}
+      <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
       {% endcall %}
     </form>
   </section>
@@ -85,9 +84,7 @@
         <h2 id="stats-members-heading">{{ ui.MEMBERS_HEADING }}</h2>
         {{ export_button(export_urls.by_member) }}
       </div>
-      <div id="member-detail">
-        {% include "stats_member.html" %}
-      </div>
+      {% include "stats_member.html" %}
     </section>
 
     <section class="c-card" aria-labelledby="stats-requesters-heading">

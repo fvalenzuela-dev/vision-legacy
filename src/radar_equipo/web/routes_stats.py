@@ -21,12 +21,7 @@ from radar_equipo.jira.incidents import (
 )
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import csv_export, ui_messages
-from radar_equipo.web.deps import (
-    HTMX_REQUEST_HEADER,
-    get_clock,
-    get_incident_service,
-    get_session,
-)
+from radar_equipo.web.deps import get_clock, get_incident_service, get_session
 from radar_equipo.web.routes_incidents import (
     DEFAULT_FILTER,
     JiraRequestError,
@@ -41,7 +36,6 @@ SUMMARY_PATH = f"{STATS_PATH}/summary.json"
 JSON_MEDIA_TYPE = "application/json"
 JSON_INDENT = 2
 STATS_TEMPLATE = "stats.html"
-MEMBER_TEMPLATE = "stats_member.html"
 MINUTES_PER_HOUR = 60
 DECIMALS = 1
 
@@ -202,12 +196,15 @@ def _pick_members(
 ) -> tuple[list[stats.MemberStats], int | None]:
     """Return the members to show and the chosen person id (``None`` means everyone).
 
+    A person who is not in the report (for example an inactive one with no records in the period)
+    gives everyone, so changing the period never leaves the screen with an invalid person.
+
     Args:
         report: Statistics of the period.
         raw_person_id: Value of the ``person_id`` parameter; blank or missing means everyone.
 
     Raises:
-        StatsRequestError: If the id is not a number or the person is not in the report.
+        StatsRequestError: If the id is not a whole number.
     """
     try:
         person_id = optional_int(raw_person_id or "")
@@ -217,7 +214,7 @@ def _pick_members(
         return report.members, None
     chosen = [member for member in report.members if member.person_id == person_id]
     if not chosen:
-        raise StatsRequestError(ui_messages.INVALID_STATS_PERSON_ERROR)
+        return report.members, None
     return chosen, person_id
 
 
@@ -324,7 +321,7 @@ def _context(
     jira_counts: JiraCounts | None = None,
     jira_view: IncidentsView | None = None,
 ) -> dict[str, object]:
-    """Build the template context shared by the full page and the member partial."""
+    """Build the template context of the stats page."""
     return {
         "jira_filter": jira_filter,
         "jira_filters": STATS_FILTERS,
@@ -363,12 +360,13 @@ def show_stats(
     person_id: str | None = None,
     jira_filter: JiraFilterQuery = "",
 ) -> HTMLResponse:
-    """Show the statistics of a period; HTMX requests that pick a person get only that partial.
+    """Show the statistics of a period; HTMX requests get the full page too.
 
     The page also counts the tickets of the Jira snapshot per person for ``jira_filter`` (default
     ``open``, with the period dates for ``range``). The period is one of ``STATS_PERIODS`` (blank
-    means the current month); ``from`` and ``to`` are ignored. Invalid periods, people or filters
-    give status 400 with a Spanish message in the page.
+    means the current month); ``from`` and ``to`` are ignored. A person who is not in the period
+    shows everyone. Invalid periods, filters or person ids that are not whole numbers give status
+    400 with a Spanish message in the page.
     """
     try:
         report = _load_report(session, clock, period)
@@ -379,24 +377,17 @@ def show_stats(
         return templates.TemplateResponse(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
-    is_partial = HTMX_REQUEST_HEADER in request.headers and person_id is not None
-    view = None
-    counts = None
-    if not is_partial:
-        view = service.get_incidents(chosen_filter, report.date_from, report.date_to)
-        counts = _jira_counts(view)
+    view = service.get_incidents(chosen_filter, report.date_from, report.date_to)
     context = _context(
         report,
         members,
         period=period.strip() or DEFAULT_PERIOD.value,
         selected_person_id=selected,
         jira_filter=chosen_filter.value,
-        jira_counts=counts,
+        jira_counts=_jira_counts(view),
         jira_view=view,
     )
-    return templates.TemplateResponse(
-        request, MEMBER_TEMPLATE if is_partial else STATS_TEMPLATE, context
-    )
+    return templates.TemplateResponse(request, STATS_TEMPLATE, context)
 
 
 @router.get(EXPORT_PATH)

@@ -269,14 +269,20 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
 - `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
   (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período, Persona y Filtro de Jira y Filtrar como
-  `forms.button`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
+  `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
   `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), un
   `c-card-grid` de cuatro `article.c-card.c-stat` (`c-stat__label`, `c-stat__value`, `c-stat__note`; sin cifra de Jira
   la nota trae el motivo) y una `section.c-card` por tabla (`stats-<sección>-heading`), con `c-card-header` (`h2` y
   Exportar CSV `c-btn--success-soft`) salvo Tickets de Jira, que no tiene CSV. Las cinco tablas usan `tables.table`;
-  `stats_member.html` (la tabla de miembros, dentro de `#member-detail`) pone `text-muted` en la fila de un inactivo y
-  las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`; el selector de persona conserva sus
-  `hx-*` hasta la etapa 5.
+  `stats_member.html` (la tabla de miembros, un `include` dentro de la tarjeta de miembros) pone `text-muted` en la fila de un inactivo y
+  las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`.
+  El filtro usa HTMX como Incidencias: el formulario lleva `hx-get`, `hx-trigger="change"`,
+  `hx-select="#stats-results"`, `hx-target="#stats-results"`, `hx-swap="outerHTML"` y `hx-push-url="true"`, y queda fuera
+  de `#stats-results`; el `select` de persona (`id="stats-person-filter"`, siempre presente, sin `hx-*`) se actualiza
+  con `hx-select-oob="#stats-person-filter"` y lista las personas del período elegido. `/stats` no tiene parcial
+  (ni `#member-detail`): responde siempre la página completa, y cambiar de persona sale de la caché de Jira dentro del TTL.
+  Un `person_id` entero que no está en el período deja la pantalla en "Todos" (`200`); uno que no es entero, un período
+  no ofrecido o un filtro de Jira desconocido responden `400`, también con HTMX (htmx no intercambia ese `400`).
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
   título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`

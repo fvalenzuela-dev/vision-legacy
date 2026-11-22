@@ -92,13 +92,15 @@ de `src/radar_equipo/web/csv_export.py`.
 Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
 **Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
 defecto, Mes actual): llega hasta el último día del mes o del año, así que la serie semanal muestra
-en 0 las semanas que faltan. `from` y `to` en la URL se ignoran.
+en 0 las semanas que faltan. `from` y `to` en la URL se ignoran. **Período**, **Persona** y
+**Filtro de Jira** se aplican al cambiarlos, sin recargar la página (sin JavaScript aparece el botón
+Filtrar). El selector de persona muestra las personas del período elegido; si la persona elegida no
+está en él, la pantalla vuelve a "Todos".
 Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
 participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
 pantalla abre con cuatro tarjetas (las horas-persona, los registros con sus minutos de reloj, las
 personas con registros y los tickets de Jira del filtro elegido; sin Jira, la tarjeta dice el
-motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona (el
-selector filtra sin recargar la página), los 5 solicitantes principales (sin distinguir mayúsculas)
+motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona, los 5 solicitantes principales (sin distinguir mayúsculas)
 y la serie semanal por semana ISO (de lunes a domingo,
 con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
 **Exportar CSV** (`/stats/export.csv?section=<sección>&period=<período>`, con `section` igual a `by_kind`,
