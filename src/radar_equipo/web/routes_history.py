@@ -42,6 +42,9 @@ def epic_cell(ticket: IncidentTicket, base_url: str) -> tuple[str, str] | None:
     Args:
         ticket: The story to draw.
         base_url: Base URL of the Jira site.
+
+    Returns:
+        A ``(url, text)`` pair, or ``None`` when the story has no epic.
     """
     if not ticket.epic_key:
         return None
