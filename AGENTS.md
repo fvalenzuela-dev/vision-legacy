@@ -90,7 +90,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   lugar con colores fijos: hex de 6 u 8 dígitos y solo en variables `--pico-*` o `--c-*`. La sombra
   de las tarjetas (`--pico-card-box-shadow`) es corta y graduada, con capas de hex de 8 dígitos. Ninguna
   regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
-  cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`.
+  cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`. La Palette incluye
+  `--c-primary-soft` y `--c-primary-soft-foreground` (los valores de Tailwind) para la píldora activa del menú.
 - `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
   la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
   escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
@@ -197,11 +198,17 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `margin: 0` y los `li` `padding: 0`, y el enlace `margin: 0`, para anular lo que Pico les pone;
   la regla de la fila es `.c-app-header .c-app-menu` (mayor especificidad que el reinicio de los
   `ul`) para que su `margin-top` y su `gap` (`.5rem`, igual en `app.css`) se apliquen. Los
-  enlaces usan `--c-selected-background` en `:hover` y, en `aria-current="page"`, además
-  `--c-selected-color`, `font-weight: 600` y una barra inferior de 2 px en `--pico-primary`. En
-  `app.css` (layout de Tailwind) usa `--c-surface-alt` y `--c-border` en la franja, `--c-selected`
-  en `:hover` y, en el enlace activo, `--c-selected-foreground`, `font-weight: 600` y la barra de
-  2 px en `--c-primary` (con `:focus-visible` suma el anillo `--c-focus`). `nav` y `main` llevan
+  enlaces son píldoras (`border-radius: 9999px`) con texto neutro y sin subrayado; en `:hover`
+  muestran un fondo `--c-surface` (`app.css`) o `--c-menu-hover-background` (Pico), y el activo
+  (`aria-current="page"`) usa `--c-primary-soft` / `--c-primary-soft-foreground`, `font-weight: 600`
+  y ninguna barra inferior; su regla va después de `:hover` para conservar el fondo. En Pico el
+  enlace redefine `--pico-color` y `--pico-background-color` (primario y transparente), así que el
+  `ul.c-app-menu` declara `--c-menu-color: var(--pico-color)` y
+  `--c-menu-hover-background: var(--pico-background-color)` y los enlaces los leen de ahí. El foco
+  es el global `:focus-visible` (`--c-focus`) en `app.css`, sin regla propia; en Pico, `box-shadow`
+  con `--pico-primary-focus`. El logo del título (`<strong class="c-app-title">`) es `inline-flex`
+  con `gap`, y su SVG mide `1.25em` y usa `--c-primary` (`app.css`) o `--pico-primary` (Pico).
+  `app.css` (layout de Tailwind) usa `--c-surface-alt` y `--c-border` en la franja. `nav` y `main` llevan
   `container c-container`.
 - El menú se define en `MENU_ITEMS` de `web/navigation.py` (rutas de los `routes_*`, textos en
   `ui_messages.py`). `create_app` lo registra en los dos entornos Jinja con `navigation.install`;
