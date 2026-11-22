@@ -92,6 +92,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   regla usa `rgb(` ni `hsl(`, el resto de las reglas solo usan variables y los pares de texto/fondo
   cumplen AA (4.5:1), verificado en `tests/web/test_palette_css.py`. La Palette incluye
   `--c-primary-soft` y `--c-primary-soft-foreground` (los valores de Tailwind) para la píldora activa del menú.
+- `components.css` solo lo carga Estadísticas (la única página en Pico) y ya no define nada de
+  Incidencias: ni `c-ticket-*`, `c-comment-*`, `c-origin-list`, `c-links`, `c-badge` y `c-tabs*`, ni
+  `--c-table-background` en su Palette. Conserva `--c-selected-background` (chips y segmented) y todo lo que
+  dibuja Estadísticas; `tests/web/test_palette_css.py` vigila que cada clase `c-*` de `/stats` (con datos,
+  con Jira caído y el parcial de un miembro) siga definida ahí, salvo `c-container` e `c-icon`, que no
+  tienen reglas en Pico. Lo que quedó sin uso por migraciones anteriores (chips, segmented,
+  `c-row-actions`, `.notice`…) sale al borrar Pico.
 - `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
   la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
   escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
@@ -190,8 +197,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `<name>-<key>`, con claves seguras (constantes o enteros), y la barra de etiquetas se envuelve en
   varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada. Aspecto: el `legend` es
   un rótulo chico, atenuado y en mayúsculas en su propia fila; cada pestaña lleva una línea inferior
-  (`--pico-muted-border-color`) que un `::after` del `fieldset` completa a todo el ancho, y el panel
-  deja espacio arriba para que la tabla no quede pegada.
+  (`--c-border`) que un `::after` del `fieldset` completa a todo el ancho, y el panel deja espacio
+  arriba para que la tabla no quede pegada. Sus reglas `c-tabs*` viven solo en `styles/app.css`
+  (`components.css` ya no las define: ninguna página de Pico dibuja pestañas).
 - `base.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
