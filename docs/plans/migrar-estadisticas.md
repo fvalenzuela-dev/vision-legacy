@@ -188,6 +188,7 @@ Revisadas el 2026-11-22 con las respuestas del usuario: los tickets salen de `JI
       - sin `JIRA_JQL_HISTORY`, 2 o 3;
       - con caché caliente, ninguna.
     - Cambiar de persona o de filtro de Jira no repite las búsquedas del resumen.
+    - Tras la etapa 15 no hay filtro de Jira: la tarjeta de tickets usa `RANGE` con el período. Una carga en frío hace 5 búsquedas (rango, tickets resueltos y abiertos, historias resueltas y abiertas); `tickets_open` puede venir ya en caché desde Incidencias (filtro `open`).
     - Cada sección informa su estado, su aviso de dato viejo o truncado y su error. Si una falla, las demás se muestran igual.
 17. **Clasificación (etapa 12, módulo nuevo `jira/team_summary.py`, funciones puras).** Recibe `SummaryIssues`, el período, el día de Santiago y las personas del catálogo, y devuelve `TeamSummary`. Las listas de nombres son constantes de módulo cerradas, comparadas tras `strip()` y `casefold()`, como `REJECTED_STATUS_NAMES`. **Decisión revisable:** las listas se ajustan cuando el usuario dé los nombres reales.
     - **Desestimado:** ticket resuelto en el período con estado en `DISMISSED_STATUS_NAMES = {"desestimado", "rechazado"}`.
@@ -218,6 +219,15 @@ Revisadas el 2026-11-22 con las respuestas del usuario: los tickets salen de `JI
     - Después, las tablas de registros y "Tickets de Jira por persona".
     - El selector de persona no filtra el resumen de Jira. Los textos van en `ui_messages.py`. La plantilla no cuenta ni suma.
 20. **El contrato no cambia.** `PeriodSummary`, el JSON y los CSV no cambian. Sumarle el resumen es trabajo de la fase 2.
+21. **Un solo filtro de tiempo (etapa 15, pedido del usuario tras aprobar la 13).** Se implementa antes que la 14.
+    - `/stats` pierde el selector `jira_filter`; Período es el único filtro de tiempo.
+    - Lo que dependía de ese selector pasa a `JiraFilter.RANGE` con los extremos de `period_bounds` del período elegido. Es la tarjeta "Tickets de Jira", la tabla "Tickets de Jira por persona" con sus avisos y `/stats/summary.json`. El campo de fecha sigue siendo `JIRA_CAMPO_FECHA`.
+    - Los abiertos ya los muestra el resumen como pendientes (foto del momento), así que no se pierde información.
+    - `jira_filter` en la URL de `/stats` y de `summary.json` se ignora (`200`, igual que `from` y `to`); un valor que antes daba `400` ahora da `200`.
+    - Se borra lo que queda sin uso en Estadísticas: `STATS_FILTERS`, `FILTER_OPTION_LABELS`, `JiraFilterQuery`, `_jira_filter`, los imports de `DEFAULT_FILTER`, `JiraRequestError`, `parse_offered_filter` y `LABELS` en `routes_stats.py`, y `FILTER_OPTION_RANGE` y `JIRA_FILTER_LABEL` en `ui_messages.py`. Incidencias conserva sus filtros y `parse_offered_filter`.
+    - El enlace "Exportar resumen" lleva solo `period`. `PeriodSummary` no cambia: `meta.jira_filter` vale `range` y `meta` trae las fechas del período.
+    - Por qué `RANGE` sobre `JIRA_CAMPO_FECHA` y no reutilizar los resueltos del resumen: conserva lo que ya mostraban la tarjeta y la tabla (tickets cuya fecha configurada cae en el período). Además el JSON queda igual que hoy con `jira_filter=range`, sin tocar el contrato de la fase 2.
+    - Quedan sin uso en el código `JiraFilter.WEEK`, `MONTH` y `YEAR` (con `RELATIVE_DAYS` y sus etiquetas). No se borran en esta etapa porque tocarían `jql.py`, sus pruebas y las de Incidencias, y la etapa pasaría aún más del tope. Quedan anotados en "Fuera de alcance" como limpieza posterior.
 
 ## Tandas
 
@@ -234,7 +244,8 @@ Revisadas el 2026-11-22 con las respuestas del usuario: los tickets salen de `JI
 | 9 | 10, 11 | La 10 es un refactor puro y va primera, sobre la base verificada; la 11 usa lo que extrae, con el diseño fijado en la decisión 16. 4 archivos y unas 450 líneas. |
 | 10 | 12 | Va sola: es crítica (las cifras centrales del resumen, mutación `T-11`). 3 archivos y unas 550 líneas. |
 | 11 | 13 | Va sola: pide revisión visual del usuario. 8 archivos y unas 450 líneas. |
-| 12 | 14 | Va sola: pide revisión visual del usuario y se juzga sobre la 13 aprobada (mismo bloque de la pantalla). 6 archivos y unas 250 líneas. |
+| 12 | 15 | Va sola: cambia el filtro de toda la pantalla y su revisión depende de la 13 aprobada; además excede el tope (10 archivos, ver la etapa). Se implementa antes que la 14. |
+| 13 | 14 | Va sola: pide revisión visual del usuario y se juzga sobre la 13 y la 15 aprobadas (mismo bloque de la pantalla y ya con un solo filtro). 6 archivos y unas 250 líneas. |
 
 ## Etapas
 
@@ -899,9 +910,84 @@ Sin `JIRA_JQL_HISTORY`, las secciones de historias quedan en `not_configured` co
 - El usuario confirma que las cifras coinciden con su resumen manual (o explica la diferencia y qué ajustar en las listas).
 - Documentación al día: `README.md` y `AGENTS.md` describen el resumen de Jira.
 
+### Etapa 15 — Un solo filtro: Período también para Jira
+**Estado:** 🔨 En implementación
+**Tanda:** 12
+
+Se implementa **antes** que la etapa 14.
+
+**Qué vamos a hacer:** aplicamos la decisión 21.
+- Quitamos de `/stats` el selector `jira_filter`.
+- `show_stats` y `export_summary` siempre consultan Jira con `JiraFilter.RANGE` y los extremos del período elegido.
+- `jira_filter` en la URL se ignora.
+- El enlace "Exportar resumen" lleva solo `period`.
+- Borramos lo que queda sin uso en Estadísticas.
+
+**Archivos que se tocan:**
+- `src/radar_equipo/web/routes_stats.py` — sin `STATS_FILTERS`, `FILTER_OPTION_LABELS`, `JiraFilterQuery` ni `_jira_filter`, y sin los imports que quedan sin uso. `STATS_JIRA_FILTER = JiraFilter.RANGE`. `_summary_url(period)`. Contexto sin `jira_filter`, `jira_filters` ni `filter_labels`. Docstrings de `show_stats` y `export_summary`.
+- `src/radar_equipo/web/ui_messages.py` — sin `FILTER_OPTION_RANGE` ni `JIRA_FILTER_LABEL`.
+- `src/radar_equipo/web/templates/stats.html` — sin el campo `jira_filter` ni el armado de sus opciones.
+- `src/radar_equipo/web/static/app.css` — recompilado.
+- `tests/web/test_stats_web.py`, `tests/web/test_stats_summary_web.py`, `tests/web/test_stats_cards_web.py`, `tests/web/test_stats_team_summary_web.py` — pruebas de `jira_filter` ajustadas y casos nuevos.
+- `AGENTS.md`, `README.md`.
+
+Excede el tope de 8 archivos (son 10). Uno es el CSS compilado, y dos de las pruebas (`cards` y `team_summary`) solo cambian la etiqueta esperada y el número de búsquedas. No se puede partir: quitar el selector y pasar a `RANGE` es un solo cambio de comportamiento. Unas 350 líneas, casi la mitad borradas.
+
+**Documentación (R-09):**
+- `README.md` — "Uso", Estadísticas:
+  - se quita el selector **Filtro de Jira**;
+  - la tarjeta y la tabla de tickets de Jira cuentan los tickets cuyo `JIRA_CAMPO_FECHA` cae en el período;
+  - la URL pasa a `/stats/summary.json?period=` y `jira_filter` se ignora.
+- `AGENTS.md`:
+  - "Interfaz", viñetas de Estadísticas: un solo filtro de tiempo y `RANGE` con el período.
+  - Viñeta de `parse_offered_filter`/`STATS_FILTERS`: Estadísticas ya no ofrece filtros de Jira; solo Incidencias valida con `parse_offered_filter`. `week`, `month` y `year` quedan sin pantalla.
+  - "Dominio" (resumen JSON): Estadísticas siempre pide `range`.
+
+**Pruebas:**
+- TDD: sí.
+- Tipos exigidos: componente y funcionales de API (`TestClient` con `FakeJira` y reloj fijo).
+- Crítica: no.
+- Pruebas existentes que se ajustan **en el 🔴, nunca en el 🟢** (cuentan como nuevas y deben fallar por aserción):
+  - `test_stats_summary_web.py`:
+    - `test_stats_jira_selector_offers_exactly_its_five_filters` pasa a "la página no tiene `select` `jira_filter`";
+    - `test_stats_page_rejects_an_unknown_jira_filter`, `…_rejects_the_calendar_filters`, `test_summary_json_rejects_an_unknown_jira_filter` y `…_rejects_the_calendar_filters` pasan a `200` (se ignora);
+    - `test_stats_page_uses_the_selected_jira_filter` y `…_still_accepts_week_and_range` pasan a "siempre `RANGE` con el período".
+  - `test_stats_cards_web.py`: el pie de la tarjeta de Jira dice "Del 2026-11-01 al 2026-11-30" (antes, la etiqueta de `open`).
+  - `test_stats_web.py`: `FILTER_NAMES` (y lo que espera los campos del formulario) queda en `period` y `person_id`.
+  - `test_stats_team_summary_web.py`: la carga en frío hace siempre 5 búsquedas (antes, 4 con `open` y 5 con `week`).
+- Casos de prueba nuevos (se escriben primero):
+  - `GET /stats?period=current_month` (reloj en 2026-11-20): la JQL de la búsqueda de "Tickets de Jira" es la de `build_final_jql(base, build_filter_clause(RANGE, JIRA_CAMPO_FECHA, 2026-11-01, 2026-11-30), …)`, es decir `created >= "2026-11-01" AND created < "2026-12-01"`.
+  - `period=current_week` → el rango del 2026-11-16 al 2026-11-22; `period=current_year` → del 2026-01-01 al 2026-12-31.
+  - `jira_filter=open`, `jira_filter=xyz` o `jira_filter=current_month` en `/stats` → `200`, mismo HTML que sin el parámetro y la misma JQL de rango.
+  - El formulario tiene exactamente los campos `period` y `person_id`; no hay texto "Filtro de Jira".
+  - El enlace "Exportar resumen" es `/stats/summary.json?period=current_month`, sin `jira_filter`.
+  - `GET /stats/summary.json?period=current_week&jira_filter=open` → `200`; `meta.jira_filter == "range"`, `meta.date_from == "2026-11-16"` y `meta.date_to == "2026-11-22"`; la JQL usada es la de rango. El modelo `PeriodSummary` valida igual.
+  - Caché:
+    - con `HX-Request` y otra persona dentro del TTL → ninguna búsqueda nueva;
+    - cambiar de período → solo las búsquedas que dependen del período (rango y resueltos de tickets e historias);
+    - la búsqueda de rango comparte snapshot con la de `summary.json` del mismo período (la página y luego el JSON hacen una sola búsqueda de rango).
+  - Jira caído, sin Jira y snapshot viejo siguen mostrando su texto o alerta en la tarjeta y la tabla (caracterización con el filtro nuevo).
+  - `routes_stats` ya no tiene `STATS_FILTERS` ni `FILTER_OPTION_LABELS`; `ui_messages` ya no tiene `FILTER_OPTION_RANGE` ni `JIRA_FILTER_LABEL`.
+  - Incidencias sigue igual: ofrece `open`, `current_month` y `current_year`, y responde `400` ante `week` (pruebas existentes, caracterización).
+- Cobertura mínima sobre lo cambiado: 80 % de líneas y ramas.
+
+**Cómo lo comprobamos:**
+- `uv run python -m pytest tests/web/test_stats_web.py tests/web/test_stats_summary_web.py tests/web/test_stats_cards_web.py tests/web/test_stats_team_summary_web.py tests/web/test_incidents_web.py tests/integration/test_summary.py tests/unit/test_build_css.py`.
+- Suite completa, `ruff`, `mypy` y `diff-cover`.
+- `git grep -n "STATS_FILTERS\|FILTER_OPTION_RANGE\|JIRA_FILTER_LABEL\|jira_filters" -- src` no devuelve nada.
+
+**Lista para aprobar cuando:**
+- `/stats` tiene un solo filtro de tiempo (Período) y no muestra "Filtro de Jira".
+- La tarjeta y la tabla de tickets de Jira y `summary.json` usan `RANGE` con los extremos del período; `jira_filter` en la URL se ignora con `200`.
+- El enlace "Exportar resumen" lleva solo `period`; `PeriodSummary` no cambió y `meta.jira_filter` vale `range`.
+- Cambiar de persona con HTMX no consulta Jira; la página y el JSON del mismo período comparten la búsqueda de rango.
+- Incidencias conserva sus filtros y su validación.
+- Las pruebas ajustadas están en el commit 🔴.
+- Documentación al día: `README.md` describe un solo filtro y la URL nueva de `summary.json`; `AGENTS.md` ya no dice que Estadísticas ofrece `STATS_FILTERS`.
+
 ### Etapa 14 — Pantalla: historias finalizadas y en curso
 **Estado:** ⬜ Pendiente
-**Tanda:** 12
+**Tanda:** 13
 
 **Qué vamos a hacer:** sumamos a `stats.html` las dos tarjetas de historias (decisión 19):
 - Historias finalizadas: Clave con enlace, Resumen, Épica, Asignado y Finalizada.
@@ -977,6 +1063,7 @@ Los datos ya vienen en `team_summary` desde la etapa 13.
 - Del resumen manual: el párrafo narrativo y la agrupación por tema (fase 2), los hitos "Agentes en marcha blanca" y "Vacaciones", y los colores.
 - Sumar el resumen de Jira a `PeriodSummary`, al JSON o a los CSV (fase 2, con su arquitectura).
 - Usar `JIRA_PROJECT` o el tipo de issue para el resumen (lo deciden `JIRA_JQL` y `JIRA_JQL_HISTORY`).
+- Borrar `JiraFilter.WEEK`, `MONTH` y `YEAR` (con `RELATIVE_DAYS`, sus etiquetas y sus pruebas), que quedan sin pantalla tras la etapa 15: limpieza posterior en su propio cambio.
 - Configurar las listas de estados por variable de entorno (son constantes de código).
 - Precalentar la caché de Jira o consultar Jira al arrancar.
 
