@@ -38,7 +38,7 @@ packages = ["src/radar_equipo"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tools"]
 
 [tool.coverage.run]
 source = ["src/radar_equipo"]
