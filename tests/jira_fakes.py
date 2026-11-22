@@ -63,7 +63,9 @@ class FakeJira:
     """HTTP double of the read endpoints; anything else fails the test.
 
     ``requests`` only holds the searches: ``GET /myself`` is answered apart and recorded in
-    ``myself_requests``.
+    ``myself_requests``. ``search_by_jql`` maps a fragment of the JQL to the reply of the searches
+    that contain it (a body, or a whole ``httpx.Response``); the first matching fragment wins and
+    it takes precedence over ``search_pages`` and ``search_body``.
     """
 
     def __init__(self) -> None:
@@ -78,6 +80,7 @@ class FakeJira:
             ]
         }
         self.search_pages: list[Any] = []
+        self.search_by_jql: dict[str, Any] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         assert request.url.path in JIRA_ROUTES, request.url.path
@@ -86,6 +89,12 @@ class FakeJira:
             self.myself_requests.append(request)
             return httpx.Response(200, json={"accountId": LEAD_ACCOUNT, "accountType": "atlassian"})
         self.requests.append(request)
+        jql = json.loads(request.content)["jql"]
+        for fragment, reply in self.search_by_jql.items():
+            if fragment in jql:
+                if isinstance(reply, httpx.Response):
+                    return reply
+                return httpx.Response(self.search_status, json=reply)
         if self.search_pages:
             return httpx.Response(self.search_status, json=self.search_pages.pop(0))
         return httpx.Response(self.search_status, json=self.search_body)
