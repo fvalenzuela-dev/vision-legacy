@@ -75,7 +75,7 @@ cuántas esperan en «Por hacer» sin que nadie las haya tomado.
 ## Etapas
 
 ### Etapa 1 — Conteo de historias por hacer sin asignar en el dominio
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos a `TeamSummary` el campo `unassigned_todo_stories: int | None` y lo
@@ -237,3 +237,5 @@ suma. Recompilamos `static/app.css` (cambió una plantilla; no hay CSS nuevo).
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261122_estadisticas-tarjetas-historias.md`
+- Tanda 1 (E1): base `0a43dac` · E1 APROBADA (reviewer 0.92, test-reviewer 0.93) · cobertura global 99.82 % · tiempos en el reporte.
