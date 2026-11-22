@@ -50,10 +50,10 @@ ENGLISH_REJECTION = "Jira rejected"
 EXPECTED_COLUMNS = 8
 CREATED_COLUMN_INDEX = 3
 SUMMARY_COLUMN = 1
-COMMENT_COLUMN = 4
-ORIGIN_COLUMN = 5
-ORIGIN_STATUS_COLUMN = 6
-LINKED_COLUMN = 7
+ORIGIN_COLUMN = 4
+ORIGIN_STATUS_COLUMN = 5
+LINKED_COLUMN = 6
+COMMENT_COLUMN = 7
 EXPECTED_TAB_COUNT = 3
 NOT_FOUND = -1
 TABS_LEGEND = "Responsable"
@@ -542,7 +542,7 @@ def test_incidents_invalid_filter_value_is_not_echoed_raw(new_jira_client: JiraC
     assert has_class(page_forms(response.text, "get")[0]["attrs"], "c-form")
 
 
-def test_ticket_cells_do_not_wrap_except_summary_and_comment(
+def test_ticket_cells_do_not_wrap_except_summary(
     new_jira_client: JiraClientFactory,
 ):
     response = new_jira_client().get(INCIDENTS_PATH)
@@ -551,7 +551,7 @@ def test_ticket_cells_do_not_wrap_except_summary_and_comment(
     assert cells
     assert len(cells) % EXPECTED_COLUMNS == 0
     for index, cell in enumerate(cells):
-        wraps = index % EXPECTED_COLUMNS in (SUMMARY_COLUMN, COMMENT_COLUMN)
+        wraps = index % EXPECTED_COLUMNS == SUMMARY_COLUMN
         assert has_class(cell["attrs"], "c-nowrap") is not wraps
 
 
@@ -861,14 +861,14 @@ ORIGIN_STATUS_HEADING = "Estado origen"
 ORIGIN_STATUS_PATTERN = re.compile(
     r'<td[^>]*class="[^"]*\bc-origin-status-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
 )
-COMMENT_HEADING = "Comentario"
+COMMENT_HEADING = "Último comentario"
 ORIGIN_HEADING = "Origen"
 LINKED_HEADING = "Enlazados"
 EMPTY_CELL = "—"
 SCRIPT_PAYLOAD = "<script>alert(7)</script>"
 ESCAPED_SCRIPT_PAYLOAD = "&lt;script&gt;alert(7)&lt;/script&gt;"
 TABLE_PATTERN = re.compile(r"<table class=\"c-table\">.*?</table>", re.DOTALL)
-LINKED_CELL_PATTERN = re.compile(r"<td[^>]*>((?:(?!</td>).)*?)</td>\s*</tr>", re.DOTALL)
+ROW_PATTERN = re.compile(r"<tr>(.*?)</tr>", re.DOTALL)
 DETAILS_PATTERN = re.compile(r"<details.*?</details>", re.DOTALL)
 LIST_ITEM_PATTERN = re.compile(r"<li[^>]*>(.*?)</li>", re.DOTALL)
 COUNT_FILTER_PATTERN = re.compile(r"\|\s*(?:length|count)\b|\blen\(")
@@ -876,9 +876,6 @@ COUNT_FILTER_PATTERN = re.compile(r"\|\s*(?:length|count)\b|\blen\(")
 
 ORIGIN_CELL_PATTERN = re.compile(
     r'<td[^>]*class="[^"]*\bc-origin-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
-)
-COMMENT_CELL_PATTERN = re.compile(
-    r'<td[^>]*class="[^"]*\bc-comment-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
 )
 
 
@@ -919,16 +916,22 @@ def serve_links(fake_jira: FakeJira, links: list[dict] | None) -> None:
     fake_jira.search_body = {"issues": [issue_json("OPS-1", links=links)]}
 
 
-def linked_cells(html: str) -> list[str]:
-    """Return the inner HTML of the last cell of each ticket row."""
-    return [
-        match.group(1)
+def row_cells(html: str) -> list[list[str]]:
+    """Return the inner HTML of the cells of every ticket row, in document order."""
+    rows = [
+        CELL_PATTERN.findall(match.group(1))
         for table in TABLE_PATTERN.findall(html)
-        for match in LINKED_CELL_PATTERN.finditer(table)
+        for match in ROW_PATTERN.finditer(table)
     ]
+    return [cells for cells in rows if cells]
 
 
-def test_incidents_linked_heading_is_the_last_header_of_every_table(
+def linked_cells(html: str) -> list[str]:
+    """Return the inner HTML of the Enlazados cell of each ticket row."""
+    return [cells[LINKED_COLUMN] for cells in row_cells(html)]
+
+
+def test_incidents_headers_follow_the_final_order_with_the_last_comment_last(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_ana(session)
@@ -954,10 +957,10 @@ def test_incidents_linked_heading_is_the_last_header_of_every_table(
             SUMMARY_HEADING,
             STATE_HEADING,
             CREATED_HEADING,
-            COMMENT_HEADING,
             ORIGIN_HEADING,
             ORIGIN_STATUS_HEADING,
             LINKED_HEADING,
+            COMMENT_HEADING,
         ]
 
 
@@ -1214,11 +1217,11 @@ def test_the_links_summary_names_were_removed():
     assert ui_messages.LINKED_ISSUE_LABEL == "{key}, estado {status}"
 
 
-NEW_BADGE = '<strong class="c-badge">Nuevo</strong>'
+LAST_BADGE = '<strong class="c-badge">Último</strong>'
 UNKNOWN_COMMENT_TEXT = "Sin datos"
 UNKNOWN_AUTHOR_TEXT = "Autor desconocido"
-ZOE_COMMENT_TEXT = "Zoe · 19-11-2026 12:21"
-LEAD_COMMENT_TEXT = "Lead · 19-11-2026 12:21"
+COMMENT_DATE_TEXT = "19-11-2026"
+TAG_PATTERN = re.compile(r"<[^>]+>")
 OFFSET_COMMENT_DATE = "2026-11-19T10:21:54.473-0500"
 CELL_PATTERN = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
 TEMPLATE_PATH = Path(__file__).parents[2] / "src/radar_equipo/web/templates/incidents.html"
@@ -1256,8 +1259,8 @@ def serve_comment(fake_jira: FakeJira, comment: dict | None) -> None:
 
 
 def comment_cells(html: str) -> list[str]:
-    """Return the inner HTML of the Comentario cell (found by its class) of every row."""
-    return COMMENT_CELL_PATTERN.findall(html)
+    """Return the inner HTML of the Último comentario cell of every row."""
+    return [cells[COMMENT_COLUMN] for cells in row_cells(html)]
 
 
 def comment_cell_of_ticket(new_jira_client: JiraClientFactory, session: Session) -> str:
@@ -1267,26 +1270,35 @@ def comment_cell_of_ticket(new_jira_client: JiraClientFactory, session: Session)
     return cells[0]
 
 
-def test_a_comment_from_another_person_shows_the_new_badge_author_and_santiago_date(
+def plain(cell: str) -> str:
+    """Return the text of a cell without tags and with single spaces."""
+    return " ".join(TAG_PATTERN.sub(" ", cell).split())
+
+
+def test_a_comment_from_another_person_shows_only_the_last_badge_and_the_author(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe"))
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text="Please restart"))
 
     cell = comment_cell_of_ticket(new_jira_client, session)
 
-    assert NEW_BADGE in cell
-    assert ZOE_COMMENT_TEXT in cell
+    assert LAST_BADGE in cell
+    assert plain(cell) == "Último Zoe"
+    assert COMMENT_DATE_TEXT not in cell
+    assert "Please restart" not in cell
+    assert "<p" not in cell
+    assert "<details" not in cell
 
 
-def test_my_own_last_comment_shows_author_and_date_without_the_badge(
+def test_my_own_last_comment_shows_only_the_author_without_the_badge(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     serve_comment(fake_jira, comment_json(LEAD_ACCOUNT, "Lead"))
 
     cell = comment_cell_of_ticket(new_jira_client, session)
 
-    assert LEAD_COMMENT_TEXT in cell
-    assert "Nuevo" not in cell
+    assert plain(cell) == "Lead"
+    assert "<strong" not in cell
     assert "c-badge" not in cell
 
 
@@ -1327,7 +1339,7 @@ def test_a_comment_without_author_name_says_the_author_is_unknown(
 
     cell = comment_cell_of_ticket(new_jira_client, session)
 
-    assert f"{UNKNOWN_AUTHOR_TEXT} · 19-11-2026 12:21" in cell
+    assert plain(cell) == f"Último {UNKNOWN_AUTHOR_TEXT}"
 
 
 def test_the_comment_author_is_escaped(
@@ -1360,8 +1372,8 @@ def test_a_stale_snapshot_without_viewer_shows_the_author_but_no_badge(
     assert STALE_TEXT in html
     cells = comment_cells(html)
     assert len(cells) == 1
-    assert ZOE_COMMENT_TEXT in cells[0]
-    assert "Nuevo" not in cells[0]
+    assert plain(cells[0]) == "Zoe"
+    assert "<strong" not in cells[0]
 
 
 def test_the_template_takes_the_badge_from_the_domain_flag_and_compares_no_accounts():
@@ -1373,159 +1385,66 @@ def test_the_template_takes_the_badge_from_the_domain_flag_and_compares_no_accou
     assert "|safe" not in template
 
 
-SHORT_COMMENT = "Please restart the service"
-FULL_SUMMARY = "Ver completo"
+LONG_COMMENT_WORDS_COUNT = 80
+REMOVED_COMMENT_NAMES = (
+    "comment_text",
+    "comment_excerpt",
+    "CommentExcerpt",
+    "COMMENT_EXCERPT_LENGTH",
+    "ELLIPSIS",
+    "LastComment",
+    "WORD_SEPARATOR",
+)
+REMOVED_COMMENT_TEXTS = ("NEW_COMMENT_BADGE", "COMMENT_CELL_TEXT", "COMMENT_FULL_SUMMARY")
 
 
-def test_a_short_comment_shows_its_text_without_the_details(
+def test_a_long_comment_text_does_not_reach_the_page(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=SHORT_COMMENT))
-
-    cell = comment_cell_of_ticket(new_jira_client, session)
-
-    assert NEW_BADGE in cell
-    assert ZOE_COMMENT_TEXT in cell
-    assert SHORT_COMMENT in cell
-    assert "<details" not in cell
-    assert FULL_SUMMARY not in cell
-
-
-def test_a_long_comment_shows_an_excerpt_and_the_full_text_in_details(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    full = " ".join(f"word{index}" for index in range(80))
+    full = " ".join(f"word{index}" for index in range(LONG_COMMENT_WORDS_COUNT))
     serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=full))
-
-    cell = comment_cell_of_ticket(new_jira_client, session)
-
-    assert ZOE_COMMENT_TEXT in cell
-    assert "<details" in cell
-    assert f"<summary>{FULL_SUMMARY}</summary>" in cell
-    assert cell.count(full) == 1
-    assert cell.count("…") == 1
-
-
-def test_a_comment_without_text_shows_only_author_and_date(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe"))
-
-    cell = comment_cell_of_ticket(new_jira_client, session)
-
-    assert ZOE_COMMENT_TEXT in cell
-    assert "<details" not in cell
-    assert "<p" not in cell
-
-
-def test_the_comment_text_is_escaped_in_the_excerpt_and_in_the_details(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    text = SCRIPT_PAYLOAD + " " + "filler " * 40
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=text))
-
-    cell = comment_cell_of_ticket(new_jira_client, session)
-
-    assert SCRIPT_PAYLOAD not in cell
-    assert cell.count(ESCAPED_SCRIPT_PAYLOAD) == 2
-
-
-def test_the_comment_cell_has_a_width_class_and_no_longer_forbids_wrapping(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text=SHORT_COMMENT))
     create_ana(session)
 
     html = new_jira_client().get(INCIDENTS_PATH).text
 
-    cell_tag = re.search(r"<td([^>]*)>(?:(?!</td>).)*Zoe ·", html, re.DOTALL)
-    assert cell_tag is not None
-    assert 'class="c-comment-cell"' in cell_tag.group(1)
-    assert "c-nowrap" not in cell_tag.group(1)
+    assert "word0" not in html
+    assert "…" not in html
 
 
-def test_the_excerpt_of_a_text_within_the_limit_is_the_whole_text():
-    text = "a " * 10
+def test_the_comment_cell_is_a_plain_nowrap_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe"))
+    create_ana(session)
 
-    result = routes_incidents.comment_excerpt(text.strip())
+    html = new_jira_client().get(INCIDENTS_PATH).text
 
-    assert result.text == text.strip()
-    assert result.has_more is False
-
-
-def test_the_excerpt_of_a_text_exactly_at_the_limit_has_no_more():
-    text = "x" * routes_incidents.COMMENT_EXCERPT_LENGTH
-
-    result = routes_incidents.comment_excerpt(text)
-
-    assert result.text == text
-    assert result.has_more is False
+    cells = parse_elements(html, "td")
+    assert len(cells) == EXPECTED_COLUMNS
+    assert cells[COMMENT_COLUMN]["attrs"] == {"class": "c-nowrap"}
+    assert plain(comment_cells(html)[0]) == "Último Zoe"
 
 
-def test_the_excerpt_of_a_long_text_is_cut_at_a_word_with_an_ellipsis():
-    words = ["alpha"] * 40
-    text = " ".join(words)
+def test_the_page_has_no_new_nor_see_full_texts(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    serve_comment(fake_jira, comment_json("acc-zoe", "Zoe", text="x " * 200))
+    create_ana(session)
 
-    result = routes_incidents.comment_excerpt(text)
+    html = new_jira_client().get(INCIDENTS_PATH).text
 
-    assert result.has_more is True
-    assert result.text.endswith("…")
-    body = result.text.removesuffix("…")
-    assert len(body) <= routes_incidents.COMMENT_EXCERPT_LENGTH
-    assert body.split(" ") == ["alpha"] * len(body.split(" "))
-    assert text.startswith(body)
+    assert "Nuevo" not in html
+    assert "Ver completo" not in html
 
 
-def test_the_excerpt_cut_does_not_leave_a_trailing_space_before_the_ellipsis():
-    filler = "a" * (routes_incidents.COMMENT_EXCERPT_LENGTH - 1)
-    text = f"{filler} tail words after"
-
-    result = routes_incidents.comment_excerpt(text)
-
-    assert result.text == f"{filler}…"
-
-
-def test_the_excerpt_keeps_the_whole_head_when_the_next_character_is_a_space():
-    limit = routes_incidents.COMMENT_EXCERPT_LENGTH
-    head = "ab " * (limit // 3) + "c" * (limit % 3)
-    text = f"{head} tail"
-    assert text[limit] == " "
-
-    result = routes_incidents.comment_excerpt(text)
-
-    assert result.text == f"{head}…"
-    assert result.has_more is True
-
-
-def test_the_excerpt_of_a_long_text_without_spaces_is_cut_at_the_limit():
-    text = "z" * (routes_incidents.COMMENT_EXCERPT_LENGTH + 30)
-
-    result = routes_incidents.comment_excerpt(text)
-
-    assert result.text == "z" * routes_incidents.COMMENT_EXCERPT_LENGTH + "…"
-    assert result.has_more is True
-
-
-def test_the_excerpt_flattens_line_breaks_into_spaces():
-    result = routes_incidents.comment_excerpt("one\ntwo")
-
-    assert result.text == "one two"
-    assert result.has_more is False
-
-
-def test_the_excerpt_of_an_empty_text_is_empty():
-    result = routes_incidents.comment_excerpt("")
-
-    assert result.text == ""
-    assert result.has_more is False
-
-
-def test_the_template_decides_nothing_about_the_excerpt():
-    template = TEMPLATE_PATH.read_text()
-
-    assert "comment_excerpt(" in template
-    assert "|truncate" not in template
-    assert "|safe" not in template
+def test_the_comment_texts_were_renamed_and_the_excerpt_names_removed():
+    assert ui_messages.LAST_COMMENT_BADGE == "Último"
+    assert ui_messages.COMMENT_HEADING == COMMENT_HEADING
+    for name in REMOVED_COMMENT_TEXTS:
+        assert not hasattr(ui_messages, name)
+    for name in REMOVED_COMMENT_NAMES:
+        assert not hasattr(routes_incidents, name)
+    assert routes_incidents.format_ticket_date("2026-11-19T10:21:54.473-0500") == "19-11-2026 12:21"
 
 
 ORIGIN_KEY = "COP-48087"
@@ -1562,7 +1481,7 @@ def origin_status_cell(html: str) -> str:
     return cells[0]
 
 
-def test_the_origin_column_goes_right_before_linked_issues(
+def test_the_origin_columns_and_linked_issues_go_right_before_the_last_comment(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     html = serve_origin_page(new_jira_client, fake_jira, session, [origin_link()])
@@ -1575,6 +1494,8 @@ def test_the_origin_column_goes_right_before_linked_issues(
         ORIGIN_STATUS_HEADING,
         LINKED_HEADING,
     ]
+    assert text[COMMENT_COLUMN] == COMMENT_HEADING
+    assert text[COMMENT_COLUMN] == text[-1]
     assert len(ORIGIN_CELL_PATTERN.findall(html)) == 1
     row = re.search(r"<tr>\s*<td.*?</tr>", html, re.DOTALL)
     assert row
