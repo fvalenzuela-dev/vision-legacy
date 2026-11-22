@@ -59,7 +59,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 ## Etapas
 
 ### Etapa 1 — Herramienta de Tailwind y compilación con sello
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos `pytailwindcss` como dependencia de desarrollo y el script `tools/build_css.py` (decisiones 1 y 2). Creamos una fuente mínima `styles/app.css` (`@import "tailwindcss" source(none);` y `@source "../templates";`, para que solo mire las plantillas) y su compilado con sello. `app.css` **todavía no se enlaza** en ninguna página: todo sigue con Pico.
@@ -601,3 +601,5 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261122_migracion-tailwind.md`.
+- Tanda 1 (E1): base `bac155b` · E1 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % (`src`; `tools/build_css.py` 93 % medido aparte) · tiempos en el reporte. Menores anotados: `tools` fuera de `[tool.coverage.run] source`; `inputs_digest` incluye archivos ocultos (`.DS_Store`); `STAMP_PATTERN` repite `STAMP_PREFIX`; pruebas de orden/primera línea mejorables.
