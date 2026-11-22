@@ -1,4 +1,5 @@
 import hashlib
+import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -172,3 +173,11 @@ def test_repo_stamp_is_up_to_date():
     assert stamp.version == build_css.TAILWIND_VERSION
     assert inputs == stamp.inputs, build_css.STALE_HINT
     assert output == stamp.output, build_css.STALE_HINT
+
+
+def test_coverage_measures_the_tools_folder():
+    pyproject = tomllib.loads((build_css.ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+    sources = pyproject["tool"]["coverage"]["run"]["source"]
+
+    assert "tools" in sources
