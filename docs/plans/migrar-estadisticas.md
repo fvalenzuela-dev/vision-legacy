@@ -162,7 +162,7 @@ Excede el tope de 8 archivos (son 9): uno es el CSS compilado. Partirla dejaría
 - Documentación al día: `README.md` describe el selector de período y las URL nuevas; `AGENTS.md` describe `STATS_PERIODS` y el valor por defecto.
 
 ### Etapa 2 — Quitar `optional_date`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** borramos `optional_date` de `routes_records.py` (decisión 3) y su import, si quedó alguno. Es código muerto tras la etapa 1. Refactor puro: no lleva 🔴; la suite pasa antes y después.
@@ -191,7 +191,7 @@ Excede el tope de 8 archivos (son 9): uno es el CSS compilado. Partirla dejaría
 - Documentación al día: `AGENTS.md` ya no menciona `optional_date`.
 
 ### Etapa 3 — Componentes de Estadísticas en `app.css`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** agregamos a `styles/app.css` el bloque "Stats" de la decisión 5 y recompilamos. Ninguna página lo usa todavía. Van escritas a mano en `@layer components`, que se emite siempre, como el bloque "Incidents".
@@ -474,3 +474,5 @@ Excede las ~400 líneas (unas 1100), pero son borrados: 487 de `components.css`,
 Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
 
 - Tanda 1 (base `cb3ff82`): E1 APROBADA — reviewer 0.88, test-reviewer 0.95. Cobertura global 99.70 % (base 99.79 %; baja por `optional_date` muerto, la E2 lo borra). Tiempos en el reporte.
+- SHA base tanda 2: `8fe3294`
+- Tanda 2 (base `8fe3294`): E2 APROBADA — reviewer 0.93, test-reviewer 0.95; E3 APROBADA — reviewer 0.90, test-reviewer 0.92. Cobertura global 99.79 %. Tiempos en el reporte.
