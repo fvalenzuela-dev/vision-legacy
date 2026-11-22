@@ -39,32 +39,6 @@
     <div class="c-stats-toolbar">
       <a class="c-btn c-btn--secondary c-btn--sm" href="{{ summary_url }}">{{ icons.icon("download") }}{{ ui.EXPORT_SUMMARY_LINK }}</a>
     </div>
-    <div class="c-card-grid">
-      <article class="c-card c-stat">
-        <p class="c-stat__label">{{ ui.PERSON_HOURS_HEADING }}</p>
-        <strong class="c-stat__value">{{ format_hours(totals.person_minutes) }}</strong>
-        <p class="c-stat__note">{{ ui.PERSON_MINUTES_CARD_FOOTER.format(person_minutes=totals.person_minutes) }}</p>
-      </article>
-      <article class="c-card c-stat">
-        <p class="c-stat__label">{{ ui.RECORDS_HEADING }}</p>
-        <strong class="c-stat__value">{{ totals.record_count }}</strong>
-        <p class="c-stat__note">{{ ui.CLOCK_MINUTES_CARD_FOOTER.format(minutes=totals.minutes) }}</p>
-      </article>
-      <article class="c-card c-stat">
-        <p class="c-stat__label">{{ ui.PEOPLE_WITH_RECORDS_HEADING }}</p>
-        <strong class="c-stat__value">{{ totals.people_with_records }}</strong>
-      </article>
-      <article class="c-card c-stat">
-        <p class="c-stat__label">{{ ui.JIRA_TICKETS_CARD_TITLE }}</p>
-        {% if ticket_total is none %}
-        <p class="c-stat__note">{{ jira_counts.problem }}</p>
-        {% else %}
-        <strong class="c-stat__value">{{ ticket_total }}</strong>
-        <p class="c-stat__note">{{ ticket_label }}{% if ticket_truncated %} · {{ ui.TICKETS_TRUNCATED_NOTICE }}{% endif %}</p>
-        {% endif %}
-      </article>
-    </div>
-
     <section aria-labelledby="stats-jira-summary-heading">
       <h2 id="stats-jira-summary-heading">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
       {% if jira_summary.problem %}

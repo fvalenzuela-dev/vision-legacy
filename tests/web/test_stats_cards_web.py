@@ -124,7 +124,7 @@ def test_htmx_request_with_person_shows_the_jira_cards(
     create_totals_case(session)
     person_id = catalog.list_people(session)[0].id
 
-    response = new_jira_client(configured=False).get(
+    response = new_jira_client().get(
         STATS_PATH, params={**PERIOD, "person_id": str(person_id)}, headers=HTMX_HEADERS
     )
 

@@ -23,7 +23,6 @@ PERIOD = {"period": "current_month"}
 LATER = NOW + dt.timedelta(minutes=10)
 SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
-STATS_CARD_COUNT = 4
 SECTION_COUNT = 5
 SECTION_HEADINGS = {
     "stats-team-heading": "by_kind",
@@ -199,25 +198,19 @@ def test_results_hold_toolbar_cards_and_five_sections_in_order(
     kinds = [(child.tag, (child.classes() or [None])[0]) for child in results.children]
     assert kinds == [
         ("div", "c-stats-toolbar"),
-        ("div", "c-card-grid"),
         ("section", None),
         ("section", "c-card"),
         *[("section", "c-card")] * SECTION_COUNT,
     ]
-    assert results.children[2].attrs["aria-labelledby"] == "stats-jira-summary-heading"
-    assert results.children[3].attrs["aria-labelledby"] == "stats-warroom-heading"
+    assert results.children[1].attrs["aria-labelledby"] == "stats-jira-summary-heading"
+    assert results.children[2].attrs["aria-labelledby"] == "stats-warroom-heading"
     toolbar = results.children[0]
     link = toolbar.find("a")
     assert link.classes() == ["c-btn", "c-btn--secondary", "c-btn--sm"]
     assert link.attrs["href"] == f"{SUMMARY_PATH}?period=current_month"
     assert link.children[0].tag == "svg"
     assert link.children[0].attrs["data-icon"] == "download"
-    grid = results.children[1]
-    articles = grid.find_all("article")
-    assert len(articles) == STATS_CARD_COUNT
-    for article in articles:
-        assert article.classes() == ["c-card", "c-stat"]
-        assert article.find("p", "c-stat__label").full_text()
+    assert results.find_all("article") == []
 
 
 def test_every_section_points_to_its_heading_and_csv_buttons_have_the_download_icon(
@@ -315,36 +308,18 @@ def test_stale_snapshot_warnings_are_warning_alerts(
     assert 'class="error"' not in response.text
 
 
-def test_without_jira_the_card_and_the_table_section_show_the_reason_in_plain_paragraphs(
+def test_without_jira_the_summary_section_shows_the_reason_in_a_plain_paragraph(
     new_jira_client: JiraClientFactory, team: dict[str, int]
 ):
     response = new_jira_client(configured=False).get(STATS_PATH, params=PERIOD)
 
     results = results_of(response.text)
-    card = results.find_all("article")[-1]
-    assert card.find("p", "c-stat__note").full_text() == JIRA_NOT_CONFIGURED_TEXT
-    assert card.find_all("strong") == []
     jira_section = results.by_id("stats-jira-heading").parent
     assert jira_section is not None
     paragraphs = jira_section.find_all("p")
     assert [p.full_text() for p in paragraphs] == [JIRA_NOT_CONFIGURED_TEXT]
     assert paragraphs[0].classes() == []
     assert jira_section.find_all("table") == []
-
-
-def test_truncated_snapshot_puts_the_notice_in_the_card_note(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    fake_jira.search_pages = [
-        {"issues": [issue_json("OPS-1")], "nextPageToken": "same"},
-        {"issues": [issue_json("OPS-2")], "nextPageToken": "same"},
-    ]
-
-    response = new_jira_client().get(STATS_PATH, params=PERIOD)
-
-    card = results_of(response.text).find_all("article")[STATS_CARD_COUNT - 1]
-    assert card.find("strong", "c-stat__value").full_text() == "2"
-    assert "Puede haber más tickets" in card.find("p", "c-stat__note").full_text()
 
 
 def test_without_people_members_and_requesters_say_there_is_no_data_without_a_table(

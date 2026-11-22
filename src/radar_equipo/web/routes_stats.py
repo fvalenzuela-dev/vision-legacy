@@ -18,7 +18,6 @@ from radar_equipo.jira.incidents import (
     IncidentService,
     IncidentsStatus,
     IncidentsView,
-    ticket_total,
 )
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
@@ -293,17 +292,12 @@ def _context(
     selected_person_id: int | None = None,
     error: str | None = None,
     jira_counts: JiraCounts | None = None,
-    jira_view: IncidentsView | None = None,
     jira_summary: stats_jira_view.JiraSummaryView | None = None,
     warroom: stats_jira_view.Warroom | None = None,
 ) -> dict[str, object]:
     """Build the template context of the stats page."""
     return {
         "jira_counts": jira_counts,
-        "totals": stats.period_totals(report) if report else None,
-        "ticket_total": ticket_total(jira_view) if jira_view else None,
-        "ticket_truncated": jira_view.truncated if jira_view else False,
-        "ticket_label": jira_view.label if jira_view else "",
         "jira_summary": jira_summary,
         "warroom": warroom,
         "summary_url": _summary_url(period) if report else "",
@@ -373,7 +367,6 @@ def show_stats(
         period=chosen_period.value,
         selected_person_id=selected,
         jira_counts=_jira_counts(view),
-        jira_view=view,
         jira_summary=stats_jira_view.build_jira_summary(
             issues,
             team,
