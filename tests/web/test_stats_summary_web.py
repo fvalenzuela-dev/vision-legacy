@@ -30,7 +30,7 @@ SEARCHES_WITHOUT_HISTORY = 2  # the open snapshot and the resolved tickets
 MONTH_RANGE_JQL = 'created >= "2026-11-01" AND created < "2026-12-01"'
 WEEK_RANGE_JQL = 'created >= "2026-11-16" AND created < "2026-11-23"'
 YEAR_RANGE_JQL = 'created >= "2026-01-01" AND created < "2027-01-01"'
-STATS_FILTER_FIELDS = ["period", "person_id"]
+STATS_FILTER_FIELDS = ["period"]
 JIRA_FILTER_LABEL_TEXT = "Filtro de Jira"
 IGNORED_JIRA_FILTERS = ["open", "foo", "current_month", "current_year", "week", "month", "year"]
 EXPORT_LABEL = "Exportar resumen (JSON)"
@@ -228,7 +228,7 @@ def test_stats_page_works_with_jira_down(new_jira_client: JiraClientFactory, fak
     assert UNAVAILABLE_TEXT in response.text
 
 
-def test_changing_person_with_htmx_queries_jira_once_within_the_ttl(
+def test_ignored_person_id_with_htmx_queries_jira_once_within_the_ttl(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
     create_team(session)
@@ -245,7 +245,7 @@ def test_changing_person_with_htmx_queries_jira_once_within_the_ttl(
     assert len(fake_jira.requests) == SEARCHES_WITHOUT_HISTORY
 
 
-def test_stats_form_has_only_the_period_and_person_fields(new_jira_client: JiraClientFactory):
+def test_stats_form_has_only_the_period_field(new_jira_client: JiraClientFactory):
     html = new_jira_client().get(STATS_PATH, params=PERIOD).text
 
     names = re.findall(r'<select[^>]*name="([^"]*)"', html)
