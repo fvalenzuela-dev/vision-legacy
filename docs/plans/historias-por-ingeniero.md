@@ -366,7 +366,7 @@ común). Todas salvo Resumen llevan `c-nowrap`. La celda Épica sale de una func
   `AGENTS.md` ("Estructura" e "Interfaz") describe `routes_history.py` y `history.html`.
 
 ### Etapa 4 — Ícono `book` y verificaciones de la plantilla nueva
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** agregamos el ícono `book` a `components/icons.html` (nombre en la tupla y
@@ -493,3 +493,5 @@ Incidencias. `MENU_HISTORY = "Historias"`. `/history` queda marcado como activo 
 - Tanda 1 (etapas 1 y 2) · base `a6134b8` · E1 APROBADA (reviewer 0.85, test-reviewer 0.92) · E2 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 99.82 % · tiempos en el reporte.
 - SHA base de la tanda 2: `112cc94`.
 - Tanda 2 (etapa 3) · base `112cc94` · E3 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 99.82 % · menores: `Returns:` en `epic_cell`, `routes_history.py` mal ubicado en «Estructura» de AGENTS.md, `startOfMonth()`/`startOfYear()` sin distinguir en la prueba de filtros · `history.html` y `/history` ya entraron en las listas de `test_template_classes.py` (adelanto de E4) · tiempos en el reporte.
+- SHA base de la tanda 3: `51c32ea`.
+- Tanda 3 (etapa 4) · base `51c32ea` · E4 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99.82 % · menores de E3 corregidos en `6490f01`, `82e4633`, `8157693` · menores nuevos: el ícono `book` es un libro cerrado (el plan decía abierto), separadores mixtos en «Estructura» de AGENTS.md · tiempos en el reporte.
