@@ -9,7 +9,7 @@ from starlette.requests import Request
 from css_rules import SM_MEDIA, at_rule_body, compiled_css, one_rule, rule_bodies, strip_at_rule
 from html_tree import has_class, parse_elements
 from radar_equipo.domain import catalog, records
-from radar_equipo.web import routes_settings, ui_messages
+from radar_equipo.web import navigation, routes_settings, ui_messages
 
 PAGES = ["/records", "/records/new", "/incidents", "/stats", "/settings"]
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/pico.min.css">'
@@ -256,6 +256,55 @@ def test_menu_shows_title_without_link_and_five_links_in_order(new_client):
         "/stats",
         "/settings",
     ]
+
+
+MENU_ICON_NAMES = ("list", "alert", "chart", "gear", "radar")
+NAV_BLOCK = re.compile(r"<nav\b.*?</nav>", re.DOTALL)
+SVG_OPEN = r'<svg [^>]*data-icon="{icon}"[^>]*aria-hidden="true"[^>]*>.*?</svg>\s*'
+TITLE_WITH_LOGO = re.compile(
+    r"<strong>\s*" + SVG_OPEN.format(icon="radar") + r"Radar Equipo\s*</strong>", re.DOTALL
+)
+
+
+def menu_link_pattern(item: navigation.NavItem) -> re.Pattern[str]:
+    """Return a pattern for the link of ``item`` with its icon before the label."""
+    return re.compile(
+        rf'<a href="{re.escape(item.path)}"[^>]*>\s*'
+        + SVG_OPEN.format(icon=item.icon)
+        + rf"{re.escape(item.label)}\s*</a>",
+        re.DOTALL,
+    )
+
+
+@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("item", navigation.MENU_ITEMS, ids=lambda item: item.path)
+def test_menu_link_draws_its_icon_before_its_text(new_client, path, item):
+    html = new_client().get(path).text
+
+    nav = NAV_BLOCK.search(html)
+
+    assert nav is not None
+    assert menu_link_pattern(item).search(nav.group(0))
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_menu_title_draws_the_radar_logo_before_its_text_without_link(new_client, path):
+    html = new_client().get(path).text
+
+    nav = NAV_BLOCK.search(html)
+
+    assert nav is not None
+    assert TITLE_WITH_LOGO.search(nav.group(0))
+    title_list = parse_nav(html).lists[0]
+    assert not title_list["links"]
+
+
+def test_htmx_partial_of_records_has_no_menu_icons(new_client):
+    html = new_client().get("/records", headers={"HX-Request": "true"}).text
+
+    icons = {svg["attrs"].get("data-icon") for svg in parse_elements(html, "svg")}
+    assert "<nav" not in html
+    assert not icons & set(MENU_ICON_NAMES)
 
 
 TABLE_WRAPPER_CLASSES = ("overflow-auto", "c-table-wrap")
