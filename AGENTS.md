@@ -187,8 +187,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `section[aria-labelledby=stats-unplanned-heading]` con un `h2` «Incidencias no planeadas» (`ui_messages.UNPLANNED_HEADING`, también sin Jira) y dentro la tarjeta Warroom
   (`stats-warroom-heading`, tras Historias en curso: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más"); es lo último del bloque de Jira: no hay línea de fuente ni enlaces de desestimados (la cifra vive en la tarjeta «Tickets desestimados»).
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
-  `show_stats` pasa `jira_summary` y `warroom`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con el filtro
-  `open` e `JIRA_JQL_HISTORY` (la de abiertos se comparte con Incidencias) y 2 o 3 sin historias; la página ya no hace la búsqueda de rango de Incidencias (sin tabla «Tickets de Jira por persona»).
+  `show_stats` pasa `jira_summary` y `warroom`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con
+  `JIRA_JQL_HISTORY` y 2 sin historias (abiertos y resueltos); en ambos casos una menos si la de abiertos ya está en la caché de Incidencias. Estadísticas no consulta el rango de Jira: solo lo hace `/stats/summary.json`.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
