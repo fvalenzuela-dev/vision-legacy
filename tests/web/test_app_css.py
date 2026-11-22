@@ -470,3 +470,31 @@ def test_card_grid_is_one_column_below_sm_and_several_from_sm():
     assert "display:grid" in mobile
     assert "grid-template-columns:1fr" in mobile
     assert "repeat(" in desktop
+
+
+def test_card_has_roomy_padding_that_grows_from_sm():
+    css = compiled_css()
+    mobile = one_rule(strip_at_rule(css, SM_MEDIA), ".c-card")
+    desktop = one_rule(at_rule_body(css, SM_MEDIA), ".c-card")
+
+    assert "padding:1.25rem" in mobile
+    assert "padding:1.5rem" in desktop
+
+
+def test_card_stack_separates_cards_and_keeps_distance_from_the_page_heading():
+    body = one_rule(compiled_css(), ".c-card-stack")
+
+    assert "gap:1.5rem" in body
+    assert "margin-top:1.5rem" in body
+
+
+def test_card_grid_uses_the_same_gap_as_the_stack():
+    body = one_rule(strip_at_rule(compiled_css(), SM_MEDIA), ".c-card-grid")
+
+    assert "gap:1.5rem" in body
+
+
+def test_card_heading_leaves_room_before_the_content():
+    body = one_rule(compiled_css(), ".c-card h2")
+
+    assert "margin-bottom:1rem" in body

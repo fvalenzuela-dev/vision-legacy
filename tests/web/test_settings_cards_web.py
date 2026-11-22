@@ -123,14 +123,13 @@ def test_htmx_partial_is_only_the_grid_without_cards(
 def test_active_rows_have_no_empty_class_attribute(
     new_client: Callable[[], TestClient], session: Session
 ):
-    ana = catalog.create_person(session, "Ana Pérez")
+    catalog.create_person(session, "Ana Pérez")
     beto = catalog.create_person(session, "Beto Ruiz")
     catalog.deactivate_person(session, beto.id)
     html = new_client().get(SETTINGS_PATH).text
 
     rows = [e for e in parse_elements(html, "tr") if e["parent"][0] == "tbody"]
 
-    assert ana.id
     assert 'class=""' not in html
     assert sorted(has_class(row["attrs"], "text-muted") for row in rows) == [False, True]
     assert sum("class" in row["attrs"] for row in rows) == 1
