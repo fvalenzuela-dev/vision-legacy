@@ -10,7 +10,6 @@
   ui.EPIC_HEADING,
   ui.STATE_HEADING,
   ui.CREATED_HEADING,
-  ui.COMMENT_HEADING,
 ] %}
 {% call tables.table(headers) %}
     {% for story in stories %}
@@ -21,7 +20,6 @@
       <td class="c-nowrap">{% if epic %}<a href="{{ epic[0] }}" target="_blank" rel="noopener noreferrer">{{ epic[1] }}</a>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
       <td class="c-nowrap">{{ story.status }}</td>
       <td class="c-nowrap">{{ format_date(story.created) }}</td>
-      {{ jira_issues.comment_cell(story, ui) }}
     </tr>
     {% endfor %}
 {% endcall %}

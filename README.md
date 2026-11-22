@@ -207,7 +207,7 @@ actividades y las estadísticas funcionan igual con Jira caído o sin configurar
 
 **Historias** (`/history`, en el menú después de Incidencias Jira) funciona como Incidencias pero con las historias de `JIRA_JQL_HISTORY`:
 pestañas por ingeniero activo, «Sin asignar» y «Otros», con las columnas Clave, Resumen, Épica
-(enlace a la épica con su resumen, o su clave si no tiene resumen), Estado, Creación y Comentario.
+(enlace a la épica, solo con su clave), Estado y Creación.
 Ofrece los mismos filtros que Incidencias (otro valor responde `400`) y, con `open`, comparte la
 caché con «Historias en curso» de Estadísticas. Sin Jira muestra «Jira no está configurado.» y sin
 `JIRA_JQL_HISTORY`, «Defina JIRA_JQL_HISTORY para ver las historias.»; en ambos casos no consulta Jira.

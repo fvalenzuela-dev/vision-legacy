@@ -37,18 +37,18 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 def epic_cell(ticket: IncidentTicket, base_url: str) -> tuple[str, str] | None:
     """Return the link and the text of the epic cell of a story, or ``None`` without epic.
 
-    The text is the epic summary, or its key when the summary is missing.
+    The text is always the epic key; the epic summary is not shown.
 
     Args:
         ticket: The story to draw.
         base_url: Base URL of the Jira site.
 
     Returns:
-        A ``(url, text)`` pair, or ``None`` when the story has no epic.
+        A ``(url, key)`` pair, or ``None`` when the story has no epic.
     """
     if not ticket.epic_key:
         return None
-    return browse_url(base_url, ticket.epic_key), ticket.epic_summary or ticket.epic_key
+    return browse_url(base_url, ticket.epic_key), ticket.epic_key
 
 
 def _not_configured_text(view: IncidentsView | None) -> str:

@@ -283,8 +283,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `#history-results`, `hx-swap="outerHTML"`, `hx-push-url="true"` y Filtrar en `<noscript>`) y la tarjeta «Historias de Jira»
   (`history-stories-heading`) con el único `div#history-results`; sin parcial. Ofrece `INCIDENT_FILTERS` y valida con
   `parse_offered_filter` (`400` con otro valor); llama a `IncidentService.get_stories`, con ids de pestaña `history-tab-…`.
-  Tabla de 6 columnas: Clave, Resumen (`c-ticket-summary`), Épica, Estado, Creación y Comentario. La celda Épica sale de
-  `routes_history.epic_cell` (enlace `browse_url(epic_key)` con el resumen o la clave, `EMPTY_CELL_TEXT` sin épica) y el texto
+  Tabla de 5 columnas: Clave, Resumen (`c-ticket-summary`), Épica, Estado y Creación (sin Comentario). La celda Épica sale de
+  `routes_history.epic_cell` (enlace `browse_url(epic_key)` con solo la clave, sin el resumen; `EMPTY_CELL_TEXT` sin épica) y el texto
   sin datos de `_not_configured_text` según `view.reason` (`STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`).
   Vacío: `NO_STORIES_TEXT`. Está en `MIGRATED_TEMPLATES`.
 - En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. Cada
