@@ -575,8 +575,17 @@ def test_alert_with_an_unknown_kind_renders_nothing(kind):
 
 IMPORT_ICONS = '{% import "components/icons.html" as icons %}'
 ICONS_TEMPLATE = Path(routes_settings.__file__).parent / "templates" / "components" / "icons.html"
-ICON_NAMES = ["pencil", "trash", "download"]
-UNKNOWN_ICON_NAMES = ["", "Pencil", "unknown", None, SCRIPT_PAYLOAD]
+ICON_NAMES = ["pencil", "trash", "download", "list", "alert", "chart", "gear", "radar"]
+UNKNOWN_ICON_NAMES = [
+    "",
+    "Pencil",
+    "unknown",
+    None,
+    SCRIPT_PAYLOAD,
+    "List",
+    "radar ",
+    "settings",
+]
 HEX_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
 
 
