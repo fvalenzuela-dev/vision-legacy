@@ -324,17 +324,23 @@ def _in_progress(
 ) -> InProgressSummary:
     """Split the open stories into blocked, development and QA, by assignee.
 
-    ``finished`` holds the stories finished in the period per assignee, or ``None`` when that
+    The overall figures count every story, but the rows and the total row leave out the stories
+    nobody is assigned to, so the total row is the sum of the rows. ``finished`` holds the stories
+    finished in the period per assignee (without the unassigned ones), or ``None`` when that
     section is unusable (the rows then have no finished figure).
     """
     by_person: dict[str, Counter[str]] = defaultdict(Counter)
     overall: Counter[str] = Counter()
+    assigned: Counter[str] = Counter()
     for issue in open_stories.issues:
         bucket = _story_bucket(issue)
         if bucket is None:
             continue
-        by_person[_person_name(issue, people)][bucket] += 1
         overall[bucket] += 1
+        if _is_unassigned(issue):
+            continue
+        by_person[_person_name(issue, people)][bucket] += 1
+        assigned[bucket] += 1
     names = set(by_person) | set(finished or ())
     rows = [
         _progress_row(name, by_person[name], None if finished is None else finished[name])
@@ -348,7 +354,7 @@ def _in_progress(
         blocked=overall[BLOCKED_BUCKET],
         total=_worked_total(overall),
         rows=rows,
-        total_row=_progress_row(ui_messages.TOTAL_HEADING, overall, total_finished),
+        total_row=_progress_row(ui_messages.TOTAL_HEADING, assigned, total_finished),
     )
 
 
@@ -396,7 +402,9 @@ def build_team_summary(
     counted_tickets = [item for item in tickets if not _is_dismissed(item.issue)]
     counted_stories = [item for item in stories if not _is_dismissed(item.issue)]
     finished_by_person: Counter[str] = Counter(
-        _person_name(item.issue, people) for item in counted_stories
+        _person_name(item.issue, people)
+        for item in counted_stories
+        if not _is_unassigned(item.issue)
     )
     open_tickets_state = _state(issues.tickets_open)
     open_stories_state = _state(issues.stories_open)

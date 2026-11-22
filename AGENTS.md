@@ -181,7 +181,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   tarjetas de historias (`stats-stories-finished-heading`: clave con enlace `browse_url`, resumen, épica o `EMPTY_CELL_TEXT`,
   asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N Bloqueadas" y el desglose por
   asignado (Asignado · En desarrollo · En QA · Bloqueadas · Total · Finalizadas (período), sin "Otros") con la fila Total como
-  `th scope="row"`, cuya columna Bloqueadas coincide con la tarjeta Bloqueados; cada una, con `tables.table`, muestra
+  `th scope="row"`, sin fila de historias sin asignar (la fila Total suma solo las filas, así que difiere de las tarjetas y de la nota cuando las hay); cada una, con `tables.table`, muestra
   `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`, una `forms.alert("danger")` si su sección falla y "Sin datos" si
   no hay filas) y, después de ellas, la línea `#stats-source` con las fechas y los desestimados como enlaces `browse_url` (`target="_blank"`, `rel="noopener noreferrer"`).
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
@@ -447,7 +447,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     fila y `InProgressSummary` llevan `blocked` y no hay campo `other`. Tiene fila quien tenga historias
     de desarrollo, QA, bloqueadas o finalizadas del período (con ceros si solo tiene finalizadas); quien
     solo tiene historias de otros estados y ninguna finalizada no aparece. El desglose trae además las
-    finalizadas y una fila Total. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre),
+    finalizadas y una fila Total. Las historias sin asignar (`_is_unassigned`) no tienen fila y no suman en la
+    fila Total ni en su columna de finalizadas (el Total es la suma de las filas); los contadores globales
+    de `InProgressSummary` (`development`, `qa`, `blocked`, `total`) y las tarjetas sí las cuentan. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre),
     si no el de Jira, si no "Sin asignar"; orden por cantidad descendente y luego nombre.
   - Historias por hacer sin asignar (`unassigned_todo_stories`): de `stories_open`, categoría `new` y sin
     `assignee` (cuenta e id vacíos), sin mirar el nombre del estado; `None` si la sección no se usa.
