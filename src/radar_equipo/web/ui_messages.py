@@ -1,6 +1,6 @@
 """Texts shown on screen, in formal Spanish (R-02, R-07)."""
 
-from radar_equipo.domain.periods import MAX_RANGE_DAYS, RecordPeriod
+from radar_equipo.domain.periods import RecordPeriod
 from radar_equipo.domain.records import (
     DESCRIPTION_MAX_LENGTH,
     IMPACT_MAX_LENGTH,
@@ -77,8 +77,6 @@ INVALID_FORM_ERROR = "Revise los datos ingresados."
 RECORDS_TITLE = "Registros"
 FILTERS_HEADING = "Filtros"
 RECORD_EDIT_TITLE = "Editar registro"
-DATE_FROM_LABEL = "Desde"
-DATE_TO_LABEL = "Hasta"
 PERIOD_FILTER_LABEL = "Período"
 RECORD_PERIOD_LABELS = {
     RecordPeriod.CURRENT_WEEK: "Semana actual",
@@ -116,9 +114,7 @@ CSV_OPEN_END = "fin"
 STATS_TITLE = "Estadísticas"
 MENU_STATS = "Estadísticas"
 MENU_INCIDENTS = "Incidencias Jira"
-INVALID_STATS_DATE_ERROR = "Las fechas no son válidas. Use el formato AAAA-MM-DD."
-PERIOD_ORDER_ERROR = "La fecha «Desde» no puede ser posterior a «Hasta»."
-PERIOD_TOO_LONG_ERROR = f"El período no puede superar {MAX_RANGE_DAYS} días."
+INVALID_STATS_PERIOD_ERROR = "El período elegido no es válido."
 INVALID_STATS_PERSON_ERROR = "La persona elegida no es válida."
 INVALID_SECTION_ERROR = "La sección elegida no existe."
 TEAM_HEADING = "Equipo por tipo"
@@ -162,7 +158,7 @@ JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
 TICKET_DATE_FORMAT = "%d-%m-%Y %H:%M"
 JIRA_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S.%f%z"
 FILTER_FIELD_LABEL = "Filtro"
-FILTER_OPTION_RANGE = "Rango de fechas"
+FILTER_OPTION_RANGE = "Período seleccionado"
 UNASSIGNED_HEADING = "Sin asignar"
 OTHERS_TAB_LABEL = "Otros"
 TAB_LABEL_TEXT = "{name} ({count})"

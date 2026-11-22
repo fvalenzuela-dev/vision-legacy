@@ -89,8 +89,10 @@ pasos extra con configuración regional de Chile. Las celdas que empiezan con `=
 se prefijan con `'` para que no se ejecuten como fórmulas. El formato se cambia en las constantes
 de `src/radar_equipo/web/csv_export.py`.
 
-Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). Por defecto muestra los últimos
-30 días hasta hoy (hora de Santiago); cambie el rango con **Desde** y **Hasta** (máximo 731 días).
+Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
+**Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
+defecto, Mes actual): llega hasta el último día del mes o del año, así que la serie semanal muestra
+en 0 las semanas que faltan. `from` y `to` en la URL se ignoran.
 Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
 participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
 pantalla abre con cuatro tarjetas (las horas-persona, los registros con sus minutos de reloj, las
@@ -99,17 +101,17 @@ motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal)
 selector filtra sin recargar la página), los 5 solicitantes principales (sin distinguir mayúsculas)
 y la serie semanal por semana ISO (de lunes a domingo,
 con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
-**Exportar CSV** (`/stats/export.csv?section=<sección>&from=&to=`, con `section` igual a `by_kind`,
-`by_member`, `requesters` o `weekly`), con el mismo formato que Registros. Una
-fecha o sección inválida responde `400` con un mensaje claro.
+**Exportar CSV** (`/stats/export.csv?section=<sección>&period=<período>`, con `section` igual a `by_kind`,
+`by_member`, `requesters` o `weekly`), con el mismo formato que Registros. Un
+período fuera de la lista (también `all`) o una sección inválida responde `400` con un mensaje claro.
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
 del catálogo con `accountId` (con 0 si no tiene), los **Sin asignar** y los de **Fuera del
-catálogo**. El selector **Filtro de Jira** (`open` por defecto; con `range` usa las fechas del
-período) comparte la caché de Incidencias Jira. Sin Jira configurado o con Jira caído, la tabla
+catálogo**. El selector **Filtro de Jira** (`open` por defecto; con `range`, llamado **Período seleccionado**, usa las
+fechas del período elegido) comparte la caché de Incidencias Jira. Sin Jira configurado o con Jira caído, la tabla
 muestra el motivo y el resto de la pantalla funciona igual.
 
-**Exportar resumen (JSON)** (`/stats/summary.json?from=&to=&jira_filter=`) descarga
+**Exportar resumen (JSON)** (`/stats/summary.json?period=&jira_filter=`) descarga
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
 - `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes y serie
