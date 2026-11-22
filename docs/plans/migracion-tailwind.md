@@ -197,7 +197,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - Documentación al día: `AGENTS.md` explica la convivencia, cómo migrar una página y la densidad nueva.
 
 ### Etapa 4 — Componentes de formulario y botones
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** definimos en `@layer components` `c-form`, `c-form--toolbar`, `c-field` (con `--narrow` y `--date`), `c-row--auto|split|inline|toolbar`, `c-actions`, `c-inline-form`, `c-row-actions`, `c-segmented`, `c-chips`/`c-chip`, `c-button-group`, `c-btn` y variantes, y los `input`/`select`/`textarea` dentro de `c-field` (borde `border`, fondo `surface-alt`, foco `focus`, altura común 2.4rem). `segmented` y `chips` siguen con radios y checkboxes reales y `:has(:checked)`, sin JS. Agregamos la macro `forms.button` (decisión 8). Reapuntamos a `app.css` las pruebas de densidad y de componentes de formulario (decisión 7). Ninguna pantalla usa esto aún.
@@ -241,7 +241,7 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - Documentación al día: `AGENTS.md` lista los componentes de formulario y la macro `button`.
 
 ### Etapa 5 — Alertas, insignias, tablas, tarjetas y pestañas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** definimos `c-alert` y sus cuatro tipos (fondo `T-soft`, texto `T-soft-foreground`, borde izquierdo en `T`), `c-badge` y `c-badge--<tipo>`, `c-table` (celdas compactas, línea inferior `border`, encabezado en negrita), `c-table-wrap` (desplazamiento horizontal propio), `c-card`/`c-card-grid` (fondo `surface`, sombra `--c-shadow`) y `c-tabs` con el comportamiento de hoy (`:checked + label + panel`, rótulo en mayúsculas `muted`, barra que envuelve, separación con el panel). Agregamos la macro `forms.alert` (decisión 8) y reapuntamos las pruebas de pestañas a `app.css`.
@@ -605,3 +605,4 @@ Todas las etapas las respetan; por eso las etapas que las aplican en archivos di
 - Tanda 1 (E1): base `bac155b` · E1 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 100 % (`src`; `tools/build_css.py` 93 % medido aparte) · tiempos en el reporte. Menores anotados: `tools` fuera de `[tool.coverage.run] source`; `inputs_digest` incluye archivos ocultos (`.DS_Store`); `STAMP_PATTERN` repite `STAMP_PREFIX`; pruebas de orden/primera línea mejorables.
 - Tanda 2 (E2): base `82a6dd7` · E2 APROBADA (reviewer 0.88, test-reviewer 0.95) · cobertura global 99 % (con `tools`; `src` 100 %) · tiempos en el reporte. Incluye menores de E1 corregidos (cobertura de `tools`, archivos ocultos). Menores anotados: prueba del compilado débil hasta que haya utilidades de color; en oscuro las alertas deben usar la variante `soft` para verse como hoy; docstring de `is_tracked_candidate` sin `Args`/`Returns`.
 - Tanda 3 (E3): base `3091670` · E3 APROBADA tras 1 rechazo (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.79 % · tiempos en el reporte. `.c-inline-form` se adelantó de E4 a E3 (lo necesita el botón de tema). El CSS propio usa `var(--c-*)` (con `@theme inline` no existen `--color-*` en ejecución): se reemplazó en el plan `var(--color-…)` por `var(--c-…)`. Menores: pruebas con varias aserciones en un cuerpo; `test_compiled_headings_shrink_from_h1_to_h3` depende del orden del compilado.
+- Tanda 4 (E4, E5): base `efac5b7` · E4 APROBADA (reviewer 0.86, test-reviewer 0.93) · E5 APROBADA (reviewer 0.88, test-reviewer 0.95) · cobertura global 99.79 % · tiempos en el reporte. Menores: regex `\bwhite\b` de `test_tokens_css.py` confunde `white-space` (corregir la regex); regla de entradas ocultas repetida en segmented/chips y `c-tabs__radio` (R-10); AGENTS.md ambiguo sobre `c-badge` por defecto (sólido) vs `c-badge--primary` (soft); `button_group` debe dejar `secondary outline` al migrar `record_form.html` (E8); aserciones de tokens por subcadena.
