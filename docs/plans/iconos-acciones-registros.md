@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/records-cards` (ya existe, con el PR #8 abierto; el plan se implementa en ella)
 **Fecha:** 2026-11-21
-**Estado:** 🟡 En curso
+**Estado:** ✅ Terminado
 
 ## ¿Qué queremos lograr?
 
@@ -40,7 +40,7 @@ En el listado de Registros (`/records`), los botones de cada fila llevan un íco
 ## Etapas
 
 ### Etapa 1 — Macro de íconos y lápiz/papelera en Editar y Eliminar
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** creamos `components/icons.html` con la macro `icon(name)` (lápiz y papelera), agregamos `icon=none` a `forms.button` y usamos los dos íconos en la fila del listado de Registros. Recompilamos `static/app.css` para actualizar el sello.
@@ -111,3 +111,5 @@ En el listado de Registros (`/records`), los botones de cada fila llevan un íco
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Tanda 1 (E1) · base `6943aeb` · E1: reviewer APROBADA (0.90), test-reviewer APROBADA (0.93) · cobertura global 99.79 % · tiempos y tokens en `<dir>/vision-legacy/20261121_iconos-acciones-registros.md`.
+- Nota E1: `icons.html` usa ramas `if` por nombre en lugar del mapa `{nombre: contenido}` que sugería este plan, para no usar `|safe`; AGENTS.md lo documenta así.
