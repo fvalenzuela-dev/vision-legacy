@@ -173,10 +173,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `STORIES_NOT_CONFIGURED_TEXT` sin cifra. Sin Jira, el bloque es solo `JIRA_NOT_CONFIGURED_TEXT`. Siguen "Tickets resueltos por día"
   (`stats-resolved-day-heading`; por semana ISO solo con `current_year`) y "…por persona", la tarjeta Warroom
   (`stats-warroom-heading`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más"), una fila
-  `div.c-card-grid#stats-stories-cards` con 4 `article.c-card.c-stat` armados por `_story_cards` (`JiraSummaryView.story_cards`;
+  `div.c-card-grid#stats-stories-cards` con 5 `article.c-card.c-stat` armados por `_story_cards` (`JiraSummaryView.story_cards`;
   Finalizados de `finished_count`, En QA y En Desarrollo de `in_progress.qa`/`development`, Pendientes de
-  `unassigned_todo_stories` con la nota `STORY_CARD_PENDING_NOTE`; títulos en `ui_messages.py`, En QA reutiliza `QA_HEADING`; sin
-  `JIRA_JQL_HISTORY` las cuatro van sin cifra y con `STORIES_NOT_CONFIGURED_TEXT`, una sección caída deja "—" solo en sus
+  `unassigned_todo_stories` con la nota `STORY_CARD_PENDING_NOTE` y Bloqueados de `blocked_stories`, al final; títulos en `ui_messages.py`, En QA reutiliza `QA_HEADING`; sin
+  `JIRA_JQL_HISTORY` las cinco van sin cifra y con `STORIES_NOT_CONFIGURED_TEXT`, una sección caída deja "—" solo en sus
   tarjetas y sin Jira no se dibuja), que comparte con la grilla del Resumen la macro `stat_card` de `stats.html`, y las
   tarjetas de historias (`stats-stories-finished-heading`: clave con enlace `browse_url`, resumen, épica o `EMPTY_CELL_TEXT`,
   asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N otros" y el desglose por
@@ -432,7 +432,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   la sección (la JQL de origen), nunca el tipo del issue. Los nombres de estado salen de listas cerradas
   de constantes de módulo, comparadas tras `strip()` y `casefold()` y revisables cuando se conozcan los
   nombres reales: `DISMISSED_STATUS_NAMES` (`desestimado`, `rechazado`), `DEPLOY_STATUS_NAMES`,
-  `BLOCKED_STATUS_NAMES`, `DEV_STATUS_NAMES` y `QA_STATUS_NAMES`.
+  `BLOCKED_STATUS_NAMES` (`bloqueado`, `bloqueada`), `DEV_STATUS_NAMES` (`en desarrollo`, `en curso`) y `QA_STATUS_NAMES`.
   - Desestimado: ticket resuelto en el período con un estado desestimado; se lista en `dismissed` y no
     cuenta como resuelto (ni por día ni por persona). Una historia con ese estado no es finalizada.
   - Resuelto o finalizada: no desestimado y con `resolutiondate` dentro del período en hora de Santiago
@@ -445,6 +445,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     si no "Sin asignar"; orden por cantidad descendente y luego nombre.
   - Historias por hacer sin asignar (`unassigned_todo_stories`): de `stories_open`, categoría `new` y sin
     `assignee` (cuenta e id vacíos), sin mirar el nombre del estado; `None` si la sección no se usa.
+  - Historias bloqueadas (`blocked_stories`): de `stories_open`, las de estado en `BLOCKED_STATUS_NAMES` en
+    cualquier categoría; no cambia `in_progress`; `None` si la sección no se usa.
   - Resueltos por día: un período de hasta 7 días muestra lunes a viernes completos; hasta 31 días, los
     días hábiles hasta hoy; más largo, una fila por semana ISO (su lunes) hasta la de hoy. En todos se
     suman los fines de semana (o días futuros) que tengan resueltos, así el total es la suma de las filas.

@@ -196,17 +196,18 @@ STORY_CARD_TITLES = (
     ui_messages.QA_HEADING,
     ui_messages.STORY_CARD_DEVELOPMENT_TITLE,
     ui_messages.STORY_CARD_PENDING_TITLE,
+    ui_messages.STORY_CARD_BLOCKED_TITLE,
 )
 
 
 def _story_cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
-    """Build the row of four story cards: finished, in QA, in development and pending.
+    """Build the row of five story cards: finished, in QA, in development, pending and blocked.
 
     Without ``JIRA_JQL_HISTORY`` the cards carry no figure and say so; a card whose section
     failed shows the empty-cell text.
     """
     in_progress = team.in_progress
-    finished_title, qa_title, development_title, pending_title = STORY_CARD_TITLES
+    finished_title, qa_title, development_title, pending_title, blocked_title = STORY_CARD_TITLES
     if issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL:
         return [
             SummaryCard(title, None, ui_messages.STORIES_NOT_CONFIGURED_TEXT)
@@ -221,6 +222,7 @@ def _story_cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
             _figure(team.unassigned_todo_stories),
             ui_messages.STORY_CARD_PENDING_NOTE,
         ),
+        SummaryCard(blocked_title, _figure(team.blocked_stories)),
     ]
 
 

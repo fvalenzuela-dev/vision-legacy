@@ -27,8 +27,8 @@ from radar_equipo.web import ui_messages
 
 DISMISSED_STATUS_NAMES = frozenset({"desestimado", "rechazado"})
 DEPLOY_STATUS_NAMES = frozenset({"en deploy", "deploy"})
-BLOCKED_STATUS_NAMES = frozenset({"bloqueado"})
-DEV_STATUS_NAMES = frozenset({"en desarrollo"})
+BLOCKED_STATUS_NAMES = frozenset({"bloqueado", "bloqueada"})
+DEV_STATUS_NAMES = frozenset({"en desarrollo", "en curso"})
 QA_STATUS_NAMES = frozenset({"en qa", "qa"})
 IN_PROGRESS_CATEGORY = "indeterminate"
 TO_DO_CATEGORY = "new"
@@ -125,6 +125,7 @@ class TeamSummary(BaseModel):
     finished_stories: list[StoryRow]
     in_progress: InProgressSummary | None
     unassigned_todo_stories: int | None
+    blocked_stories: int | None
 
 
 @dataclass(frozen=True)
@@ -198,6 +199,13 @@ def _unassigned_todo_count(open_stories: SummarySection) -> int:
         1
         for issue in open_stories.issues
         if issue.status_category == TO_DO_CATEGORY and _is_unassigned(issue)
+    )
+
+
+def _blocked_stories_count(open_stories: SummarySection) -> int:
+    """Count the open stories whose status is blocked, whatever their status category."""
+    return sum(
+        1 for issue in open_stories.issues if _normalized(issue.status) in BLOCKED_STATUS_NAMES
     )
 
 
@@ -407,5 +415,8 @@ def build_team_summary(
         ),
         unassigned_todo_stories=(
             _unassigned_todo_count(issues.stories_open) if open_stories_state.available else None
+        ),
+        blocked_stories=(
+            _blocked_stories_count(issues.stories_open) if open_stories_state.available else None
         ),
     )
