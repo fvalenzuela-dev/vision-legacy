@@ -268,6 +268,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   de `#stats-results` y no usa `hx-select-oob`. `/stats` no tiene parcial
   (ni `#member-detail`): responde siempre la página completa. `person_id` en la URL se ignora (`200`, con cualquier valor y
   con o sin HTMX); un período no ofrecido responde `400`, también con HTMX (htmx no intercambia ese `400`).
+  `/stats/export.csv` ya no existe y responde `404`, con o sin parámetros; el CSV queda solo en Registros (`/records/export.csv`).
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
   título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`
@@ -423,7 +424,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Santiago. Registros y Estadísticas los usan: Estadísticas ofrece `STATS_PERIODS` (`current_week`,
   `current_month`, `current_year`, sin `all`), por defecto `current_month`, y la ruta calcula las
   fechas con el día de Santiago (`PeriodSummary` y `compute_stats` siguen recibiendo fechas). Un valor
-  no ofrecido responde `400` en `/stats`, `/stats/export.csv` y `/stats/summary.json`; `from` y `to`
+  no ofrecido responde `400` en `/stats` y `/stats/summary.json`; `from` y `to`
   se ignoran. Estadísticas siempre consulta Jira con `range` y los extremos del período elegido: `/stats/summary.json`
   (`meta.jira_filter` vale `range`; el enlace "Exportar resumen" lleva solo `period`) es lo único que hace esa búsqueda de rango; la página no.
 - `build_team_summary(issues, date_from, date_to, today, people)` (`jira/team_summary.py`, funciones puras)

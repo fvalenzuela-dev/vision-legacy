@@ -96,7 +96,7 @@ Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período s
 defecto, Mes actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
 que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el botón Filtrar).
 La pantalla abre con las cuatro tarjetas del Resumen de Jira (abajo) y termina con las tarjetas de registros
-**Reunión** y **Tarea no oficial**. Un período fuera de la lista (también `all`) responde `400` con un mensaje claro.
+**Reunión** y **Tarea no oficial**. Un período fuera de la lista (también `all`) responde `400` con un mensaje claro. La exportación `/stats/export.csv` ya no existe (responde `404`); los datos siguen disponibles como JSON y, para Registros, como CSV.
 
 Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
 **Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su

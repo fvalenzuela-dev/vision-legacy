@@ -1,10 +1,9 @@
-"""Statistics screen: team, member and requester figures, with CSV export."""
+"""Statistics screen: Jira summary and record cards, with the JSON summary download."""
 
 import datetime as dt
 from collections.abc import Callable
-from enum import StrEnum
 from functools import partial
-from typing import Annotated, NamedTuple
+from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -16,18 +15,15 @@ from radar_equipo.domain import catalog, periods, records, stats, summary
 from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
-from radar_equipo.web import csv_export, stats_jira_view, ui_messages
+from radar_equipo.web import stats_jira_view, ui_messages
 from radar_equipo.web.deps import get_clock, get_incident_service, get_session, get_settings
 from radar_equipo.web.routes_settings import templates
 
 STATS_PATH = "/stats"
-EXPORT_PATH = f"{STATS_PATH}/export.csv"
 SUMMARY_PATH = f"{STATS_PATH}/summary.json"
 JSON_MEDIA_TYPE = "application/json"
 JSON_INDENT = 2
 STATS_TEMPLATE = "stats.html"
-MINUTES_PER_HOUR = 60
-DECIMALS = 1
 
 router = APIRouter()
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -47,51 +43,8 @@ ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
-class StatsSection(StrEnum):
-    """Section of the statistics that can be exported to CSV."""
-
-    BY_KIND = "by_kind"
-    BY_MEMBER = "by_member"
-    REQUESTERS = "requesters"
-    WEEKLY = "weekly"
-
-
-class CsvTable(NamedTuple):
-    """Headers and rows of one CSV file."""
-
-    headers: list[str]
-    rows: list[list[csv_export.Cell]]
-
-
 class StatsRequestError(Exception):
     """Raised when the request of the statistics screen is not valid; the text is Spanish."""
-
-
-def format_decimal(value: float) -> str:
-    """Write a number with one decimal and a comma, as in Chile (``85.7`` becomes ``85,7``)."""
-    return f"{value:.{DECIMALS}f}".replace(".", ui_messages.DECIMAL_SEPARATOR)
-
-
-def format_percent(value: float) -> str:
-    """Write a percentage such as ``85,7 %``."""
-    return ui_messages.PERCENT_FORMAT.format(value=format_decimal(value))
-
-
-def format_hours(person_minutes: int) -> str:
-    """Write minutes as hours with one decimal and a comma."""
-    return format_decimal(person_minutes / MINUTES_PER_HOUR)
-
-
-def format_share(item: stats.KindStats) -> str:
-    """Write the minutes of a kind with their share, such as ``30 min (33,3 %)``."""
-    return ui_messages.SHARE_FORMAT.format(
-        minutes=item.person_minutes, percent=format_decimal(item.percent)
-    )
-
-
-def _kind_label(kind: records.RecordKind) -> str:
-    """Return the Spanish label of a record kind."""
-    return ui_messages.KIND_LABELS[kind.value]
 
 
 def _resolve_period(raw_period: str, clock: records.Clock) -> tuple[dt.date, dt.date]:
@@ -133,101 +86,13 @@ def _load_report(session: Session, clock: records.Clock, raw_period: str) -> sta
     return _run_for_period(raw_period, clock, partial(stats.compute_stats, session))
 
 
-def _export_urls(period: str) -> dict[str, str]:
-    """Return the CSV export link of every section for the period on screen."""
-    return {
-        section.value: f"{EXPORT_PATH}?" + urlencode({"section": section.value, "period": period})
-        for section in StatsSection
-    }
-
-
 def _summary_url(period: str) -> str:
     """Return the link that downloads the JSON summary of the period on screen."""
     return f"{SUMMARY_PATH}?{urlencode({'period': period})}"
 
 
-def _by_kind_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV of the team breakdown by kind."""
-    return CsvTable(
-        [
-            ui_messages.KIND_LEGEND,
-            ui_messages.RECORDS_HEADING,
-            ui_messages.PERSON_MINUTES_HEADING,
-            ui_messages.PERCENT_HEADING,
-        ],
-        [
-            [_kind_label(item.kind), item.count, item.person_minutes, format_decimal(item.percent)]
-            for item in report.team.by_kind
-        ],
-    )
-
-
-def _by_member_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV with one row per member and their minutes by kind."""
-    headers = [
-        ui_messages.PERSON_FILTER_LABEL,
-        ui_messages.STATE_HEADING,
-        ui_messages.RECORDS_HEADING,
-        ui_messages.MINUTES_HEADING,
-        *[
-            ui_messages.KIND_MINUTES_HEADING.format(label=_kind_label(kind))
-            for kind in records.RecordKind
-        ],
-    ]
-    rows: list[list[csv_export.Cell]] = [
-        [
-            member.name,
-            ui_messages.ACTIVE_STATUS if member.active else ui_messages.INACTIVE_STATUS,
-            member.record_count,
-            member.minutes,
-            *[item.person_minutes for item in member.by_kind],
-        ]
-        for member in report.members
-    ]
-    return CsvTable(headers, rows)
-
-
-def _requesters_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV of the top requesters."""
-    return CsvTable(
-        [
-            ui_messages.REQUESTER_LABEL,
-            ui_messages.RECORDS_HEADING,
-            ui_messages.PERSON_MINUTES_HEADING,
-        ],
-        [[item.requester, item.record_count, item.person_minutes] for item in report.requesters],
-    )
-
-
-def _weekly_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV of the weekly series, with a total column."""
-    headers = [
-        ui_messages.WEEK_HEADING,
-        *[_kind_label(kind) for kind in records.RecordKind],
-        ui_messages.TOTAL_HEADING,
-    ]
-    rows: list[list[csv_export.Cell]] = [
-        [
-            week.week_start.isoformat(),
-            *[week.by_kind[kind] for kind in records.RecordKind],
-            sum(week.by_kind.values()),
-        ]
-        for week in report.weekly
-    ]
-    return CsvTable(headers, rows)
-
-
-SECTION_BUILDERS: dict[StatsSection, Callable[[stats.StatsReport], CsvTable]] = {
-    StatsSection.BY_KIND: _by_kind_table,
-    StatsSection.BY_MEMBER: _by_member_table,
-    StatsSection.REQUESTERS: _requesters_table,
-    StatsSection.WEEKLY: _weekly_table,
-}
-
-
 def _context(
     report: stats.StatsReport | None,
-    members: list[stats.MemberStats],
     *,
     period: str,
     error: str | None = None,
@@ -242,18 +107,10 @@ def _context(
         "other_kind_records": other_kind_records or [],
         "summary_url": _summary_url(period) if report else "",
         "report": report,
-        "members": members,
         "period": period,
         "period_options": PERIOD_OPTIONS,
         "error": error,
         "stats_path": STATS_PATH,
-        "export_urls": _export_urls(period) if report else {},
-        "kinds": list(records.RecordKind),
-        "format_decimal": format_decimal,
-        "format_percent": format_percent,
-        "format_hours": format_hours,
-        "format_share": format_share,
-        "kind_label": _kind_label,
         "ui": ui_messages,
     }
 
@@ -280,7 +137,7 @@ def show_stats(
     try:
         report = _load_report(session, clock, period)
     except StatsRequestError as error:
-        context = _context(None, [], period=period, error=str(error))
+        context = _context(None, period=period, error=str(error))
         return templates.TemplateResponse(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
@@ -299,7 +156,6 @@ def show_stats(
     )
     context = _context(
         report,
-        report.members,
         period=chosen_period.value,
         jira_summary=stats_jira_view.build_jira_summary(
             issues,
@@ -316,31 +172,6 @@ def show_stats(
         ],
     )
     return templates.TemplateResponse(request, STATS_TEMPLATE, context)
-
-
-@router.get(EXPORT_PATH)
-def export_stats(
-    session: SessionDep,
-    clock: ClockDep,
-    section: RawQuery = "",
-    period: RawQuery = "",
-) -> Response:
-    """Download one section of the statistics as a CSV file."""
-    try:
-        chosen = StatsSection(section)
-    except ValueError as error:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail=ui_messages.INVALID_SECTION_ERROR
-        ) from error
-    try:
-        report = _load_report(session, clock, period)
-    except StatsRequestError as error:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
-    table = SECTION_BUILDERS[chosen](report)
-    filename = ui_messages.STATS_CSV_FILENAME.format(
-        section=chosen.value, date_from=report.date_from, date_to=report.date_to
-    )
-    return csv_export.csv_download(csv_export.to_csv(table.headers, table.rows), filename)
 
 
 @router.get(SUMMARY_PATH)
