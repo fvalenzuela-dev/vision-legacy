@@ -94,11 +94,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `--c-primary-soft` y `--c-primary-soft-foreground` (los valores de Tailwind) para la píldora activa del menú.
 - `components.css` ya no lo carga ninguna página (se borra en la etapa 7 de `migrar-estadisticas`) y ya no define nada de
   Incidencias: ni `c-ticket-*`, `c-comment-*`, `c-origin-list`, `c-links`, `c-badge` y `c-tabs*`, ni
-  `--c-table-background` en su Palette. Conserva `--c-selected-background` (chips y segmented) y todo lo que
-  dibuja Estadísticas; `tests/web/test_palette_css.py` vigila que cada clase `c-*` de `/stats` (con datos,
-  con Jira caído y el parcial de un miembro) siga definida ahí, salvo `c-container` e `c-icon`, que no
-  tienen reglas en Pico. Lo que quedó sin uso por migraciones anteriores (chips, segmented,
-  `c-row-actions`, `.notice`…) sale al borrar Pico.
+  `--c-table-background` en su Palette. Conserva `--c-selected-background` (chips y segmented). Lo que quedó sin
+  uso por migraciones anteriores (chips, segmented, `c-row-actions`, `.notice`…) sale al borrar Pico, en la etapa 7.
 - `components.css` fija la densidad compacta del sitio: repite `--pico-font-size: 93.75%` (15 px con
   la letra por defecto) en `:root` y en cada media query de Pico (576 a 1536 px), anulando su
   escalado, y ajusta los espacios `--pico-*`. No fija `font-size` en `html` ni en px, así que respeta
@@ -269,7 +266,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `stats.html` y `stats_member.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
   clases de Pico, `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
-  filtros (Registros e Incidencias) es el texto compartido `ui_messages.FILTERS_HEADING`.
+  filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
 - `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
   (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período, Persona y Filtro de Jira y Filtrar como
   `forms.button`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
