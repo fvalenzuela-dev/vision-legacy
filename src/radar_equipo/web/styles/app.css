@@ -692,6 +692,19 @@
     margin-bottom: 1rem;
   }
 
+  .c-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .c-card-header h2 {
+    margin-bottom: 0;
+  }
+
   .c-card-stack {
     display: flex;
     flex-direction: column;

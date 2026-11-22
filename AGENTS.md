@@ -145,7 +145,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   radio `.625rem`) con `c-table` (celdas compactas con línea inferior `border`; encabezado sombreado en
   `surface-alt` con texto `muted` en mayúsculas pequeñas; filas pares con `table-stripe` y `tr:hover` con
   `table-hover`, declarado después para que gane; sin línea bajo la última fila), `c-card` (`surface`, `border`, `--c-shadow` y radio `.625rem`)
-  con `c-card-grid` (una columna bajo `sm`, varias desde `sm`) y `c-tabs`: las mismas reglas de pestañas sin JS
+  con `c-card-header` (fila `flex` con `justify-content: space-between`, `align-items: center` y `flex-wrap`; título a la izquierda y acción a la derecha) y `c-card-grid` (una columna bajo `sm`, varias desde `sm`) y `c-tabs`: las mismas reglas de pestañas sin JS
   (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
   `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
   pruebas viven en `tests/web/test_app_css.py`.
@@ -160,7 +160,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`text-align: center`) en el `th` y en sus `td`. Un `class` en el `attrs` de la tabla se une tras
   `c-table` (un solo atributo `class`). Todo se escapa y no se usa `|safe`. Una tabla nueva no
   escribe `<table>` a mano. Configuración (grilla de personas) y Registros (`records_list.html`,
-  `records_table.html`, sobre `layout.html`) ya la usan; en Registros, Eliminar es `c-btn
+  `records_table.html`, sobre `layout.html`) ya la usan; el título del listado y Exportar CSV van en un `c-card-header` dentro del parcial `#records-table` (así el enlace sigue los filtros con HTMX); en Registros, Eliminar es `c-btn
   c-btn--danger-soft c-btn--sm` (conserva su `confirm`), Editar es un enlace `c-btn c-btn--info-soft c-btn--sm` y Exportar CSV
   un enlace `c-btn c-btn--success-soft c-btn--sm` (`.c-btn` fija `text-decoration: none`); la columna Acciones usa `c-cell-center`.
   `records_list.html` deja el `h1` y la alerta arriba y agrupa Filtros y Registros en dos `c-card`
