@@ -255,7 +255,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   de `#stats-results`; el `select` de persona (`id="stats-person-filter"`, siempre presente, sin `hx-*`) se actualiza
   con `hx-select-oob="#stats-person-filter"` y lista las personas del período elegido. `/stats` no tiene parcial
   (ni `#member-detail`): responde siempre la página completa, y cambiar de persona sale de la caché de Jira dentro del TTL.
-  Un `person_id` entero que no está en el período deja la pantalla en "Todos" (`200`); uno que no es entero, un período
+  Un `person_id` entero que no está en el período deja la pantalla en "Todos" (`200`); uno que no es entero o un período
   no ofrecido responden `400`, también con HTMX (htmx no intercambia ese `400`).
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
