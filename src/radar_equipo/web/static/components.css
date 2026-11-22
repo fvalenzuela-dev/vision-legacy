@@ -9,7 +9,10 @@
 .c-app-header nav li { padding: 0; }
 .c-app-brand { justify-self: start; }
 .c-app-tools { justify-self: end; }
+.c-app-header .c-app-brand { grid-row: 1; grid-column: 1; }
+.c-app-header .c-app-tools { grid-row: 1; grid-column: 2; }
 .c-app-header .c-app-menu {
+  grid-row: 2;
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -19,6 +22,19 @@
   border-top: 1px solid var(--c-header-border);
   --c-menu-color: var(--pico-color);
   --c-menu-hover-background: var(--pico-background-color);
+}
+@media (min-width: 576px) {
+  .c-app-header > nav { grid-template-columns: auto 1fr auto; }
+  .c-app-header .c-app-menu {
+    grid-row: 1;
+    grid-column: 2;
+    margin-top: 0;
+    padding-top: 0;
+    padding-left: 1rem;
+    border-top: 0;
+    border-left: 1px solid var(--c-header-border);
+  }
+  .c-app-header .c-app-tools { grid-column: 3; }
 }
 .c-app-menu a {
   display: inline-flex;
@@ -504,8 +520,8 @@ label.c-chip { width: 100%; }
     --pico-secondary-hover-border: #34312c;
     --c-selected-background: #3a2a12;
     --c-selected-color: #fcd9a0;
-  --c-primary-soft: #3a2a12;
-  --c-primary-soft-foreground: #fcd9a0;
+    --c-primary-soft: #3a2a12;
+    --c-primary-soft-foreground: #fcd9a0;
     --c-notice-background: #14532d;
     --c-notice-color: #dcfce7;
     --c-error-background: #7f1d1d;

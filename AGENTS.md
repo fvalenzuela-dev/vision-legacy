@@ -187,14 +187,17 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
   ancho, línea inferior); sus colores son los tokens `--c-header-background` y `--c-header-border`
   del bloque "Palette" de `components.css`, en los cuatro contextos de tema.
-- El `nav` de la franja tiene tres `ul` con clase, en el orden del foco (marca, tema, enlaces):
-  `c-app-brand` (logo y título), `c-app-tools` (botón de tema) y `c-app-menu` (enlaces). Es una
-  grilla `1fr auto` en todos los anchos: la marca a la izquierda y el tema a la derecha
-  (`justify-self: end`) en la primera fila, y `c-app-menu` en la segunda, a todo el ancho del
-  contenedor (`grid-column: 1 / -1`), con `border-top: 1px solid` (`--c-border` en `app.css`,
-  `--c-header-border` en `components.css`). Los enlaces son `inline-flex` con `white-space: nowrap`
+- El `nav` de la franja tiene tres `ul` con clase, en el orden del foco (marca, enlaces, tema):
+  `c-app-brand` (logo y título), `c-app-menu` (enlaces) y `c-app-tools` (botón de tema). Desde `sm`
+  (36rem; 576px en Pico) es una sola fila, grilla `auto 1fr auto`: marca, enlaces con una línea
+  vertical (`border-left: 1px solid` y `padding-left: 1rem`) y tema a la derecha. En móvil es una
+  grilla `1fr auto`: marca y tema en la fila 1 y `c-app-menu` en la fila 2, a todo el ancho
+  (`grid-column: 1 / -1`), con `border-top: 1px solid` (`--c-border` en `app.css`,
+  `--c-header-border` en `components.css`) y sin línea vertical. Las posiciones salen de
+  `grid-row`/`grid-column` explícitos en `.c-app-header .c-app-brand|menu|tools`, así que en móvil
+  el tema se ve antes que los enlaces aunque el foco pase por ellos primero. Los enlaces son `inline-flex` con `white-space: nowrap`
   y la fila usa `flex-wrap: wrap`: en móvil se envuelven, sin desplazamiento de la página. No hay
-  `nth-of-type` ni media queries de la franja; en Pico los `ul` del `nav` llevan
+  `nth-of-type`; la única media query de la franja es la de `sm`; en Pico los `ul` del `nav` llevan
   `margin: 0` y los `li` `padding: 0`, y el enlace `margin: 0`, para anular lo que Pico les pone;
   la regla de la fila es `.c-app-header .c-app-menu` (mayor especificidad que el reinicio de los
   `ul`) para que su `margin-top` y su `gap` (`.5rem`, igual en `app.css`) se apliquen. Los

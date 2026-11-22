@@ -20,6 +20,11 @@
       <ul class="c-app-brand">
         <li><strong class="c-app-title">{{ icons.icon(app_icon) }} {{ ui.APP_TITLE }}</strong></li>
       </ul>
+      <ul class="c-app-menu">
+        {% for item in menu_items %}
+        <li><a href="{{ item.path }}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ icons.icon(item.icon) }} {{ item.label }}</a></li>
+        {% endfor %}
+      </ul>
       <ul class="c-app-tools">
         <li>
           <form method="post" action="/theme" class="c-inline-form">
@@ -29,11 +34,6 @@
             </button>
           </form>
         </li>
-      </ul>
-      <ul class="c-app-menu">
-        {% for item in menu_items %}
-        <li><a href="{{ item.path }}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ icons.icon(item.icon) }} {{ item.label }}</a></li>
-        {% endfor %}
       </ul>
     </nav>
   </header>
