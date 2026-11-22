@@ -11,14 +11,13 @@ from pydantic import BaseModel
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
-from radar_equipo.domain.periods import validate_period, week_start
+from radar_equipo.domain.periods import DAYS_PER_WEEK, validate_period, week_start
 from radar_equipo.domain.records import RecordKind, active_in_period
 from radar_equipo.models import Person, Record, RecordPerson
 
 TOP_REQUESTERS = 5
 PERCENT_DECIMALS = 1
 PERCENT_BASE = 100
-DAYS_PER_WEEK = 7
 NO_PARTICIPANTS = 0
 EMPTY_TEXT = ""
 
