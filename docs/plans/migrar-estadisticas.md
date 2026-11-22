@@ -680,7 +680,7 @@ Excede las ~400 líneas (unas 1100), pero son borrados: 487 de `components.css`,
 - Documentación al día: `README.md` y `AGENTS.md` describen `JIRA_JQL_HISTORY` y las dos JQL.
 
 ### Etapa 10 — Extraer el ciclo de caché de `get_incidents`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 9
 
 **Qué vamos a hacer:** refactor puro (decisión 16). Movemos de `get_incidents` a `_cached_payload(final_jql, label)` el ciclo "snapshot fresco → `/myself` + búsqueda → guardar, o servir viejo con aviso, o guardar el error". `get_incidents` lo llama y luego arma la vista. Sin cambio de comportamiento.
@@ -715,7 +715,7 @@ Excede las ~400 líneas (unas 1100), pero son borrados: 487 de `components.css`,
 - El diff no cambia constantes, mensajes ni el orden de las llamadas a Jira.
 
 ### Etapa 11 — Issues del resumen con caché
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 9
 
 **Qué vamos a hacer:** agregamos `IncidentService.get_summary_issues(date_from, date_to) -> SummaryIssues` (decisión 16). Reúne cuatro secciones (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`) con `_cached_payload`. Cada sección trae:
@@ -1003,3 +1003,7 @@ Reporte de telemetría: `<dir>/vision-legacy/20261122_migrar-estadisticas.md`.
 - SHA base tanda 8: `7a56b15`
 - Tanda 8 (base `7a56b15`): E9 APROBADA — reviewer 0.90, test-reviewer 0.93. Cobertura global 99.79 %. Incluye `0cdc3cb` (menores de E8). Tiempos en el reporte.
   - Menores E9: docstring de `jira/jql.py` habla de una sola JQL base; `JQL_VARS[info.field_name or ""]` en `config.py` es un respaldo engañoso; `build_resolved_jql` acepta 729 días del período original (731 tras ensanchar).
+- SHA base tanda 9: `2b18f35`
+- Tanda 9 (base `2b18f35`): E10 APROBADA — reviewer 0.92, test-reviewer 0.92; E11 APROBADA — reviewer 0.88, test-reviewer 0.93. Cobertura global 99.80 %. Tiempos en el reporte.
+  - Para E12: las `SummarySection` sin Jira / sin `JIRA_JQL_HISTORY` comparten instancia; no mutarlas (o crear una por campo).
+  - Menores: `assert client is not None` en `_cached_payload`; sin Jira, `get_summary_issues` no valida el período (sin prueba que lo fije).
