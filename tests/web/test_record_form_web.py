@@ -715,8 +715,9 @@ def test_form_is_inside_a_card_with_the_actions_in_the_actions_container(
 
     form = find_one(html, "form", method="post", **{"class": "c-form"})
     assert ancestor_with_class(form, "c-card") is not None
-    submit = find_one(html, "button", type="submit")
-    assert ancestor_with_class(submit, "c-actions") is not None
+    submits = [e for e in parse_elements(html, "button") if e["attrs"].get("type") == "submit"]
+    assert len(submits) == (2 if edit else 1)
+    assert all(ancestor_with_class(submit, "c-actions") is not None for submit in submits)
 
 
 def test_new_form_has_no_delete_button(new_client: ClientFactory):
