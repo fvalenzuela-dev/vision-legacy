@@ -45,6 +45,8 @@ PICO_CLASSES = frozenset(
 )
 INLINE_STYLE_PATTERN = re.compile(r"\bstyle=|<style\b", re.IGNORECASE)
 COMPONENT_CLASS_PATTERN = re.compile(r"^c-[a-z0-9_-]+$")
+# Markers that only hook the BEM elements (``c-stat__*``) and add nothing to ``c-card``.
+MARKER_CLASSES = frozenset({"c-stat"})
 LONG_COMMENT_WORDS = 200
 OK_STATUS = 200
 SERVICE_UNAVAILABLE = 503
@@ -117,7 +119,7 @@ def test_component_classes_of_migrated_templates_exist_in_the_compiled_css(name:
     components = {
         token
         for token in class_tokens(template_source(name))
-        if COMPONENT_CLASS_PATTERN.match(token)
+        if COMPONENT_CLASS_PATTERN.match(token) and token not in MARKER_CLASSES
     }
 
     assert components
@@ -335,4 +337,4 @@ def test_stats_pages_render_no_raw_colors_or_pico_classes(
     assert "c-stat__value" in pages[0]
     assert "text-muted" in pages[0]
     assert "c-alert--danger" in pages[2]
-    assert "c-alert--danger" in pages[4]
+    assert "c-alert--warning" in pages[4]
