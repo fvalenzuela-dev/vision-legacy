@@ -18,7 +18,7 @@ from radar_equipo.jira.incidents import (
     SummarySection,
     browse_url,
 )
-from radar_equipo.jira.team_summary import DayCount, TeamSummary
+from radar_equipo.jira.team_summary import DayCount, StoryProgressRow, TeamSummary
 from radar_equipo.web import ui_messages
 
 ALERT_DANGER = "danger"
@@ -49,6 +49,41 @@ class IssueLink(NamedTuple):
     url: str
 
 
+class StoryRowView(NamedTuple):
+    """A finished story: key with its link, summary, epic, assignee and date, already formatted."""
+
+    issue_key: str
+    url: str
+    summary: str
+    epic: str
+    assignee: str
+    finished: str
+
+
+class ProgressRowView(NamedTuple):
+    """In-progress stories of one assignee (or the total), already formatted."""
+
+    name: str
+    development: str
+    qa: str
+    other: str
+    total: str
+    finished: str
+
+
+class StoriesView(NamedTuple):
+    """The two story cards; a ``*_problem`` replaces the content of its card."""
+
+    finished_problem: str | None
+    finished_alert: str | None
+    finished_rows: list[StoryRowView]
+    progress_problem: str | None
+    progress_alert: str | None
+    progress_note: str | None
+    progress_rows: list[ProgressRowView]
+    progress_total: ProgressRowView | None
+
+
 class JiraSummaryView(NamedTuple):
     """Everything the template draws for the Jira summary."""
 
@@ -61,6 +96,7 @@ class JiraSummaryView(NamedTuple):
     show_resolved: bool
     source: str | None
     dismissed: list[IssueLink]
+    stories: StoriesView
 
 
 class WarroomRow(NamedTuple):
@@ -84,6 +120,15 @@ def _figure(value: int | None) -> str:
     return ui_messages.EMPTY_CELL_TEXT if value is None else str(value)
 
 
+def _error_alert(section: SummarySection) -> str | None:
+    """Return the failure text of a section, or ``None`` if it did not fail."""
+    if section.status is not IncidentsStatus.ERROR:
+        return None
+    if section.error_kind:
+        return error_text(section.error_kind, section.error_message)
+    return ui_messages.JIRA_UNAVAILABLE_TEXT
+
+
 def _alerts(issues: SummaryIssues) -> list[tuple[str, str]]:
     """List the alerts of the four sections: failures first-come, then notices, without repeats."""
     sections: list[SummarySection] = [
@@ -94,13 +139,9 @@ def _alerts(issues: SummaryIssues) -> list[tuple[str, str]]:
     ]
     alerts: list[tuple[str, str]] = []
     for section in sections:
-        if section.status is IncidentsStatus.ERROR:
-            text = (
-                error_text(section.error_kind, section.error_message)
-                if section.error_kind
-                else ui_messages.JIRA_UNAVAILABLE_TEXT
-            )
-            alerts.append((ALERT_DANGER, text))
+        failure = _error_alert(section)
+        if failure:
+            alerts.append((ALERT_DANGER, failure))
         alerts.extend((ALERT_WARNING, warning) for warning in section.warnings)
     return list(dict.fromkeys(alerts))
 
@@ -149,6 +190,49 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     ]
 
 
+def _progress_row(row: StoryProgressRow) -> ProgressRowView:
+    """Format a row of the in-progress breakdown; no finished figure shows the empty-cell text."""
+    return ProgressRowView(
+        row.name,
+        str(row.development),
+        str(row.qa),
+        str(row.other),
+        str(row.total),
+        _figure(row.finished),
+    )
+
+
+def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> StoriesView:
+    """Build the finished and in-progress story cards from the summary."""
+    missing = issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL
+    not_configured = ui_messages.STORIES_NOT_CONFIGURED_TEXT if missing else None
+    in_progress = team.in_progress
+    return StoriesView(
+        finished_problem=not_configured,
+        finished_alert=_error_alert(issues.stories_resolved),
+        finished_rows=[
+            StoryRowView(
+                story.issue_key,
+                browse_url(base_url, story.issue_key),
+                story.summary,
+                story.epic or ui_messages.EMPTY_CELL_TEXT,
+                story.assignee,
+                story.finished.strftime(ui_messages.SHORT_DATE_FORMAT),
+            )
+            for story in team.finished_stories
+        ],
+        progress_problem=not_configured,
+        progress_alert=_error_alert(issues.stories_open),
+        progress_note=ui_messages.STORIES_PROGRESS_NOTE.format(
+            development=in_progress.development, qa=in_progress.qa, other=in_progress.other
+        )
+        if in_progress
+        else None,
+        progress_rows=[_progress_row(row) for row in in_progress.rows] if in_progress else [],
+        progress_total=_progress_row(in_progress.total_row) if in_progress else None,
+    )
+
+
 def build_jira_summary(
     issues: SummaryIssues,
     team: TeamSummary,
@@ -175,7 +259,16 @@ def build_jira_summary(
     any_resolved = tickets_ok or team.stories_resolved_state.available
     if issues.tickets_resolved.reason is SummaryReason.NO_JIRA:
         return JiraSummaryView(
-            ui_messages.JIRA_NOT_CONFIGURED_TEXT, [], [], "", [], [], False, None, []
+            ui_messages.JIRA_NOT_CONFIGURED_TEXT,
+            [],
+            [],
+            "",
+            [],
+            [],
+            False,
+            None,
+            [],
+            _build_stories(issues, team, base_url),
         )
     return JiraSummaryView(
         problem=None,
@@ -195,6 +288,7 @@ def build_jira_summary(
             IssueLink(issue.issue_key, browse_url(base_url, issue.issue_key))
             for issue in team.dismissed
         ],
+        stories=_build_stories(issues, team, base_url),
     )
 
 

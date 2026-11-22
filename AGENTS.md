@@ -171,7 +171,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `STORIES_NOT_CONFIGURED_TEXT` sin cifra. Sin Jira, el bloque es solo `JIRA_NOT_CONFIGURED_TEXT`. Siguen "Tickets resueltos por día"
   (`stats-resolved-day-heading`; por semana ISO solo con `current_year`) y "…por persona", la tarjeta Warroom
   (`stats-warroom-heading`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más") y la
-  línea `#stats-source` con las fechas y los desestimados como enlaces `browse_url` (`target="_blank"`, `rel="noopener noreferrer"`).
+  tarjetas de historias (`stats-stories-finished-heading`: clave con enlace `browse_url`, resumen, épica o `EMPTY_CELL_TEXT`,
+  asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N otros" y el desglose por
+  asignado con la fila Total como `th scope="row"`, "Otros" siempre visible; cada una, con `tables.table`, muestra
+  `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`, una `forms.alert("danger")` si su sección falla y "Sin datos" si
+  no hay filas) y, después de ellas, la línea `#stats-source` con las fechas y los desestimados como enlaces `browse_url` (`target="_blank"`, `rel="noopener noreferrer"`).
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
   `show_stats` pasa `jira_summary` y `warroom`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con el filtro
   `open` e `JIRA_JQL_HISTORY` (la de abiertos se comparte con Incidencias), 5 con otro filtro y 2 o 3 sin historias.

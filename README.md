@@ -119,7 +119,9 @@ Jira, en la línea **Fuente**. Los pendientes son una foto del momento de la con
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
 y **Warroom**: las emergencias registradas en el período (cifra, fecha, duración y descripción; hasta 50
-y "y N más"), que no dependen de Jira. El selector de persona no filtra este resumen. Sin Jira
+y "y N más"), que no dependen de Jira. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
+asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y en otros estados, y su desglose por
+asignado con una fila **Total** y las finalizadas del período), antes de la línea **Fuente**. El selector de persona no filtra este resumen. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
