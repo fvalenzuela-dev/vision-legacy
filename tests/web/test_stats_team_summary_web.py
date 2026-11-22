@@ -713,3 +713,141 @@ def test_the_source_line_comes_after_the_story_cards(
     positions.append(html.find(f'id="{SOURCE_ID}"'))
     assert min(positions) >= 0
     assert positions == sorted(positions)
+
+
+STORY_CARDS_ID = "stats-stories-cards"
+STORY_CARD_LABELS = ["Finalizados", "En QA", "En Desarrollo", "Pendientes"]
+PENDING_NOTE_TEXT = "Por hacer y sin persona asignada."
+UNASSIGNED_TODO_STORIES = (
+    issue_json("HIST-20", None, status="To do", status_category="new"),
+    issue_json("HIST-21", None, status="En QA", status_category="new"),
+)
+
+
+def story_cards(html: str) -> list[str]:
+    """Return the visible text of the articles of the stories row, in order."""
+    marker = f'id="{STORY_CARDS_ID}"'
+    assert marker in html
+    grid = html.split(marker, 1)[1].split("</div>", 1)[0]
+    return [card_text(card) for card in ARTICLE_PATTERN.findall(grid)]
+
+
+def open_stories_with_unassigned() -> dict[str, Any]:
+    """Return story replies whose open stories add two unassigned ``new`` ones."""
+    open_stories = story_replies()[STORIES_OPEN]["issues"]
+    return story_replies(**{STORIES_OPEN: body(*open_stories, *UNASSIGNED_TODO_STORIES)})
+
+
+def test_story_cards_show_the_four_figures_in_order(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = open_stories_with_unassigned()
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    assert response.status_code == OK_STATUS
+    assert story_cards(response.text) == [
+        "Finalizados|2",
+        "En QA|1",
+        "En Desarrollo|1",
+        f"Pendientes|2|{PENDING_NOTE_TEXT}",
+    ]
+    assert 'class="c-card-grid" id="stats-stories-cards"' in response.text
+
+
+def test_story_cards_match_the_summary_and_the_story_tables(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = open_stories_with_unassigned()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    cards = story_cards(html)
+    finished_rows = table_rows(section_of(html, FINISHED_ID))[1:]
+    total_row = table_rows(section_of(html, PROGRESS_ID))[-1]
+    assert cards[0] == f"Finalizados|{card_text(summary_cards(html)[1]).split('|')[1]}"
+    assert cards[0] == f"Finalizados|{len(finished_rows)}"
+    assert cards[1] == f"En QA|{total_row[2]}"
+    assert cards[2] == f"En Desarrollo|{total_row[1]}"
+
+
+def test_story_cards_come_after_warroom_and_before_the_finished_stories(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    positions = [html.find(f'id="{item}"') for item in (WARROOM_ID, STORY_CARDS_ID, FINISHED_ID)]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+
+
+def test_story_cards_without_history_jql_have_no_figure_and_say_so(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert story_cards(html) == [
+        f"{label}|{STORIES_NOT_CONFIGURED_TEXT}" for label in STORY_CARD_LABELS
+    ]
+
+
+def test_story_cards_with_failing_open_stories_show_dashes_but_finished(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})}
+    )
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert story_cards(html) == [
+        "Finalizados|2",
+        f"En QA|{EMPTY_CELL_TEXT}",
+        f"En Desarrollo|{EMPTY_CELL_TEXT}",
+        f"Pendientes|{EMPTY_CELL_TEXT}|{PENDING_NOTE_TEXT}",
+    ]
+
+
+def test_story_cards_with_failing_finished_stories_show_only_finished_as_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})}
+    )
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert story_cards(html) == [
+        f"Finalizados|{EMPTY_CELL_TEXT}",
+        "En QA|1",
+        "En Desarrollo|1",
+        f"Pendientes|0|{PENDING_NOTE_TEXT}",
+    ]
+
+
+def test_story_cards_without_jira_are_not_drawn_and_warroom_stays(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert STORY_CARDS_ID not in html
+    assert WARROOM_ID in html
+
+
+def test_story_cards_without_open_stories_show_zeros(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(**{STORIES_OPEN: body()})
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert story_cards(html)[1:] == [
+        "En QA|0",
+        "En Desarrollo|0",
+        f"Pendientes|0|{PENDING_NOTE_TEXT}",
+    ]
