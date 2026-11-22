@@ -803,3 +803,72 @@ def test_in_progress_skips_inactive_stories_and_keeps_reading_the_rest():
     assert summary.in_progress is not None
     assert summary.in_progress.qa == 1
     assert summary.in_progress.total == 1
+
+
+def unassigned_todo_of(*issues: JiraIssue) -> int | None:
+    return week_summary(make_issues(stories_open=section(*issues))).unassigned_todo_stories
+
+
+def test_unassigned_new_story_counts_as_pending():
+    assert unassigned_todo_of(issue("ST-1", "Backlog", category="new")) == 1
+
+
+def test_new_story_with_an_assignee_does_not_count():
+    assert unassigned_todo_of(issue("ST-1", category="new", account=ANA_ACCOUNT, name="Ana")) == 0
+
+
+@pytest.mark.parametrize(
+    ("account", "name"), [(ANA_ACCOUNT, None), (None, "Ana")], ids=["only-account", "only-name"]
+)
+def test_new_story_with_a_partial_assignee_does_not_count(account, name):
+    assert unassigned_todo_of(issue("ST-1", category="new", account=account, name=name)) == 0
+
+
+@pytest.mark.parametrize("category", ["indeterminate", "done"])
+def test_unassigned_story_of_another_category_does_not_count(category):
+    assert unassigned_todo_of(issue("ST-1", category=category)) == 0
+
+
+def test_unassigned_new_story_named_qa_counts_and_is_not_in_qa():
+    summary = week_summary(
+        make_issues(stories_open=section(issue("ST-1", "En QA", category="new")))
+    )
+
+    assert summary.unassigned_todo_stories == 1
+    assert summary.in_progress is not None
+    assert summary.in_progress.qa == 0
+
+
+def test_unassigned_count_in_a_mix_leaves_in_progress_unchanged():
+    base = in_progress_issues()
+    extra = [issue("ST-20", "Backlog", category="new"), issue("ST-21", "En QA", category="new")]
+    mixed = make_issues(
+        stories_open=section(*base.stories_open.issues, *extra),
+        stories_resolved=base.stories_resolved,
+    )
+
+    summary = week_summary(mixed)
+
+    assert summary.unassigned_todo_stories == 2
+    assert summary.in_progress == week_summary(base).in_progress
+
+
+def test_without_open_stories_the_unassigned_count_is_zero():
+    assert unassigned_todo_of() == 0
+
+
+@pytest.mark.parametrize(
+    "open_stories",
+    [error_section("boom"), skipped_section(SummaryReason.NO_HISTORY_JQL)],
+    ids=["error", "no-history-jql"],
+)
+def test_unavailable_open_stories_have_no_unassigned_count(open_stories):
+    summary = week_summary(make_issues(stories_open=open_stories))
+
+    assert summary.unassigned_todo_stories is None
+
+
+def test_unassigned_new_tickets_do_not_count_as_stories():
+    issues = make_issues(tickets_open=section(issue("OPS-1", category="new")))
+
+    assert week_summary(issues).unassigned_todo_stories == 0
