@@ -185,7 +185,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`, una `forms.alert("danger")` si su sección falla y "Sin datos" si
   no hay filas), después de ellas
   `section[aria-labelledby=stats-unplanned-heading]` con un `h2` «Incidencias no planeadas» (`ui_messages.UNPLANNED_HEADING`, también sin Jira) y dentro la tarjeta Warroom
-  (`stats-warroom-heading`, tras Historias en curso: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más") y la línea `#stats-source` con las fechas y los desestimados como enlaces `browse_url` (`target="_blank"`, `rel="noopener noreferrer"`).
+  (`stats-warroom-heading`, tras Historias en curso: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más"); es lo último del bloque de Jira: no hay línea de fuente ni enlaces de desestimados (la cifra vive en la tarjeta «Tickets desestimados»).
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
   `show_stats` pasa `jira_summary` y `warroom`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con el filtro
   `open` e `JIRA_JQL_HISTORY` (la de abiertos se comparte con Incidencias), 5 con otro filtro y 2 o 3 sin historias.

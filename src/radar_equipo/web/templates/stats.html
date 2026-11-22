@@ -170,13 +170,6 @@
       </section>
     </section>
 
-    {% if jira_summary.source %}
-    <p class="c-stat__note" id="stats-source">{{ jira_summary.source }}
-      {% if jira_summary.dismissed %}· {{ ui.DISMISSED_LABEL }}
-      {% for item in jira_summary.dismissed %}<a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.issue_key }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
-    </p>
-    {% endif %}
-
     <section class="c-card" aria-labelledby="stats-team-heading">
       <div class="c-card-header">
         <h2 id="stats-team-heading">{{ ui.TEAM_HEADING }}</h2>

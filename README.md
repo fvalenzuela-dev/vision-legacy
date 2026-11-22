@@ -112,8 +112,7 @@ Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
 desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla
 reconoce). Los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; sin esta última, la
 tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto en el período con
-estado "Desestimado" o "Rechazado" no cuenta como resuelto: aparece en **Desestimados**, con enlace a
-Jira, en la línea **Fuente**. Los pendientes son una foto del momento de la consulta, no del período.
+estado "Desestimado" o "Rechazado" no cuenta como resuelto: se cuenta en la tarjeta **Tickets desestimados**. Los pendientes son una foto del momento de la consulta, no del período.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
 y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),
@@ -124,7 +123,7 @@ cinco lo dicen y no llevan cifra, con una sección caída solo las tarjetas que 
 fila no aparece. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
 asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y bloqueadas, y su desglose por
 asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla). Después va el título **Incidencias no planeadas** y, debajo, la tarjeta **Warroom**: las emergencias registradas en el período (cifra, fecha, duración y descripción; hasta 50
-y "y N más"), que no dependen de Jira y se ven también sin él, y al final la línea **Fuente**. El selector de persona no filtra este resumen. Sin Jira
+y "y N más"), que no dependen de Jira y se ven también sin él, y es lo último del bloque. El selector de persona no filtra este resumen. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
 Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona

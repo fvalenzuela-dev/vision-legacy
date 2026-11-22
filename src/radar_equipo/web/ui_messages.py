@@ -257,10 +257,6 @@ DAY_ROW_FORMAT = "{weekday} {day:%d/%m}"
 WEEK_ROW_FORMAT = "Semana del {day:%d/%m}"
 SHORT_DATE_FORMAT = "%d/%m"
 LONG_DATE_FORMAT = "%d/%m/%Y"
-SOURCE_TEXT = (
-    "Fuente: Jira · tickets e historias con fecha de resolución entre el {date_from} y el {date_to}"
-)
-DISMISSED_LABEL = "Desestimados:"
 UNPLANNED_HEADING = "Incidencias no planeadas"
 WARROOM_HEADING = "Warroom"
 DURATION_HEADING = "Duración"

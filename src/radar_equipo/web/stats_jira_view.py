@@ -42,13 +42,6 @@ class CountRow(NamedTuple):
     amount: int
 
 
-class IssueLink(NamedTuple):
-    """The key of an issue and its link to Jira."""
-
-    issue_key: str
-    url: str
-
-
 class StoryRowView(NamedTuple):
     """A finished story: key with its link, summary, epic, assignee and date, already formatted."""
 
@@ -94,8 +87,6 @@ class JiraSummaryView(NamedTuple):
     by_day: list[CountRow]
     by_person: list[CountRow]
     show_resolved: bool
-    source: str | None
-    dismissed: list[IssueLink]
     stories: StoriesView
     story_cards: list[SummaryCard]
 
@@ -287,14 +278,13 @@ def build_jira_summary(
         period: Period on screen; a year is shown by week and the rest by day.
         date_from: First day of the period.
         date_to: Last day of the period.
-        base_url: Jira site URL, used to link the dismissed tickets.
+        base_url: Jira site URL, used to link the finished stories.
 
     Returns:
         The block; without Jira it only carries ``problem``.
     """
     weekly = period is WEEKLY_PERIOD
     tickets_ok = team.tickets_resolved_state.available
-    any_resolved = tickets_ok or team.stories_resolved_state.available
     if issues.tickets_resolved.reason is SummaryReason.NO_JIRA:
         return JiraSummaryView(
             ui_messages.JIRA_NOT_CONFIGURED_TEXT,
@@ -304,8 +294,6 @@ def build_jira_summary(
             [],
             [],
             False,
-            None,
-            [],
             _build_stories(issues, team, base_url),
             [],
         )
@@ -317,16 +305,6 @@ def build_jira_summary(
         by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
         by_person=[CountRow(item.name, item.count) for item in team.resolved_by_person],
         show_resolved=tickets_ok,
-        source=ui_messages.SOURCE_TEXT.format(
-            date_from=date_from.strftime(ui_messages.SHORT_DATE_FORMAT),
-            date_to=date_to.strftime(ui_messages.LONG_DATE_FORMAT),
-        )
-        if any_resolved
-        else None,
-        dismissed=[
-            IssueLink(issue.issue_key, browse_url(base_url, issue.issue_key))
-            for issue in team.dismissed
-        ],
         stories=_build_stories(issues, team, base_url),
         story_cards=_story_cards(issues, team),
     )
