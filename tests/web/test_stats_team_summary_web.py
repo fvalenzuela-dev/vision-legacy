@@ -272,9 +272,9 @@ def test_warroom_lists_the_emergencies_of_the_period(
     section = section_of(response.text, WARROOM_ID)
     assert '<strong class="c-stat__value">2</strong>' in section
     assert table_rows(section) == [
-        ["Fecha", "Duración", "Descripción"],
-        ["12/11/2026", "45 min", "Falla de pago"],
-        ["10/11/2026", "30 min", "Caída del servicio"],
+        ["Fecha", "Duración", "Personas", "Descripción"],
+        ["12/11/2026", "45 min", "Person 2", "Falla de pago"],
+        ["10/11/2026", "30 min", "Person 1", "Caída del servicio"],
     ]
     assert " más" not in section
 
@@ -501,6 +501,57 @@ def test_names_from_jira_are_escaped(new_jira_client: JiraClientFactory, fake_ji
 
     assert SCRIPT_NAME not in response.text
     assert ESCAPED_SCRIPT in section_of(response.text, PERSON_ID)
+
+
+def test_warroom_shows_every_participant_ordered_by_name(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    zoe = catalog.create_person(session, "Zoe")
+    ana = catalog.create_person(session, "Ana Pérez")
+    add_record(session, kind="emergency", person_ids=[zoe.id, ana.id])
+
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    rows = table_rows(section_of(response.text, WARROOM_ID))
+    assert rows[1][2] == "Ana Pérez, Zoe"
+
+
+def test_warroom_participant_names_are_escaped(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    hacker = catalog.create_person(session, SCRIPT_NAME)
+    add_record(session, kind="emergency", person_ids=[hacker.id])
+
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    assert SCRIPT_NAME not in response.text
+    assert ESCAPED_SCRIPT in section_of(response.text, WARROOM_ID)
+
+
+def test_warroom_ignores_deleted_emergencies_and_their_people(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    """Characterization: deleted records never show, with or without the people column."""
+    person = catalog.create_person(session, "Borrada")
+    data = records.RecordInput.model_validate(
+        {
+            "kind": "emergency",
+            "date": dt.date(2026, 11, 10),
+            "duration_min": 30,
+            "person_ids": [person.id],
+            "description": "Eliminada",
+        }
+    )
+    deleted = records.create_record(session, data, lambda: FRIDAY)
+    records.soft_delete_record(session, deleted.id, lambda: LATER)
+    add_record(session, kind="emergency")
+
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, WARROOM_ID)
+    assert '<strong class="c-stat__value">1</strong>' in section
+    assert "Borrada" not in section
+    assert len(table_rows(section)) == 2
 
 
 def test_warroom_descriptions_are_escaped(new_jira_client: JiraClientFactory, session: Session):
