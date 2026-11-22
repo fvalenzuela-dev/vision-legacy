@@ -309,6 +309,7 @@ def test_stats_ignores_the_removed_from_and_to_parameters(new_client: ClientFact
     assert 'name="to"' not in with_period.text
 
 
+PERSON_SELECT_ID = "stats-person-filter"
 PERSON_ID_VALUES = ["abc", "1.5", "", MISSING_PERSON_ID]
 MEMBER_NAMES = ("Ana", "Eva", "Luis")
 
@@ -515,7 +516,6 @@ FORM_HTMX_ATTRIBUTES = {
     "hx-swap": "outerHTML",
     "hx-push-url": "true",
 }
-PERSON_SELECT_ID = "stats-person-filter"
 
 
 def stats_filter_form(html: str) -> dict:
