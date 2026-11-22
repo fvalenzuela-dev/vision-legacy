@@ -18,8 +18,10 @@ MIGRATED_TEMPLATES = [
     "settings_people.html",
     "records_list.html",
     "records_table.html",
+    "record_form.html",
 ]
-MIGRATED_PAGES = ["/settings", "/records"]
+COLOR_CHECKED_TEMPLATES = [*MIGRATED_TEMPLATES, "components/forms.html"]
+MIGRATED_PAGES = ["/settings", "/records", "/records/new"]
 CLASS_ATTRIBUTE_PATTERN = re.compile(r'\bclass="([^"]*)"')
 JINJA_STRING_PATTERN = re.compile(r"""'([^']*)'|"([^"]*)\"""")
 JINJA_EXPRESSION_PATTERN = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.DOTALL)
@@ -85,12 +87,12 @@ def test_analyzer_rejects_pico_classes_also_inside_jinja_expressions():
     assert sorted(forbidden_classes(sample)) == ["inactive", "outline", "secondary"]
 
 
-@pytest.mark.parametrize("name", MIGRATED_TEMPLATES)
+@pytest.mark.parametrize("name", COLOR_CHECKED_TEMPLATES)
 def test_migrated_templates_use_no_raw_colors_or_pico_classes(name: str):
     assert forbidden_classes(template_source(name)) == []
 
 
-@pytest.mark.parametrize("name", MIGRATED_TEMPLATES)
+@pytest.mark.parametrize("name", COLOR_CHECKED_TEMPLATES)
 def test_migrated_templates_have_no_inline_styles(name: str):
     assert not INLINE_STYLE_PATTERN.search(template_source(name))
 
@@ -133,7 +135,7 @@ def test_migrated_pages_render_no_raw_colors_or_pico_classes(
     beto = catalog.create_person(session, "Beto Ruiz")
     catalog.deactivate_person(session, beto.id)
     catalog.activate_person(session, ana.id)
-    records.create_record(
+    record = records.create_record(
         session,
         records.RecordInput(
             kind=records.RecordKind.MEETING,
@@ -151,6 +153,14 @@ def test_migrated_pages_render_no_raw_colors_or_pico_classes(
         client.get("/records").text,
         client.get("/records", headers={"HX-Request": "true"}).text,
         client.get("/records", params={"done": "deleted"}).text,
+        client.get("/records/new").text,
+        client.get("/records/new", params={"saved": "1"}).text,
+        client.get(f"/records/{record.id}/edit").text,
+        client.post(
+            "/records",
+            data={"kind": "meeting", "duration_min": "0"},
+            headers=headers,
+        ).text,
         client.post("/settings/jira/sync", data={}, headers=headers).text,
         new_jira_client(configured=False)
         .post("/settings/jira/sync", data={}, headers=headers)

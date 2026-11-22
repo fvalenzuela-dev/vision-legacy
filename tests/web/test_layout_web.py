@@ -365,7 +365,7 @@ def assert_button_group_is_valid_and_labelled(html: str) -> None:
         if "data-value" in button["attrs"]:
             assert "form" in [tag for tag, _ in button["ancestors"]]
             assert button["attrs"]["type"] == "button"
-            assert has_class(button["attrs"], "secondary")
+            assert button["attrs"]["class"] == "c-btn c-btn--secondary"
             assert "onclick" in button["attrs"]
 
 

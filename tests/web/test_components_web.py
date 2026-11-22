@@ -352,7 +352,7 @@ def test_button_group_renders_shortcut_buttons_with_a_constant_onclick():
     assert [button["data-value"] for button in buttons] == ["15", "60"]
     for button in buttons:
         assert button["type"] == "button"
-        assert button["class"] == "secondary outline"
+        assert button["class"] == "c-btn c-btn--secondary"
         assert button["data-target"] == "duration_min"
     assert {button["onclick"] for button in buttons} == {BUTTON_GROUP_ONCLICK}
 

@@ -1,4 +1,5 @@
 import datetime as dt
+import re
 from collections.abc import Callable
 
 import httpx
@@ -62,6 +63,7 @@ MULTILINE_IMPACT = "línea 1\nlínea 2"
 SCRIPT_IMPACT = "<script>alert(1)</script>"
 ESCAPED_SCRIPT_IMPACT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 SHORTCUT_VALUES = ["15", "30", "60", "120"]
+EXPECTED_ERROR_COUNT = 3
 
 
 def post_form(
@@ -513,7 +515,7 @@ def test_duration_shortcuts_are_generic_buttons_inside_the_form(new_client: Clie
     for button in buttons:
         assert button["attrs"]["data-target"] == "duration_min"
         assert button["attrs"]["type"] == "button"
-        assert has_class(button["attrs"], "secondary")
+        assert button["attrs"]["class"] == "c-btn c-btn--secondary"
         assert "onclick" in button["attrs"]
         assert "form" in [tag for tag, _ in button["ancestors"]]
         assert button["parent"][1].get("aria-label") == ui_messages.DURATION_SHORTCUTS_LABEL
@@ -554,6 +556,7 @@ def test_submit_button_is_inside_the_actions_container(new_client: ClientFactory
 
     submit = find_one(html, "button", type="submit")
     assert ancestor_with_class(submit, "c-actions") is not None
+    assert submit["attrs"].get("class") == "c-btn c-btn--primary"
     assert ui_messages.SAVE_RECORD_BUTTON in html
 
 
@@ -652,3 +655,120 @@ def test_form_keeps_the_seven_field_names(new_client: ClientFactory, session: Se
 
     for field in FORM_FIELDS:
         assert field in html
+
+
+def delete_forms(html: str) -> list[dict]:
+    """Return the forms that post to a record ``/delete`` route."""
+    return [
+        form
+        for form in parse_elements(html, "form")
+        if form["attrs"].get("action", "").endswith("/delete")
+    ]
+
+
+@pytest.mark.parametrize("edit", [False, True], ids=["new", "edit"])
+def test_form_pages_link_only_the_compiled_bundle(
+    new_client: ClientFactory, session: Session, edit: bool
+):
+    person = catalog.create_person(session, "Ana Pérez")
+    path = f"/records/{make_record(session, [person.id]).id}/edit" if edit else FORM_PATH
+
+    page = new_client().get(path).text
+
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', page) == ["/static/app.css"]
+
+
+def test_validation_errors_are_one_danger_alert_each_in_order(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    person = catalog.create_person(session, "Ana Pérez")
+    data = valid_form(person.id, duration_min="0", description="   ", person_ids=[])
+
+    response = post_form(new_client(), app_url, RECORDS_PATH, data)
+
+    alerts = [
+        e for e in parse_elements(response.text, "p") if has_class(e["attrs"], "c-alert--danger")
+    ]
+    assert len(alerts) == EXPECTED_ERROR_COUNT
+    assert all(a["attrs"]["role"] == "alert" for a in alerts)
+    assert all(a["attrs"]["class"] == "c-alert c-alert--danger" for a in alerts)
+    assert not [e for e in parse_elements(response.text, "p") if has_class(e["attrs"], "error")]
+
+
+def test_saved_notice_is_a_success_alert(new_client: ClientFactory):
+    page = new_client().get(FORM_PATH, params={"saved": "1"}).text
+
+    notices = [e for e in parse_elements(page, "p") if has_class(e["attrs"], "c-alert--success")]
+    assert len(notices) == 1
+    assert notices[0]["attrs"]["role"] == "status"
+    assert not [e for e in parse_elements(page, "p") if has_class(e["attrs"], "notice")]
+
+
+@pytest.mark.parametrize("edit", [False, True], ids=["new", "edit"])
+def test_form_is_inside_a_card_with_the_actions_in_the_actions_container(
+    new_client: ClientFactory, session: Session, edit: bool
+):
+    person = catalog.create_person(session, "Ana Pérez")
+    path = f"/records/{make_record(session, [person.id]).id}/edit" if edit else FORM_PATH
+
+    html = without_theme_form(new_client().get(path).text)
+
+    form = find_one(html, "form", method="post", **{"class": "c-form"})
+    assert ancestor_with_class(form, "c-card") is not None
+    submit = find_one(html, "button", type="submit")
+    assert ancestor_with_class(submit, "c-actions") is not None
+
+
+def test_new_form_has_no_delete_button(new_client: ClientFactory):
+    page = new_client().get(FORM_PATH).text
+
+    assert delete_forms(page) == []
+    assert ui_messages.DELETE_BUTTON not in without_theme_form(page)
+
+
+def test_edit_form_has_a_separate_delete_form_with_confirmation(
+    new_client: ClientFactory, session: Session
+):
+    person = catalog.create_person(session, "Ana Pérez")
+    record = make_record(session, [person.id])
+
+    html = without_theme_form(new_client().get(f"/records/{record.id}/edit").text)
+
+    found = delete_forms(html)
+    assert len(found) == 1
+    delete = found[0]
+    assert delete["attrs"]["method"] == "post"
+    assert delete["attrs"]["action"] == f"/records/{record.id}/delete"
+    assert ui_messages.DELETE_CONFIRMATION in delete["attrs"]["onsubmit"]
+    assert delete["attrs"]["onsubmit"].startswith("return confirm(")
+    assert all(tag != "form" for tag, _ in delete["ancestors"])
+    button = next(
+        b for b in parse_elements(html, "button") if b["parent"] == ("form", delete["attrs"])
+    )
+    assert button["attrs"]["class"] == "c-btn c-btn--danger"
+    assert button["attrs"]["type"] == "submit"
+    assert ancestor_with_class(delete, "c-actions") is not None
+    assert ancestor_with_class(delete, "c-card") is not None
+    save = find_one(html, "form", action=f"/records/{record.id}")
+    assert ancestor_with_class(delete, "c-form") is None
+    assert save["attrs"]["method"] == "post"
+
+
+def test_posting_the_edit_delete_form_soft_deletes_and_redirects_like_the_list(
+    new_client: ClientFactory, session: Session, app_url: str
+):
+    person = catalog.create_person(session, "Ana Pérez")
+    record = make_record(session, [person.id])
+    client = new_client()
+    page = client.get(f"/records/{record.id}/edit").text
+    found = delete_forms(page)
+    assert len(found) == 1
+    delete = found[0]
+
+    response = client.post(
+        delete["attrs"]["action"], headers={"Origin": app_url}, follow_redirects=False
+    )
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert response.headers["location"] == f"{RECORDS_PATH}?done=deleted"
+    assert stored_records(session)[0].deleted_at is not None

@@ -519,9 +519,7 @@ def test_row_action_value_matches_the_person_state(
     }
 
 
-def test_row_buttons_submit_with_the_action_text(
-    new_client: ClientFactory, session: Session
-):
+def test_row_buttons_submit_with_the_action_text(new_client: ClientFactory, session: Session):
     make_people(session)
 
     page = new_client().get(SETTINGS_PATH, params=VIEW_PARAMS).text
