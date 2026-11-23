@@ -166,7 +166,7 @@ nadie; la etapa 3 lo conecta.
 - Documentación al día: `AGENTS.md` describe `email_style.py` en "Estructura" y la regla de colores del correo en "Interfaz".
 
 ### Etapa 3 — Ruta `/stats/summary.html` con el Resumen de Jira
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 **Depende de:** etapas 1 y 2.
 
@@ -351,3 +351,5 @@ una plantilla (no hay clases nuevas).
 
 - Reporte de telemetría: `<dir>/vision-legacy/20261122_exportar-resumen-html.md`.
 - Tanda 1 (E1, E2) — base `589df36`. E1 APROBADA (reviewer 0.92, test-reviewer 0.95); E2 APROBADA (reviewer 0.92, test-reviewer 0.93). Cobertura global 99.82 %. Menores: E2 aserciones de color por constante (`CARD_VALUE`, `HEADING`, `BODY`) y por propiedad en alertas; `"rem"` como subcadena; `_alert_style` sin `Args/Returns`; `attachment_headers` sin prueba unitaria propia. Tiempos en el reporte.
+  - SHA base de la tanda 2: `c876ae3`.
+- Tanda 2 (E3) — base `c876ae3`. E3 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.82 %. Menores: `h1` y `h2` comparten `HEADING`; docstring de `export_summary_html` sin `Args/Returns`; faltan pruebas del aviso de truncado, de `STORIES_NOT_CONFIGURED_TEXT` en el correo y de la etiqueta del período; `test_other_parameters_are_ignored` solo compara el nombre. Tiempos en el reporte.
