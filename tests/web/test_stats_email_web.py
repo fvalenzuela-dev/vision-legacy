@@ -91,6 +91,7 @@ ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 PAGE_LIMIT = 50
 EXTRA_MEETINGS = 2
 EXPECTED_SECTION_HEADINGS = 9
+NOTICES = 3
 EXPECTED_BLOCK_ROWS = 8
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
@@ -384,7 +385,10 @@ def test_title_uses_the_title_style_and_every_section_the_smaller_section_style(
     assert text.count(f">{TITLE_TEXT}</h1>") == 1
     section_styles = H2_STYLE_PATTERN.findall(text)
     assert len(section_styles) == EXPECTED_SECTION_HEADINGS
-    assert set(section_styles) == {email_style.SECTION_HEADING}
+    assert section_styles.count(email_style.SECTION_HEADING) == EXPECTED_SECTION_HEADINGS - NOTICES
+    assert set(section_styles) - {email_style.SECTION_HEADING} == set(
+        email_style.NOTICE_HEADING_STYLES.values()
+    )
 
 
 def bar_rows_of(markup: str) -> list[tuple[str, int | None, str]]:
@@ -756,7 +760,13 @@ def test_sections_use_the_section_heading_style_in_the_screen_order(
 
     headings = re.findall(r'<h2 style="([^"]*)">([^<]*)</h2>', text)
     assert [name for _, name in headings] == SCREEN_HEADINGS
-    assert {style for style, _ in headings} == {email_style.SECTION_HEADING}
+    notice_headings = {WARROOM_HEADING, MEETING_HEADING, UNOFFICIAL_HEADING}
+    assert {style for style, name in headings if name not in notice_headings} == {
+        email_style.SECTION_HEADING
+    }
+    assert [style for style, name in headings if name in notice_headings] == [
+        email_style.NOTICE_HEADING_STYLES[tone] for tone in ("danger", "accent", "warning")
+    ]
 
 
 def test_without_jira_the_notice_uses_the_note_style_and_the_rest_stays(
