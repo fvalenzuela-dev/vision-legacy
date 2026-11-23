@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/exportar-resumen-html` (la misma del plan anterior y del PR #15, por decisión del usuario; no se crea otra)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✋ Esperando usuario (prueba manual de pegado en Gmail/Outlook)
 
 ## ¿Qué queremos lograr?
 El HTML que descarga «Exportar resumen para correo» funciona, pero se ve plano. Lo rediseñamos para
@@ -494,7 +494,7 @@ del 09/11`, nombres) no cambian.
 - Documentación al día: `README.md` menciona las barras y `AGENTS.md` la macro `bar_chart` y `email_view.bar_rows`.
 
 ### Etapa 7 — Warroom, Reunión y Tarea no oficial como avisos
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 5
 **Depende de:** etapas 3 y 4 (usa `CardTone`).
 
@@ -573,3 +573,5 @@ más" y "Sin datos". Cerramos el rediseño con la prueba manual de pegado.
 - Tanda 3 (E4) — base `1f2752d`. E4 APROBADA (reviewer 0.88, test-reviewer 0.93). Incluye menores de E1 (`LARGE_FIGURE_PAIRS`). Cobertura global 99.83 %. Menores: Tickets resueltos toma `PRIMARY` por defecto (hacerlo explícito) y `CardTone.WARNING` posicional; `test_every_text_color_…` deriva `covered` de más que `CONTRAST_PAIRS`; prueba de anchos mira el texto de la macro; `CARD_VALUE` sigue por `kind_records`. Tiempos en el reporte.
   - SHA base de la tanda 4: `cb8113a`.
 - Tanda 4 (E5, E6) — base `cb8113a`. E5 APROBADA (reviewer 0.87, test-reviewer 0.93); E6 APROBADA (reviewer 0.88, test-reviewer 0.94). Incluye menores de E1 y E4. Cobertura global 99.83 %. Menores: `TD`/`TD_TOTAL`/`TD_FINISHED`/`TH_ROW` repiten texto (R-10); en la fila Total solo el rótulo va en negrita (la referencia la pone toda); `TH` en mayúsculas ya afecta las tablas de registros (documentar en E7); `_progress_cards` relee `team.in_progress`; la celda de la barra reutiliza `BAR_TABLE`; aserción de `510e8a7` no se ve fallar aislada. Tiempos en el reporte.
+  - SHA base de la tanda 5: `e9f8fd6`.
+- Tanda 5 (E7) — base `e9f8fd6`. E7 APROBADA tras 1 rechazo (ronda 1: reviewer RECHAZADA 0.85 por `div` en vez de tabla y tamaños 16/28; test-reviewer 0.93. Ronda 2: reviewer 0.88, test-reviewer 0.95). Incluye menores de E5 y E6. Cobertura global 99.83 %. Menores: `_accent_box_style` sin `Args:` y recibe fragmento CSS; padding del aviso `10px 14px` (referencia `10px 12px` y `line-height: 1.5`); orden de dos personas y «cierra el cuerpo» con aserciones flexibles. Pendiente del usuario: prueba manual de pegado. Tiempos en el reporte.
