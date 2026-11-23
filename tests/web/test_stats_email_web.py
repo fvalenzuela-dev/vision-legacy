@@ -59,6 +59,7 @@ SUCCESS_TONE = "success"
 JIRA_TONES = ["primary", "success", "neutral", "warning"]
 STORY_TONES = ["success", "qa", "development", "warning", "blocked"]
 PROGRESS_TONES = ["development", "qa", "blocked"]
+CARD_ROWS = 3
 CARD_HEIGHT_ATTRIBUTE = 'height="118"'
 CARD_FIGURE_FRAGMENT = "font-size: 30px"
 STATS_CARDS_MACRO = "macro stat_cards"
@@ -1152,7 +1153,7 @@ def test_card_cells_have_a_common_height_and_a_fixed_row(week_client: TestClient
     assert text.count(CARD_HEIGHT_ATTRIBUTE) == len(JIRA_TONES) + len(STORY_TONES) + len(
         PROGRESS_TONES
     )
-    assert text.count(f'style="{email_style.CARD_ROW}"') == 2
+    assert text.count(f'style="{email_style.CARD_ROW}"') == CARD_ROWS
     assert text.count(f'style="{email_style.CARD_CELL}"') == len(JIRA_TONES) + len(
         STORY_TONES
     ) + len(PROGRESS_TONES)
