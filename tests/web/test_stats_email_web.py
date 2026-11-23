@@ -1428,3 +1428,142 @@ def test_a_failing_resolved_stories_section_blanks_only_the_finished_card_and_ke
     cards = parse_cards(section_after(text, STORIES_SUMMARY_HEADING).split("<h2")[0])
     assert_tones(cards, STORY_TONES)
     assert [card.value for card in cards] == [EMPTY_CELL_TEXT, "2", "1", "0", "3"]
+
+
+class Notice(NamedTuple):
+    """One record notice of the e-mail: its three styles, figure and the rest of its markup."""
+
+    box: str
+    heading_style: str
+    figure_style: str
+    figure: str
+    rest: str
+
+
+NOTICE_PATTERN = re.compile(
+    r'<div style="([^"]*)">\s*<h2 style="([^"]*)">{heading}</h2>\s*'
+    r'<div style="([^"]*)">([^<]*)</div>(.*?)</div>\s*</td>',
+    re.DOTALL,
+)
+
+
+def notice_of(markup: str, heading: str) -> Notice:
+    """Return the notice that is headed by ``heading``."""
+    pattern = re.compile(NOTICE_PATTERN.pattern.replace("{heading}", re.escape(heading)), re.DOTALL)
+    match = pattern.search(markup)
+    assert match, heading
+    box, heading_style, figure_style, figure, rest = match.groups()
+    return Notice(box, heading_style, figure_style, figure, rest)
+
+
+def test_warroom_is_a_danger_notice_with_its_figure_and_two_rows(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_record(session, kind="emergency", description="Caída del servicio")
+    add_record(session, kind="emergency", description="Falla de pago")
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    notice = notice_of(text, WARROOM_HEADING)
+    assert notice.box == email_style.NOTICE_STYLES["danger"]
+    assert notice.heading_style == email_style.NOTICE_HEADING_STYLES["danger"]
+    assert notice.figure_style == email_style.NOTICE_TOTAL_STYLES["danger"]
+    assert notice.figure == "2"
+    assert f'<table style="{email_style.NOTICE_TABLE}">' in notice.rest
+    assert len(table_after(text, f">{WARROOM_HEADING}</h2>")) == 1 + 2
+
+
+def test_the_notice_headings_do_not_use_the_section_heading_style(
+    new_jira_client: JiraClientFactory,
+):
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    for heading in (WARROOM_HEADING, MEETING_HEADING, UNOFFICIAL_HEADING):
+        assert notice_of(text, heading).heading_style != email_style.SECTION_HEADING
+
+
+def test_a_notice_without_records_shows_zero_and_the_no_data_note_without_a_table(
+    new_jira_client: JiraClientFactory,
+):
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    notice = notice_of(text, WARROOM_HEADING)
+    assert notice.figure == "0"
+    assert f'<p style="{email_style.NOTE}">{NO_DATA_TEXT}</p>' in notice.rest
+    assert "<table" not in notice.rest
+
+
+def test_more_than_a_page_of_meetings_keeps_the_rest_note_inside_the_accent_notice(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    person = catalog.create_person(session, "Eva")
+    for _ in range(PAGE_LIMIT + EXTRA_MEETINGS):
+        add_record(session, person_ids=[person.id])
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    notice = notice_of(text, MEETING_HEADING)
+    assert notice.box == email_style.NOTICE_STYLES["accent"]
+    assert notice.figure_style == email_style.NOTICE_TOTAL_STYLES["accent"]
+    assert f'<p style="{email_style.NOTE}">y {EXTRA_MEETINGS} más</p>' in notice.rest
+    assert notice.rest.count("<tr>") == PAGE_LIMIT + 1
+
+
+def test_a_record_of_two_people_lists_both_names_inside_the_notice(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    first = catalog.create_person(session, "Ana Uno")
+    second = catalog.create_person(session, "Beto Dos")
+    add_record(session, kind="unofficial", person_ids=[first.id, second.id])
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    notice = notice_of(text, UNOFFICIAL_HEADING)
+    assert "Ana Uno, Beto Dos" in notice.rest or "Beto Dos, Ana Uno" in notice.rest
+
+
+def test_the_unofficial_task_notice_is_a_warning_notice_and_closes_the_body(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_record(session, kind="unofficial")
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    notice = notice_of(text, UNOFFICIAL_HEADING)
+    assert notice.box == email_style.NOTICE_STYLES["warning"]
+    assert notice.heading_style == email_style.NOTICE_HEADING_STYLES["warning"]
+    assert text.rindex(email_style.NOTICE_STYLES["warning"]) > text.rindex(
+        email_style.NOTICE_STYLES["accent"]
+    )
+
+
+def test_without_jira_the_three_notices_keep_their_tones(new_jira_client: JiraClientFactory):
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    tones = [
+        (WARROOM_HEADING, "danger"),
+        (MEETING_HEADING, "accent"),
+        (UNOFFICIAL_HEADING, "warning"),
+    ]
+    for heading, tone in tones:
+        assert notice_of(text, heading).box == email_style.NOTICE_STYLES[tone], heading
+
+
+def test_the_unplanned_heading_comes_before_the_warroom_notice(
+    new_jira_client: JiraClientFactory,
+):
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    unplanned = text.index(f">{UNPLANNED_HEADING}</h2>")
+    assert unplanned < text.index(email_style.NOTICE_STYLES["danger"])
+
+
+def test_a_description_is_escaped_inside_its_notice(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_record(session, kind="unofficial", description=SCRIPT_NAME)
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    assert ESCAPED_SCRIPT in notice_of(text, UNOFFICIAL_HEADING).rest
+    assert "<script" not in text

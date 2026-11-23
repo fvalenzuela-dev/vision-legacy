@@ -2,6 +2,10 @@
 
 import datetime as dt
 
+import pytest
+from sqlalchemy.orm import Session
+
+from radar_equipo.domain import records, stats
 from radar_equipo.domain.periods import RecordPeriod
 from radar_equipo.jira.client import JiraIssue
 from radar_equipo.jira.incidents import (
@@ -153,3 +157,22 @@ def test_progress_cards_are_empty_without_the_in_progress_section():
     view = build_view(stories_open=failed)
 
     assert view.stories.progress_cards == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "tone"),
+    [
+        (records.RecordKind.EMERGENCY, stats_jira_view.CardTone.DANGER),
+        (records.RecordKind.MEETING, stats_jira_view.CardTone.ACCENT),
+        (records.RecordKind.UNOFFICIAL, stats_jira_view.CardTone.WARNING),
+    ],
+)
+def test_each_record_kind_card_has_the_tone_of_its_kind(
+    session: Session, kind: records.RecordKind, tone: stats_jira_view.CardTone
+):
+    report = stats.compute_stats(session, DAY, DAY)
+
+    card = stats_jira_view.build_kind_records(session, report, kind)
+
+    assert card.tone == tone
+    assert card.total == 0

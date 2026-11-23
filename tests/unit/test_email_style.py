@@ -372,3 +372,69 @@ def test_bar_cell_only_sets_the_width_of_the_cell_that_holds_the_bar():
     assert style_value(email_style.BAR_CELL, "width") == "100%"
     assert email_style.BAR_CELL != email_style.BAR_TABLE
     assert "border-collapse" not in email_style.BAR_CELL
+
+
+NOTICE_TONES = ("danger", "accent", "warning")
+NOTICE_BORDERS = {"danger": "#cc0000", "accent": "#674ea7", "warning": "#b45f06"}
+NOTICE_TEXT_COLORS = {"danger": "#cc0000", "accent": "#674ea7", "warning": "#9c5205"}
+NOTICE_BACKGROUND = "#f7f9fc"
+NOTICE_STYLE_DICTS = ("NOTICE_STYLES", "NOTICE_HEADING_STYLES", "NOTICE_TOTAL_STYLES")
+
+
+@pytest.mark.parametrize("name", NOTICE_STYLE_DICTS)
+def test_notice_style_dicts_have_one_style_per_record_tone(name):
+    assert set(getattr(email_style, name)) == set(NOTICE_TONES)
+
+
+@pytest.mark.parametrize("tone", NOTICE_TONES)
+def test_a_notice_has_the_light_background_and_a_left_border_of_its_tone(tone):
+    style = email_style.NOTICE_STYLES[tone]
+
+    assert style_value(style, "background-color") == NOTICE_BACKGROUND
+    assert style_value(style, "border-left") == f"4px solid {NOTICE_BORDERS[tone]}"
+    assert style_value(style, "color") == email_style.PALETTE["text"]
+
+
+@pytest.mark.parametrize("tone", NOTICE_TONES)
+def test_notice_headings_and_figures_use_the_text_color_of_the_tone(tone):
+    heading = email_style.NOTICE_HEADING_STYLES[tone]
+    total = email_style.NOTICE_TOTAL_STYLES[tone]
+
+    assert style_value(heading, "color") == NOTICE_TEXT_COLORS[tone]
+    assert style_value(total, "color") == NOTICE_TEXT_COLORS[tone]
+    assert style_value(total, "font-size") == "28px"
+    assert style_value(total, "font-weight") == "700"
+
+
+def test_the_warning_notice_text_uses_the_darker_amber():
+    heading = email_style.NOTICE_HEADING_STYLES["warning"]
+
+    assert style_value(heading, "color") == email_style.PALETTE["warning-strong"]
+    assert style_value(heading, "color") != NOTICE_BORDERS["warning"]
+
+
+@pytest.mark.parametrize("tone", NOTICE_TONES)
+def test_every_notice_text_is_readable_on_the_notice_background(tone):
+    background = email_style.PALETTE["surface-alt"]
+    heading = style_value(email_style.NOTICE_HEADING_STYLES[tone], "color")
+
+    assert contrast_ratio(heading, background) >= NORMAL_TEXT_MIN
+    assert (heading, background, NORMAL_TEXT_MIN) in email_style.CONTRAST_PAIRS
+
+
+def test_the_text_color_has_a_contrast_pair_on_the_notice_background():
+    pair = (email_style.PALETTE["text"], email_style.PALETTE["surface-alt"], NORMAL_TEXT_MIN)
+
+    assert pair in email_style.CONTRAST_PAIRS
+
+
+def test_the_notice_table_is_a_full_width_white_table():
+    style = email_style.NOTICE_TABLE
+
+    assert style_value(style, "width") == "100%"
+    assert style_value(style, "border-collapse") == "collapse"
+    assert style_value(style, "background-color") == email_style.PALETTE["surface"]
+
+
+def test_the_plain_card_figure_constant_is_gone():
+    assert not hasattr(email_style, "CARD_VALUE")
