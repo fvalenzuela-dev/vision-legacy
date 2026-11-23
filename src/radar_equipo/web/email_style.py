@@ -108,6 +108,7 @@ def _cell_style(color: str, *, bold: bool = False, left: bool = False) -> str:
 
 
 TD = _cell_style(PALETTE["text"])
+TD_TOTAL_ROW = _cell_style(PALETTE["text"], bold=True)
 TD_TOTAL = _cell_style(PALETTE["primary"], bold=True)
 TD_FINISHED = _cell_style(PALETTE["success"], bold=True)
 TH_ROW = _cell_style(PALETTE["text"], bold=True, left=True)

@@ -64,12 +64,15 @@
 {% if card.more %}<p style="{{ email_style.NOTE }}">{{ card.more }}</p>{% endif %}
 {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
 {% endmacro -%}
+{% macro figure_cell(value, bold) %}
+{% if bold %}<td style="{{ email_style.TD_TOTAL_ROW }}">{{ value }}</td>{% else %}<td style="{{ email_style.TD }}">{{ value }}</td>{% endif %}
+{% endmacro -%}
 {% macro progress_row(row, header=false) %}
 <tr>
   {% if header %}<th scope="row" style="{{ email_style.TH_ROW }}">{{ row.name }}</th>{% else %}<td style="{{ email_style.TD }}">{{ row.name }}</td>{% endif %}
-  <td style="{{ email_style.TD }}">{{ row.development }}</td>
-  <td style="{{ email_style.TD }}">{{ row.qa }}</td>
-  <td style="{{ email_style.TD }}">{{ row.blocked }}</td>
+  {{ figure_cell(row.development, header) }}
+  {{ figure_cell(row.qa, header) }}
+  {{ figure_cell(row.blocked, header) }}
   <td style="{{ email_style.TD_TOTAL }}">{{ row.total }}</td>
   <td style="{{ email_style.TD_FINISHED }}">{{ row.finished }}</td>
 </tr>
