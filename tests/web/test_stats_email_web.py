@@ -16,7 +16,8 @@ from email_styles import discover_styles
 from jira_fakes import ANA_ACCOUNT, ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog, records
-from radar_equipo.web import email_style, stats_jira_view
+from radar_equipo.web import email_style, email_view, stats_jira_view
+from radar_equipo.web.stats_jira_view import CountRow
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -60,6 +61,17 @@ JIRA_TONES = ["primary", "success", "neutral", "warning"]
 STORY_TONES = ["success", "qa", "development", "warning", "blocked"]
 PROGRESS_TONES = ["development", "qa", "blocked"]
 CARD_ROWS = 3
+WEEK_COUNTS = [
+    ("lun 09/11", 2),
+    ("mar 10/11", 1),
+    ("mié 11/11", 0),
+    ("jue 12/11", 0),
+    ("vie 13/11", 1),
+]
+BAR_HALF_WIDTH = 150
+BAR_THIRD_WIDTH = 100
+WORKING_DAYS = 5
+WIDTH_ATTRIBUTE_PATTERN = re.compile(r"\d+%?")
 CARD_HEIGHT_ATTRIBUTE = 'height="118"'
 CARD_FIGURE_FRAGMENT = "font-size: 30px"
 STATS_CARDS_MACRO = "macro stat_cards"
@@ -375,41 +387,174 @@ def test_title_uses_the_title_style_and_every_section_the_smaller_section_style(
     assert set(section_styles) == {email_style.SECTION_HEADING}
 
 
-def test_resolved_by_day_lists_the_working_days(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
-
-    assert table_after(text, DAY_HEADING) == [
-        ["Día", "Tickets resueltos"],
-        ["lun 09/11", "1"],
-        ["mar 10/11", "1"],
-        ["mié 11/11", "0"],
-        ["jue 12/11", "0"],
-        ["vie 13/11", "1"],
+def bar_rows_of(markup: str) -> list[tuple[str, int | None, str]]:
+    """Return ``(label, bar width or None, amount)`` of every bar row of a fragment."""
+    return [
+        (html.unescape(label.strip()), int(width) if width else None, amount.strip())
+        for label, width, amount in re.findall(
+            rf'<td style="{re.escape(email_style.BAR_ROW_LABEL)}">(.*?)</td>\s*<td[^>]*>\s*'
+            rf'<table[^>]*>\s*<tr>\s*(?:<td width="(\d+)"[^>]*style='
+            rf'"{re.escape(email_style.BAR)}"[^>]*></td>\s*)?'
+            rf'<td style="{re.escape(email_style.BAR_VALUE)}">(.*?)</td>',
+            markup,
+            re.DOTALL,
+        )
     ]
 
 
-def test_resolved_by_day_of_a_year_is_a_row_per_week(week_client: TestClient):
+def resolved_with_two_on_monday() -> dict[str, Any]:
+    """Return the summary replies with a second ticket resolved on Monday the 9th."""
+    done = {"status": "Done", "status_category": "done"}
+    return summary_replies(
+        **{
+            TICKETS_RESOLVED: body(
+                issue_json("OPS-10", resolved=resolved_on(9), **done),
+                issue_json("OPS-14", resolved=resolved_on(9), **done),
+                issue_json("OPS-11", resolved=resolved_on(10), **done),
+                issue_json("OPS-12", ZOE_ACCOUNT, "Zoe", resolved=resolved_on(13), **done),
+            )
+        }
+    )
+
+
+def test_resolved_by_day_draws_a_bar_per_working_day_scaled_to_the_largest(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = resolved_with_two_on_monday()
+
+    text = get_email(
+        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
+    ).text
+
+    expected = email_view.bar_rows([CountRow(label, amount) for label, amount in WEEK_COUNTS])
+    assert [(row.label, row.width) for row in expected] == [
+        ("lun 09/11", email_view.BAR_MAX_WIDTH),
+        ("mar 10/11", BAR_HALF_WIDTH),
+        ("mié 11/11", 0),
+        ("jue 12/11", 0),
+        ("vie 13/11", BAR_HALF_WIDTH),
+    ]
+    assert bar_rows_of(section_after(text, DAY_HEADING)) == [
+        (row.label, row.width or None, str(row.amount)) for row in expected
+    ]
+
+
+def test_a_day_without_resolved_tickets_has_label_and_zero_but_no_bar(week_client: TestClient):
+    text = get_email(week_client, period="current_week").text
+
+    rows = bar_rows_of(section_after(text, DAY_HEADING))
+    assert ("mié 11/11", None, "0") in rows
+    assert ("lun 09/11", email_view.BAR_MAX_WIDTH, "1") in rows
+
+
+def test_a_week_without_resolved_tickets_has_only_zero_figures_and_no_bar(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies(**{TICKETS_RESOLVED: body()})
+
+    text = get_email(
+        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
+    ).text
+
+    block = section_after(text, DAY_HEADING)
+    assert [amount for _, _, amount in bar_rows_of(block)] == ["0"] * WORKING_DAYS
+    assert email_style.BAR not in block
+
+
+def test_resolved_by_day_of_a_year_is_a_bar_per_iso_week(week_client: TestClient):
     text = get_email(week_client, period="current_year").text
 
-    rows = table_after(text, DAY_HEADING)
+    rows = bar_rows_of(section_after(text, DAY_HEADING))
     assert rows
-    assert rows[0] == ["Semana", "Tickets resueltos"]
-    assert rows[-1] == ["Semana del 09/11", "3"]
+    assert all(label.startswith("Semana del ") for label, _, _ in rows)
+    assert rows[-1] == ("Semana del 09/11", email_view.BAR_MAX_WIDTH, "3")
 
 
-def test_resolved_by_person_uses_catalog_names_most_first(
-    week_client: TestClient, session: Session
+def test_resolved_by_person_draws_bars_most_first_scaled_to_the_largest(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     ana = catalog.create_person(session, "Ana Pérez")
     set_account(session, ana.id, ANA_ACCOUNT)
+    fake_jira.search_by_jql = resolved_with_two_on_monday()
 
+    text = get_email(
+        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
+    ).text
+
+    expected = email_view.bar_rows([CountRow("Ana Pérez", 3), CountRow("Zoe", 1)])
+    assert bar_rows_of(section_after(text, PERSON_HEADING)) == [
+        (row.label, row.width, str(row.amount)) for row in expected
+    ]
+    assert [row.width for row in expected] == [email_view.BAR_MAX_WIDTH, BAR_THIRD_WIDTH]
+
+
+def test_resolved_blocks_have_no_table_header_row(week_client: TestClient):
     text = get_email(week_client, period="current_week").text
 
-    assert table_after(text, PERSON_HEADING) == [
-        ["Persona", "Tickets resueltos"],
-        ["Ana Pérez", "2"],
-        ["Zoe", "1"],
+    for heading in (DAY_HEADING, PERSON_HEADING):
+        block = section_after(text, heading)
+        assert "<th" not in block
+        assert ">Día<" not in block
+        assert ">Tickets resueltos<" not in block
+
+
+def test_resolved_bar_labels_are_escaped(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
+    fake_jira.search_by_jql = summary_replies(
+        **{
+            TICKETS_RESOLVED: body(
+                issue_json(
+                    "OPS-10",
+                    "acc-evil",
+                    "<b>Ana & Co</b>",
+                    status="Done",
+                    status_category="done",
+                    resolved=resolved_on(9),
+                )
+            )
+        }
+    )
+
+    text = get_email(
+        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
+    ).text
+
+    block = section_after(text, PERSON_HEADING)
+    assert f'<td style="{email_style.BAR_ROW_LABEL}">{ESCAPED_NAME}</td>' in block
+    assert "<b>" not in block
+
+
+def test_every_width_attribute_is_an_integer_or_a_percentage_and_bars_stay_in_range(
+    week_client: TestClient,
+):
+    text = get_email(week_client, period="current_week").text
+
+    widths = re.findall(r'\swidth="([^"]*)"', text)
+    assert widths
+    assert all(WIDTH_ATTRIBUTE_PATTERN.fullmatch(width) for width in widths)
+    bars = [
+        width
+        for heading in (DAY_HEADING, PERSON_HEADING)
+        for _, width, _ in bar_rows_of(section_after(text, heading))
+        if width is not None
     ]
+    assert bars
+    assert all(email_view.BAR_MIN_WIDTH <= width <= email_view.BAR_MAX_WIDTH for width in bars)
+
+
+def test_a_failing_resolved_search_leaves_no_resolved_titles_and_no_bars(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies(
+        **{TICKETS_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})}
+    )
+
+    text = get_email(
+        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
+    ).text
+
+    assert f">{DAY_HEADING}</h2>" not in text
+    assert f">{PERSON_HEADING}</h2>" not in text
+    assert email_style.BAR not in text
 
 
 def test_resolved_by_person_without_rows_says_there_is_no_data(
@@ -421,8 +566,9 @@ def test_resolved_by_person_without_rows_says_there_is_no_data(
         new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
     ).text
 
-    assert PERSON_HEADING in text
-    assert NO_DATA_TEXT in text.split(PERSON_HEADING, 1)[1]
+    block = section_after(text, PERSON_HEADING)
+    assert f'<p style="{email_style.NOTE}">{NO_DATA_TEXT}</p>' in block
+    assert email_style.BAR not in block
 
 
 def test_without_jira_only_the_not_configured_text_shows(new_jira_client: JiraClientFactory):
@@ -434,6 +580,7 @@ def test_without_jira_only_the_not_configured_text_shows(new_jira_client: JiraCl
     assert not set(CARD_LABELS) & set(lines)
     assert DAY_HEADING not in response.text
     assert PERSON_HEADING not in response.text
+    assert email_style.BAR not in response.text
 
 
 def test_jira_down_shows_the_danger_alert_and_empty_ticket_cards(
