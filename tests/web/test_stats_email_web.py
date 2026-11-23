@@ -1192,10 +1192,10 @@ def test_warroom_without_emergencies_shows_zero_and_no_data(
 
     text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
 
-    section = section_after(text, WARROOM_HEADING)
-    section = section.split(f">{MEETING_HEADING}</h2>")[0]
-    assert text_lines(section) == ["0", NO_DATA_TEXT]
-    assert "<table" not in section
+    notice = notice_of(text, WARROOM_HEADING)
+    assert notice.figure == "0"
+    assert text_lines(notice.rest) == [NO_DATA_TEXT]
+    assert "<table" not in notice.rest
 
 
 def test_more_than_a_page_of_meetings_lists_a_page_and_counts_the_rest(
