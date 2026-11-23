@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/exportar-resumen-html` (ya creada desde `main` en 96a20c0)
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 Hoy, en Estadísticas, el botón «Exportar resumen (JSON)» descarga un archivo que nadie puede pegar en
@@ -281,7 +281,7 @@ registros se ven también sin Jira; Historias no se dibuja sin Jira.
 - Documentación al día: `README.md` y `AGENTS.md` listan el contenido completo del correo.
 
 ### Etapa 5 — Botón «Exportar resumen para correo» en Estadísticas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 **Depende de:** etapa 3.
 
@@ -355,3 +355,5 @@ una plantilla (no hay clases nuevas).
 - Tanda 2 (E3) — base `c876ae3`. E3 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.82 %. Menores: `h1` y `h2` comparten `HEADING`; docstring de `export_summary_html` sin `Args/Returns`; faltan pruebas del aviso de truncado, de `STORIES_NOT_CONFIGURED_TEXT` en el correo y de la etiqueta del período; `test_other_parameters_are_ignored` solo compara el nombre. Tiempos en el reporte.
   - SHA base de la tanda 3: `22c955f`.
 - Tanda 3 (E4) — base `22c955f`. E4 APROBADA (reviewer 0.90, test-reviewer 0.93). Incluye menores de E3 (`SECTION_HEADING`, pruebas de caracterización). Cobertura global 99.82 %. Menores: sin prueba de registro con varias personas (`join`); sin prueba de `STORIES_RESOLVED` caída sola; `DANGER_ALERT` fuera de `STYLE_NAMES`; `len(section_styles) >= 3` débil. Prueba manual de pegado en correo: pendiente del usuario. Tiempos en el reporte.
+  - SHA base de la tanda 4: `c3e08cf`.
+- Tanda 4 (E5) — base `c3e08cf`. E5 APROBADA (reviewer 0.92, test-reviewer 0.95). Incluye menores de E4 (pruebas de caracterización). Cobertura global 99.82 %. Menores: la toolbar no cuenta explícitamente sus enlaces; la prueba de `STORIES_RESOLVED` caída depende del orden de secciones. Pendiente del usuario: prueba manual de pegado en Gmail/Outlook. Tiempos en el reporte.
