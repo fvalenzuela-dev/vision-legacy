@@ -382,10 +382,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   caché).
 - `period_totals` (`domain/stats.py`) y `ticket_total` (`jira/incidents.py`) ya no los usa la pantalla de Estadísticas (sin
   tarjetas de totales); siguen con sus pruebas. La web y las plantillas no suman cifras.
-- Las vistas de Incidencias e Historias (`IncidentService._build_view`) omiten los issues cuyo estado esté en
-  `DISMISSED_STATUS_NAMES` (`desestimado`, `rechazado`; `strip()` y `casefold()` vía `is_dismissed_status`), antes de
-  repartirlos, así que tampoco entran en las cifras de las pestañas; el payload, la caché y `get_summary_issues` los conservan.
-  La constante vive en `jira/incidents.py` y `team_summary` la usa desde ahí.
+- Las pantallas de Incidencias e Historias omiten los issues desestimados: `routes_incidents` y `routes_history` llaman a
+  `get_incidents` / `get_stories` con `hide_dismissed=True` (parámetro keyword-only, por defecto `False`, que llega a
+  `IncidentService._build_view`). El estado se reconoce con `is_dismissed_status` (`jira/incidents.py`; `strip()` y
+  `casefold()` contra `DISMISSED_STATUS_NAMES`: `desestimado`, `rechazado`; `team_summary` usa esa misma función) y el
+  filtro actúa antes de repartir los tickets, así que tampoco entran en las cifras de las pestañas. El payload, la caché,
+  `get_summary_issues`, `build_period_summary` y `/stats/summary.json` los conservan (`jira.tickets` y `meta.ticket_count`
+  los incluyen).
 - Las pestañas de Incidencias salen de `incident_tabs(view)` (`jira/incidents.py`): una por persona
   activa (en el orden de `view.people`; las inactivas nunca tienen pestaña), `unassigned` siempre y
   `outside` solo si hay tickets fuera del catálogo o de personas inactivas (estas entran como un
