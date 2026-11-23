@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from jira_fakes import ANA_ACCOUNT, ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
-from radar_equipo.domain import catalog
+from radar_equipo.domain import catalog, records
 from radar_equipo.web import email_style
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -39,6 +39,29 @@ UNAVAILABLE_TEXT = "Jira no respondió."
 NO_DATA_TEXT = "Sin datos en el período."
 STORIES_NOT_CONFIGURED_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
 TRUNCATED_TEXT = "Se alcanzó el tope de"
+STORY_CARD_LABELS = ["Finalizados", "En QA", "En Desarrollo", "Pendientes", "Bloqueados"]
+STORY_PENDING_NOTE = "Por hacer y sin persona asignada."
+STORIES_SUMMARY_HEADING = "Resumen de Historias"
+IN_PROGRESS_HEADING = "Historias en curso"
+UNPLANNED_HEADING = "Incidencias no planeadas"
+WARROOM_HEADING = "Warroom"
+MEETING_HEADING = "Reunión"
+UNOFFICIAL_HEADING = "Tarea no oficial"
+EMPTY_CELL_TEXT = "—"
+PROGRESS_NOTE = "1 En desarrollo · 2 En QA · 3 Bloqueadas"
+PROGRESS_HEADERS = [
+    "Asignado",
+    "En desarrollo",
+    "En QA",
+    "Bloqueadas",
+    "Total",
+    "Finalizadas (período)",
+]
+KIND_HEADERS = ["Nombre", "Fecha", "Duración", "Descripción"]
+SCRIPT_NAME = "<script>alert(1)</script>"
+ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
+PAGE_LIMIT = 50
+EXTRA_MEETINGS = 2
 WEEK_PERIOD_TEXT = "Período: Semana actual (09/11/2026 al 15/11/2026)"
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
@@ -61,6 +84,17 @@ FORBIDDEN_FRAGMENTS = (
     "<form",
     "/theme",
 )
+SCREEN_HEADINGS = [
+    "Resumen de Jira",
+    DAY_HEADING,
+    PERSON_HEADING,
+    STORIES_SUMMARY_HEADING,
+    IN_PROGRESS_HEADING,
+    UNPLANNED_HEADING,
+    WARROOM_HEADING,
+    MEETING_HEADING,
+    UNOFFICIAL_HEADING,
+]
 ESCAPED_NAME = "&lt;b&gt;Ana &amp; Co&lt;/b&gt;"
 TEMPLATE_PATH = (
     Path(__file__).resolve().parents[2] / "src/radar_equipo/web/email_templates/stats_summary.html"
@@ -496,3 +530,285 @@ def test_period_line_shows_the_label_of_the_period_and_the_dates(week_client: Te
     text = get_email(week_client, period="current_week").text
 
     assert WEEK_PERIOD_TEXT in text_lines(text)
+
+
+def story_replies(**overrides: dict[str, Any]) -> dict[str, Any]:
+    """Return the summary replies with finished and in-progress stories."""
+    return summary_replies(
+        **{
+            STORIES_RESOLVED: body(
+                issue_json(
+                    "HIST-1", status="Done", status_category="done", resolved=resolved_on(12)
+                ),
+                issue_json(
+                    "HIST-2",
+                    ZOE_ACCOUNT,
+                    "Zoe",
+                    status="Done",
+                    status_category="done",
+                    resolved=resolved_on(10),
+                ),
+            ),
+            STORIES_OPEN: body(
+                issue_json("HIST-10", status="En Desarrollo", status_category="indeterminate"),
+                issue_json("HIST-11", status=" en qa ", status_category="indeterminate"),
+                issue_json("HIST-13", ZOE_ACCOUNT, "Zoe", status="To do", status_category="new"),
+                issue_json("HIST-14", status="En QA", status_category="indeterminate"),
+                issue_json(
+                    "HIST-40", ZOE_ACCOUNT, "Zoe", status="Bloqueado", status_category="new"
+                ),
+                issue_json(
+                    "HIST-41",
+                    ZOE_ACCOUNT,
+                    "Zoe",
+                    status="Bloqueada",
+                    status_category="indeterminate",
+                ),
+                issue_json("HIST-42", status="Bloqueado", status_category="indeterminate"),
+            ),
+            **overrides,
+        }
+    )
+
+
+def add_record(session: Session, **overrides: object) -> None:
+    """Create a record of the week of the 9th of November, by a new person, with overrides."""
+    person = catalog.create_person(session, f"Person {len(catalog.list_people(session))}")
+    values: dict[str, object] = {
+        "kind": "meeting",
+        "date": dt.date(2026, 11, 10),
+        "duration_min": 60,
+        "person_ids": [person.id],
+        "description": "Weekly sync",
+    }
+    values.update(overrides)
+    records.create_record(session, records.RecordInput.model_validate(values), lambda: FRIDAY)
+
+
+def section_after(markup: str, heading: str) -> str:
+    """Return the markup between the ``h2`` of ``heading`` and the next ``h2`` (or the end)."""
+    marker = f">{heading}</h2>"
+    assert marker in markup, heading
+    return markup.split(marker, 1)[1].split("<h2", 1)[0]
+
+
+def story_client(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, **overrides: Any
+) -> TestClient:
+    """Return a client of the week with finished and in-progress stories answered."""
+    fake_jira.search_by_jql = story_replies(**overrides)
+    return new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL)
+
+
+def test_story_cards_show_the_five_cards_of_the_screen_in_order(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    assert text_lines(section_after(text, STORIES_SUMMARY_HEADING)) == [
+        "Finalizados",
+        "2",
+        "En QA",
+        "2",
+        "En Desarrollo",
+        "1",
+        "Pendientes",
+        "0",
+        STORY_PENDING_NOTE,
+        "Bloqueados",
+        "3",
+    ]
+
+
+def test_without_history_jql_the_five_cards_and_the_progress_say_so(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+
+    cards = text_lines(section_after(text, STORIES_SUMMARY_HEADING))
+    expected_cards = [
+        line for label in STORY_CARD_LABELS for line in (label, STORIES_NOT_CONFIGURED_TEXT)
+    ]
+    assert [line for line in cards if line != STORY_PENDING_NOTE] == expected_cards
+    assert text_lines(section_after(text, IN_PROGRESS_HEADING))[0] == STORIES_NOT_CONFIGURED_TEXT
+    assert "<table" not in section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
+
+
+def test_a_failing_open_stories_section_blanks_only_its_cards_and_alerts_in_progress(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client,
+        fake_jira,
+        **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})},
+    )
+
+    text = get_email(client, period="current_week").text
+
+    cards = text_lines(section_after(text, STORIES_SUMMARY_HEADING))
+    assert cards[:2] == ["Finalizados", "2"]
+    assert cards[2:] == [
+        "En QA",
+        EMPTY_CELL_TEXT,
+        "En Desarrollo",
+        EMPTY_CELL_TEXT,
+        "Pendientes",
+        EMPTY_CELL_TEXT,
+        STORY_PENDING_NOTE,
+        "Bloqueados",
+        EMPTY_CELL_TEXT,
+    ]
+    progress = section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
+    assert UNAVAILABLE_TEXT in progress
+    assert f'style="{email_style.ALERT_STYLES["danger"]}"' in progress
+    assert "<table" not in progress
+
+
+def test_in_progress_shows_the_note_the_rows_and_the_total_as_a_row_header(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    ana = catalog.create_person(session, "Ana Pérez")
+    set_account(session, ana.id, ANA_ACCOUNT)
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    assert PROGRESS_NOTE in text_lines(text)
+    assert table_after(text, f">{IN_PROGRESS_HEADING}</h2>") == [
+        PROGRESS_HEADERS,
+        ["Ana Pérez", "1", "2", "1", "4", "1"],
+        ["Zoe", "0", "0", "2", "2", "1"],
+        ["Total", "1", "2", "3", "6", "2"],
+    ]
+    section = section_after(text, IN_PROGRESS_HEADING)
+    assert section.count('<th scope="row"') == 1
+    assert "Otros" not in section
+
+
+def test_in_progress_without_rows_says_there_is_no_data(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client, fake_jira, **{STORIES_RESOLVED: body(), STORIES_OPEN: body()}
+    )
+
+    text = get_email(client, period="current_week").text
+
+    progress = section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
+    assert NO_DATA_TEXT in progress
+    assert "<table" not in progress
+
+
+def test_without_jira_the_story_blocks_are_missing_and_the_record_blocks_stay(
+    new_jira_client: JiraClientFactory,
+):
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    assert STORIES_SUMMARY_HEADING not in text
+    assert IN_PROGRESS_HEADING not in text
+    for heading in (UNPLANNED_HEADING, WARROOM_HEADING, MEETING_HEADING, UNOFFICIAL_HEADING):
+        assert f">{heading}</h2>" in text, heading
+
+
+def test_warroom_shows_the_count_and_the_emergencies_with_people_date_duration_and_text(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_record(session, kind="meeting")
+    add_record(session, kind="emergency", duration_min=30, description="Caída del servicio")
+    add_record(
+        session,
+        kind="emergency",
+        date=dt.date(2026, 11, 12),
+        duration_min=45,
+        description="Falla de pago",
+    )
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    section = section_after(text, WARROOM_HEADING).split("<h2")[0]
+    assert text_lines(section)[0] == "2"
+    assert table_after(text, f">{WARROOM_HEADING}</h2>") == [
+        KIND_HEADERS,
+        ["Person 2", "12/11/2026", "45 min", "Falla de pago"],
+        ["Person 1", "10/11/2026", "30 min", "Caída del servicio"],
+    ]
+
+
+def test_warroom_without_emergencies_shows_zero_and_no_data(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_record(session, kind="meeting")
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    section = section_after(text, WARROOM_HEADING)
+    section = section.split(f">{MEETING_HEADING}</h2>")[0]
+    assert text_lines(section) == ["0", NO_DATA_TEXT]
+    assert "<table" not in section
+
+
+def test_more_than_a_page_of_meetings_lists_a_page_and_counts_the_rest(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    person = catalog.create_person(session, "Eva")
+    for _ in range(PAGE_LIMIT + EXTRA_MEETINGS):
+        add_record(session, person_ids=[person.id])
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    section = section_after(text, MEETING_HEADING).split(f">{UNOFFICIAL_HEADING}</h2>")[0]
+    assert text_lines(section)[0] == str(PAGE_LIMIT + EXTRA_MEETINGS)
+    assert len(table_after(text, f">{MEETING_HEADING}</h2>")) == PAGE_LIMIT + 1
+    assert f"y {EXTRA_MEETINGS} más" in text_lines(section)
+
+
+def test_unofficial_task_card_closes_the_page(new_jira_client: JiraClientFactory, session: Session):
+    add_record(session, kind="unofficial", description="Soporte interno")
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    rows = table_after(text, f">{UNOFFICIAL_HEADING}</h2>")
+    assert rows[1][3] == "Soporte interno"
+    assert text.rindex(f">{UNOFFICIAL_HEADING}</h2>") > text.rindex(f">{MEETING_HEADING}</h2>")
+
+
+def test_headings_follow_the_order_of_the_screen(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    positions = [text.find(f">{heading}</h2>") for heading in SCREEN_HEADINGS]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+
+
+def test_record_descriptions_are_escaped(new_jira_client: JiraClientFactory, session: Session):
+    add_record(session, kind="emergency", description=SCRIPT_NAME)
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    assert SCRIPT_NAME not in text
+    assert "<script" not in text
+    assert ESCAPED_SCRIPT in text
+
+
+def test_every_block_drawn_keeps_the_standalone_and_style_rules(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    add_record(session, kind="emergency")
+    add_record(session, kind="unofficial")
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    for fragment in FORBIDDEN_FRAGMENTS:
+        assert fragment not in text, fragment
+    values = [html.unescape(value) for value in STYLE_ATTRIBUTE_PATTERN.findall(text)]
+    assert set(values) <= known_styles()
+    assert not HEX_PATTERN.findall(TEMPLATE_PATH.read_text(encoding="utf-8"))
