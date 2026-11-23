@@ -37,6 +37,9 @@ INVALID_PERIOD_TEXT = "El período elegido no es válido."
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 UNAVAILABLE_TEXT = "Jira no respondió."
 NO_DATA_TEXT = "Sin datos en el período."
+STORIES_NOT_CONFIGURED_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
+TRUNCATED_TEXT = "Se alcanzó el tope de"
+WEEK_PERIOD_TEXT = "Período: Semana actual (09/11/2026 al 15/11/2026)"
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
 CARD_LABELS = [
@@ -216,6 +219,7 @@ def test_other_parameters_are_ignored(week_client: TestClient):
     assert response.status_code == OK_STATUS
     assert response.headers.get("content-disposition") == WEEK_FILENAME
     assert plain.headers.get("content-disposition") == WEEK_FILENAME
+    assert response.text == plain.text
 
 
 def test_cold_load_makes_the_four_searches_of_the_page_and_no_range_search(
@@ -454,3 +458,41 @@ def test_person_names_from_jira_are_escaped(
 
     assert ESCAPED_NAME in text
     assert "<b>Ana" not in text
+
+
+def test_truncated_snapshot_shows_a_warning_alert(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies(
+        **{TICKETS_OPEN: {**body(issue_json("OPS-20")), "nextPageToken": "same"}}
+    )
+
+    text = get_email(
+        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
+    ).text
+
+    warning = f'style="{email_style.ALERT_STYLES["warning"]}"'
+    assert text.count(warning) == 1
+    assert TRUNCATED_TEXT in text
+
+
+def test_without_history_jql_the_stories_card_has_the_notice_and_no_figure(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies()
+
+    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+
+    lines = text_lines(text)
+    start = lines.index(CARD_LABELS[1])
+    assert lines[start : start + 3] == [
+        "Historias finalizadas",
+        STORIES_NOT_CONFIGURED_TEXT,
+        "Tickets desestimados",
+    ]
+
+
+def test_period_line_shows_the_label_of_the_period_and_the_dates(week_client: TestClient):
+    text = get_email(week_client, period="current_week").text
+
+    assert WEEK_PERIOD_TEXT in text_lines(text)
