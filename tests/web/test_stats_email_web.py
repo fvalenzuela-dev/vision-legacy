@@ -69,6 +69,8 @@ HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 ROW_PATTERN = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 CELL_PATTERN = re.compile(r"<t[hd][^>]*>(.*?)</t[hd]>", re.DOTALL)
 TAG_PATTERN = re.compile(r"<[^>]+>")
+H1_STYLE_PATTERN = re.compile(r'<h1 style="([^"]*)"')
+H2_STYLE_PATTERN = re.compile(r'<h2 style="([^"]*)"')
 WEEK_FILENAME = 'attachment; filename="resumen_2026-11-09_2026-11-15.html"'
 MONTH_FILENAME = 'attachment; filename="resumen_2026-11-01_2026-11-30.html"'
 SEARCHES_WITH_HISTORY = 4
@@ -146,7 +148,7 @@ def table_after(markup: str, heading: str) -> list[list[str]]:
 
 def known_styles() -> set[str]:
     """Return every style text that ``email_style`` offers."""
-    names = ("BODY", "HEADING", "TABLE", "TH", "TD", "CARD_LABEL", "CARD_VALUE", "NOTE")
+    names = ("BODY", "HEADING", "SECTION_HEADING", "TABLE", "TH", "TD", "CARD_LABEL", "CARD_VALUE", "NOTE")
     return {getattr(email_style, name) for name in names} | set(email_style.ALERT_STYLES.values())
 
 
@@ -298,6 +300,17 @@ def test_cards_show_the_figures_and_notes_of_the_screen(week_client: TestClient)
         PENDING_NOTE,
         SNAPSHOT_NOTE,
     ]
+
+
+def test_title_uses_the_heading_style_and_every_section_the_smaller_section_style(
+    week_client: TestClient,
+):
+    text = get_email(week_client, period="current_week").text
+
+    assert H1_STYLE_PATTERN.findall(text) == [email_style.HEADING]
+    section_styles = H2_STYLE_PATTERN.findall(text)
+    assert len(section_styles) >= 3
+    assert set(section_styles) == {email_style.SECTION_HEADING}
 
 
 def test_resolved_by_day_lists_the_working_days(week_client: TestClient):

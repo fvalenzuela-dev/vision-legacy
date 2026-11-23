@@ -10,7 +10,7 @@ LIGHT_BLOCK_START = ":root:not([data-theme=dark]),\n[data-theme=light] {"
 TOKEN_PATTERN = re.compile(r"--c-([a-z-]+): (#[0-9a-f]{6});")
 HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 FORBIDDEN_FRAGMENTS = ("var(", "rem", '"', "<", ">")
-STYLE_NAMES = ("BODY", "HEADING", "TABLE", "TH", "TD", "CARD_LABEL", "CARD_VALUE", "NOTE")
+STYLE_NAMES = ("BODY", "HEADING", "SECTION_HEADING", "TABLE", "TH", "TD", "CARD_LABEL", "CARD_VALUE", "NOTE")
 
 
 def light_tokens() -> dict[str, str]:
@@ -80,3 +80,14 @@ def test_th_has_surface_alt_background_and_muted_text():
 
 def test_td_has_a_bottom_border_of_the_border_color():
     assert f"border-bottom: 1px solid {email_style.PALETTE['border']}" in email_style.TD
+
+
+def font_size(style: str) -> int:
+    """Return the ``font-size`` of a style in px."""
+    match = re.search(r"font-size: (\d+)px", style)
+    assert match, style
+    return int(match.group(1))
+
+
+def test_section_heading_is_smaller_than_the_title_heading():
+    assert font_size(email_style.SECTION_HEADING) < font_size(email_style.HEADING)
