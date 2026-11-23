@@ -1,28 +1,74 @@
 """Inline styles of the e-mail summary: the only place with fixed colors outside ``app.css``.
 
-The values of ``PALETTE`` are copied from the light palette of ``styles/app.css`` (a test keeps
-them equal). Sizes use ``px`` and system fonts because many mail clients ignore ``rem`` and web
-fonts. Every constant goes inside a double-quoted ``style`` attribute, so none has quotes.
+``PALETTE`` is the own palette of the e-mail (the colors of the approved reference, with a few
+grays and ambers darkened); a test checks the WCAG AA contrast of every text/background pair in
+use. Sizes use ``px`` and system fonts because many mail clients ignore ``rem`` and web fonts.
+Every constant goes inside a double-quoted ``style`` attribute, so none has quotes of any kind.
 """
 
 from radar_equipo.web.stats_jira_view import ALERT_DANGER, ALERT_WARNING
 
 PALETTE: dict[str, str] = {
-    "text": "#1c1917",
-    "muted": "#57534e",
+    "primary": "#0b5394",
+    "on-primary": "#ffffff",
+    "primary-soft": "#e8f0fa",
     "surface": "#ffffff",
-    "surface-alt": "#f5f5f4",
-    "border": "#e7e5e4",
-    "danger": "#b91c1c",
-    "danger-soft": "#fee2e2",
-    "danger-soft-foreground": "#7f1d1d",
-    "warning": "#a16207",
-    "warning-soft": "#fef9c3",
-    "warning-soft-foreground": "#713f12",
+    "surface-alt": "#f7f9fc",
+    "frame": "#dde3ea",
+    "row-border": "#eeeeee",
+    "text": "#333333",
+    "label": "#444444",
+    "secondary": "#555555",
+    "muted": "#666666",
+    "neutral": "#888888",
+    "success": "#38761d",
+    "warning": "#b45f06",
+    "warning-strong": "#9c5205",
+    "danger": "#cc0000",
+    "accent": "#674ea7",
+    "development-soft": "#fff2cc",
+    "development-border": "#f1c232",
+    "development-text": "#7f6000",
+    "qa-soft": "#d9ead3",
+    "qa-border": "#93c47d",
+    "qa-text": "#274e13",
+    "blocked-soft": "#f4cccc",
+    "blocked-border": "#e06666",
+    "blocked-text": "#990000",
 }
 
-FONT_FAMILY = "-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
+NORMAL_TEXT_MIN_CONTRAST = 4.5
+LARGE_TEXT_MIN_CONTRAST = 3.0
+
+_NORMAL = NORMAL_TEXT_MIN_CONTRAST
+_LARGE = LARGE_TEXT_MIN_CONTRAST
+
+CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
+    (PALETTE["on-primary"], PALETTE["primary"], _NORMAL),
+    (PALETTE["primary"], PALETTE["surface"], _NORMAL),
+    (PALETTE["primary"], PALETTE["primary-soft"], _NORMAL),
+    (PALETTE["text"], PALETTE["surface"], _NORMAL),
+    (PALETTE["text"], PALETTE["primary-soft"], _NORMAL),
+    (PALETTE["label"], PALETTE["primary-soft"], _NORMAL),
+    (PALETTE["secondary"], PALETTE["surface"], _NORMAL),
+    (PALETTE["muted"], PALETTE["surface"], _NORMAL),
+    (PALETTE["muted"], PALETTE["primary-soft"], _NORMAL),
+    (PALETTE["muted"], PALETTE["surface-alt"], _NORMAL),
+    (PALETTE["success"], PALETTE["surface"], _NORMAL),
+    (PALETTE["success"], PALETTE["primary-soft"], _NORMAL),
+    (PALETTE["warning-strong"], PALETTE["surface-alt"], _NORMAL),
+    (PALETTE["danger"], PALETTE["surface-alt"], _NORMAL),
+    (PALETTE["accent"], PALETTE["surface-alt"], _NORMAL),
+    (PALETTE["warning"], PALETTE["primary-soft"], _LARGE),
+    (PALETTE["neutral"], PALETTE["primary-soft"], _LARGE),
+    (PALETTE["development-text"], PALETTE["development-soft"], _NORMAL),
+    (PALETTE["qa-text"], PALETTE["qa-soft"], _NORMAL),
+    (PALETTE["blocked-text"], PALETTE["blocked-soft"], _NORMAL),
+)
+
+FONT_FAMILY = "Segoe UI, Arial, sans-serif"
 BORDER_WIDTH = "1px"
+HEADER_BORDER_WIDTH = "2px"
 ALERT_BORDER_WIDTH = "4px"
 
 BODY = (
@@ -31,31 +77,33 @@ BODY = (
 )
 HEADING = f"margin: 0 0 8px 0; font-size: 22px; font-weight: 700; color: {PALETTE['text']};"
 SECTION_HEADING = (
-    f"margin: 20px 0 8px 0; font-size: 17px; font-weight: 700; color: {PALETTE['text']};"
+    f"margin: 20px 0 8px 0; font-size: 17px; font-weight: 700; color: {PALETTE['primary']}; "
+    f"border-bottom: {HEADER_BORDER_WIDTH} solid {PALETTE['primary-soft']};"
 )
-TABLE = f"border-collapse: collapse; width: 100%; border: {BORDER_WIDTH} solid {PALETTE['border']};"
+TABLE = f"border-collapse: collapse; width: 100%; border: {BORDER_WIDTH} solid {PALETTE['frame']};"
 TH = (
     f"padding: 6px 10px; text-align: left; font-size: 12px; font-weight: 600; "
-    f"color: {PALETTE['muted']}; background-color: {PALETTE['surface-alt']}; "
-    f"border-bottom: {BORDER_WIDTH} solid {PALETTE['border']};"
+    f"color: {PALETTE['muted']}; "
+    f"border-bottom: {HEADER_BORDER_WIDTH} solid {PALETTE['primary-soft']};"
 )
 TD = (
     f"padding: 6px 10px; font-size: 14px; color: {PALETTE['text']}; "
-    f"border-bottom: {BORDER_WIDTH} solid {PALETTE['border']};"
+    f"border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
 )
-CARD_LABEL = f"font-size: 12px; font-weight: 600; color: {PALETTE['muted']};"
+CARD_LABEL = f"font-size: 12px; font-weight: 600; color: {PALETTE['label']};"
 CARD_VALUE = f"font-size: 28px; font-weight: 700; color: {PALETTE['text']};"
 NOTE = f"font-size: 13px; color: {PALETTE['muted']};"
+ALERT_COLORS: dict[str, str] = {ALERT_DANGER: PALETTE["danger"], ALERT_WARNING: PALETTE["warning"]}
 
 
 def _alert_style(kind: str) -> str:
-    """Return the inline style of an alert: soft background, soft text and a left border."""
+    """Return the inline style of an alert: notice background, text and a colored left border."""
     return (
-        f"padding: 8px 12px; background-color: {PALETTE[f'{kind}-soft']}; "
-        f"color: {PALETTE[f'{kind}-soft-foreground']}; "
-        f"border-left: {ALERT_BORDER_WIDTH} solid {PALETTE[kind]};"
+        f"padding: 8px 12px; background-color: {PALETTE['surface-alt']}; "
+        f"color: {PALETTE['text']}; "
+        f"border-left: {ALERT_BORDER_WIDTH} solid {ALERT_COLORS[kind]};"
     )
 
 
-ALERT_STYLES: dict[str, str] = {kind: _alert_style(kind) for kind in (ALERT_DANGER, ALERT_WARNING)}
+ALERT_STYLES: dict[str, str] = {kind: _alert_style(kind) for kind in ALERT_COLORS}
 DANGER_ALERT = ALERT_STYLES[ALERT_DANGER]

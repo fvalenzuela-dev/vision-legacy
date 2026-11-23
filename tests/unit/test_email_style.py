@@ -95,7 +95,8 @@ def test_only_the_large_figures_use_the_relaxed_minimum():
     relaxed = [pair for pair in email_style.CONTRAST_PAIRS if pair[2] == LARGE_TEXT_MIN]
 
     assert relaxed
-    assert all(pair[0] == email_style.PALETTE["neutral"] for pair in relaxed)
+    large_figures = {email_style.PALETTE["neutral"], email_style.PALETTE["warning"]}
+    assert all(pair[0] in large_figures for pair in relaxed)
 
 
 def test_a_weak_gray_pair_is_detected_by_the_threshold():
