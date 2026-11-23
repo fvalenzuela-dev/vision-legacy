@@ -83,7 +83,7 @@ sigue existiendo (contrato de la fase 2); solo pierde su botón.
 ## Etapas
 
 ### Etapa 1 — Extraer el armado de la vista y la cabecera de descarga
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** refactor puro. Movemos el cuerpo de `show_stats` (desde el período hasta los
@@ -124,7 +124,7 @@ JSON y el CSV responden exactamente igual.
 - Documentación al día: `AGENTS.md` menciona `downloads.py` en "Estructura" y `load_stats_page` en el párrafo de Estadísticas.
 
 ### Etapa 2 — Estilos en línea del correo
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** creamos `web/email_style.py` con `PALETTE` (token → hex de la paleta clara),
@@ -348,3 +348,6 @@ una plantilla (no hay clases nuevas).
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+
+- Reporte de telemetría: `<dir>/vision-legacy/20261122_exportar-resumen-html.md`.
+- Tanda 1 (E1, E2) — base `589df36`. E1 APROBADA (reviewer 0.92, test-reviewer 0.95); E2 APROBADA (reviewer 0.92, test-reviewer 0.93). Cobertura global 99.82 %. Menores: E2 aserciones de color por constante (`CARD_VALUE`, `HEADING`, `BODY`) y por propiedad en alertas; `"rem"` como subcadena; `_alert_style` sin `Args/Returns`; `attachment_headers` sin prueba unitaria propia. Tiempos en el reporte.
