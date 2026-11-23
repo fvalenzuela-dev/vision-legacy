@@ -141,7 +141,9 @@ El botón **Exportar resumen para correo** de Estadísticas (`/stats/summary.htm
 mismas reglas de período que Estadísticas y trae, en el orden de la pantalla, el Resumen de Jira,
 los tickets resueltos por día y por persona, el Resumen de Historias, Historias en curso,
 Incidencias no planeadas con Warroom, Reunión y Tarea no oficial (cifra y tabla de registros). La
-tabla de Historias finalizadas no va en el correo.
+tabla de Historias finalizadas no va en el correo. El archivo es una tarjeta de 640 px de ancho que
+abre con una franja azul con la marca «LEGACY LEGEND TEAM · LLT», el título y el período con su
+rango de fechas (por ejemplo, «Semana actual · Lun 9 al dom 15 de noviembre de 2026»).
 
 ## Estilos
 

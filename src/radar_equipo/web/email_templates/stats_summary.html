@@ -1,3 +1,8 @@
+{% macro block() %}
+<tr>
+  <td style="{{ email_style.BLOCK_CELL }}">{{ caller() }}</td>
+</tr>
+{% endmacro -%}
 {% macro stat_cards(cards) %}
 <table role="presentation" style="{{ email_style.TABLE }}">
   <tr>
@@ -51,7 +56,7 @@
   </tbody>
 </table>
 {% if card.more %}<p style="{{ email_style.NOTE }}">{{ card.more }}</p>{% endif %}
-{% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+{% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
 {% endmacro -%}
 {% macro progress_row(row, header=false) %}
 <tr>
@@ -70,37 +75,51 @@
   <title>{{ ui.EMAIL_SUMMARY_TITLE }}</title>
 </head>
 <body style="{{ email_style.BODY }}">
-  <h1 style="{{ email_style.HEADING }}">{{ ui.EMAIL_SUMMARY_TITLE }}</h1>
-  <p style="{{ email_style.NOTE }}">{{ period_text }}</p>
-
+<table width="640" align="center" cellpadding="0" cellspacing="0" role="presentation" style="{{ email_style.CONTAINER }}">
+  <tr>
+    <td style="{{ email_style.HEADER_CELL }}">
+      <div style="{{ email_style.BRAND }}">{{ ui.EMAIL_BRAND_TEXT }}</div>
+      <h1 style="{{ email_style.TITLE }}">{{ ui.EMAIL_SUMMARY_TITLE }}</h1>
+      <div style="{{ email_style.SUBTITLE }}">{{ period_text }}</div>
+    </td>
+  </tr>
+  {% call block() %}
   <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
   {% if jira_summary.problem %}
-  <p>{{ jira_summary.problem }}</p>
+  <p style="{{ email_style.NOTE }}">{{ jira_summary.problem }}</p>
   {% else %}
   {% for kind, text in jira_summary.alerts %}
   <p style="{{ email_style.ALERT_STYLES[kind] }}">{{ text }}</p>
   {% endfor %}
   {{ stat_cards(jira_summary.cards) }}
+  {% endif %}
+  {% endcall %}
 
+  {% if not jira_summary.problem %}
   {% if jira_summary.show_resolved %}
+  {% call block() %}
   <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
   {{ count_table([jira_summary.by_day_header, ui.RESOLVED_COUNT_HEADING], jira_summary.by_day) }}
+  {% endcall %}
 
+  {% call block() %}
   <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
   {% if jira_summary.by_person %}
   {{ count_table([ui.PERSON_FILTER_LABEL, ui.RESOLVED_COUNT_HEADING], jira_summary.by_person) }}
-  {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
-  {% endif %}
+  {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+  {% endcall %}
   {% endif %}
 
-  {% if not jira_summary.problem %}
   {% set stories = jira_summary.stories %}
+  {% call block() %}
   <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.STORIES_SUMMARY_HEADING }}</h2>
   {{ stat_cards(jira_summary.story_cards) }}
+  {% endcall %}
 
+  {% call block() %}
   <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.STORIES_IN_PROGRESS_HEADING }}</h2>
   {% if stories.progress_problem %}
-  <p>{{ stories.progress_problem }}</p>
+  <p style="{{ email_style.NOTE }}">{{ stories.progress_problem }}</p>
   {% elif stories.progress_alert %}
   <p style="{{ email_style.DANGER_ALERT }}">{{ stories.progress_alert }}</p>
   {% elif stories.progress_rows %}
@@ -116,12 +135,18 @@
       {{ progress_row(stories.progress_total, true) }}
     </tbody>
   </table>
-  {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+  {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+  {% endcall %}
   {% endif %}
 
+  {% call block() %}
   <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.UNPLANNED_HEADING }}</h2>
   {{ kind_records(warroom) }}
+  {% endcall %}
 
-  {% for card in other_kind_records %}{{ kind_records(card) }}{% endfor %}
+  {% for card in other_kind_records %}
+  {% call block() %}{{ kind_records(card) }}{% endcall %}
+  {% endfor %}
+</table>
 </body>
 </html>

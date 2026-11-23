@@ -17,7 +17,7 @@ from radar_equipo.domain import catalog, periods, records, stats, summary
 from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
-from radar_equipo.web import downloads, email_style, stats_jira_view, ui_messages
+from radar_equipo.web import downloads, email_style, email_view, stats_jira_view, ui_messages
 from radar_equipo.web.deps import get_clock, get_incident_service, get_session, get_settings
 from radar_equipo.web.routes_settings import templates
 
@@ -282,8 +282,7 @@ def export_summary_html(
         "other_kind_records": page.other_kind_records,
         "period_text": ui_messages.EMAIL_SUMMARY_PERIOD_TEXT.format(
             period=ui_messages.RECORD_PERIOD_LABELS[page.period],
-            date_from=date_from.strftime(ui_messages.LONG_DATE_FORMAT),
-            date_to=date_to.strftime(ui_messages.LONG_DATE_FORMAT),
+            range=email_view.date_range_text(date_from, date_to),
         ),
     }
     filename = ui_messages.SUMMARY_HTML_FILENAME.format(date_from=date_from, date_to=date_to)

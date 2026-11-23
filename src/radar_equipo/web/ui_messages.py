@@ -184,7 +184,8 @@ SUMMARY_FILENAME_STEM = "resumen_{date_from}_{date_to}"
 SUMMARY_FILENAME = f"{SUMMARY_FILENAME_STEM}.json"
 SUMMARY_HTML_FILENAME = f"{SUMMARY_FILENAME_STEM}.html"
 EMAIL_SUMMARY_TITLE = "Resumen del equipo"
-EMAIL_SUMMARY_PERIOD_TEXT = "Período: {period} ({date_from} al {date_to})"
+EMAIL_BRAND_TEXT = "LEGACY LEGEND TEAM · LLT"
+EMAIL_SUMMARY_PERIOD_TEXT = "{period} · {range}"
 
 
 def pluralize(count: int, labels: tuple[str, str]) -> str:
