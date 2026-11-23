@@ -3,7 +3,7 @@
 import datetime as dt
 from collections.abc import Callable
 from functools import partial
-from typing import Annotated
+from typing import Annotated, NamedTuple
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -15,7 +15,7 @@ from radar_equipo.domain import catalog, periods, records, stats, summary
 from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
-from radar_equipo.web import stats_jira_view, ui_messages
+from radar_equipo.web import downloads, stats_jira_view, ui_messages
 from radar_equipo.web.deps import get_clock, get_incident_service, get_session, get_settings
 from radar_equipo.web.routes_settings import templates
 
@@ -115,6 +115,71 @@ def _context(
     }
 
 
+class StatsPage(NamedTuple):
+    """Everything the statistics views draw for one period, already formatted."""
+
+    report: stats.StatsReport
+    period: periods.RecordPeriod
+    jira_summary: stats_jira_view.JiraSummaryView
+    warroom: stats_jira_view.KindRecords
+    other_kind_records: list[stats_jira_view.KindRecords]
+
+
+def load_stats_page(
+    session: Session,
+    clock: records.Clock,
+    service: IncidentService,
+    settings: Settings,
+    raw_period: str,
+) -> StatsPage:
+    """Build the view of the statistics for the requested period.
+
+    Args:
+        session: Database session.
+        clock: Clock that tells the Santiago day.
+        service: Incident service that reads Jira through its cache.
+        settings: Application settings (Jira base URL for the issue links).
+        raw_period: Period of the request; blank means the current month.
+
+    Returns:
+        The statistics report, the Jira summary and the record cards of the period.
+
+    Raises:
+        StatsRequestError: With a Spanish text if the period is not valid.
+    """
+    report = _load_report(session, clock, raw_period)
+    issues = service.get_summary_issues(report.date_from, report.date_to)
+    chosen_period = periods.RecordPeriod(raw_period.strip() or DEFAULT_PERIOD)
+    team = build_team_summary(
+        issues,
+        report.date_from,
+        report.date_to,
+        records.santiago_today(clock),
+        {
+            person.jira_account_id: person.name
+            for person in catalog.list_people(session)
+            if person.jira_account_id
+        },
+    )
+    return StatsPage(
+        report=report,
+        period=chosen_period,
+        jira_summary=stats_jira_view.build_jira_summary(
+            issues,
+            team,
+            chosen_period,
+            report.date_from,
+            report.date_to,
+            settings.jira_base_url or "",
+        ),
+        warroom=stats_jira_view.build_kind_records(session, report, records.RecordKind.EMERGENCY),
+        other_kind_records=[
+            stats_jira_view.build_kind_records(session, report, kind)
+            for kind in stats_jira_view.OTHER_KIND_CARDS
+        ],
+    )
+
+
 @router.get(STATS_PATH, response_class=HTMLResponse)
 def show_stats(
     request: Request,
@@ -135,41 +200,18 @@ def show_stats(
     status 400 with a Spanish message in the page.
     """
     try:
-        report = _load_report(session, clock, period)
+        page = load_stats_page(session, clock, service, settings, period)
     except StatsRequestError as error:
         context = _context(None, period=period, error=str(error))
         return templates.TemplateResponse(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
-    issues = service.get_summary_issues(report.date_from, report.date_to)
-    chosen_period = periods.RecordPeriod(period.strip() or DEFAULT_PERIOD)
-    team = build_team_summary(
-        issues,
-        report.date_from,
-        report.date_to,
-        records.santiago_today(clock),
-        {
-            person.jira_account_id: person.name
-            for person in catalog.list_people(session)
-            if person.jira_account_id
-        },
-    )
     context = _context(
-        report,
-        period=chosen_period.value,
-        jira_summary=stats_jira_view.build_jira_summary(
-            issues,
-            team,
-            chosen_period,
-            report.date_from,
-            report.date_to,
-            settings.jira_base_url or "",
-        ),
-        warroom=stats_jira_view.build_kind_records(session, report, records.RecordKind.EMERGENCY),
-        other_kind_records=[
-            stats_jira_view.build_kind_records(session, report, kind)
-            for kind in stats_jira_view.OTHER_KIND_CARDS
-        ],
+        page.report,
+        period=page.period.value,
+        jira_summary=page.jira_summary,
+        warroom=page.warroom,
+        other_kind_records=page.other_kind_records,
     )
     return templates.TemplateResponse(request, STATS_TEMPLATE, context)
 
@@ -201,5 +243,5 @@ def export_summary(
     return Response(
         result.model_dump_json(indent=JSON_INDENT),
         media_type=JSON_MEDIA_TYPE,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=downloads.attachment_headers(filename),
     )

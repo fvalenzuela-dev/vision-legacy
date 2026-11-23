@@ -180,7 +180,8 @@ SYNC_NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
 JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
 
 EXPORT_SUMMARY_LINK = "Exportar resumen (JSON)"
-SUMMARY_FILENAME = "resumen_{date_from}_{date_to}.json"
+SUMMARY_FILENAME_STEM = "resumen_{date_from}_{date_to}"
+SUMMARY_FILENAME = f"{SUMMARY_FILENAME_STEM}.json"
 
 
 def pluralize(count: int, labels: tuple[str, str]) -> str:

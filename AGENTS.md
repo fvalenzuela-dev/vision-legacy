@@ -21,7 +21,7 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira)
-  web/     routes_*.py (incl. `routes_history.py`, Historias) · csv_export.py · static/htmx.min.js · app.css
+  web/     routes_*.py (incl. `routes_history.py`, Historias) · csv_export.py · downloads.py (cabecera `Content-Disposition` de las descargas) · static/htmx.min.js · app.css
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
@@ -255,7 +255,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
   clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
-- `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
+- `stats.html` extiende `layout.html` (Tailwind). `show_stats` arma la vista con `routes_stats.load_stats_page` (período, resumen de Jira y tarjetas de registros, en un `StatsPage`). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
   (`section.c-card`, `stats-filters-heading`, formulario `GET` solo con Período, sin selector de Persona ni de Jira, y Filtrar
   como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
   `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), el
