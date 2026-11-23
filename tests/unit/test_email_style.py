@@ -97,11 +97,6 @@ def test_only_the_large_figure_pairs_use_the_relaxed_minimum():
 
 def test_every_text_color_of_a_style_is_covered_by_a_contrast_pair():
     covered = {foreground for foreground, _, _ in email_style.CONTRAST_PAIRS}
-    for colors in email_style.CARD_TONES.values():
-        covered |= {colors["value"], colors["label"], colors["note"]}
-    for _, style in discover_styles():
-        if BACKGROUND_PATTERN.search(style):
-            covered.update(COLOR_PATTERN.findall(style))
 
     for name, style in discover_styles():
         for color in COLOR_PATTERN.findall(style):
