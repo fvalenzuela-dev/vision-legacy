@@ -138,8 +138,10 @@ Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 
 **Resumen para correo** (`/stats/summary.html?period=`) descarga `resumen_<desde>_<hasta>.html`:
 ábralo en el navegador, seleccione todo (Ctrl+A o Cmd+A), copie y pegue en el correo. Usa las
-mismas reglas de período que Estadísticas y, por ahora, lista el Resumen de Jira y los tickets
-resueltos por día y por persona.
+mismas reglas de período que Estadísticas y trae, en el orden de la pantalla, el Resumen de Jira,
+los tickets resueltos por día y por persona, el Resumen de Historias, Historias en curso,
+Incidencias no planeadas con Warroom, Reunión y Tarea no oficial (cifra y tabla de registros). La
+tabla de Historias finalizadas no va en el correo.
 
 ## Estilos
 

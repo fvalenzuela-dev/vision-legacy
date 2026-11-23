@@ -29,6 +29,40 @@
   </tbody>
 </table>
 {% endmacro -%}
+{% macro kind_records(card) %}
+<h2 style="{{ email_style.SECTION_HEADING }}">{{ card.heading }}</h2>
+<div style="{{ email_style.CARD_VALUE }}">{{ card.total }}</div>
+{% if card.rows %}
+<table style="{{ email_style.TABLE }}">
+  <thead>
+    <tr>
+      {% for header in [ui.NAME_COLUMN, ui.DATE_LABEL, ui.DURATION_HEADING, ui.DESCRIPTION_LABEL] %}<th style="{{ email_style.TH }}">{{ header }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in card.rows %}
+    <tr>
+      <td style="{{ email_style.TD }}">{{ row.people | join(', ') }}</td>
+      <td style="{{ email_style.TD }}">{{ row.date }}</td>
+      <td style="{{ email_style.TD }}">{{ row.duration }}</td>
+      <td style="{{ email_style.TD }}">{{ row.description }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if card.more %}<p style="{{ email_style.NOTE }}">{{ card.more }}</p>{% endif %}
+{% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+{% endmacro -%}
+{% macro progress_row(row, header=false) %}
+<tr>
+  {% if header %}<th scope="row" style="{{ email_style.TH }}">{{ row.name }}</th>{% else %}<td style="{{ email_style.TD }}">{{ row.name }}</td>{% endif %}
+  <td style="{{ email_style.TD }}">{{ row.development }}</td>
+  <td style="{{ email_style.TD }}">{{ row.qa }}</td>
+  <td style="{{ email_style.TD }}">{{ row.blocked }}</td>
+  <td style="{{ email_style.TD }}">{{ row.total }}</td>
+  <td style="{{ email_style.TD }}">{{ row.finished }}</td>
+</tr>
+{% endmacro -%}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -58,5 +92,36 @@
   {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
   {% endif %}
   {% endif %}
+
+  {% if not jira_summary.problem %}
+  {% set stories = jira_summary.stories %}
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.STORIES_SUMMARY_HEADING }}</h2>
+  {{ stat_cards(jira_summary.story_cards) }}
+
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.STORIES_IN_PROGRESS_HEADING }}</h2>
+  {% if stories.progress_problem %}
+  <p>{{ stories.progress_problem }}</p>
+  {% elif stories.progress_alert %}
+  <p style="{{ email_style.DANGER_ALERT }}">{{ stories.progress_alert }}</p>
+  {% elif stories.progress_rows %}
+  <p style="{{ email_style.NOTE }}">{{ stories.progress_note }}</p>
+  <table style="{{ email_style.TABLE }}">
+    <thead>
+      <tr>
+        {% for header in [ui.ASSIGNEE_HEADING, ui.DEVELOPMENT_HEADING, ui.QA_HEADING, ui.BLOCKED_STORIES_HEADING, ui.TOTAL_HEADING, ui.FINISHED_IN_PERIOD_HEADING] %}<th style="{{ email_style.TH }}">{{ header }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in stories.progress_rows %}{{ progress_row(row) }}{% endfor %}
+      {{ progress_row(stories.progress_total, true) }}
+    </tbody>
+  </table>
+  {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+  {% endif %}
+
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.UNPLANNED_HEADING }}</h2>
+  {{ kind_records(warroom) }}
+
+  {% for card in other_kind_records %}{{ kind_records(card) }}{% endfor %}
 </body>
 </html>

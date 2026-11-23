@@ -267,7 +267,8 @@ def export_summary_html(
     """Download the summary of a period as a standalone HTML file to paste into an e-mail.
 
     The period rules are those of ``/stats``; every other query parameter is ignored. The file
-    holds the Jira summary and the resolved tickets by day and person, with inline styles only.
+    holds the blocks of the screen (Jira summary, resolved tickets by day and person, story
+    summary and progress, Warroom, Meeting and Unofficial task), with inline styles only.
     """
     try:
         page = load_stats_page(session, clock, service, settings, period)
@@ -277,6 +278,8 @@ def export_summary_html(
     context = {
         "ui": ui_messages,
         "jira_summary": page.jira_summary,
+        "warroom": page.warroom,
+        "other_kind_records": page.other_kind_records,
         "period_text": ui_messages.EMAIL_SUMMARY_PERIOD_TEXT.format(
             period=ui_messages.RECORD_PERIOD_LABELS[page.period],
             date_from=date_from.strftime(ui_messages.LONG_DATE_FORMAT),

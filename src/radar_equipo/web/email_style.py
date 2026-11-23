@@ -58,3 +58,4 @@ def _alert_style(kind: str) -> str:
 
 
 ALERT_STYLES: dict[str, str] = {kind: _alert_style(kind) for kind in (ALERT_DANGER, ALERT_WARNING)}
+DANGER_ALERT = ALERT_STYLES[ALERT_DANGER]
