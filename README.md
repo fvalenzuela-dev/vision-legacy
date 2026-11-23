@@ -136,6 +136,11 @@ Estadísticas no tiene filtro de Jira (un `jira_filter` en la URL se ignora) ni 
 El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` en la URL se ignora:
 Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 
+**Resumen para correo** (`/stats/summary.html?period=`) descarga `resumen_<desde>_<hasta>.html`:
+ábralo en el navegador, seleccione todo (Ctrl+A o Cmd+A), copie y pegue en el correo. Usa las
+mismas reglas de período que Estadísticas y, por ahora, lista el Resumen de Jira y los tickets
+resueltos por día y por persona.
+
 ## Estilos
 
 El CSS de Tailwind se compila a `src/radar_equipo/web/static/app.css` desde

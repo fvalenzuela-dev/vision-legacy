@@ -22,6 +22,7 @@ src/radar_equipo/
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira)
   web/     routes_*.py (incl. `routes_history.py`, Historias) · csv_export.py · downloads.py (cabecera `Content-Disposition` de las descargas) · email_style.py (estilos en línea del correo) · static/htmx.min.js · app.css
+           email_templates/ (plantilla del correo `stats_summary.html`, fuera de `templates/`: no la escanea Tailwind ni entra en el sello del CSS)
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
@@ -113,6 +114,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `COLOR_CHECKED_TEMPLATES`. Editar y Eliminar del listado de Registros llevan lápiz y papelera
   y Exportar CSV el ícono de descarga, antes del texto.
 - Correo: los colores fijos del correo viven solo en `PALETTE` de `web/email_style.py`, copiados de la paleta clara de `styles/app.css` y vigilados por `tests/unit/test_email_style.py`; los estilos van en `px`, con fuentes de sistema y solo tema claro (`ALERT_STYLES` por tipo de alerta).
+- Correo (ruta): `GET /stats/summary.html?period=` (`routes_stats.export_summary_html`, mismas reglas de período que `/stats`; `400` con `HTTPException`) llama a `load_stats_page` y renderiza `email_templates/stats_summary.html` con su propio `Jinja2Templates` (`email_templates`, con `email_style` como global), descargado como `resumen_<desde>_<hasta>.html`. La plantilla solo escribe `style="{{ email_style.X }}"`: sin hex, `class`, `<link>`, `<script>`, `<style>` ni `|safe`. No está en `MIGRATED_TEMPLATES` a propósito (vive fuera de `templates/`). Define las macros `stat_cards` y `count_table`.
 - `forms.alert(kind, text)` dibuja `<p class="c-alert c-alert--<kind>">`: `danger` y `warning` llevan
   `role="alert"`, `success` e `info` llevan `role="status"`, y un tipo distinto no dibuja nada. Cada tipo usa
   `--c-<tipo>-soft`, `--c-<tipo>-soft-foreground` y el borde izquierdo en `--c-<tipo>` (en oscuro, la

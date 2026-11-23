@@ -1,0 +1,62 @@
+{% macro stat_cards(cards) %}
+<table role="presentation" style="{{ email_style.TABLE }}">
+  <tr>
+    {% for card in cards %}
+    <td style="{{ email_style.TD }}">
+      <div style="{{ email_style.CARD_LABEL }}">{{ card.label }}</div>
+      {% if card.value is not none %}<div style="{{ email_style.CARD_VALUE }}">{{ card.value }}</div>{% endif %}
+      {% if card.note %}<div style="{{ email_style.NOTE }}">{{ card.note }}</div>{% endif %}
+      {% if card.footnote %}<div style="{{ email_style.NOTE }}">{{ card.footnote }}</div>{% endif %}
+    </td>
+    {% endfor %}
+  </tr>
+</table>
+{% endmacro -%}
+{% macro count_table(headers, rows) %}
+<table style="{{ email_style.TABLE }}">
+  <thead>
+    <tr>
+      {% for header in headers %}<th style="{{ email_style.TH }}">{{ header }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td style="{{ email_style.TD }}">{{ row.label }}</td>
+      <td style="{{ email_style.TD }}">{{ row.amount }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro -%}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{{ ui.EMAIL_SUMMARY_TITLE }}</title>
+</head>
+<body style="{{ email_style.BODY }}">
+  <h1 style="{{ email_style.HEADING }}">{{ ui.EMAIL_SUMMARY_TITLE }}</h1>
+  <p style="{{ email_style.NOTE }}">{{ period_text }}</p>
+
+  <h2 style="{{ email_style.HEADING }}">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
+  {% if jira_summary.problem %}
+  <p>{{ jira_summary.problem }}</p>
+  {% else %}
+  {% for kind, text in jira_summary.alerts %}
+  <p style="{{ email_style.ALERT_STYLES[kind] }}">{{ text }}</p>
+  {% endfor %}
+  {{ stat_cards(jira_summary.cards) }}
+
+  {% if jira_summary.show_resolved %}
+  <h2 style="{{ email_style.HEADING }}">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
+  {{ count_table([jira_summary.by_day_header, ui.RESOLVED_COUNT_HEADING], jira_summary.by_day) }}
+
+  <h2 style="{{ email_style.HEADING }}">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
+  {% if jira_summary.by_person %}
+  {{ count_table([ui.PERSON_FILTER_LABEL, ui.RESOLVED_COUNT_HEADING], jira_summary.by_person) }}
+  {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+  {% endif %}
+  {% endif %}
+</body>
+</html>

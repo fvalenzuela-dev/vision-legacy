@@ -3,11 +3,13 @@
 import datetime as dt
 from collections.abc import Callable
 from functools import partial
+from pathlib import Path
 from typing import Annotated, NamedTuple
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, Response
+from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from radar_equipo.config import Settings
@@ -15,7 +17,7 @@ from radar_equipo.domain import catalog, periods, records, stats, summary
 from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
-from radar_equipo.web import downloads, stats_jira_view, ui_messages
+from radar_equipo.web import downloads, email_style, stats_jira_view, ui_messages
 from radar_equipo.web.deps import get_clock, get_incident_service, get_session, get_settings
 from radar_equipo.web.routes_settings import templates
 
@@ -24,6 +26,12 @@ SUMMARY_PATH = f"{STATS_PATH}/summary.json"
 JSON_MEDIA_TYPE = "application/json"
 JSON_INDENT = 2
 STATS_TEMPLATE = "stats.html"
+SUMMARY_HTML_PATH = f"{STATS_PATH}/summary.html"
+EMAIL_TEMPLATE = "stats_summary.html"
+EMAIL_TEMPLATES_DIR = Path(__file__).parent / "email_templates"
+
+email_templates = Jinja2Templates(directory=EMAIL_TEMPLATES_DIR)
+email_templates.env.globals["email_style"] = email_style
 
 router = APIRouter()
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -244,4 +252,38 @@ def export_summary(
         result.model_dump_json(indent=JSON_INDENT),
         media_type=JSON_MEDIA_TYPE,
         headers=downloads.attachment_headers(filename),
+    )
+
+
+@router.get(SUMMARY_HTML_PATH, response_class=HTMLResponse)
+def export_summary_html(
+    request: Request,
+    session: SessionDep,
+    clock: ClockDep,
+    service: ServiceDep,
+    settings: SettingsDep,
+    period: RawQuery = "",
+) -> HTMLResponse:
+    """Download the summary of a period as a standalone HTML file to paste into an e-mail.
+
+    The period rules are those of ``/stats``; every other query parameter is ignored. The file
+    holds the Jira summary and the resolved tickets by day and person, with inline styles only.
+    """
+    try:
+        page = load_stats_page(session, clock, service, settings, period)
+    except StatsRequestError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    date_from, date_to = page.report.date_from, page.report.date_to
+    context = {
+        "ui": ui_messages,
+        "jira_summary": page.jira_summary,
+        "period_text": ui_messages.EMAIL_SUMMARY_PERIOD_TEXT.format(
+            period=ui_messages.RECORD_PERIOD_LABELS[page.period],
+            date_from=date_from.strftime(ui_messages.LONG_DATE_FORMAT),
+            date_to=date_to.strftime(ui_messages.LONG_DATE_FORMAT),
+        ),
+    }
+    filename = ui_messages.SUMMARY_HTML_FILENAME.format(date_from=date_from, date_to=date_to)
+    return email_templates.TemplateResponse(
+        request, EMAIL_TEMPLATE, context, headers=downloads.attachment_headers(filename)
     )

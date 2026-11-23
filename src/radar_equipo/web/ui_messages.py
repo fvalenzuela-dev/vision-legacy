@@ -182,6 +182,9 @@ JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
 EXPORT_SUMMARY_LINK = "Exportar resumen (JSON)"
 SUMMARY_FILENAME_STEM = "resumen_{date_from}_{date_to}"
 SUMMARY_FILENAME = f"{SUMMARY_FILENAME_STEM}.json"
+SUMMARY_HTML_FILENAME = f"{SUMMARY_FILENAME_STEM}.html"
+EMAIL_SUMMARY_TITLE = "Resumen del equipo"
+EMAIL_SUMMARY_PERIOD_TEXT = "Período: {period} ({date_from} al {date_to})"
 
 
 def pluralize(count: int, labels: tuple[str, str]) -> str:
