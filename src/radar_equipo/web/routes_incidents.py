@@ -183,5 +183,5 @@ def show_incidents(
         jira_filter = parse_offered_filter(filter_, INCIDENT_FILTERS)
     except JiraRequestError as error:
         return _render(request, view=None, raw_filter=filter_, error=str(error))
-    view = service.get_incidents(jira_filter, None, None)
+    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
     return _render(request, view=view, raw_filter=filter_)

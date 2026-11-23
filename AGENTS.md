@@ -382,6 +382,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   caché).
 - `period_totals` (`domain/stats.py`) y `ticket_total` (`jira/incidents.py`) ya no los usa la pantalla de Estadísticas (sin
   tarjetas de totales); siguen con sus pruebas. La web y las plantillas no suman cifras.
+- Las pantallas de Incidencias e Historias omiten los issues desestimados: `routes_incidents` y `routes_history` llaman a
+  `get_incidents` / `get_stories` con `hide_dismissed=True` (parámetro keyword-only, por defecto `False`, que llega a
+  `IncidentService._build_view`). El estado se reconoce con `is_dismissed_status` (`jira/incidents.py`; `strip()` y
+  `casefold()` contra `DISMISSED_STATUS_NAMES`: `desestimado`, `rechazado`; `team_summary` usa esa misma función) y el
+  filtro actúa antes de repartir los tickets, así que tampoco entran en las cifras de las pestañas. El payload, la caché,
+  `get_summary_issues`, `build_period_summary` y `/stats/summary.json` los conservan (`jira.tickets` y `meta.ticket_count`
+  los incluyen).
 - Las pestañas de Incidencias salen de `incident_tabs(view)` (`jira/incidents.py`): una por persona
   activa (en el orden de `view.people`; las inactivas nunca tienen pestaña), `unassigned` siempre y
   `outside` solo si hay tickets fuera del catálogo o de personas inactivas (estas entran como un
@@ -435,8 +442,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   clasifica las cuatro secciones de `SummaryIssues` y devuelve `TeamSummary`. Ticket o historia lo decide
   la sección (la JQL de origen), nunca el tipo del issue. Los nombres de estado salen de listas cerradas
   de constantes de módulo, comparadas tras `strip()` y `casefold()` y revisables cuando se conozcan los
-  nombres reales: `DISMISSED_STATUS_NAMES` (`desestimado`, `rechazado`), `DEPLOY_STATUS_NAMES`,
-  `BLOCKED_STATUS_NAMES` (`bloqueado`, `bloqueada`), `DEV_STATUS_NAMES` (`en desarrollo`, `en curso`) y `QA_STATUS_NAMES`.
+  nombres reales: `DEPLOY_STATUS_NAMES`,
+  `BLOCKED_STATUS_NAMES` (`bloqueado`, `bloqueada`), `DEV_STATUS_NAMES` (`en desarrollo`, `en curso`) y `QA_STATUS_NAMES`;
+  los desestimados se reconocen con `is_dismissed_status`, importada de `jira/incidents.py` (donde vive `DISMISSED_STATUS_NAMES`).
   - Desestimado: ticket resuelto en el período con un estado desestimado; se lista en `dismissed` y no
     cuenta como resuelto (ni por día ni por persona). Una historia con ese estado no es finalizada.
   - Resuelto o finalizada: no desestimado y con `resolutiondate` dentro del período en hora de Santiago

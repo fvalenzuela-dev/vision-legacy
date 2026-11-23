@@ -327,6 +327,26 @@ def test_the_source_line_and_the_dismissed_links_are_gone_but_the_card_keeps_its
     assert cards[2] == "Tickets desestimados|1"
 
 
+def test_stats_still_counts_dismissed_tickets_when_they_are_the_only_resolved_ones(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies(
+        **{
+            TICKETS_RESOLVED: body(
+                issue_json(
+                    "OPS-13", status="Desestimado", status_category="done", resolved=resolved_on(11)
+                )
+            )
+        }
+    )
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    cards = [card_text(card) for card in summary_cards(response.text)]
+    assert cards[0] == "Tickets resueltos|0"
+    assert cards[2] == "Tickets desestimados|1"
+
+
 def test_without_jira_there_is_no_source_line(new_jira_client: JiraClientFactory):
     response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
 

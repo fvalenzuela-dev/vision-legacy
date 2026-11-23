@@ -420,3 +420,23 @@ def test_post_is_not_allowed(new_jira_client: JiraClientFactory, app_url: str):
     )
 
     assert response.status_code == METHOD_NOT_ALLOWED_STATUS
+
+
+def test_history_page_hides_dismissed_stories_and_does_not_count_them(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    make_person(session, "Ana Gómez", ANA_ACCOUNT)
+    fake_jira.search_body = {
+        "issues": [
+            issue_json("HIST-1", status="Desestimado"),
+            issue_json("HIST-2", status=" rechazado "),
+            issue_json("HIST-3", status="En curso"),
+        ]
+    }
+
+    html = new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH).text
+
+    assert "HIST-3" in html
+    assert "HIST-1" not in html
+    assert "HIST-2" not in html
+    assert labels_of(html) == ["Ana Gómez (1)", "Sin asignar (0)"]

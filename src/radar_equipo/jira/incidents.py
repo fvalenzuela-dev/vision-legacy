@@ -88,6 +88,21 @@ class LinkState(StrEnum):
 
 
 REJECTED_STATUS_NAMES = frozenset({"rechazado"})
+DISMISSED_STATUS_NAMES = frozenset({"desestimado", "rechazado"})
+
+
+def is_dismissed_status(status: str) -> bool:
+    """Tell whether a status name is one of ``DISMISSED_STATUS_NAMES``.
+
+    The name is compared after ``strip`` and ``casefold``.
+
+    Args:
+        status: Name of the status of a Jira issue.
+
+    Returns:
+        ``True`` when the issue counts as dismissed.
+    """
+    return status.strip().casefold() in DISMISSED_STATUS_NAMES
 
 
 def link_state(link: LinkedIssue) -> LinkState:
@@ -391,6 +406,8 @@ class IncidentService:
         jira_filter: JiraFilter,
         date_from: dt.date | None,
         date_to: dt.date | None,
+        *,
+        hide_dismissed: bool = False,
     ) -> IncidentsView:
         """Return the incidents of a filter, from the cache or from Jira.
 
@@ -402,6 +419,7 @@ class IncidentService:
             jira_filter: Selected filter.
             date_from: First day of the range (only for ``JiraFilter.RANGE``).
             date_to: Last day of the range (only for ``JiraFilter.RANGE``).
+            hide_dismissed: Leave the dismissed issues out of the view (screens only).
 
         Returns:
             The view; ``status`` tells whether Jira is configured and whether it answered.
@@ -410,13 +428,17 @@ class IncidentService:
             InvalidDateFieldError: If the configured date field is not allowed.
             InvalidPeriodError: If a range is missing a date, is reversed or too long.
         """
-        return self._get_view(self._settings.jira_jql, jira_filter, date_from, date_to)
+        return self._get_view(
+            self._settings.jira_jql, jira_filter, date_from, date_to, hide_dismissed=hide_dismissed
+        )
 
     def get_stories(
         self,
         jira_filter: JiraFilter,
         date_from: dt.date | None,
         date_to: dt.date | None,
+        *,
+        hide_dismissed: bool = False,
     ) -> IncidentsView:
         """Return the stories of a filter, from the cache or from Jira.
 
@@ -428,6 +450,7 @@ class IncidentService:
             jira_filter: Selected filter.
             date_from: First day of the range (only for ``JiraFilter.RANGE``).
             date_to: Last day of the range (only for ``JiraFilter.RANGE``).
+            hide_dismissed: Leave the dismissed issues out of the view (screens only).
 
         Returns:
             The view; ``status`` and ``reason`` tell why nothing was queried, if so.
@@ -436,7 +459,13 @@ class IncidentService:
             InvalidDateFieldError: If the configured date field is not allowed.
             InvalidPeriodError: If a range is missing a date, is reversed or too long.
         """
-        return self._get_view(self._settings.jira_jql_history, jira_filter, date_from, date_to)
+        return self._get_view(
+            self._settings.jira_jql_history,
+            jira_filter,
+            date_from,
+            date_to,
+            hide_dismissed=hide_dismissed,
+        )
 
     def _get_view(
         self,
@@ -444,6 +473,8 @@ class IncidentService:
         jira_filter: JiraFilter,
         date_from: dt.date | None,
         date_to: dt.date | None,
+        *,
+        hide_dismissed: bool = False,
     ) -> IncidentsView:
         """Build the view of one base JQL through the cache, serving stale data if Jira fails."""
         if self._client is None or self._settings.jira_jql is None:
@@ -466,7 +497,7 @@ class IncidentService:
                 error_kind=cached.error_kind,
                 error_message=cached.error_message,
             )
-        view = self._build_view(label, cached.fetched_at, cached.payload)
+        view = self._build_view(label, cached.fetched_at, cached.payload, hide_dismissed)
         if cached.stale:
             view.stale = True
             view.error_kind = cached.error_kind
@@ -655,9 +686,19 @@ class IncidentService:
                 delete(JiraSnapshot).where(JiraSnapshot.cache_key.in_(stale_keys))
             )
 
-    def _build_view(self, label: str, fetched_at: dt.datetime, payload: _Payload) -> IncidentsView:
-        """Build the view of a payload, distributing its tickets."""
-        tickets = [self._ticket(issue, payload.viewer_account_id) for issue in payload.issues]
+    def _build_view(
+        self,
+        label: str,
+        fetched_at: dt.datetime,
+        payload: _Payload,
+        hide_dismissed: bool,
+    ) -> IncidentsView:
+        """Build the view of a payload, leaving out the dismissed tickets if asked."""
+        tickets = [
+            self._ticket(issue, payload.viewer_account_id)
+            for issue in payload.issues
+            if not (hide_dismissed and is_dismissed_status(issue.status))
+        ]
         unassigned, people, outside = self._distribute(tickets)
         warnings = [_truncated_text()]
         return IncidentsView(
