@@ -161,7 +161,7 @@ cambia cómo se ve. La pantalla `/stats` no cambia.
 ## Etapas
 
 ### Etapa 1 — Paleta propia del correo con contraste AA
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** reescribimos `PALETTE` con la tabla de "Decisiones de diseño", agregamos
@@ -214,7 +214,7 @@ Quitamos la prueba de igualdad con `app.css` y movemos `contrast_ratio` a `tests
 - Documentación al día: `AGENTS.md`, viñeta "Correo", describe la paleta propia y la prueba de contraste.
 
 ### Etapa 2 — Vista pura del correo: rango de fechas y barras
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** creamos `web/email_view.py` con dos funciones puras y sus pruebas. Todavía no
@@ -564,3 +564,6 @@ más" y "Sin datos". Cerramos el rediseño con la prueba manual de pegado.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+
+- Reporte de telemetría: `<dir>/vision-legacy/20261122_resumen-correo-diseno.md`.
+- Tanda 1 (E1, E2) — base `ab8453c`. E1 APROBADA (reviewer 0.85, test-reviewer 0.93); E2 APROBADA (reviewer 0.92, test-reviewer 0.95). Cobertura global 99.82 %. Menores: el 🟢 de E1 relajó su prueba para admitir `warning` en 3:1 (identificar cifras grandes por uso, p. ej. `LARGE_FIGURE_PAIRS`, en E4); estilos solo con `color` no se cruzan con `CONTRAST_PAIRS`; alias `_NORMAL`/`_LARGE`; `ALERT_COLORS` entra en `discover_styles`; `bar_rows` sin casos negativo ni `max_width < BAR_MIN_WIDTH`. Tiempos en el reporte.
