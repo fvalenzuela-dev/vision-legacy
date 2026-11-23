@@ -1,51 +1,117 @@
 """Tests of the inline styles of the e-mail summary."""
 
 import re
-from pathlib import Path
 
+import pytest
+
+from contrast import contrast_ratio
 from radar_equipo.web import email_style, stats_jira_view
 
-APP_CSS = Path(__file__).resolve().parents[2] / "src/radar_equipo/web/styles/app.css"
-LIGHT_BLOCK_START = ":root:not([data-theme=dark]),\n[data-theme=light] {"
-TOKEN_PATTERN = re.compile(r"--c-([a-z-]+): (#[0-9a-f]{6});")
 HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
-FORBIDDEN_FRAGMENTS = ("var(", "rem", '"', "<", ">")
-STYLE_NAMES = (
-    "BODY",
-    "HEADING",
-    "SECTION_HEADING",
-    "TABLE",
-    "TH",
-    "TD",
-    "CARD_LABEL",
-    "CARD_VALUE",
-    "NOTE",
-)
+COLOR_PATTERN = re.compile(r"(?<![-\w])color: (#[0-9a-f]{6})")
+BACKGROUND_PATTERN = re.compile(r"background-color: (#[0-9a-f]{6})")
+FORBIDDEN_FRAGMENTS = ("var(", "rem", '"', "'", "<", ">")
+NORMAL_TEXT_MIN = 4.5
+LARGE_TEXT_MIN = 3.0
+WEAK_GRAY = "#888888"
+WHITE = "#ffffff"
 
 
-def light_tokens() -> dict[str, str]:
-    """Read the hex tokens of the light palette block of ``styles/app.css``."""
-    css = APP_CSS.read_text(encoding="utf-8")
-    start = css.index(LIGHT_BLOCK_START)
-    block = css[start : css.index("}", start)]
-    return dict(TOKEN_PATTERN.findall(block))
+def discover_styles() -> list[tuple[str, str]]:
+    """Return every ``(name, style)`` of the module: uppercase ``str`` constants and dict values."""
+    found: list[tuple[str, str]] = []
+    for name, value in vars(email_style).items():
+        if not name.isupper() or name == "PALETTE":
+            continue
+        if isinstance(value, str):
+            found.append((name, value))
+        elif isinstance(value, dict):
+            found.extend((f"{name}[{key}]", item) for key, item in value.items())
+    return found
 
 
 def all_styles() -> list[str]:
-    """Return every style text of the module: the constants and the alert styles."""
-    singles = [getattr(email_style, name) for name in STYLE_NAMES]
-    return [*singles, email_style.FONT_FAMILY, *email_style.ALERT_STYLES.values()]
+    """Return the text of every discovered style."""
+    return [style for _, style in discover_styles()]
 
 
-def test_palette_is_not_empty():
-    assert email_style.PALETTE
+def test_palette_has_the_colors_of_the_reference():
+    palette = email_style.PALETTE
+
+    assert palette.get("primary") == "#0b5394"
+    assert palette.get("primary-soft") == "#e8f0fa"
+    assert palette.get("success") == "#38761d"
+    assert palette.get("warning") == "#b45f06"
+    assert palette.get("danger") == "#cc0000"
+    assert palette.get("accent") == "#674ea7"
+    assert palette.get("neutral") == "#888888"
+    assert palette.get("surface-alt") == "#f7f9fc"
+    assert palette.get("muted") == "#666666"
+    assert palette.get("warning-strong") == "#9c5205"
 
 
-def test_palette_values_equal_the_light_palette_of_app_css():
-    tokens = light_tokens()
+@pytest.mark.parametrize(
+    ("tone", "soft", "border", "text"),
+    [
+        ("development", "#fff2cc", "#f1c232", "#7f6000"),
+        ("qa", "#d9ead3", "#93c47d", "#274e13"),
+        ("blocked", "#f4cccc", "#e06666", "#990000"),
+    ],
+)
+def test_palette_has_the_trio_of_each_card_tone(tone, soft, border, text):
+    palette = email_style.PALETTE
 
-    for name, value in email_style.PALETTE.items():
-        assert tokens.get(name) == value, name
+    assert palette.get(f"{tone}-soft") == soft
+    assert palette.get(f"{tone}-border") == border
+    assert palette.get(f"{tone}-text") == text
+
+
+def test_contrast_pairs_are_not_empty():
+    assert email_style.CONTRAST_PAIRS
+
+
+def test_every_contrast_pair_meets_its_minimum():
+    for foreground, background, minimum in email_style.CONTRAST_PAIRS:
+        assert contrast_ratio(foreground, background) >= minimum, (foreground, background)
+
+
+def test_contrast_pairs_only_use_palette_colors():
+    palette_values = set(email_style.PALETTE.values())
+
+    for foreground, background, _ in email_style.CONTRAST_PAIRS:
+        assert foreground in palette_values
+        assert background in palette_values
+
+
+def test_contrast_pair_minimums_are_the_two_thresholds():
+    assert email_style.NORMAL_TEXT_MIN_CONTRAST == NORMAL_TEXT_MIN
+    assert email_style.LARGE_TEXT_MIN_CONTRAST == LARGE_TEXT_MIN
+    allowed = {NORMAL_TEXT_MIN, LARGE_TEXT_MIN}
+    for _, _, minimum in email_style.CONTRAST_PAIRS:
+        assert minimum in allowed
+
+
+def test_only_the_large_figures_use_the_relaxed_minimum():
+    relaxed = [pair for pair in email_style.CONTRAST_PAIRS if pair[2] == LARGE_TEXT_MIN]
+
+    assert relaxed
+    assert all(pair[0] == email_style.PALETTE["neutral"] for pair in relaxed)
+
+
+def test_a_weak_gray_pair_is_detected_by_the_threshold():
+    assert contrast_ratio(WEAK_GRAY, WHITE) < NORMAL_TEXT_MIN
+
+
+def test_every_style_with_color_and_background_meets_normal_contrast():
+    checked = 0
+    for name, style in discover_styles():
+        color = COLOR_PATTERN.search(style)
+        background = BACKGROUND_PATTERN.search(style)
+        if color and background:
+            checked += 1
+            assert contrast_ratio(color.group(1), background.group(1)) >= NORMAL_TEXT_MIN, name
+
+    assert checked
 
 
 def test_every_hex_in_a_style_is_a_palette_value():
@@ -56,15 +122,22 @@ def test_every_hex_in_a_style_is_a_palette_value():
             assert found in palette_values, (style, found)
 
 
-def test_every_style_constant_exists_and_is_not_empty():
-    for name in STYLE_NAMES:
-        assert getattr(email_style, name), name
+def test_discovery_includes_the_known_styles():
+    names = {name for name, _ in discover_styles()}
+
+    assert {"BODY", "TH", "TD", "FONT_FAMILY"} <= names
+    assert {f"ALERT_STYLES[{kind}]" for kind in email_style.ALERT_STYLES} <= names
 
 
 def test_styles_are_safe_inside_a_style_attribute():
-    for style in all_styles():
+    for name, style in discover_styles():
         for fragment in FORBIDDEN_FRAGMENTS:
-            assert fragment not in style, (style, fragment)
+            assert fragment not in style, (name, fragment)
+
+
+def test_font_family_is_unquoted_and_used_by_body():
+    assert email_style.FONT_FAMILY == "Segoe UI, Arial, sans-serif"
+    assert email_style.FONT_FAMILY in email_style.BODY
 
 
 def test_alert_styles_cover_exactly_the_alert_kinds():
@@ -73,23 +146,26 @@ def test_alert_styles_cover_exactly_the_alert_kinds():
     assert set(email_style.ALERT_STYLES) == kinds
 
 
-def test_alert_styles_use_the_colors_of_their_kind():
-    palette = email_style.PALETTE
-    for kind in (stats_jira_view.ALERT_DANGER, stats_jira_view.ALERT_WARNING):
-        style = email_style.ALERT_STYLES[kind]
+@pytest.mark.parametrize(
+    ("kind", "border"),
+    [(stats_jira_view.ALERT_DANGER, "#cc0000"), (stats_jira_view.ALERT_WARNING, "#b45f06")],
+)
+def test_alert_styles_use_the_notice_look_with_the_border_of_their_kind(kind, border):
+    style = email_style.ALERT_STYLES[kind]
 
-        assert palette[f"{kind}-soft"] in style
-        assert palette[f"{kind}-soft-foreground"] in style
-        assert palette[kind] in style
+    assert "background-color: #f7f9fc" in style
+    assert "color: #333333" in style
+    assert f"border-left: 4px solid {border}" in style
 
 
-def test_th_has_surface_alt_background_and_muted_text():
-    assert f"background-color: {email_style.PALETTE['surface-alt']}" in email_style.TH
+def test_th_uses_the_muted_text_color():
     assert f"color: {email_style.PALETTE['muted']}" in email_style.TH
+    assert "color: #666666" in email_style.TH
 
 
-def test_td_has_a_bottom_border_of_the_border_color():
-    assert f"border-bottom: 1px solid {email_style.PALETTE['border']}" in email_style.TD
+def test_td_has_a_bottom_border_of_the_row_border_color():
+    assert "border-bottom: 1px solid #eeeeee" in email_style.TD
+    assert email_style.PALETTE.get("row-border") == "#eeeeee"
 
 
 def font_size(style: str) -> int:
