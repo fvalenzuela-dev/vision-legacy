@@ -146,3 +146,9 @@ def test_one_record_beyond_a_page_counts_one_more(session: Session, people: list
 
     assert len(card.rows) == records.PAGE_SIZE
     assert card.more == "y 1 más"
+
+
+def test_kind_records_tone_defaults_to_primary():
+    view = stats_jira_view.KindRecords("heading-id", "Heading", 0, [], None)
+
+    assert view.tone is stats_jira_view.CardTone.PRIMARY

@@ -6,6 +6,8 @@ from collections.abc import Iterable, Sequence
 
 from fastapi.responses import Response
 
+from radar_equipo.web import downloads
+
 CSV_BOM = "﻿"
 CSV_DELIMITER = ";"
 CSV_LINE_TERMINATOR = "\r\n"
@@ -62,5 +64,5 @@ def csv_download(content: str, filename: str) -> Response:
     return Response(
         content,
         media_type=CSV_MEDIA_TYPE,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=downloads.attachment_headers(filename),
     )

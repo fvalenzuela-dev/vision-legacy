@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from contrast import contrast_ratio
+
 ROOT = Path(__file__).resolve().parents[2]
 WEB_DIR = ROOT / "src" / "radar_equipo" / "web"
 SOURCE_CSS = WEB_DIR / "styles" / "app.css"
@@ -166,21 +168,6 @@ def missing_tokens(blocks: dict[str, dict[str, str]]) -> list[tuple[str, str]]:
         for token in ALL_TOKENS
         if f"--c-{token}" not in declarations
     ]
-
-
-def relative_luminance(color: str) -> float:
-    """Return the WCAG 2.x relative luminance of a ``#rrggbb`` color."""
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
-        raise ValueError(color)
-    channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
-    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
-    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
-
-
-def contrast_ratio(first: str, second: str) -> float:
-    """Return the WCAG contrast ratio between two ``#rrggbb`` colors."""
-    lighter, darker = sorted((relative_luminance(first), relative_luminance(second)), reverse=True)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 @pytest.fixture(scope="module")

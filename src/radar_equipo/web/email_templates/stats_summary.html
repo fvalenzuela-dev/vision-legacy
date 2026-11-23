@@ -1,0 +1,167 @@
+{% macro block() %}
+<tr>
+  <td style="{{ email_style.BLOCK_CELL }}">{{ caller() }}</td>
+</tr>
+{% endmacro -%}
+{% macro stat_cards(cards) %}
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="{{ email_style.CARD_ROW }}">
+  <tr>
+    {% for card in cards %}
+    <td style="{{ email_style.CARD_CELL }}">
+      <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="{{ email_style.CARD_BOX_STYLES[card.tone] }}">
+        <tr>
+          <td align="center" valign="middle" height="118" style="{{ email_style.CARD_INNER }}">
+            {% if card.value is not none %}<div style="{{ email_style.CARD_VALUE_STYLES[card.tone] }}">{{ card.value }}</div>{% endif %}
+            <div style="{{ email_style.CARD_LABEL_STYLES[card.tone] }}">{{ card.label }}</div>
+            {% if card.note %}<div style="{{ email_style.CARD_NOTE_STYLES[card.tone] }}">{{ card.note }}</div>{% endif %}
+            {% if card.footnote %}<div style="{{ email_style.CARD_NOTE_STYLES[card.tone] }}">{{ card.footnote }}</div>{% endif %}
+          </td>
+        </tr>
+      </table>
+    </td>
+    {% endfor %}
+  </tr>
+</table>
+{% endmacro -%}
+{% macro bar_chart(rows) %}
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="{{ email_style.BAR_TABLE }}">
+  {% for row in rows %}
+  <tr>
+    <td style="{{ email_style.BAR_ROW_LABEL }}">{{ row.label }}</td>
+    <td style="{{ email_style.BAR_CELL }}">
+      <table cellpadding="0" cellspacing="0" role="presentation">
+        <tr>
+          {% if row.width %}<td width="{{ row.width }}" height="16" style="{{ email_style.BAR }}"></td>{% endif %}
+          <td style="{{ email_style.BAR_VALUE }}">{{ row.amount }}</td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% endmacro -%}
+{% macro kind_records(card) %}
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+<tr>
+<td style="{{ email_style.NOTICE_STYLES[card.tone] }}">
+  <h2 style="{{ email_style.NOTICE_HEADING_STYLES[card.tone] }}">{{ card.heading }}</h2>
+  <div style="{{ email_style.NOTICE_TOTAL_STYLES[card.tone] }}">{{ card.total }}</div>
+  {% if card.rows %}
+  <table style="{{ email_style.NOTICE_TABLE }}">
+    <thead>
+      <tr>
+        {% for header in [ui.NAME_COLUMN, ui.DATE_LABEL, ui.DURATION_HEADING, ui.DESCRIPTION_LABEL] %}<th style="{{ email_style.TH }}">{{ header }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in card.rows %}
+      <tr>
+        <td style="{{ email_style.TD }}">{{ row.people | join(', ') }}</td>
+        <td style="{{ email_style.TD }}">{{ row.date }}</td>
+        <td style="{{ email_style.TD }}">{{ row.duration }}</td>
+        <td style="{{ email_style.TD }}">{{ row.description }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if card.more %}<p style="{{ email_style.NOTE }}">{{ card.more }}</p>{% endif %}
+  {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+</td>
+</tr>
+</table>
+{% endmacro -%}
+{% macro figure_cell(value, bold) %}
+{% if bold %}<td style="{{ email_style.TD_TOTAL_ROW }}">{{ value }}</td>{% else %}<td style="{{ email_style.TD }}">{{ value }}</td>{% endif %}
+{% endmacro -%}
+{% macro progress_row(row, header=false) %}
+<tr>
+  {% if header %}<th scope="row" style="{{ email_style.TH_ROW }}">{{ row.name }}</th>{% else %}<td style="{{ email_style.TD }}">{{ row.name }}</td>{% endif %}
+  {{ figure_cell(row.development, header) }}
+  {{ figure_cell(row.qa, header) }}
+  {{ figure_cell(row.blocked, header) }}
+  <td style="{{ email_style.TD_TOTAL }}">{{ row.total }}</td>
+  <td style="{{ email_style.TD_FINISHED }}">{{ row.finished }}</td>
+</tr>
+{% endmacro -%}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{{ ui.EMAIL_SUMMARY_TITLE }}</title>
+</head>
+<body style="{{ email_style.BODY }}">
+<table width="640" align="center" cellpadding="0" cellspacing="0" role="presentation" style="{{ email_style.CONTAINER }}">
+  <tr>
+    <td style="{{ email_style.HEADER_CELL }}">
+      <div style="{{ email_style.BRAND }}">{{ ui.EMAIL_BRAND_TEXT }}</div>
+      <h1 style="{{ email_style.TITLE }}">{{ ui.EMAIL_SUMMARY_TITLE }}</h1>
+      <div style="{{ email_style.SUBTITLE }}">{{ period_text }}</div>
+    </td>
+  </tr>
+  {% call block() %}
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
+  {% if jira_summary.problem %}
+  <p style="{{ email_style.NOTE }}">{{ jira_summary.problem }}</p>
+  {% else %}
+  {% for kind, text in jira_summary.alerts %}
+  <p style="{{ email_style.ALERT_STYLES[kind] }}">{{ text }}</p>
+  {% endfor %}
+  {{ stat_cards(jira_summary.cards) }}
+  {% endif %}
+  {% endcall %}
+
+  {% if not jira_summary.problem %}
+  {% if jira_summary.show_resolved %}
+  {% call block() %}
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
+  {{ bar_chart(resolved_by_day_bars) }}
+  {% endcall %}
+
+  {% call block() %}
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
+  {% if resolved_by_person_bars %}
+  {{ bar_chart(resolved_by_person_bars) }}
+  {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+  {% endcall %}
+  {% endif %}
+
+  {% set stories = jira_summary.stories %}
+  {% call block() %}
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.STORIES_SUMMARY_HEADING }}</h2>
+  {{ stat_cards(jira_summary.story_cards) }}
+  {% endcall %}
+
+  {% call block() %}
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.STORIES_IN_PROGRESS_HEADING }}</h2>
+  {% if stories.progress_problem %}
+  <p style="{{ email_style.NOTE }}">{{ stories.progress_problem }}</p>
+  {% elif stories.progress_alert %}
+  <p style="{{ email_style.DANGER_ALERT }}">{{ stories.progress_alert }}</p>
+  {% elif stories.progress_rows %}
+  {{ stat_cards(stories.progress_cards) }}
+  <table style="{{ email_style.TABLE }}">
+    <thead>
+      <tr>
+        {% for header in [ui.ASSIGNEE_HEADING, ui.DEVELOPMENT_HEADING, ui.QA_HEADING, ui.BLOCKED_STORIES_HEADING, ui.TOTAL_HEADING, ui.FINISHED_IN_PERIOD_HEADING] %}<th style="{{ email_style.TH }}">{{ header }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in stories.progress_rows %}{{ progress_row(row) }}{% endfor %}
+      {{ progress_row(stories.progress_total, true) }}
+    </tbody>
+  </table>
+  {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+  {% endcall %}
+  {% endif %}
+
+  {% call block() %}
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.UNPLANNED_HEADING }}</h2>
+  {{ kind_records(warroom) }}
+  {% endcall %}
+
+  {% for card in other_kind_records %}
+  {% call block() %}{{ kind_records(card) }}{% endcall %}
+  {% endfor %}
+</table>
+</body>
+</html>

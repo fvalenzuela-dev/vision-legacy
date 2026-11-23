@@ -5,6 +5,7 @@ statistics report, and every text is already formatted.
 """
 
 import datetime as dt
+from enum import StrEnum
 from typing import NamedTuple
 
 from sqlalchemy.orm import Session
@@ -18,8 +19,28 @@ from radar_equipo.jira.incidents import (
     SummarySection,
     browse_url,
 )
-from radar_equipo.jira.team_summary import DayCount, StoryProgressRow, TeamSummary
+from radar_equipo.jira.team_summary import (
+    DayCount,
+    InProgressSummary,
+    StoryProgressRow,
+    TeamSummary,
+)
 from radar_equipo.web import ui_messages
+
+
+class CardTone(StrEnum):
+    """Color family of a card; only the e-mail summary reads it, the screen ignores it."""
+
+    PRIMARY = "primary"
+    SUCCESS = "success"
+    NEUTRAL = "neutral"
+    WARNING = "warning"
+    DANGER = "danger"
+    ACCENT = "accent"
+    DEVELOPMENT = "development"
+    QA = "qa"
+    BLOCKED = "blocked"
+
 
 ALERT_DANGER = "danger"
 ALERT_WARNING = "warning"
@@ -35,6 +56,11 @@ KIND_CARD_HEADINGS = {
         ui_messages.KIND_LABELS[records.RecordKind.UNOFFICIAL.value],
     ),
 }
+KIND_CARD_TONES = {
+    records.RecordKind.EMERGENCY: CardTone.DANGER,
+    records.RecordKind.MEETING: CardTone.ACCENT,
+    records.RecordKind.UNOFFICIAL: CardTone.WARNING,
+}
 OTHER_KIND_CARDS = (records.RecordKind.MEETING, records.RecordKind.UNOFFICIAL)
 
 
@@ -45,6 +71,7 @@ class SummaryCard(NamedTuple):
     value: str | None
     note: str | None = None
     footnote: str | None = None
+    tone: CardTone = CardTone.PRIMARY
 
 
 class CountRow(NamedTuple):
@@ -87,6 +114,7 @@ class StoriesView(NamedTuple):
     progress_note: str | None
     progress_rows: list[ProgressRowView]
     progress_total: ProgressRowView | None
+    progress_cards: list[SummaryCard]
 
 
 class JiraSummaryView(NamedTuple):
@@ -113,13 +141,17 @@ class KindRecordsRow(NamedTuple):
 
 
 class KindRecords(NamedTuple):
-    """The records of one kind in the period: heading, count, first rows and the unlisted rest."""
+    """The records of one kind in the period: heading, count, first rows and the unlisted rest.
+
+    ``tone`` is the color family of the kind; only the e-mail summary reads it.
+    """
 
     heading_id: str
     heading: str
     total: int
     rows: list[KindRecordsRow]
     more: str | None
+    tone: CardTone = CardTone.PRIMARY
 
 
 def _figure(value: int | None) -> str:
@@ -166,15 +198,24 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     stories_missing = issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL
     finished = (
         SummaryCard(
-            ui_messages.STORIES_FINISHED_CARD_TITLE, None, ui_messages.STORIES_NOT_CONFIGURED_TEXT
+            ui_messages.STORIES_FINISHED_CARD_TITLE,
+            None,
+            ui_messages.STORIES_NOT_CONFIGURED_TEXT,
+            tone=CardTone.SUCCESS,
         )
         if stories_missing
-        else SummaryCard(ui_messages.STORIES_FINISHED_CARD_TITLE, _figure(team.finished_count))
+        else SummaryCard(
+            ui_messages.STORIES_FINISHED_CARD_TITLE,
+            _figure(team.finished_count),
+            tone=CardTone.SUCCESS,
+        )
     )
     dismissed = len(team.dismissed) if team.tickets_resolved_state.available else None
     pending = team.pending
     if pending is None:
-        pending_card = SummaryCard(ui_messages.TICKETS_PENDING_CARD_TITLE, _figure(None))
+        pending_card = SummaryCard(
+            ui_messages.TICKETS_PENDING_CARD_TITLE, _figure(None), tone=CardTone.WARNING
+        )
     else:
         note = ui_messages.PENDING_NOTE.format(
             deploy=pending.deploy,
@@ -188,15 +229,29 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
             _figure(pending.total),
             note,
             ui_messages.PENDING_SNAPSHOT_NOTE,
+            tone=CardTone.WARNING,
         )
     return [
-        SummaryCard(ui_messages.TICKETS_RESOLVED_CARD_TITLE, _figure(team.resolved_count)),
+        SummaryCard(
+            ui_messages.TICKETS_RESOLVED_CARD_TITLE,
+            _figure(team.resolved_count),
+            tone=CardTone.PRIMARY,
+        ),
         finished,
-        SummaryCard(ui_messages.TICKETS_DISMISSED_CARD_TITLE, _figure(dismissed)),
+        SummaryCard(
+            ui_messages.TICKETS_DISMISSED_CARD_TITLE, _figure(dismissed), tone=CardTone.NEUTRAL
+        ),
         pending_card,
     ]
 
 
+STORY_CARD_TONES = (
+    CardTone.SUCCESS,
+    CardTone.QA,
+    CardTone.DEVELOPMENT,
+    CardTone.WARNING,
+    CardTone.BLOCKED,
+)
 STORY_CARD_TITLES = (
     ui_messages.STORY_CARD_FINISHED_TITLE,
     ui_messages.QA_HEADING,
@@ -216,19 +271,25 @@ def _story_cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     finished_title, qa_title, development_title, pending_title, blocked_title = STORY_CARD_TITLES
     if issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL:
         return [
-            SummaryCard(title, None, ui_messages.STORIES_NOT_CONFIGURED_TEXT)
-            for title in STORY_CARD_TITLES
+            SummaryCard(title, None, ui_messages.STORIES_NOT_CONFIGURED_TEXT, tone=tone)
+            for title, tone in zip(STORY_CARD_TITLES, STORY_CARD_TONES, strict=True)
         ]
+    finished_tone, qa_tone, development_tone, pending_tone, blocked_tone = STORY_CARD_TONES
     return [
-        SummaryCard(finished_title, _figure(team.finished_count)),
-        SummaryCard(qa_title, _figure(in_progress.qa if in_progress else None)),
-        SummaryCard(development_title, _figure(in_progress.development if in_progress else None)),
+        SummaryCard(finished_title, _figure(team.finished_count), tone=finished_tone),
+        SummaryCard(qa_title, _figure(in_progress.qa if in_progress else None), tone=qa_tone),
+        SummaryCard(
+            development_title,
+            _figure(in_progress.development if in_progress else None),
+            tone=development_tone,
+        ),
         SummaryCard(
             pending_title,
             _figure(team.unassigned_todo_stories),
             ui_messages.STORY_CARD_PENDING_NOTE,
+            tone=pending_tone,
         ),
-        SummaryCard(blocked_title, _figure(team.blocked_stories)),
+        SummaryCard(blocked_title, _figure(team.blocked_stories), tone=blocked_tone),
     ]
 
 
@@ -242,6 +303,21 @@ def _progress_row(row: StoryProgressRow) -> ProgressRowView:
         str(row.total),
         _figure(row.finished),
     )
+
+
+def _progress_cards(in_progress: InProgressSummary | None) -> list[SummaryCard]:
+    """Build the three state cards of the in-progress stories; none without that section."""
+    if in_progress is None:
+        return []
+    return [
+        SummaryCard(
+            ui_messages.DEVELOPMENT_HEADING, str(in_progress.development), tone=CardTone.DEVELOPMENT
+        ),
+        SummaryCard(ui_messages.QA_HEADING, str(in_progress.qa), tone=CardTone.QA),
+        SummaryCard(
+            ui_messages.BLOCKED_STORIES_HEADING, str(in_progress.blocked), tone=CardTone.BLOCKED
+        ),
+    ]
 
 
 def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> StoriesView:
@@ -274,6 +350,7 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
         else None,
         progress_rows=[_progress_row(row) for row in in_progress.rows] if in_progress else [],
         progress_total=_progress_row(in_progress.total_row) if in_progress else None,
+        progress_cards=_progress_cards(in_progress),
     )
 
 
@@ -336,8 +413,8 @@ def build_kind_records(
         kind: Kind of record of the card.
 
     Returns:
-        The heading, the count, up to one page of records and, if there are more, the "y N más"
-        text.
+        The heading, the count, up to one page of records, the "y N más" text if there are more,
+        and the tone of the kind.
     """
     count = next((item.count for item in report.team.by_kind if item.kind is kind), 0)
     found = records.list_records(
@@ -356,4 +433,4 @@ def build_kind_records(
     remaining = count - len(rows)
     more = ui_messages.KIND_RECORDS_MORE_TEXT.format(count=remaining) if remaining > 0 else None
     heading_id, heading = KIND_CARD_HEADINGS[kind]
-    return KindRecords(heading_id, heading, count, rows, more)
+    return KindRecords(heading_id, heading, count, rows, more, KIND_CARD_TONES[kind])

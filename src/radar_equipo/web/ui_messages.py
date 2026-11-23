@@ -179,8 +179,13 @@ SYNC_TRUNCATED_TEXT = "Se alcanzó el tope de páginas; es posible que falten pe
 SYNC_NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
 JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
 
-EXPORT_SUMMARY_LINK = "Exportar resumen (JSON)"
-SUMMARY_FILENAME = "resumen_{date_from}_{date_to}.json"
+EXPORT_SUMMARY_EMAIL_LINK = "Exportar resumen para correo"
+SUMMARY_FILENAME_STEM = "resumen_{date_from}_{date_to}"
+SUMMARY_FILENAME = f"{SUMMARY_FILENAME_STEM}.json"
+SUMMARY_HTML_FILENAME = f"{SUMMARY_FILENAME_STEM}.html"
+EMAIL_SUMMARY_TITLE = "Resumen del equipo"
+EMAIL_BRAND_TEXT = "LEGACY LEGEND TEAM · LLT"
+EMAIL_SUMMARY_PERIOD_TEXT = "{period} · {range}"
 
 
 def pluralize(count: int, labels: tuple[str, str]) -> str:
@@ -237,6 +242,32 @@ WEEKDAY_ABBREVIATIONS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 DAY_ROW_FORMAT = "{weekday} {day:%d/%m}"
 WEEK_ROW_FORMAT = "Semana del {day:%d/%m}"
 SHORT_DATE_FORMAT = "%d/%m"
+MONTH_NAMES = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+DATE_RANGE_SAME_DAY = "{start_weekday} {start_day} de {start_month} de {start_year}"
+DATE_RANGE_SAME_MONTH = (
+    "{start_weekday} {start_day} al {end_weekday} {end_day} de {end_month} de {end_year}"
+)
+DATE_RANGE_SAME_YEAR = (
+    "{start_weekday} {start_day} de {start_month} al {end_weekday} {end_day} "
+    "de {end_month} de {end_year}"
+)
+DATE_RANGE_DIFFERENT_YEAR = (
+    "{start_weekday} {start_day} de {start_month} de {start_year} al "
+    "{end_weekday} {end_day} de {end_month} de {end_year}"
+)
 LONG_DATE_FORMAT = "%d/%m/%Y"
 UNPLANNED_HEADING = "Incidencias no planeadas"
 WARROOM_HEADING = "Warroom"
