@@ -40,7 +40,7 @@ PALETTE: dict[str, str] = {
 NORMAL_TEXT_MIN_CONTRAST = 4.5
 LARGE_TEXT_MIN_CONTRAST = 3.0
 
-CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
+_NORMAL_TEXT_PAIRS: tuple[tuple[str, str, float], ...] = (
     (PALETTE["on-primary"], PALETTE["primary"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["primary"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["primary"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
@@ -56,8 +56,6 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     (PALETTE["warning-strong"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["danger"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["accent"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
-    (PALETTE["warning"], PALETTE["primary-soft"], LARGE_TEXT_MIN_CONTRAST),
-    (PALETTE["neutral"], PALETTE["primary-soft"], LARGE_TEXT_MIN_CONTRAST),
     (PALETTE["development-text"], PALETTE["development-soft"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["qa-text"], PALETTE["qa-soft"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["blocked-text"], PALETTE["blocked-soft"], NORMAL_TEXT_MIN_CONTRAST),
@@ -169,6 +167,11 @@ CARD_NOTE_STYLES: dict[CardTone, str] = {
     tone: f"padding-top: 4px; font-size: 10px; color: {colors['note']};"
     for tone, colors in CARD_TONES.items()
 }
+LARGE_FIGURE_PAIRS: tuple[tuple[str, str, float], ...] = tuple(
+    (colors["value"], colors["background"], LARGE_TEXT_MIN_CONTRAST)
+    for colors in CARD_TONES.values()
+)
+CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = _NORMAL_TEXT_PAIRS + LARGE_FIGURE_PAIRS
 _ALERT_COLORS: dict[str, str] = {ALERT_DANGER: PALETTE["danger"], ALERT_WARNING: PALETTE["warning"]}
 
 
