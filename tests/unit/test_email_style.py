@@ -5,29 +5,17 @@ import re
 import pytest
 
 from contrast import contrast_ratio
+from email_styles import discover_styles
 from radar_equipo.web import email_style, stats_jira_view
 
 HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 COLOR_PATTERN = re.compile(r"(?<![-\w])color: (#[0-9a-f]{6})")
 BACKGROUND_PATTERN = re.compile(r"background-color: (#[0-9a-f]{6})")
-FORBIDDEN_FRAGMENTS = ("var(", "rem", '"', "'", "<", ">")
+FORBIDDEN_FRAGMENTS = ("var(", "rem", "opacity", '"', "'", "<", ">")
 NORMAL_TEXT_MIN = 4.5
 LARGE_TEXT_MIN = 3.0
 WEAK_GRAY = "#888888"
 WHITE = "#ffffff"
-
-
-def discover_styles() -> list[tuple[str, str]]:
-    """Return every ``(name, style)`` of the module: uppercase ``str`` constants and dict values."""
-    found: list[tuple[str, str]] = []
-    for name, value in vars(email_style).items():
-        if name.startswith("_") or not name.isupper() or name == "PALETTE":
-            continue
-        if isinstance(value, str):
-            found.append((name, value))
-        elif isinstance(value, dict):
-            found.extend((f"{name}[{key}]", item) for key, item in value.items())
-    return found
 
 
 def all_styles() -> list[str]:
@@ -213,8 +201,26 @@ def test_header_texts_are_readable_on_the_primary_blue():
 
     for style in (email_style.BRAND, email_style.TITLE, email_style.SUBTITLE):
         assert contrast_ratio(style_value(style, "color"), primary) >= NORMAL_TEXT_MIN, style
-    pair = (email_style.PALETTE["primary-soft"], primary, NORMAL_TEXT_MIN)
-    assert pair in email_style.CONTRAST_PAIRS
+    assert style_value(email_style.SUBTITLE, "color") == email_style.PALETTE["on-primary"]
+    stale_pair = (email_style.PALETTE["primary-soft"], primary, NORMAL_TEXT_MIN)
+    assert stale_pair not in email_style.CONTRAST_PAIRS
+
+
+def test_section_heading_follows_the_design_decisions():
+    heading = email_style.SECTION_HEADING
+
+    assert style_value(heading, "font-size") == "16px"
+    assert style_value(heading, "font-weight") == "700"
+    assert style_value(heading, "color") == email_style.PALETTE["primary"]
+    assert style_value(heading, "margin") == "0"
+    assert style_value(heading, "padding") == "22px 0 8px 0"
+
+
+def test_section_heading_does_not_repeat_the_side_padding_of_the_block_cell():
+    side = style_value(email_style.BLOCK_CELL, "padding").split()[1]
+
+    assert side != "0"
+    assert style_value(email_style.SECTION_HEADING, "padding").split()[1] == "0"
 
 
 def test_section_heading_has_the_soft_blue_underline():
@@ -228,7 +234,7 @@ def test_container_is_a_640_px_card_with_the_frame_border():
 
 
 def test_block_cell_pads_the_content_of_each_row():
-    assert "padding" in email_style.BLOCK_CELL
+    assert style_value(email_style.BLOCK_CELL, "padding") == "0 24px 8px 24px"
     assert style_value(email_style.BLOCK_CELL, "font-family") == email_style.FONT_FAMILY
 
 

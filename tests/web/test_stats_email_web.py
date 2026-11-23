@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from email_styles import discover_styles
 from jira_fakes import ANA_ACCOUNT, ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog, records
@@ -63,6 +64,7 @@ ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 PAGE_LIMIT = 50
 EXTRA_MEETINGS = 2
 EXPECTED_SECTION_HEADINGS = 9
+EXPECTED_BLOCK_ROWS = 8
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
 CARD_LABELS = [
@@ -78,6 +80,7 @@ FORBIDDEN_FRAGMENTS = (
     "<script",
     "<style",
     "class=",
+    "opacity",
     "hx-",
     "var(--",
     "<nav",
@@ -192,15 +195,7 @@ def table_after(markup: str, heading: str) -> list[list[str]]:
 
 def known_styles() -> set[str]:
     """Return every style text that ``email_style`` offers, discovered from its constants."""
-    found: set[str] = set()
-    for name, value in vars(email_style).items():
-        if name.startswith("_") or not name.isupper() or name == "PALETTE":
-            continue
-        if isinstance(value, str):
-            found.add(value)
-        elif isinstance(value, dict):
-            found.update(item for item in value.values() if isinstance(item, str))
-    return found
+    return {style for _, style in discover_styles()}
 
 
 @pytest.fixture
@@ -584,7 +579,7 @@ def test_every_block_sits_in_its_own_row_of_the_container(week_client: TestClien
     text = get_email(week_client, period="current_week").text
 
     block_cell = f'<td style="{email_style.BLOCK_CELL}">'
-    assert text.count(block_cell) >= EXPECTED_SECTION_HEADINGS - 1
+    assert text.count(block_cell) == EXPECTED_BLOCK_ROWS
 
 
 def test_sections_use_the_section_heading_style_in_the_screen_order(
