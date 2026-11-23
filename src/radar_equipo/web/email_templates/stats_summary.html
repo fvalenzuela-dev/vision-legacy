@@ -23,21 +23,21 @@
   </tr>
 </table>
 {% endmacro -%}
-{% macro count_table(headers, rows) %}
-<table style="{{ email_style.TABLE }}">
-  <thead>
-    <tr>
-      {% for header in headers %}<th style="{{ email_style.TH }}">{{ header }}</th>{% endfor %}
-    </tr>
-  </thead>
-  <tbody>
-    {% for row in rows %}
-    <tr>
-      <td style="{{ email_style.TD }}">{{ row.label }}</td>
-      <td style="{{ email_style.TD }}">{{ row.amount }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
+{% macro bar_chart(rows) %}
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="{{ email_style.BAR_TABLE }}">
+  {% for row in rows %}
+  <tr>
+    <td style="{{ email_style.BAR_ROW_LABEL }}">{{ row.label }}</td>
+    <td style="{{ email_style.BAR_TABLE }}">
+      <table cellpadding="0" cellspacing="0" role="presentation">
+        <tr>
+          {% if row.width %}<td width="{{ row.width }}" height="16" style="{{ email_style.BAR }}"></td>{% endif %}
+          <td style="{{ email_style.BAR_VALUE }}">{{ row.amount }}</td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+  {% endfor %}
 </table>
 {% endmacro -%}
 {% macro kind_records(card) %}
@@ -105,13 +105,13 @@
   {% if jira_summary.show_resolved %}
   {% call block() %}
   <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
-  {{ count_table([jira_summary.by_day_header, ui.RESOLVED_COUNT_HEADING], jira_summary.by_day) }}
+  {{ bar_chart(resolved_by_day_bars) }}
   {% endcall %}
 
   {% call block() %}
   <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
-  {% if jira_summary.by_person %}
-  {{ count_table([ui.PERSON_FILTER_LABEL, ui.RESOLVED_COUNT_HEADING], jira_summary.by_person) }}
+  {% if resolved_by_person_bars %}
+  {{ bar_chart(resolved_by_person_bars) }}
   {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
   {% endcall %}
   {% endif %}

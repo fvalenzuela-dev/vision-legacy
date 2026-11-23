@@ -139,7 +139,7 @@ Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 El botón **Exportar resumen para correo** de Estadísticas (`/stats/summary.html?period=`, sigue el período elegido) descarga `resumen_<desde>_<hasta>.html`:
 ábralo en el navegador, seleccione todo (Ctrl+A o Cmd+A), copie y pegue en el correo. Usa las
 mismas reglas de período que Estadísticas y trae, en el orden de la pantalla, el Resumen de Jira,
-los tickets resueltos por día y por persona, el Resumen de Historias, Historias en curso,
+los tickets resueltos por día y por persona (barras horizontales con la cifra al lado), el Resumen de Historias, Historias en curso,
 Incidencias no planeadas con Warroom, Reunión y Tarea no oficial (cifra y tabla de registros). La
 tabla de Historias finalizadas no va en el correo. El archivo es una tarjeta de 640 px de ancho que
 abre con una franja azul con la marca «LEGACY LEGEND TEAM · LLT», el título y el período con su

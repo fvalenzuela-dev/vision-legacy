@@ -112,6 +112,22 @@ TH_ROW = (
     f"padding: 6px 10px; text-align: left; font-size: 13px; font-weight: 700; "
     f"color: {PALETTE['text']}; border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
 )
+BAR_HEIGHT = "16px"
+BAR_RADIUS = "3px"
+BAR_LABEL_WIDTH = "130px"
+BAR_TABLE = "border-collapse: collapse; width: 100%;"
+BAR_ROW_LABEL = (
+    f"width: {BAR_LABEL_WIDTH}; padding: 4px 10px 4px 0; font-size: 13px; white-space: nowrap; "
+    f"color: {PALETTE['text']}; border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
+)
+BAR = (
+    f"height: {BAR_HEIGHT}; font-size: 0; line-height: {BAR_HEIGHT}; "
+    f"background-color: {PALETTE['primary']}; border-radius: {BAR_RADIUS};"
+)
+BAR_VALUE = (
+    f"padding-left: 8px; font-size: 13px; font-weight: 700; color: {PALETTE['primary']}; "
+    f"white-space: nowrap;"
+)
 CARD_VALUE = f"font-size: 28px; font-weight: 700; color: {PALETTE['text']};"
 NOTE = f"font-size: 13px; color: {PALETTE['muted']};"
 CARD_RADIUS = "8px"

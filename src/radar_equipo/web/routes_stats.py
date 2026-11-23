@@ -280,6 +280,8 @@ def export_summary_html(
         "jira_summary": page.jira_summary,
         "warroom": page.warroom,
         "other_kind_records": page.other_kind_records,
+        "resolved_by_day_bars": email_view.bar_rows(page.jira_summary.by_day),
+        "resolved_by_person_bars": email_view.bar_rows(page.jira_summary.by_person),
         "period_text": ui_messages.EMAIL_SUMMARY_PERIOD_TEXT.format(
             period=ui_messages.RECORD_PERIOD_LABELS[page.period],
             range=email_view.date_range_text(date_from, date_to),
