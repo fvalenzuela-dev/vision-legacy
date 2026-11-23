@@ -96,22 +96,21 @@ TH = (
     f"text-transform: uppercase; color: {PALETTE['muted']}; "
     f"border-bottom: {HEADER_BORDER_WIDTH} solid {PALETTE['primary-soft']};"
 )
-TD = (
-    f"padding: 6px 10px; font-size: 13px; color: {PALETTE['text']}; "
-    f"border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
-)
-TD_TOTAL = (
-    f"padding: 6px 10px; font-size: 13px; font-weight: 700; color: {PALETTE['primary']}; "
-    f"border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
-)
-TD_FINISHED = (
-    f"padding: 6px 10px; font-size: 13px; font-weight: 700; color: {PALETTE['success']}; "
-    f"border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
-)
-TH_ROW = (
-    f"padding: 6px 10px; text-align: left; font-size: 13px; font-weight: 700; "
-    f"color: {PALETTE['text']}; border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
-)
+
+
+def _cell_style(color: str, *, bold: bool = False, left: bool = False) -> str:
+    """Return the style of a table cell: compact padding, 13 px text and the row separator."""
+    return (
+        f"padding: 6px 10px; {'text-align: left; ' if left else ''}font-size: 13px; "
+        f"{'font-weight: 700; ' if bold else ''}color: {color}; "
+        f"border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
+    )
+
+
+TD = _cell_style(PALETTE["text"])
+TD_TOTAL = _cell_style(PALETTE["primary"], bold=True)
+TD_FINISHED = _cell_style(PALETTE["success"], bold=True)
+TH_ROW = _cell_style(PALETTE["text"], bold=True, left=True)
 BAR_HEIGHT = "16px"
 BAR_RADIUS = "3px"
 BAR_LABEL_WIDTH = "130px"

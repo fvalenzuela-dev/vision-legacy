@@ -19,7 +19,12 @@ from radar_equipo.jira.incidents import (
     SummarySection,
     browse_url,
 )
-from radar_equipo.jira.team_summary import DayCount, StoryProgressRow, TeamSummary
+from radar_equipo.jira.team_summary import (
+    DayCount,
+    InProgressSummary,
+    StoryProgressRow,
+    TeamSummary,
+)
 from radar_equipo.web import ui_messages
 
 ALERT_DANGER = "danger"
@@ -290,9 +295,8 @@ def _progress_row(row: StoryProgressRow) -> ProgressRowView:
     )
 
 
-def _progress_cards(team: TeamSummary) -> list[SummaryCard]:
+def _progress_cards(in_progress: InProgressSummary | None) -> list[SummaryCard]:
     """Build the three state cards of the in-progress stories; none without that section."""
-    in_progress = team.in_progress
     if in_progress is None:
         return []
     return [
@@ -336,7 +340,7 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
         else None,
         progress_rows=[_progress_row(row) for row in in_progress.rows] if in_progress else [],
         progress_total=_progress_row(in_progress.total_row) if in_progress else None,
-        progress_cards=_progress_cards(team),
+        progress_cards=_progress_cards(in_progress),
     )
 
 
