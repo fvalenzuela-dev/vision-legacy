@@ -33,6 +33,10 @@
   --color-info-foreground: var(--c-info-foreground);
   --color-info-soft: var(--c-info-soft);
   --color-info-soft-foreground: var(--c-info-soft-foreground);
+  --color-caution: var(--c-caution);
+  --color-caution-foreground: var(--c-caution-foreground);
+  --color-caution-soft: var(--c-caution-soft);
+  --color-caution-soft-foreground: var(--c-caution-soft-foreground);
   --color-background: var(--c-background);
   --color-surface: var(--c-surface);
   --color-surface-alt: var(--c-surface-alt);
@@ -51,6 +55,13 @@
 @layer base {
   html {
     font-size: 93.75%;
+    scroll-padding-top: 7rem;
+  }
+
+  @media (min-width: theme(--breakpoint-sm)) {
+    html {
+      scroll-padding-top: 4.5rem;
+    }
   }
 
   body {
@@ -103,6 +114,9 @@
 
   .c-app-header {
     @apply bg-surface-alt border-b border-border;
+    position: sticky;
+    top: 0;
+    z-index: 10;
     margin-bottom: 1rem;
   }
 
@@ -657,6 +671,12 @@
     border-color: var(--c-info);
   }
 
+  .c-badge--caution {
+    background-color: var(--c-caution-soft);
+    color: var(--c-caution-soft-foreground);
+    border-color: var(--c-caution);
+  }
+
   .c-badge--primary {
     background-color: var(--c-primary-soft);
     color: var(--c-primary-soft-foreground);
@@ -924,6 +944,10 @@
   --c-info-foreground: #ffffff;
   --c-info-soft: #dbeafe;
   --c-info-soft-foreground: #1e3a8a;
+  --c-caution: #c2410c;
+  --c-caution-foreground: #ffffff;
+  --c-caution-soft: #ffedd5;
+  --c-caution-soft-foreground: #7c2d12;
   --c-background: #fafaf9;
   --c-surface: #ffffff;
   --c-surface-alt: #f5f5f4;
@@ -965,6 +989,10 @@
     --c-info-foreground: #172554;
     --c-info-soft: #1e3a8a;
     --c-info-soft-foreground: #dbeafe;
+    --c-caution: #fb923c;
+    --c-caution-foreground: #431407;
+    --c-caution-soft: #431407;
+    --c-caution-soft-foreground: #ffedd5;
     --c-background: #121110;
     --c-surface: #1c1a18;
     --c-surface-alt: #262321;
@@ -1006,6 +1034,10 @@
   --c-info-foreground: #172554;
   --c-info-soft: #1e3a8a;
   --c-info-soft-foreground: #dbeafe;
+  --c-caution: #fb923c;
+  --c-caution-foreground: #431407;
+  --c-caution-soft: #431407;
+  --c-caution-soft-foreground: #ffedd5;
   --c-background: #121110;
   --c-surface: #1c1a18;
   --c-surface-alt: #262321;

@@ -326,6 +326,28 @@ def test_pending_total_is_the_sum_of_every_group():
     assert summary.pending.total == 6
 
 
+@pytest.mark.parametrize("status", [" Desestimado ", "RECHAZADO", "rechazado"])
+@pytest.mark.parametrize("category", ["indeterminate", "new", ""])
+def test_a_dismissed_open_ticket_is_not_pending(status, category):
+    assert pending_of(status, category) == team_summary.PendingCounts()
+
+
+def test_pending_total_excludes_dismissed_tickets():
+    open_tickets = [
+        issue("OPS-1", "Backlog", category="new"),
+        issue("OPS-2", "Desestimado", category="new"),
+        issue("OPS-3", "Working", category="indeterminate"),
+        issue("OPS-4", "Rechazado", category="indeterminate"),
+        issue("OPS-5", "Desestimado"),
+    ]
+
+    summary = week_summary(make_issues(tickets_open=section(*open_tickets)))
+
+    assert summary.pending == team_summary.PendingCounts(in_progress=1, todo=1)
+    assert summary.pending is not None
+    assert summary.pending.total == 2
+
+
 def test_pending_ignores_the_resolution_date():
     open_ticket = issue("OPS-1", "Backlog", category="new", resolved=MONDAY_RESOLVED)
 

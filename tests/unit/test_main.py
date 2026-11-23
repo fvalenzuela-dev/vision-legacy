@@ -67,3 +67,17 @@ def test_run_does_not_serve_when_the_migration_fails():
         main.run()
 
     uvicorn_run.assert_not_called()
+
+
+def test_run_binds_the_configured_host_and_allows_the_configured_names(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setenv("RADAR_HOST", "0.0.0.0")
+    monkeypatch.setenv("RADAR_ALLOWED_HOSTS", "192.168.1.24")
+
+    with patch(UPGRADE_TARGET), patch(UVICORN_TARGET) as uvicorn_run:
+        main.run()
+
+    assert uvicorn_run.call_args.kwargs["host"] == "0.0.0.0"
+    app = uvicorn_run.call_args.args[0]
+    assert app.state.settings.allowed_hosts == ("192.168.1.24",)

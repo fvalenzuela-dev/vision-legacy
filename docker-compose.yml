@@ -1,0 +1,17 @@
+# docker compose up -d --build
+# The app answers on http://<IP of this machine>:<RADAR_PORT> for anyone on the local network.
+# Set RADAR_ALLOWED_HOSTS in .env to that IP: the app rejects any other Host with 400.
+services:
+  radar:
+    build: .
+    image: radar-equipo
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      RADAR_HOST: 0.0.0.0
+      RADAR_DB_PATH: /data/radar.db
+    # Same port inside and outside: the Host and Origin checks compare against RADAR_PORT.
+    ports:
+      - "${RADAR_PORT:-8000}:${RADAR_PORT:-8000}"
+    volumes:
+      - ./data:/data

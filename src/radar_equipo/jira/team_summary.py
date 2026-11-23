@@ -263,9 +263,14 @@ def _resolved_by_day(
 
 
 def _pending(section: SummarySection) -> PendingCounts:
-    """Group open tickets: by name (deploy, blocked) first, then by status category."""
+    """Group open tickets: by name (deploy, blocked) first, then by status category.
+
+    Dismissed tickets (``_is_dismissed``) are not pending and are skipped.
+    """
     deploy = blocked = in_progress = todo = other = 0
     for issue in section.issues:
+        if _is_dismissed(issue):
+            continue
         status = _normalized(issue.status)
         if status in DEPLOY_STATUS_NAMES:
             deploy += 1

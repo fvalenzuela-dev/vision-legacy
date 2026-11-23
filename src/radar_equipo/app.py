@@ -34,7 +34,8 @@ def create_app(
     """Build the FastAPI application.
 
     Args:
-        port: Port the application listens on; the Host and Origin checks use it.
+        port: Port the application listens on; the Host and Origin checks use it, together
+            with ``settings.allowed_hosts``.
         session_factory: Factory of database sessions for the screens; when ``None`` only
             ``GET /health`` and the static files are served.
         settings: Application settings; without them Jira counts as not configured.
@@ -53,7 +54,7 @@ def create_app(
     app = FastAPI(title="Radar Equipo")
     app.state.settings = active_settings
     app.state.jira_client = jira_client
-    app.add_middleware(HostOriginMiddleware, port=port)
+    app.add_middleware(HostOriginMiddleware, port=port, allowed_hosts=active_settings.allowed_hosts)
     for templates in (routes_settings.templates, routes_records.templates):
         navigation.install(templates.env)
         routes_theme.install(templates.env)

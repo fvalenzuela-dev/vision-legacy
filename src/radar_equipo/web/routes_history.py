@@ -14,6 +14,12 @@ from radar_equipo.jira.incidents import (
     SummaryReason,
     browse_url,
 )
+from radar_equipo.jira.team_summary import (
+    BLOCKED_STATUS_NAMES,
+    DEPLOY_STATUS_NAMES,
+    DEV_STATUS_NAMES,
+    QA_STATUS_NAMES,
+)
 from radar_equipo.web import ui_messages
 from radar_equipo.web.deps import get_incident_service, get_settings
 from radar_equipo.web.routes_incidents import (
@@ -28,6 +34,16 @@ from radar_equipo.web.routes_settings import templates
 HISTORY_PATH = "/history"
 HISTORY_TEMPLATE = "history.html"
 TABS_NAME = "history-tab"
+READY_FOR_QA_STATUS_NAMES = frozenset({"listo para qa"})
+TO_DO_STATUS_NAMES = frozenset({"tareas por hacer"})
+READY_FOR_DEPLOY_STATUS_NAMES = frozenset({"listo para deploy"})
+STATUS_BADGE_GROUPS: tuple[tuple[frozenset[str], str], ...] = (
+    (QA_STATUS_NAMES | READY_FOR_QA_STATUS_NAMES, "c-badge--warning"),
+    (DEV_STATUS_NAMES | TO_DO_STATUS_NAMES, "c-badge--info"),
+    (DEPLOY_STATUS_NAMES | READY_FOR_DEPLOY_STATUS_NAMES, "c-badge--success"),
+    (BLOCKED_STATUS_NAMES, "c-badge--caution"),
+)
+STATUS_BADGE_CLASSES = {name: badge for names, badge in STATUS_BADGE_GROUPS for name in names}
 
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
@@ -49,6 +65,21 @@ def epic_cell(ticket: IncidentTicket, base_url: str) -> tuple[str, str] | None:
     if not ticket.epic_key:
         return None
     return browse_url(base_url, ticket.epic_key), ticket.epic_key
+
+
+def status_badge_class(status: str) -> str | None:
+    """Return the badge color class of a story status, or ``None`` to show it as plain text.
+
+    Names compare after ``strip`` and ``casefold``: QA yellow, in progress and to do blue,
+    deploy green, blocked orange.
+
+    Args:
+        status: The Jira status name of the story.
+
+    Returns:
+        A ``c-badge--<type>`` class, or ``None`` for any other status.
+    """
+    return STATUS_BADGE_CLASSES.get(status.strip().casefold())
 
 
 def _not_configured_text(view: IncidentsView | None) -> str:
@@ -73,6 +104,7 @@ def _render(
         "history_path": HISTORY_PATH,
         "not_configured_text": _not_configured_text(view),
         "epic_cell": partial(epic_cell, base_url=settings.jira_base_url or ""),
+        "status_badge_class": status_badge_class,
     }
     return templates.TemplateResponse(
         request, HISTORY_TEMPLATE, context, status_code=issues_status_code(view)

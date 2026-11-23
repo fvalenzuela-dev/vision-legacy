@@ -243,3 +243,47 @@ def test_jira_project_alone_is_valid_and_does_not_configure_jira():
 
     assert settings.jira_configured is False
     assert settings.jira_project == PROJECT_KEY
+
+
+def test_host_and_allowed_hosts_default_to_loopback_only():
+    settings = config.Settings(_env_file=None)
+
+    assert settings.host == "127.0.0.1"
+    assert settings.allowed_hosts == ()
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "127.0.0.1", "192.168.1.24", "::"])
+def test_host_accepts_ip_addresses(host: str):
+    assert config.Settings(_env_file=None, RADAR_HOST=host).host == host
+
+
+@pytest.mark.parametrize("host", ["localhost", "", "0.0.0.0:8000", "http://0.0.0.0", "256.1.1.1"])
+def test_host_rejects_anything_but_an_ip_address(host: str):
+    with pytest.raises(ValidationError, match="RADAR_HOST must be an IP address"):
+        config.Settings(_env_file=None, RADAR_HOST=host)
+
+
+def test_allowed_hosts_are_split_stripped_and_lowercased():
+    settings = config.Settings(
+        _env_file=None, RADAR_ALLOWED_HOSTS=" 192.168.1.24 , Radar-PC ,,radar.example.cl"
+    )
+
+    assert settings.allowed_hosts == ("192.168.1.24", "radar-pc", "radar.example.cl")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "192.168.1.24:8000",
+        "http://192.168.1.24",
+        "192.168.1.24/records",
+        "radar pc",
+        "*",
+        "-radar",
+        "radar_pc",
+        "[::1]",
+    ],
+)
+def test_allowed_hosts_reject_scheme_port_path_and_odd_names(value: str):
+    with pytest.raises(ValidationError, match="RADAR_ALLOWED_HOSTS must be"):
+        config.Settings(_env_file=None, RADAR_ALLOWED_HOSTS=value)
