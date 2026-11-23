@@ -27,6 +27,21 @@ from radar_equipo.jira.team_summary import (
 )
 from radar_equipo.web import ui_messages
 
+
+class CardTone(StrEnum):
+    """Color family of a card; only the e-mail summary reads it, the screen ignores it."""
+
+    PRIMARY = "primary"
+    SUCCESS = "success"
+    NEUTRAL = "neutral"
+    WARNING = "warning"
+    DANGER = "danger"
+    ACCENT = "accent"
+    DEVELOPMENT = "development"
+    QA = "qa"
+    BLOCKED = "blocked"
+
+
 ALERT_DANGER = "danger"
 ALERT_WARNING = "warning"
 WEEKLY_PERIOD = periods.RecordPeriod.CURRENT_YEAR
@@ -41,21 +56,12 @@ KIND_CARD_HEADINGS = {
         ui_messages.KIND_LABELS[records.RecordKind.UNOFFICIAL.value],
     ),
 }
+KIND_CARD_TONES = {
+    records.RecordKind.EMERGENCY: CardTone.DANGER,
+    records.RecordKind.MEETING: CardTone.ACCENT,
+    records.RecordKind.UNOFFICIAL: CardTone.WARNING,
+}
 OTHER_KIND_CARDS = (records.RecordKind.MEETING, records.RecordKind.UNOFFICIAL)
-
-
-class CardTone(StrEnum):
-    """Color family of a card; only the e-mail summary reads it, the screen ignores it."""
-
-    PRIMARY = "primary"
-    SUCCESS = "success"
-    NEUTRAL = "neutral"
-    WARNING = "warning"
-    DANGER = "danger"
-    ACCENT = "accent"
-    DEVELOPMENT = "development"
-    QA = "qa"
-    BLOCKED = "blocked"
 
 
 class SummaryCard(NamedTuple):
@@ -135,13 +141,17 @@ class KindRecordsRow(NamedTuple):
 
 
 class KindRecords(NamedTuple):
-    """The records of one kind in the period: heading, count, first rows and the unlisted rest."""
+    """The records of one kind in the period: heading, count, first rows and the unlisted rest.
+
+    ``tone`` is the color family of the kind; only the e-mail summary reads it.
+    """
 
     heading_id: str
     heading: str
     total: int
     rows: list[KindRecordsRow]
     more: str | None
+    tone: CardTone
 
 
 def _figure(value: int | None) -> str:
@@ -403,8 +413,8 @@ def build_kind_records(
         kind: Kind of record of the card.
 
     Returns:
-        The heading, the count, up to one page of records and, if there are more, the "y N más"
-        text.
+        The heading, the count, up to one page of records, the "y N más" text if there are more,
+        and the tone of the kind.
     """
     count = next((item.count for item in report.team.by_kind if item.kind is kind), 0)
     found = records.list_records(
@@ -423,4 +433,4 @@ def build_kind_records(
     remaining = count - len(rows)
     more = ui_messages.KIND_RECORDS_MORE_TEXT.format(count=remaining) if remaining > 0 else None
     heading_id, heading = KIND_CARD_HEADINGS[kind]
-    return KindRecords(heading_id, heading, count, rows, more)
+    return KindRecords(heading_id, heading, count, rows, more, KIND_CARD_TONES[kind])

@@ -51,6 +51,7 @@ _NORMAL_TEXT_PAIRS: tuple[tuple[str, str, float], ...] = (
     (PALETTE["muted"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["muted"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["muted"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["text"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["success"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["success"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["warning-strong"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
@@ -129,7 +130,6 @@ BAR_VALUE = (
     f"padding-left: 8px; font-size: 13px; font-weight: 700; color: {PALETTE['primary']}; "
     f"white-space: nowrap;"
 )
-CARD_VALUE = f"font-size: 28px; font-weight: 700; color: {PALETTE['text']};"
 NOTE = f"font-size: 13px; color: {PALETTE['muted']};"
 CARD_RADIUS = "8px"
 CARD_PADDING = "5px"
@@ -215,3 +215,29 @@ def _alert_style(kind: str) -> str:
 
 ALERT_STYLES: dict[str, str] = {kind: _alert_style(kind) for kind in _ALERT_COLORS}
 DANGER_ALERT = ALERT_STYLES[ALERT_DANGER]
+_NOTICE_BORDER_COLORS: dict[CardTone, str] = {
+    CardTone.DANGER: PALETTE["danger"],
+    CardTone.ACCENT: PALETTE["accent"],
+    CardTone.WARNING: PALETTE["warning"],
+}
+_NOTICE_TEXT_COLORS: dict[CardTone, str] = {
+    CardTone.DANGER: PALETTE["danger"],
+    CardTone.ACCENT: PALETTE["accent"],
+    CardTone.WARNING: PALETTE["warning-strong"],
+}
+NOTICE_STYLES: dict[CardTone, str] = {
+    tone: (
+        f"margin: 12px 0 0 0; padding: 10px 14px; background-color: {PALETTE['surface-alt']}; "
+        f"color: {PALETTE['text']}; border-left: {ALERT_BORDER_WIDTH} solid {border};"
+    )
+    for tone, border in _NOTICE_BORDER_COLORS.items()
+}
+NOTICE_HEADING_STYLES: dict[CardTone, str] = {
+    tone: f"margin: 0; font-size: 16px; font-weight: 700; color: {color};"
+    for tone, color in _NOTICE_TEXT_COLORS.items()
+}
+NOTICE_TOTAL_STYLES: dict[CardTone, str] = {
+    tone: f"font-size: 28px; font-weight: 700; color: {color};"
+    for tone, color in _NOTICE_TEXT_COLORS.items()
+}
+NOTICE_TABLE = f"{TABLE} margin-top: 8px; background-color: {PALETTE['surface']};"
