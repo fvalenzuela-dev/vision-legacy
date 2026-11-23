@@ -1030,6 +1030,24 @@ def test_in_progress_breakdown_uses_the_uppercase_header_and_the_row_header_tota
     assert "Otros" not in block
 
 
+def test_the_total_row_puts_every_figure_in_bold(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    total = row_cells(progress_block(text).rsplit("<table", 1)[1])[-1]
+    assert [style for style, _ in total] == [
+        email_style.TH_ROW,
+        email_style.TD_TOTAL_ROW,
+        email_style.TD_TOTAL_ROW,
+        email_style.TD_TOTAL_ROW,
+        email_style.TD_TOTAL,
+        email_style.TD_FINISHED,
+    ]
+
+
 def test_in_progress_shows_zero_as_a_digit_and_missing_finished_as_the_empty_cell(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):

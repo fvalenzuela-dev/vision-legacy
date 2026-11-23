@@ -357,3 +357,12 @@ def test_card_cell_and_inner_follow_the_card_layout():
     assert style_value(email_style.CARD_CELL, "vertical-align") == "top"
     assert style_value(email_style.CARD_INNER, "height") == CARD_HEIGHT
     assert style_value(email_style.CARD_INNER, "text-align") == "center"
+
+
+def test_total_row_figures_are_bold_in_the_text_color_like_the_other_cells():
+    style = email_style.TD_TOTAL_ROW
+
+    assert style_value(style, "font-weight") == "700"
+    assert style_value(style, "color") == email_style.PALETTE["text"]
+    assert style_value(style, "font-size") == "13px"
+    assert style_value(style, "border-bottom") == email_style.TD.split("border-bottom: ")[1][:-1]
