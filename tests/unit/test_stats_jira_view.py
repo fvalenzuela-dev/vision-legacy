@@ -3,6 +3,7 @@
 import datetime as dt
 
 from radar_equipo.domain.periods import RecordPeriod
+from radar_equipo.jira.client import JiraIssue
 from radar_equipo.jira.incidents import (
     IncidentsStatus,
     SummaryIssues,
@@ -107,3 +108,48 @@ def test_card_tones_are_the_nine_of_the_design():
         "qa",
         "blocked",
     }
+
+
+def story_issue(key: str, status: str, category: str) -> JiraIssue:
+    """Return an open story with the given status and category."""
+    return JiraIssue(
+        issue_key=key,
+        summary=key,
+        status=status,
+        assignee_account_id=None,
+        assignee_name=None,
+        priority=None,
+        created=None,
+        updated=None,
+        resolved=None,
+        status_category=category,
+    )
+
+
+def test_progress_cards_show_the_in_progress_figures_by_state_in_order():
+    open_stories = SummarySection(
+        status=IncidentsStatus.OK,
+        issues=[
+            story_issue("H-1", "En desarrollo", "indeterminate"),
+            story_issue("H-2", "En desarrollo", "indeterminate"),
+            story_issue("H-3", "En QA", "indeterminate"),
+            story_issue("H-4", "Bloqueado", "indeterminate"),
+        ],
+    )
+
+    view = build_view(stories_open=open_stories)
+
+    tones = stats_jira_view.CardTone
+    assert view.stories.progress_cards == [
+        stats_jira_view.SummaryCard("En desarrollo", "2", tone=tones.DEVELOPMENT),
+        stats_jira_view.SummaryCard("En QA", "1", tone=tones.QA),
+        stats_jira_view.SummaryCard("Bloqueadas", "1", tone=tones.BLOCKED),
+    ]
+
+
+def test_progress_cards_are_empty_without_the_in_progress_section():
+    failed = SummarySection(status=IncidentsStatus.ERROR)
+
+    view = build_view(stories_open=failed)
+
+    assert view.stories.progress_cards == []

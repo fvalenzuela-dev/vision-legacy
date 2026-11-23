@@ -16,7 +16,7 @@ from email_styles import discover_styles
 from jira_fakes import ANA_ACCOUNT, ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog, records
-from radar_equipo.web import email_style
+from radar_equipo.web import email_style, stats_jira_view
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -126,6 +126,7 @@ MONTH_SUBTITLE = "Mes actual · Dom 1 al lun 30 de noviembre de 2026"
 YEAR_SUBTITLE = "Año actual · Jue 1 de enero al jue 31 de diciembre de 2026"
 DANGER_BORDER = "border-left: 4px solid #cc0000"
 HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+CELL_STYLE_PATTERN = re.compile(r'<t[hd][^>]*style="([^"]*)"[^>]*>(.*?)</t[hd]>', re.DOTALL)
 ROW_PATTERN = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 CELL_PATTERN = re.compile(r"<t[hd][^>]*>(.*?)</t[hd]>", re.DOTALL)
 TAG_PATTERN = re.compile(r"<[^>]+>")
@@ -777,7 +778,7 @@ def test_without_history_jql_the_five_cards_and_the_progress_say_so(
     ]
     assert [line for line in cards if line != STORY_PENDING_NOTE] == expected_cards
     assert text_lines(section_after(text, IN_PROGRESS_HEADING))[0] == STORIES_NOT_CONFIGURED_TEXT
-    assert "<table" not in section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
+    assert "<table" not in progress_block(text)
 
 
 def test_a_failing_open_stories_section_blanks_only_its_cards_and_alerts_in_progress(
@@ -808,9 +809,50 @@ def test_a_failing_open_stories_section_blanks_only_its_cards_and_alerts_in_prog
     assert UNAVAILABLE_TEXT in progress
     assert f'style="{email_style.ALERT_STYLES["danger"]}"' in progress
     assert "<table" not in progress
+    assert not CARD_PATTERN.findall(progress)
 
 
-def test_in_progress_shows_the_note_the_rows_and_the_total_as_a_row_header(
+def progress_block(text: str) -> str:
+    """Return the markup of the in-progress block, up to the next section."""
+    return section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
+
+
+def row_cells(markup: str) -> list[list[tuple[str, str]]]:
+    """Return ``(style, text)`` of every cell of every row of a fragment."""
+    return [
+        [
+            (html.unescape(style), html.unescape(TAG_PATTERN.sub("", content).strip()))
+            for style, content in CELL_STYLE_PATTERN.findall(row)
+        ]
+        for row in ROW_PATTERN.findall(markup)
+    ]
+
+
+def test_in_progress_shows_three_state_cards_instead_of_the_note(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    block = progress_block(text)
+    cards = CARD_PATTERN.findall(block)
+    tones = stats_jira_view.CardTone
+    assert [box for box, _, _ in cards] == [
+        email_style.CARD_BOX_STYLES[tones.DEVELOPMENT],
+        email_style.CARD_BOX_STYLES[tones.QA],
+        email_style.CARD_BOX_STYLES[tones.BLOCKED],
+    ]
+    assert [text_lines(content) for _, _, content in cards] == [
+        ["1", "En desarrollo"],
+        ["2", "En QA"],
+        ["3", "Bloqueadas"],
+    ]
+    assert PROGRESS_NOTE not in text_lines(text)
+    assert "En desarrollo ·" not in text
+
+
+def test_in_progress_breakdown_uses_the_uppercase_header_and_the_row_header_total(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     ana = catalog.create_person(session, "Ana Pérez")
@@ -819,16 +861,67 @@ def test_in_progress_shows_the_note_the_rows_and_the_total_as_a_row_header(
 
     text = get_email(client, period="current_week").text
 
-    assert PROGRESS_NOTE in text_lines(text)
-    assert table_after(text, f">{IN_PROGRESS_HEADING}</h2>") == [
-        PROGRESS_HEADERS,
+    block = progress_block(text)
+    rows = row_cells(block.rsplit("<table", 1)[1])
+    header, *body_rows, total = rows
+    assert [(style, cell) for style, cell in header] == [
+        (email_style.TH, label) for label in PROGRESS_HEADERS
+    ]
+    assert "text-transform: uppercase" in email_style.TH
+    assert [[cell for _, cell in row] for row in body_rows] == [
         ["Ana Pérez", "1", "2", "1", "4", "1"],
         ["Zoe", "0", "0", "2", "2", "1"],
-        ["Total", "1", "2", "3", "6", "2"],
     ]
-    section = section_after(text, IN_PROGRESS_HEADING)
-    assert section.count('<th scope="row"') == 1
-    assert "Otros" not in section
+    for row in body_rows:
+        assert row[-2][0] == email_style.TD_TOTAL
+        assert row[-1][0] == email_style.TD_FINISHED
+    assert [cell for _, cell in total] == ["Total", "1", "2", "3", "6", "2"]
+    assert total[0][0] == email_style.TH_ROW
+    assert block.count('<th scope="row"') == 1
+    assert "Otros" not in block
+
+
+def test_in_progress_shows_zero_as_a_digit_and_missing_finished_as_the_empty_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client,
+        fake_jira,
+        **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})},
+    )
+
+    text = get_email(client, period="current_week").text
+
+    rows = row_cells(progress_block(text).rsplit("<table", 1)[1])
+    zoe = next(row for row in rows if row[0][1] == "Zoe")
+    assert [cell for _, cell in zoe][1:3] == ["0", "0"]
+    assert zoe[-1] == (email_style.TD_FINISHED, EMPTY_CELL_TEXT)
+
+
+def test_in_progress_assignee_names_are_escaped(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client,
+        fake_jira,
+        **{
+            STORIES_OPEN: body(
+                issue_json(
+                    "HIST-50",
+                    "evil-account",
+                    "<b>Ana</b>",
+                    status="En Desarrollo",
+                    status_category="indeterminate",
+                )
+            )
+        },
+    )
+
+    text = get_email(client, period="current_week").text
+
+    block = progress_block(text)
+    assert "&lt;b&gt;Ana&lt;/b&gt;" in block
+    assert "<b>" not in block
 
 
 def test_in_progress_without_rows_says_there_is_no_data(
@@ -841,8 +934,9 @@ def test_in_progress_without_rows_says_there_is_no_data(
     text = get_email(client, period="current_week").text
 
     progress = section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
-    assert NO_DATA_TEXT in progress
+    assert f'<p style="{email_style.NOTE}">{NO_DATA_TEXT}</p>' in progress
     assert "<table" not in progress
+    assert not CARD_PATTERN.findall(progress)
 
 
 def test_without_jira_the_story_blocks_are_missing_and_the_record_blocks_stay(
