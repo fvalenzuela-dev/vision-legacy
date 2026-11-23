@@ -335,7 +335,7 @@ formato nuevo usando `email_view.date_range_text`.
 - Documentación al día: `README.md` («Resumen para correo») menciona la cabecera y el rango; `AGENTS.md` ("Correo (ruta)") describe la estructura nueva.
 
 ### Etapa 4 — Tarjetas de color del Resumen de Jira y del Resumen de Historias
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 **Depende de:** etapa 3.
 
@@ -569,3 +569,5 @@ más" y "Sin datos". Cerramos el rediseño con la prueba manual de pegado.
 - Tanda 1 (E1, E2) — base `ab8453c`. E1 APROBADA (reviewer 0.85, test-reviewer 0.93); E2 APROBADA (reviewer 0.92, test-reviewer 0.95). Cobertura global 99.82 %. Menores: el 🟢 de E1 relajó su prueba para admitir `warning` en 3:1 (identificar cifras grandes por uso, p. ej. `LARGE_FIGURE_PAIRS`, en E4); estilos solo con `color` no se cruzan con `CONTRAST_PAIRS`; alias `_NORMAL`/`_LARGE`; `ALERT_COLORS` entra en `discover_styles`; `bar_rows` sin casos negativo ni `max_width < BAR_MIN_WIDTH`. Tiempos en el reporte.
   - SHA base de la tanda 2: `6f60661`.
 - Tanda 2 (E3) — base `6f60661`. E3 APROBADA tras 1 rechazo (ronda 1: reviewer RECHAZADA 0.85 por `SECTION_HEADING` y `opacity`; test-reviewer 0.93. Ronda 2: reviewer 0.88, test-reviewer 0.95). Incluye menores de E1. Cobertura global 99.82 %. Desvío aceptado: `h2` sin relleno lateral (lo pone `BLOCK_CELL`); plan ajustado. Menores: `test_document_title_names_the_summary` es caracterización no declarada; `height`/`valign` permitidos aún sin uso. Tiempos en el reporte.
+  - SHA base de la tanda 3: `1f2752d`.
+- Tanda 3 (E4) — base `1f2752d`. E4 APROBADA (reviewer 0.88, test-reviewer 0.93). Incluye menores de E1 (`LARGE_FIGURE_PAIRS`). Cobertura global 99.83 %. Menores: Tickets resueltos toma `PRIMARY` por defecto (hacerlo explícito) y `CardTone.WARNING` posicional; `test_every_text_color_…` deriva `covered` de más que `CONTRAST_PAIRS`; prueba de anchos mira el texto de la macro; `CARD_VALUE` sigue por `kind_records`. Tiempos en el reporte.
