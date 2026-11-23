@@ -6,7 +6,7 @@ use. Sizes use ``px`` and system fonts because many mail clients ignore ``rem`` 
 Every constant goes inside a double-quoted ``style`` attribute, so none has quotes of any kind.
 """
 
-from radar_equipo.web.stats_jira_view import ALERT_DANGER, ALERT_WARNING
+from radar_equipo.web.stats_jira_view import ALERT_DANGER, ALERT_WARNING, CardTone
 
 PALETTE: dict[str, str] = {
     "primary": "#0b5394",
@@ -102,9 +102,73 @@ TD = (
     f"padding: 6px 10px; font-size: 14px; color: {PALETTE['text']}; "
     f"border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
 )
-CARD_LABEL = f"font-size: 12px; font-weight: 600; color: {PALETTE['label']};"
 CARD_VALUE = f"font-size: 28px; font-weight: 700; color: {PALETTE['text']};"
 NOTE = f"font-size: 13px; color: {PALETTE['muted']};"
+CARD_RADIUS = "8px"
+CARD_PADDING = "5px"
+CARD_HEIGHT = "118px"
+CARD_FIGURE_SIZE = "30px"
+CARD_ROW = "table-layout: fixed; width: 100%; border-collapse: collapse;"
+CARD_CELL = f"padding: {CARD_PADDING}; vertical-align: top;"
+CARD_INNER = (
+    f"height: {CARD_HEIGHT}; padding: 10px 6px; font-family: {FONT_FAMILY}; "
+    f"text-align: center; vertical-align: middle;"
+)
+
+
+def _plain_tone(value: str) -> dict[str, str]:
+    """Return the colors of a flat tone: soft blue box and a figure of its own color."""
+    soft = PALETTE["primary-soft"]
+    return {
+        "background": soft,
+        "border": soft,
+        "value": value,
+        "label": PALETTE["label"],
+        "note": PALETTE["muted"],
+    }
+
+
+def _colored_tone(name: str) -> dict[str, str]:
+    """Return the colors of a tone with its own background, border and text colors."""
+    text = PALETTE[f"{name}-text"]
+    return {
+        "background": PALETTE[f"{name}-soft"],
+        "border": PALETTE[f"{name}-border"],
+        "value": text,
+        "label": text,
+        "note": text,
+    }
+
+
+CARD_TONES: dict[CardTone, dict[str, str]] = {
+    CardTone.PRIMARY: _plain_tone(PALETTE["primary"]),
+    CardTone.SUCCESS: _plain_tone(PALETTE["success"]),
+    CardTone.NEUTRAL: _plain_tone(PALETTE["neutral"]),
+    CardTone.WARNING: _plain_tone(PALETTE["warning"]),
+    CardTone.DANGER: _plain_tone(PALETTE["danger"]),
+    CardTone.ACCENT: _plain_tone(PALETTE["accent"]),
+    CardTone.DEVELOPMENT: _colored_tone("development"),
+    CardTone.QA: _colored_tone("qa"),
+    CardTone.BLOCKED: _colored_tone("blocked"),
+}
+CARD_BOX_STYLES: dict[CardTone, str] = {
+    tone: (
+        f"width: 100%; border-collapse: separate; background-color: {colors['background']}; "
+        f"border: {BORDER_WIDTH} solid {colors['border']}; border-radius: {CARD_RADIUS};"
+    )
+    for tone, colors in CARD_TONES.items()
+}
+CARD_VALUE_STYLES: dict[CardTone, str] = {
+    tone: f"font-size: {CARD_FIGURE_SIZE}; font-weight: 700; color: {colors['value']};"
+    for tone, colors in CARD_TONES.items()
+}
+CARD_LABEL_STYLES: dict[CardTone, str] = {
+    tone: f"font-size: 12px; color: {colors['label']};" for tone, colors in CARD_TONES.items()
+}
+CARD_NOTE_STYLES: dict[CardTone, str] = {
+    tone: f"padding-top: 4px; font-size: 10px; color: {colors['note']};"
+    for tone, colors in CARD_TONES.items()
+}
 _ALERT_COLORS: dict[str, str] = {ALERT_DANGER: PALETTE["danger"], ALERT_WARNING: PALETTE["warning"]}
 
 

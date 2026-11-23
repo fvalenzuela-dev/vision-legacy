@@ -4,14 +4,20 @@
 </tr>
 {% endmacro -%}
 {% macro stat_cards(cards) %}
-<table role="presentation" style="{{ email_style.TABLE }}">
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="{{ email_style.CARD_ROW }}">
   <tr>
     {% for card in cards %}
-    <td style="{{ email_style.TD }}">
-      <div style="{{ email_style.CARD_LABEL }}">{{ card.label }}</div>
-      {% if card.value is not none %}<div style="{{ email_style.CARD_VALUE }}">{{ card.value }}</div>{% endif %}
-      {% if card.note %}<div style="{{ email_style.NOTE }}">{{ card.note }}</div>{% endif %}
-      {% if card.footnote %}<div style="{{ email_style.NOTE }}">{{ card.footnote }}</div>{% endif %}
+    <td style="{{ email_style.CARD_CELL }}">
+      <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="{{ email_style.CARD_BOX_STYLES[card.tone] }}">
+        <tr>
+          <td align="center" valign="middle" height="118" style="{{ email_style.CARD_INNER }}">
+            {% if card.value is not none %}<div style="{{ email_style.CARD_VALUE_STYLES[card.tone] }}">{{ card.value }}</div>{% endif %}
+            <div style="{{ email_style.CARD_LABEL_STYLES[card.tone] }}">{{ card.label }}</div>
+            {% if card.note %}<div style="{{ email_style.CARD_NOTE_STYLES[card.tone] }}">{{ card.note }}</div>{% endif %}
+            {% if card.footnote %}<div style="{{ email_style.CARD_NOTE_STYLES[card.tone] }}">{{ card.footnote }}</div>{% endif %}
+          </td>
+        </tr>
+      </table>
     </td>
     {% endfor %}
   </tr>
