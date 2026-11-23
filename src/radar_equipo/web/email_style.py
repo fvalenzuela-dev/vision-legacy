@@ -116,6 +116,7 @@ BAR_HEIGHT = "16px"
 BAR_RADIUS = "3px"
 BAR_LABEL_WIDTH = "130px"
 BAR_TABLE = "border-collapse: collapse; width: 100%;"
+BAR_CELL = "width: 100%;"
 BAR_ROW_LABEL = (
     f"width: {BAR_LABEL_WIDTH}; padding: 4px 10px 4px 0; font-size: 13px; white-space: nowrap; "
     f"color: {PALETTE['text']}; border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
