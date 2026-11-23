@@ -43,7 +43,6 @@ LARGE_TEXT_MIN_CONTRAST = 3.0
 CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     (PALETTE["on-primary"], PALETTE["primary"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["primary"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
-    (PALETTE["primary-soft"], PALETTE["primary"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["primary"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["text"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
     (PALETTE["text"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
@@ -86,10 +85,11 @@ HEADER_CELL = (
 )
 BRAND = f"font-size: 12px; letter-spacing: 1px; color: {PALETTE['on-primary']};"
 TITLE = f"margin: 4px 0 0 0; font-size: 22px; font-weight: 700; color: {PALETTE['on-primary']};"
-SUBTITLE = f"margin: 4px 0 0 0; font-size: 13px; color: {PALETTE['primary-soft']};"
+SUBTITLE = f"margin: 4px 0 0 0; font-size: 13px; color: {PALETTE['on-primary']};"
 BLOCK_CELL = f"padding: 0 24px 8px 24px; font-family: {FONT_FAMILY};"
 SECTION_HEADING = (
-    f"margin: 20px 0 8px 0; font-size: 17px; font-weight: 700; color: {PALETTE['primary']}; "
+    f"margin: 0; padding: 22px 0 8px 0; font-size: 16px; font-weight: 700; "
+    f"color: {PALETTE['primary']}; "
     f"border-bottom: {HEADER_BORDER_WIDTH} solid {PALETTE['primary-soft']};"
 )
 TABLE = f"border-collapse: collapse; width: 100%; border: {BORDER_WIDTH} solid {PALETTE['frame']};"
