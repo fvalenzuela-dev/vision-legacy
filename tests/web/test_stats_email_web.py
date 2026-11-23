@@ -392,7 +392,7 @@ def bar_rows_of(markup: str) -> list[tuple[str, int | None, str]]:
     return [
         (html.unescape(label.strip()), int(width) if width else None, amount.strip())
         for label, width, amount in re.findall(
-            rf'<td style="{re.escape(email_style.BAR_ROW_LABEL)}">(.*?)</td>\s*<td[^>]*>\s*'
+            rf'<td style="{re.escape(email_style.BAR_ROW_LABEL)}">(.*?)</td>\s*<td style="{re.escape(email_style.BAR_CELL)}">\s*'
             rf'<table[^>]*>\s*<tr>\s*(?:<td width="(\d+)"[^>]*style='
             rf'"{re.escape(email_style.BAR)}"[^>]*></td>\s*)?'
             rf'<td style="{re.escape(email_style.BAR_VALUE)}">(.*?)</td>',

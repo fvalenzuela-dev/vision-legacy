@@ -366,3 +366,9 @@ def test_total_row_figures_are_bold_in_the_text_color_like_the_other_cells():
     assert style_value(style, "color") == email_style.PALETTE["text"]
     assert style_value(style, "font-size") == "13px"
     assert style_value(style, "border-bottom") == email_style.TD.split("border-bottom: ")[1][:-1]
+
+
+def test_bar_cell_only_sets_the_width_of_the_cell_that_holds_the_bar():
+    assert style_value(email_style.BAR_CELL, "width") == "100%"
+    assert email_style.BAR_CELL != email_style.BAR_TABLE
+    assert "border-collapse" not in email_style.BAR_CELL
