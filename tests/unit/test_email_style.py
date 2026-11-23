@@ -188,4 +188,50 @@ def font_size(style: str) -> int:
 
 
 def test_section_heading_is_smaller_than_the_title_heading():
-    assert font_size(email_style.SECTION_HEADING) < font_size(email_style.HEADING)
+    assert font_size(email_style.SECTION_HEADING) < font_size(email_style.TITLE)
+
+
+def style_value(style: str, prop: str) -> str:
+    """Return the value of a CSS property of a style, or fail if it is missing."""
+    match = re.search(rf"(?<![-\w]){re.escape(prop)}: ([^;]+);", style)
+    assert match, (prop, style)
+    return match.group(1)
+
+
+def test_header_cell_is_white_on_the_primary_blue():
+    assert (
+        style_value(email_style.HEADER_CELL, "background-color") == email_style.PALETTE["primary"]
+    )
+    assert style_value(email_style.HEADER_CELL, "color") == email_style.PALETTE["on-primary"]
+    assert contrast_ratio(email_style.PALETTE["on-primary"], email_style.PALETTE["primary"]) >= (
+        NORMAL_TEXT_MIN
+    )
+
+
+def test_header_texts_are_readable_on_the_primary_blue():
+    primary = email_style.PALETTE["primary"]
+
+    for style in (email_style.BRAND, email_style.TITLE, email_style.SUBTITLE):
+        assert contrast_ratio(style_value(style, "color"), primary) >= NORMAL_TEXT_MIN, style
+    pair = (email_style.PALETTE["primary-soft"], primary, NORMAL_TEXT_MIN)
+    assert pair in email_style.CONTRAST_PAIRS
+
+
+def test_section_heading_has_the_soft_blue_underline():
+    assert "border-bottom: 2px solid #e8f0fa" in email_style.SECTION_HEADING
+
+
+def test_container_is_a_640_px_card_with_the_frame_border():
+    assert style_value(email_style.CONTAINER, "width") == "640px"
+    assert email_style.PALETTE["frame"] in style_value(email_style.CONTAINER, "border")
+    assert style_value(email_style.CONTAINER, "background-color") == email_style.PALETTE["surface"]
+
+
+def test_block_cell_pads_the_content_of_each_row():
+    assert "padding" in email_style.BLOCK_CELL
+    assert style_value(email_style.BLOCK_CELL, "font-family") == email_style.FONT_FAMILY
+
+
+def test_the_old_heading_constant_is_replaced_by_title():
+    assert not hasattr(email_style, "HEADING")
+    assert hasattr(email_style, "TITLE")

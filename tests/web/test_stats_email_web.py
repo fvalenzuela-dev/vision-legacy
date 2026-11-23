@@ -63,7 +63,6 @@ ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 PAGE_LIMIT = 50
 EXTRA_MEETINGS = 2
 EXPECTED_SECTION_HEADINGS = 9
-WEEK_PERIOD_TEXT = "Período: Semana actual (09/11/2026 al 15/11/2026)"
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
 CARD_LABELS = [
@@ -102,7 +101,14 @@ TEMPLATE_PATH = (
 )
 TAILWIND_SCANNED_DIR = Path(__file__).resolve().parents[2] / "src/radar_equipo/web/templates"
 STYLE_ATTRIBUTE_PATTERN = re.compile(r'style="([^"]*)"')
-STYLE_SOURCE_PATTERN = re.compile(r'style="\{\{ email_style\.[A-Za-z_\[\]]+ \}\}"')
+STYLE_SOURCE_PATTERN = re.compile(r'style="\{\{ email_style\.[A-Z][A-Z_]*(\[[a-z_.]+\])? \}\}"')
+TABLE_TAG_PATTERN = re.compile(r"<table([^>]*)>")
+BRAND_TEXT = "LEGACY LEGEND TEAM · LLT"
+TITLE_TEXT = "Resumen del equipo"
+WEEK_SUBTITLE = "Semana actual · Lun 9 al dom 15 de noviembre de 2026"
+MONTH_SUBTITLE = "Mes actual · Dom 1 al lun 30 de noviembre de 2026"
+YEAR_SUBTITLE = "Año actual · Jue 1 de enero al jue 31 de diciembre de 2026"
+DANGER_BORDER = "border-left: 4px solid #cc0000"
 HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 ROW_PATTERN = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 CELL_PATTERN = re.compile(r"<t[hd][^>]*>(.*?)</t[hd]>", re.DOTALL)
@@ -185,19 +191,16 @@ def table_after(markup: str, heading: str) -> list[list[str]]:
 
 
 def known_styles() -> set[str]:
-    """Return every style text that ``email_style`` offers."""
-    names = (
-        "BODY",
-        "HEADING",
-        "SECTION_HEADING",
-        "TABLE",
-        "TH",
-        "TD",
-        "CARD_LABEL",
-        "CARD_VALUE",
-        "NOTE",
-    )
-    return {getattr(email_style, name) for name in names} | set(email_style.ALERT_STYLES.values())
+    """Return every style text that ``email_style`` offers, discovered from its constants."""
+    found: set[str] = set()
+    for name, value in vars(email_style).items():
+        if name.startswith("_") or not name.isupper() or name == "PALETTE":
+            continue
+        if isinstance(value, str):
+            found.add(value)
+        elif isinstance(value, dict):
+            found.update(item for item in value.values() if isinstance(item, str))
+    return found
 
 
 @pytest.fixture
@@ -323,12 +326,10 @@ def test_template_lives_outside_the_directory_tailwind_scans():
     assert TAILWIND_SCANNED_DIR not in TEMPLATE_PATH.parents
 
 
-def test_title_and_period_line_name_the_dates(week_client: TestClient):
+def test_document_title_names_the_summary(week_client: TestClient):
     text = get_email(week_client, period="current_week").text
 
-    assert "<title>Resumen del equipo" in text
-    assert "09/11/2026" in text
-    assert "15/11/2026" in text
+    assert f"<title>{TITLE_TEXT}" in text
 
 
 def test_cards_show_the_figures_and_notes_of_the_screen(week_client: TestClient):
@@ -351,12 +352,13 @@ def test_cards_show_the_figures_and_notes_of_the_screen(week_client: TestClient)
     ]
 
 
-def test_title_uses_the_heading_style_and_every_section_the_smaller_section_style(
+def test_title_uses_the_title_style_and_every_section_the_smaller_section_style(
     week_client: TestClient,
 ):
     text = get_email(week_client, period="current_week").text
 
-    assert H1_STYLE_PATTERN.findall(text) == [email_style.HEADING]
+    assert H1_STYLE_PATTERN.findall(text) == [email_style.TITLE]
+    assert text.count(f">{TITLE_TEXT}</h1>") == 1
     section_styles = H2_STYLE_PATTERN.findall(text)
     assert len(section_styles) == EXPECTED_SECTION_HEADINGS
     assert set(section_styles) == {email_style.SECTION_HEADING}
@@ -527,10 +529,140 @@ def test_without_history_jql_the_stories_card_has_the_notice_and_no_figure(
     ]
 
 
-def test_period_line_shows_the_label_of_the_period_and_the_dates(week_client: TestClient):
+@pytest.mark.parametrize(
+    ("period", "subtitle"),
+    [
+        ("current_week", WEEK_SUBTITLE),
+        ("current_month", MONTH_SUBTITLE),
+        ("current_year", YEAR_SUBTITLE),
+    ],
+)
+def test_subtitle_shows_the_period_and_its_date_range(
+    week_client: TestClient, period: str, subtitle: str
+):
+    text = get_email(week_client, period=period).text
+
+    assert f'<div style="{email_style.SUBTITLE}">{subtitle}</div>' in text
+    assert text_lines(text).count(subtitle) == 1
+
+
+def test_header_has_the_brand_before_the_title_inside_the_header_cell(week_client: TestClient):
     text = get_email(week_client, period="current_week").text
 
-    assert WEEK_PERIOD_TEXT in text_lines(text)
+    opening = f'<td style="{email_style.HEADER_CELL}">'
+    assert text.count(opening) == 1
+    header = text.split(opening, 1)[1].split("</td>", 1)[0]
+    assert header.count(BRAND_TEXT) == 1
+    assert text.count(BRAND_TEXT) == 1
+    assert header.index(BRAND_TEXT) < header.index("<h1")
+    assert f'<div style="{email_style.BRAND}">{BRAND_TEXT}</div>' in header
+
+
+def test_everything_lives_inside_the_640_px_container(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    first_table = TABLE_TAG_PATTERN.search(text)
+    assert first_table
+    attributes = first_table.group(1)
+    assert 'width="640"' in attributes
+    assert 'align="center"' in attributes
+    assert 'role="presentation"' in attributes
+    assert f'style="{email_style.CONTAINER}"' in attributes
+    assert text.index("<body") < first_table.start()
+    container_end = text.rindex("</table>")
+    assert text.count("</h2>") == EXPECTED_SECTION_HEADINGS
+    assert text.rindex("</h2>") < container_end
+    assert text.rindex("<p") < container_end
+    assert "</table>" not in text[container_end + len("</table>") :]
+
+
+def test_every_block_sits_in_its_own_row_of_the_container(week_client: TestClient):
+    text = get_email(week_client, period="current_week").text
+
+    block_cell = f'<td style="{email_style.BLOCK_CELL}">'
+    assert text.count(block_cell) >= EXPECTED_SECTION_HEADINGS - 1
+
+
+def test_sections_use_the_section_heading_style_in_the_screen_order(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    headings = re.findall(r'<h2 style="([^"]*)">([^<]*)</h2>', text)
+    assert [name for _, name in headings] == SCREEN_HEADINGS
+    assert {style for style, _ in headings} == {email_style.SECTION_HEADING}
+
+
+def test_without_jira_the_notice_uses_the_note_style_and_the_rest_stays(
+    new_jira_client: JiraClientFactory,
+):
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    assert f'<p style="{email_style.NOTE}">{NOT_CONFIGURED_TEXT}</p>' in text
+    assert BRAND_TEXT in text
+    for heading in (UNPLANNED_HEADING, WARROOM_HEADING, MEETING_HEADING, UNOFFICIAL_HEADING):
+        assert f">{heading}</h2>" in text
+    assert not set(CARD_LABELS) & set(text_lines(text))
+
+
+def test_a_failing_search_uses_the_danger_alert_with_its_red_border(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    text = get_email(
+        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
+    ).text
+
+    assert f'<p style="{email_style.ALERT_STYLES["danger"]}">{UNAVAILABLE_TEXT}' in text
+    assert DANGER_BORDER in email_style.ALERT_STYLES["danger"]
+
+
+def test_without_history_jql_the_progress_notice_uses_the_note_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies()
+
+    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+
+    notice = f'<p style="{email_style.NOTE}">{STORIES_NOT_CONFIGURED_TEXT}</p>'
+    assert notice in text
+    assert text.index(f">{IN_PROGRESS_HEADING}</h2>") < text.index(notice)
+
+
+def test_a_failing_open_stories_search_alerts_in_progress_with_the_danger_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client,
+        fake_jira,
+        **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})},
+    )
+
+    text = get_email(client, period="current_week").text
+
+    progress = section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
+    assert f'<p style="{email_style.ALERT_STYLES["danger"]}">{UNAVAILABLE_TEXT}</p>' in progress
+
+
+def test_empty_blocks_use_the_note_style(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
+    fake_jira.search_by_jql = summary_replies()
+
+    text = get_email(
+        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
+    ).text
+
+    note = f'<p style="{email_style.NOTE}">{NO_DATA_TEXT}</p>'
+    assert text.count(note) >= 1
+    assert note in text.split(f">{PERSON_HEADING}</h2>", 1)[1].split("</h2>", 1)[0]
+    assert note in text.split(f">{WARROOM_HEADING}</h2>", 1)[1].split("</h2>", 1)[0]
 
 
 def story_replies(**overrides: dict[str, Any]) -> dict[str, Any]:
