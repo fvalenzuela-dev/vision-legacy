@@ -230,7 +230,7 @@ período (`EMAIL_SUMMARY_PERIOD_TEXT`, con `LONG_DATE_FORMAT`) y `SUMMARY_HTML_F
 - Documentación al día: `README.md` tiene el párrafo «Resumen para correo» y `AGENTS.md` describe `email_templates/` y la viñeta "Correo".
 
 ### Etapa 4 — Historias y tarjetas de registros en el correo
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 **Depende de:** etapa 3.
 
@@ -353,3 +353,5 @@ una plantilla (no hay clases nuevas).
 - Tanda 1 (E1, E2) — base `589df36`. E1 APROBADA (reviewer 0.92, test-reviewer 0.95); E2 APROBADA (reviewer 0.92, test-reviewer 0.93). Cobertura global 99.82 %. Menores: E2 aserciones de color por constante (`CARD_VALUE`, `HEADING`, `BODY`) y por propiedad en alertas; `"rem"` como subcadena; `_alert_style` sin `Args/Returns`; `attachment_headers` sin prueba unitaria propia. Tiempos en el reporte.
   - SHA base de la tanda 2: `c876ae3`.
 - Tanda 2 (E3) — base `c876ae3`. E3 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.82 %. Menores: `h1` y `h2` comparten `HEADING`; docstring de `export_summary_html` sin `Args/Returns`; faltan pruebas del aviso de truncado, de `STORIES_NOT_CONFIGURED_TEXT` en el correo y de la etiqueta del período; `test_other_parameters_are_ignored` solo compara el nombre. Tiempos en el reporte.
+  - SHA base de la tanda 3: `22c955f`.
+- Tanda 3 (E4) — base `22c955f`. E4 APROBADA (reviewer 0.90, test-reviewer 0.93). Incluye menores de E3 (`SECTION_HEADING`, pruebas de caracterización). Cobertura global 99.82 %. Menores: sin prueba de registro con varias personas (`join`); sin prueba de `STORIES_RESOLVED` caída sola; `DANGER_ALERT` fuera de `STYLE_NAMES`; `len(section_styles) >= 3` débil. Prueba manual de pegado en correo: pendiente del usuario. Tiempos en el reporte.
