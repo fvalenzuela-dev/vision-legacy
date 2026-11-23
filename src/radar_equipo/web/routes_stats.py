@@ -95,8 +95,8 @@ def _load_report(session: Session, clock: records.Clock, raw_period: str) -> sta
 
 
 def _summary_url(period: str) -> str:
-    """Return the link that downloads the JSON summary of the period on screen."""
-    return f"{SUMMARY_PATH}?{urlencode({'period': period})}"
+    """Return the link that downloads the e-mail summary of the period on screen."""
+    return f"{SUMMARY_HTML_PATH}?{urlencode({'period': period})}"
 
 
 def _context(

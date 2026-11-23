@@ -119,8 +119,8 @@ configurado el bloque lo dice, con Jira caído muestra el error y con datos viej
 
 Estadísticas no tiene filtro de Jira (un `jira_filter` en la URL se ignora) ni consulta el rango de Jira: solo lo hace `/stats/summary.json`.
 
-**Exportar resumen (JSON)** (`/stats/summary.json?period=`) descarga
-`resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
+**Resumen JSON** (`/stats/summary.json?period=`) ya no tiene botón en la pantalla (queda para la fase 2): se
+descarga abriendo esa URL y trae `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
 - `stats`: las cifras de registros del período (equipo por tipo, personas, solicitantes y serie
   semanal); no todas se muestran en pantalla. Una **hora-persona** es la duración de un registro
@@ -136,7 +136,7 @@ Estadísticas no tiene filtro de Jira (un `jira_filter` en la URL se ignora) ni 
 El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` en la URL se ignora:
 Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 
-**Resumen para correo** (`/stats/summary.html?period=`) descarga `resumen_<desde>_<hasta>.html`:
+El botón **Exportar resumen para correo** de Estadísticas (`/stats/summary.html?period=`, sigue el período elegido) descarga `resumen_<desde>_<hasta>.html`:
 ábralo en el navegador, seleccione todo (Ctrl+A o Cmd+A), copie y pegue en el correo. Usa las
 mismas reglas de período que Estadísticas y trae, en el orden de la pantalla, el Resumen de Jira,
 los tickets resueltos por día y por persona, el Resumen de Historias, Historias en curso,

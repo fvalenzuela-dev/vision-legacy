@@ -261,7 +261,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `stats.html` extiende `layout.html` (Tailwind). `show_stats` arma la vista con `routes_stats.load_stats_page` (período, resumen de Jira y tarjetas de registros, en un `StatsPage`). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
   (`section.c-card`, `stats-filters-heading`, formulario `GET` solo con Período, sin selector de Persona ni de Jira, y Filtrar
   como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
-  `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), el
+  `c-stats-toolbar` con «Exportar resumen para correo», enlace a `/stats/summary.html?period=` (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), el
   resumen de Jira (abajo; sus cuatro `article.c-card.c-stat` son lo primero tras la barra: ya no hay tarjetas de horas-persona,
   registros, personas ni tickets de Jira), el resto de tarjetas del resumen y las de registros Warroom, Reunión y Tarea no oficial
   (esta última cierra la página: ya no hay tarjeta «Por persona» ni botones «Exportar CSV» en Estadísticas, ni tarjetas de equipo por tipo, solicitantes o serie semanal).
@@ -429,7 +429,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   fechas con el día de Santiago (`PeriodSummary` y `compute_stats` siguen recibiendo fechas). Un valor
   no ofrecido responde `400` en `/stats` y `/stats/summary.json`; `from` y `to`
   se ignoran. Estadísticas siempre consulta Jira con `range` y los extremos del período elegido: `/stats/summary.json`
-  (`meta.jira_filter` vale `range`; el enlace "Exportar resumen" lleva solo `period`) es lo único que hace esa búsqueda de rango; la página no.
+  (`meta.jira_filter` vale `range`; el botón «Exportar resumen para correo» apunta a `/stats/summary.html` y lleva solo `period`; `/stats/summary.json` no tiene botón) es lo único que hace esa búsqueda de rango; la página no.
 - `build_team_summary(issues, date_from, date_to, today, people)` (`jira/team_summary.py`, funciones puras)
   clasifica las cuatro secciones de `SummaryIssues` y devuelve `TeamSummary`. Ticket o historia lo decide
   la sección (la JQL de origen), nunca el tipo del issue. Los nombres de estado salen de listas cerradas

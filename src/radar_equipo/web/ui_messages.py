@@ -179,7 +179,7 @@ SYNC_TRUNCATED_TEXT = "Se alcanzó el tope de páginas; es posible que falten pe
 SYNC_NO_PROJECT_TEXT = "Defina `JIRA_PROJECT` para sincronizar las personas."
 JIRA_QUERY_UNKNOWN_TEXT = "Jira rechazó la consulta sin dar detalles."
 
-EXPORT_SUMMARY_LINK = "Exportar resumen (JSON)"
+EXPORT_SUMMARY_EMAIL_LINK = "Exportar resumen para correo"
 SUMMARY_FILENAME_STEM = "resumen_{date_from}_{date_to}"
 SUMMARY_FILENAME = f"{SUMMARY_FILENAME_STEM}.json"
 SUMMARY_HTML_FILENAME = f"{SUMMARY_FILENAME_STEM}.html"

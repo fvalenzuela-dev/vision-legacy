@@ -61,7 +61,7 @@
     {% if error %}{{ forms.alert("danger", error) }}{% endif %}
     {% if report %}
     <div class="c-stats-toolbar">
-      <a class="c-btn c-btn--secondary c-btn--sm" href="{{ summary_url }}">{{ icons.icon("download") }}{{ ui.EXPORT_SUMMARY_LINK }}</a>
+      <a class="c-btn c-btn--secondary c-btn--sm" href="{{ summary_url }}">{{ icons.icon("download") }}{{ ui.EXPORT_SUMMARY_EMAIL_LINK }}</a>
     </div>
     <section aria-labelledby="stats-jira-summary-heading">
       <h2 id="stats-jira-summary-heading">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
