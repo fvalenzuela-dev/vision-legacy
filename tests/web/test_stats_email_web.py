@@ -653,7 +653,7 @@ def test_a_failing_open_stories_search_alerts_in_progress_with_the_danger_style(
 
 
 def test_empty_blocks_use_the_note_style(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
-    fake_jira.search_by_jql = summary_replies()
+    fake_jira.search_by_jql = summary_replies(**{TICKETS_RESOLVED: body()})
 
     text = get_email(
         new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
