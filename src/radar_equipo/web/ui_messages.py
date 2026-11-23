@@ -241,6 +241,32 @@ WEEKDAY_ABBREVIATIONS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 DAY_ROW_FORMAT = "{weekday} {day:%d/%m}"
 WEEK_ROW_FORMAT = "Semana del {day:%d/%m}"
 SHORT_DATE_FORMAT = "%d/%m"
+MONTH_NAMES = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+DATE_RANGE_SAME_DAY = "{start_weekday} {start_day} de {start_month} de {start_year}"
+DATE_RANGE_SAME_MONTH = (
+    "{start_weekday} {start_day} al {end_weekday} {end_day} de {end_month} de {end_year}"
+)
+DATE_RANGE_SAME_YEAR = (
+    "{start_weekday} {start_day} de {start_month} al {end_weekday} {end_day} "
+    "de {end_month} de {end_year}"
+)
+DATE_RANGE_DIFFERENT_YEAR = (
+    "{start_weekday} {start_day} de {start_month} de {start_year} al "
+    "{end_weekday} {end_day} de {end_month} de {end_year}"
+)
 LONG_DATE_FORMAT = "%d/%m/%Y"
 UNPLANNED_HEADING = "Incidencias no planeadas"
 WARROOM_HEADING = "Warroom"
