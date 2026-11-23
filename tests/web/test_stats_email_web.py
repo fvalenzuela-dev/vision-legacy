@@ -62,6 +62,7 @@ SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 PAGE_LIMIT = 50
 EXTRA_MEETINGS = 2
+EXPECTED_SECTION_HEADINGS = 10
 WEEK_PERIOD_TEXT = "Período: Semana actual (09/11/2026 al 15/11/2026)"
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
@@ -357,7 +358,7 @@ def test_title_uses_the_heading_style_and_every_section_the_smaller_section_styl
 
     assert H1_STYLE_PATTERN.findall(text) == [email_style.HEADING]
     section_styles = H2_STYLE_PATTERN.findall(text)
-    assert len(section_styles) >= 3
+    assert len(section_styles) == EXPECTED_SECTION_HEADINGS
     assert set(section_styles) == {email_style.SECTION_HEADING}
 
 
@@ -736,6 +737,39 @@ def test_warroom_shows_the_count_and_the_emergencies_with_people_date_duration_a
         ["Person 2", "12/11/2026", "45 min", "Falla de pago"],
         ["Person 1", "10/11/2026", "30 min", "Caída del servicio"],
     ]
+
+
+def test_a_failing_resolved_stories_section_blanks_only_finished_and_keeps_in_progress(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client,
+        fake_jira,
+        **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})},
+    )
+
+    text = get_email(client, period="current_week").text
+
+    cards = text_lines(section_after(text, STORIES_SUMMARY_HEADING))
+    assert cards[:2] == ["Finalizados", EMPTY_CELL_TEXT]
+    assert cards[2:4] == ["En QA", "2"]
+    progress = section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
+    assert "<table" in progress
+    assert UNAVAILABLE_TEXT not in progress
+
+
+def test_a_record_with_two_people_shows_both_names_in_the_name_column(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    first = catalog.create_person(session, "Ana Uno")
+    second = catalog.create_person(session, "Beto Dos")
+    add_record(session, kind="emergency", person_ids=[first.id, second.id])
+
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    name_cell = table_after(text, f">{WARROOM_HEADING}</h2>")[1][0]
+    assert "Ana Uno" in name_cell
+    assert "Beto Dos" in name_cell
 
 
 def test_warroom_without_emergencies_shows_zero_and_no_data(
