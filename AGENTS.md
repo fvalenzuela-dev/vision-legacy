@@ -29,7 +29,7 @@ src/radar_equipo/
            `history.html` (pantalla Historias, `/history`);
            `components/jira_issues.html`, macros de las tablas de Jira: celdas de clave y comentario y bloque de resultados con pestañas)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
-           stats_jira_view.py (resumen de Jira y Warroom de Estadísticas, ya formateados para la plantilla)
+           stats_jira_view.py (resumen de Jira y tarjetas por tipo de registro de Estadísticas, ya formateados para la plantilla)
            names.py (nombres cortos de personas) · ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
   web/styles/app.css          # Tailwind source (stamped build input)
   web/static/app.css          # compiled, minified, stamped CSS (committed)
@@ -165,22 +165,30 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-stat__note` (`muted`, `.875rem`), `c-stats-results` (columna `flex` con `gap` de `1.5rem`) y
   `c-stats-toolbar` (`flex` alineado al final). `c-stat` es solo una marca sobre `c-card`: no redefine `padding`,
   `border` ni `background`. `tests/web/test_app_css.py` lo vigila.
-- Resumen de Jira en `stats.html` (dentro de `#stats-results`, bajo la grilla de registros, con piezas existentes y sin CSS
+- Resumen de Jira en `stats.html` (dentro de `#stats-results`, justo bajo la barra de exportar, con piezas existentes y sin CSS
   nuevo): `section[aria-labelledby=stats-jira-summary-heading]` con un `h2`, las alertas (`forms.alert`: error →
   `danger`; avisos de dato viejo o truncado → `warning`, sin repetidos) y una `c-card-grid` de 4 `c-stat` (Tickets resueltos,
   Historias finalizadas, Tickets desestimados y Tickets pendientes con la nota "N en deploy · … · N otros" y "foto del
   momento"); una tarjeta sin datos muestra "—", y sin `JIRA_JQL_HISTORY` la de historias muestra
   `STORIES_NOT_CONFIGURED_TEXT` sin cifra. Sin Jira, el bloque es solo `JIRA_NOT_CONFIGURED_TEXT`. Siguen "Tickets resueltos por día"
-  (`stats-resolved-day-heading`; por semana ISO solo con `current_year`) y "…por persona", la tarjeta Warroom
-  (`stats-warroom-heading`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` emergencias de `list_records`, con "y N más") y la
+  (`stats-resolved-day-heading`; por semana ISO solo con `current_year`) y "…por persona", una
+  `section[aria-labelledby=stats-stories-summary-heading]` con un `h2` «Resumen de Historias» (`STORIES_SUMMARY_HEADING`) y su fila
+  `div.c-card-grid#stats-stories-cards` con 5 `article.c-card.c-stat` armados por `_story_cards` (`JiraSummaryView.story_cards`;
+  Finalizados de `finished_count`, En QA y En Desarrollo de `in_progress.qa`/`development`, Pendientes de
+  `unassigned_todo_stories` con la nota `STORY_CARD_PENDING_NOTE` y Bloqueados de `blocked_stories`, al final; títulos en `ui_messages.py`, En QA reutiliza `QA_HEADING`; sin
+  `JIRA_JQL_HISTORY` las cinco van sin cifra y con `STORIES_NOT_CONFIGURED_TEXT`, una sección caída deja "—" solo en sus
+  tarjetas y sin Jira no se dibuja), que comparte con la grilla del Resumen la macro `stat_card` de `stats.html`, y las
   tarjetas de historias (`stats-stories-finished-heading`: clave con enlace `browse_url`, resumen, épica o `EMPTY_CELL_TEXT`,
-  asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N otros" y el desglose por
-  asignado con la fila Total como `th scope="row"`, "Otros" siempre visible; cada una, con `tables.table`, muestra
+  asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N Bloqueadas" y el desglose por
+  asignado (Asignado · En desarrollo · En QA · Bloqueadas · Total · Finalizadas (período), sin "Otros") con la fila Total como
+  `th scope="row"`, sin fila de historias sin asignar (la fila Total suma solo las filas, así que difiere de las tarjetas y de la nota cuando las hay); cada una, con `tables.table`, muestra
   `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`, una `forms.alert("danger")` si su sección falla y "Sin datos" si
-  no hay filas) y, después de ellas, la línea `#stats-source` con las fechas y los desestimados como enlaces `browse_url` (`target="_blank"`, `rel="noopener noreferrer"`).
+  no hay filas), después de ellas
+  `section[aria-labelledby=stats-unplanned-heading]` con un `h2` «Incidencias no planeadas» (`ui_messages.UNPLANNED_HEADING`, también sin Jira) y dentro la tarjeta Warroom
+  (`stats-warroom-heading`, tras Historias en curso; la arma `build_kind_records(session, report, EMERGENCY)` y la dibuja la macro `kind_records_card` de `stats.html`, que recibe un `KindRecords` con `heading_id`, `heading`, `total`, `rows` y `more`, con id y título de la constante `KIND_CARD_HEADINGS`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` registros del tipo de `list_records` con sus personas, de `people_names_by_record` como en Registros, con "y N más"; columnas Nombre (las personas) · Fecha · Duración · Descripción); no hay línea de fuente ni enlaces de desestimados (la cifra vive en la tarjeta «Tickets desestimados»). Fuera de esa sección y justo después van dos tarjetas más, `section.c-card` con la misma macro: Reunión (`stats-meeting-heading`) y Tarea no oficial (`stats-unofficial-heading`), una por tipo de `stats_jira_view.OTHER_KIND_CARDS` (`MEETING`, `UNOFFICIAL`), que `show_stats` pasa como la lista `other_kind_records` (`_context` la publica) y la plantilla recorre con `kind_records_card`, sin contar; se ven también sin Jira.
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
-  `show_stats` pasa `jira_summary` y `warroom`. El selector de persona no filtra este resumen. La carga en frío hace 4 búsquedas con el filtro
-  `open` e `JIRA_JQL_HISTORY` (la de abiertos se comparte con Incidencias), 5 con otro filtro y 2 o 3 sin historias.
+  `show_stats` pasa `jira_summary`, `warroom` y `other_kind_records`. La carga en frío hace 4 búsquedas con
+  `JIRA_JQL_HISTORY` y 2 sin historias (abiertos y resueltos); en ambos casos una menos si la de abiertos ya está en la caché de Incidencias. Estadísticas no consulta el rango de Jira: solo lo hace `/stats/summary.json`.
 - `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
@@ -243,26 +251,24 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
   `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
   `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
-  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `history.html`, `stats.html` y `stats_member.html`)
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `history.html` y `stats.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
   clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
 - `stats.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
-  (`section.c-card`, `stats-filters-heading`, formulario `GET` con Período y Persona, sin selector de Jira, y Filtrar
+  (`section.c-card`, `stats-filters-heading`, formulario `GET` solo con Período, sin selector de Persona ni de Jira, y Filtrar
   como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
-  `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), un
-  `c-card-grid` de cuatro `article.c-card.c-stat` (`c-stat__label`, `c-stat__value`, `c-stat__note`; sin cifra de Jira
-  la nota trae el motivo) y una `section.c-card` por tabla (`stats-<sección>-heading`), con `c-card-header` (`h2` y
-  Exportar CSV `c-btn--success-soft`) salvo Tickets de Jira, que no tiene CSV. Las cinco tablas usan `tables.table`;
-  `stats_member.html` (la tabla de miembros, un `include` dentro de la tarjeta de miembros) pone `text-muted` en la fila de un inactivo y
-  las activas no llevan `class`. Los avisos de Jira son `forms.alert("warning")`.
+  `c-stats-toolbar` con "Exportar resumen (JSON)" (`c-btn c-btn--secondary c-btn--sm` con ícono de descarga), el
+  resumen de Jira (abajo; sus cuatro `article.c-card.c-stat` son lo primero tras la barra: ya no hay tarjetas de horas-persona,
+  registros, personas ni tickets de Jira), el resto de tarjetas del resumen y las de registros Warroom, Reunión y Tarea no oficial
+  (esta última cierra la página: ya no hay tarjeta «Por persona» ni botones «Exportar CSV» en Estadísticas, ni tarjetas de equipo por tipo, solicitantes o serie semanal).
+  Los avisos de Jira son `forms.alert("warning")`.
   El filtro usa HTMX como Incidencias: el formulario lleva `hx-get`, `hx-trigger="change"`,
   `hx-select="#stats-results"`, `hx-target="#stats-results"`, `hx-swap="outerHTML"` y `hx-push-url="true"`, y queda fuera
-  de `#stats-results`; el `select` de persona (`id="stats-person-filter"`, siempre presente, sin `hx-*`) se actualiza
-  con `hx-select-oob="#stats-person-filter"` y lista las personas del período elegido. `/stats` no tiene parcial
-  (ni `#member-detail`): responde siempre la página completa, y cambiar de persona sale de la caché de Jira dentro del TTL.
-  Un `person_id` entero que no está en el período deja la pantalla en "Todos" (`200`); uno que no es entero o un período
-  no ofrecido responden `400`, también con HTMX (htmx no intercambia ese `400`).
+  de `#stats-results` y no usa `hx-select-oob`. `/stats` no tiene parcial
+  (ni `#member-detail`): responde siempre la página completa. `person_id` en la URL se ignora (`200`, con cualquier valor y
+  con o sin HTMX); un período no ofrecido responde `400`, también con HTMX (htmx no intercambia ese `400`).
+  `/stats/export.csv` ya no existe y responde `404`, con o sin parámetros; el CSV queda solo en Registros (`/records/export.csv`).
   `settings.html` agrupa Personas y Jira en dos `<section class="c-card" aria-labelledby="settings-…-heading">`
   dentro de `.c-card-stack` (columna con separación `1.5rem` y `margin-top: 1.5rem` respecto del
   título y las alertas); `.c-card-grid` usa el mismo `gap` de `1.5rem`, `.c-card` lleva `padding`
@@ -370,9 +376,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   actualizada). Cambiar sus campos exige actualizar esa arquitectura y el plan de la fase 2.
   Reutiliza `compute_stats` (no recalcula cifras) y lee Jira vía `IncidentService` (con su
   caché).
-- Los totales de la pantalla salen de `period_totals` (`domain/stats.py`) y de `ticket_total`
-  (`jira/incidents.py`); la web y las plantillas no suman cifras. `period_totals` deriva de
-  `StatsReport` sin cambiar `PeriodSummary`.
+- `period_totals` (`domain/stats.py`) y `ticket_total` (`jira/incidents.py`) ya no los usa la pantalla de Estadísticas (sin
+  tarjetas de totales); siguen con sus pruebas. La web y las plantillas no suman cifras.
 - Las pestañas de Incidencias salen de `incident_tabs(view)` (`jira/incidents.py`): una por persona
   activa (en el orden de `view.people`; las inactivas nunca tienen pestaña), `unassigned` siempre y
   `outside` solo si hay tickets fuera del catálogo o de personas inactivas (estas entran como un
@@ -419,26 +424,37 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Santiago. Registros y Estadísticas los usan: Estadísticas ofrece `STATS_PERIODS` (`current_week`,
   `current_month`, `current_year`, sin `all`), por defecto `current_month`, y la ruta calcula las
   fechas con el día de Santiago (`PeriodSummary` y `compute_stats` siguen recibiendo fechas). Un valor
-  no ofrecido responde `400` en `/stats`, `/stats/export.csv` y `/stats/summary.json`; `from` y `to`
-  se ignoran. Estadísticas siempre consulta Jira con `range` y los extremos del período elegido: la tarjeta y la tabla
-  de tickets, `/stats/summary.json` (`meta.jira_filter` vale `range`; el enlace "Exportar resumen" lleva solo
-  `period`) y la página del mismo período comparten la búsqueda de rango en la caché.
+  no ofrecido responde `400` en `/stats` y `/stats/summary.json`; `from` y `to`
+  se ignoran. Estadísticas siempre consulta Jira con `range` y los extremos del período elegido: `/stats/summary.json`
+  (`meta.jira_filter` vale `range`; el enlace "Exportar resumen" lleva solo `period`) es lo único que hace esa búsqueda de rango; la página no.
 - `build_team_summary(issues, date_from, date_to, today, people)` (`jira/team_summary.py`, funciones puras)
   clasifica las cuatro secciones de `SummaryIssues` y devuelve `TeamSummary`. Ticket o historia lo decide
   la sección (la JQL de origen), nunca el tipo del issue. Los nombres de estado salen de listas cerradas
   de constantes de módulo, comparadas tras `strip()` y `casefold()` y revisables cuando se conozcan los
   nombres reales: `DISMISSED_STATUS_NAMES` (`desestimado`, `rechazado`), `DEPLOY_STATUS_NAMES`,
-  `BLOCKED_STATUS_NAMES`, `DEV_STATUS_NAMES` y `QA_STATUS_NAMES`.
+  `BLOCKED_STATUS_NAMES` (`bloqueado`, `bloqueada`), `DEV_STATUS_NAMES` (`en desarrollo`, `en curso`) y `QA_STATUS_NAMES`.
   - Desestimado: ticket resuelto en el período con un estado desestimado; se lista en `dismissed` y no
     cuenta como resuelto (ni por día ni por persona). Una historia con ese estado no es finalizada.
   - Resuelto o finalizada: no desestimado y con `resolutiondate` dentro del período en hora de Santiago
     (sin fecha utilizable o sin zona, se ignora).
   - Pendientes (`tickets_open`): primero por nombre (deploy y luego bloqueado); si no, por categoría
     (`indeterminate` en curso, `new` por hacer); lo demás es `other`, que siempre existe aunque valga 0.
-  - Historias en curso (`stories_open`): solo categoría `indeterminate`, repartidas por nombre en
-    desarrollo, QA y `other`; el desglose por asignado trae además las finalizadas del período y una
-    fila Total. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre), si no el de Jira,
-    si no "Sin asignar"; orden por cantidad descendente y luego nombre.
+  - Historias en curso (`stories_open`): una sola clasificación (`_story_bucket`): estado bloqueado
+    (`_is_blocked_story`) en cualquier categoría gana y cuenta como `blocked`; si no, solo la categoría
+    `indeterminate` se reparte por nombre en desarrollo y QA, y lo demás no tiene grupo (`None`) y no se
+    cuenta en ningún contador. `total` es desarrollo + QA + bloqueadas, por fila y en la fila Total; cada
+    fila y `InProgressSummary` llevan `blocked` y no hay campo `other`. Tiene fila quien tenga historias
+    de desarrollo, QA, bloqueadas o finalizadas del período (con ceros si solo tiene finalizadas); quien
+    solo tiene historias de otros estados y ninguna finalizada no aparece. El desglose trae además las
+    finalizadas y una fila Total. Las historias sin asignar (`_is_unassigned`) no tienen fila y no suman en la
+    fila Total ni en su columna de finalizadas (el Total es la suma de las filas); los contadores globales
+    de `InProgressSummary` (`development`, `qa`, `blocked`, `total`) y las tarjetas sí las cuentan. Persona: nombre del catálogo (`people`: `jira_account_id` → nombre),
+    si no el de Jira, si no "Sin asignar"; orden por cantidad descendente y luego nombre.
+  - Historias por hacer sin asignar (`unassigned_todo_stories`): de `stories_open`, categoría `new` y sin
+    `assignee` (cuenta e id vacíos), sin mirar el nombre del estado; `None` si la sección no se usa.
+  - Historias bloqueadas (`blocked_stories`): de `stories_open`, las de estado en `BLOCKED_STATUS_NAMES` en
+    cualquier categoría; coincide con `in_progress.blocked` porque ambos usan `_is_blocked_story`; `None`
+    si la sección no se usa.
   - Resueltos por día: un período de hasta 7 días muestra lunes a viernes completos; hasta 31 días, los
     días hábiles hasta hoy; más largo, una fila por semana ISO (su lunes) hasta la de hoy. En todos se
     suman los fines de semana (o días futuros) que tengan resueltos, así el total es la suma de las filas.

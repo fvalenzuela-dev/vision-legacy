@@ -27,8 +27,8 @@ from radar_equipo.web import ui_messages
 
 DISMISSED_STATUS_NAMES = frozenset({"desestimado", "rechazado"})
 DEPLOY_STATUS_NAMES = frozenset({"en deploy", "deploy"})
-BLOCKED_STATUS_NAMES = frozenset({"bloqueado"})
-DEV_STATUS_NAMES = frozenset({"en desarrollo"})
+BLOCKED_STATUS_NAMES = frozenset({"bloqueado", "bloqueada"})
+DEV_STATUS_NAMES = frozenset({"en desarrollo", "en curso"})
 QA_STATUS_NAMES = frozenset({"en qa", "qa"})
 IN_PROGRESS_CATEGORY = "indeterminate"
 TO_DO_CATEGORY = "new"
@@ -36,7 +36,7 @@ MONTH_MAX_DAYS = 31
 FIRST_WEEKEND_WEEKDAY = 5
 DEVELOPMENT_BUCKET = "development"
 QA_BUCKET = "qa"
-OTHER_BUCKET = "other"
+BLOCKED_BUCKET = "blocked"
 
 
 class SectionState(BaseModel):
@@ -93,7 +93,7 @@ class StoryProgressRow(BaseModel):
     name: str
     development: int
     qa: int
-    other: int
+    blocked: int
     total: int
     finished: int | None
 
@@ -103,7 +103,7 @@ class InProgressSummary(BaseModel):
 
     development: int
     qa: int
-    other: int
+    blocked: int
     total: int
     rows: list[StoryProgressRow]
     total_row: StoryProgressRow
@@ -124,6 +124,8 @@ class TeamSummary(BaseModel):
     finished_count: int | None
     finished_stories: list[StoryRow]
     in_progress: InProgressSummary | None
+    unassigned_todo_stories: int | None
+    blocked_stories: int | None
 
 
 @dataclass(frozen=True)
@@ -184,6 +186,30 @@ def _person_name(issue: JiraIssue, people: Mapping[str, str]) -> str:
     account_id = issue.assignee_account_id
     catalog_name = people.get(account_id) if account_id else None
     return catalog_name or issue.assignee_name or ui_messages.UNASSIGNED_HEADING
+
+
+def _is_unassigned(issue: JiraIssue) -> bool:
+    """Tell whether an issue has neither an assignee account id nor an assignee name."""
+    return not issue.assignee_account_id and not issue.assignee_name
+
+
+def _unassigned_todo_count(open_stories: SummarySection) -> int:
+    """Count the open stories in the to-do category that nobody has taken."""
+    return sum(
+        1
+        for issue in open_stories.issues
+        if issue.status_category == TO_DO_CATEGORY and _is_unassigned(issue)
+    )
+
+
+def _is_blocked_story(issue: JiraIssue) -> bool:
+    """Return whether a story has a blocked status, whatever its status category."""
+    return _normalized(issue.status) in BLOCKED_STATUS_NAMES
+
+
+def _blocked_stories_count(open_stories: SummarySection) -> int:
+    """Count the open stories whose status is blocked, whatever their status category."""
+    return sum(1 for issue in open_stories.issues if _is_blocked_story(issue))
 
 
 def _by_person(resolved: Iterable[_Resolved], people: Mapping[str, str]) -> list[PersonCount]:
@@ -256,24 +282,37 @@ def _pending(section: SummarySection) -> PendingCounts:
     )
 
 
-def _story_bucket(issue: JiraIssue) -> str:
-    """Return the bucket of an in-progress story: development, QA or other."""
+def _story_bucket(issue: JiraIssue) -> str | None:
+    """Return the bucket of an open story: blocked, development or QA, or ``None``.
+
+    Blocked wins in any status category; development and QA only count for stories in the
+    ``indeterminate`` category. Any other story belongs to no bucket and is not counted.
+    """
+    if _is_blocked_story(issue):
+        return BLOCKED_BUCKET
+    if issue.status_category != IN_PROGRESS_CATEGORY:
+        return None
     status = _normalized(issue.status)
     if status in DEV_STATUS_NAMES:
         return DEVELOPMENT_BUCKET
     if status in QA_STATUS_NAMES:
         return QA_BUCKET
-    return OTHER_BUCKET
+    return None
+
+
+def _worked_total(buckets: Counter[str]) -> int:
+    """Return development plus QA plus blocked stories."""
+    return buckets[DEVELOPMENT_BUCKET] + buckets[QA_BUCKET] + buckets[BLOCKED_BUCKET]
 
 
 def _progress_row(name: str, buckets: Counter[str], finished: int | None) -> StoryProgressRow:
-    """Build a progress row, computing its total from the buckets."""
+    """Build a progress row, computing its total as development, QA and blocked."""
     return StoryProgressRow(
         name=name,
         development=buckets[DEVELOPMENT_BUCKET],
         qa=buckets[QA_BUCKET],
-        other=buckets[OTHER_BUCKET],
-        total=buckets.total(),
+        blocked=buckets[BLOCKED_BUCKET],
+        total=_worked_total(buckets),
         finished=finished,
     )
 
@@ -283,19 +322,25 @@ def _in_progress(
     finished: Counter[str] | None,
     people: Mapping[str, str],
 ) -> InProgressSummary:
-    """Split the open stories in an active category and break them down by assignee.
+    """Split the open stories into blocked, development and QA, by assignee.
 
-    ``finished`` holds the stories finished in the period per assignee, or ``None`` when that
+    The overall figures count every story, but the rows and the total row leave out the stories
+    nobody is assigned to, so the total row is the sum of the rows. ``finished`` holds the stories
+    finished in the period per assignee (without the unassigned ones), or ``None`` when that
     section is unusable (the rows then have no finished figure).
     """
     by_person: dict[str, Counter[str]] = defaultdict(Counter)
     overall: Counter[str] = Counter()
+    assigned: Counter[str] = Counter()
     for issue in open_stories.issues:
-        if issue.status_category != IN_PROGRESS_CATEGORY:
-            continue
         bucket = _story_bucket(issue)
-        by_person[_person_name(issue, people)][bucket] += 1
+        if bucket is None:
+            continue
         overall[bucket] += 1
+        if _is_unassigned(issue):
+            continue
+        by_person[_person_name(issue, people)][bucket] += 1
+        assigned[bucket] += 1
     names = set(by_person) | set(finished or ())
     rows = [
         _progress_row(name, by_person[name], None if finished is None else finished[name])
@@ -306,10 +351,10 @@ def _in_progress(
     return InProgressSummary(
         development=overall[DEVELOPMENT_BUCKET],
         qa=overall[QA_BUCKET],
-        other=overall[OTHER_BUCKET],
-        total=overall.total(),
+        blocked=overall[BLOCKED_BUCKET],
+        total=_worked_total(overall),
         rows=rows,
-        total_row=_progress_row(ui_messages.TOTAL_HEADING, overall, total_finished),
+        total_row=_progress_row(ui_messages.TOTAL_HEADING, assigned, total_finished),
     )
 
 
@@ -357,7 +402,9 @@ def build_team_summary(
     counted_tickets = [item for item in tickets if not _is_dismissed(item.issue)]
     counted_stories = [item for item in stories if not _is_dismissed(item.issue)]
     finished_by_person: Counter[str] = Counter(
-        _person_name(item.issue, people) for item in counted_stories
+        _person_name(item.issue, people)
+        for item in counted_stories
+        if not _is_unassigned(item.issue)
     )
     open_tickets_state = _state(issues.tickets_open)
     open_stories_state = _state(issues.stories_open)
@@ -389,5 +436,11 @@ def build_team_summary(
             )
             if open_stories_state.available
             else None
+        ),
+        unassigned_todo_stories=(
+            _unassigned_todo_count(issues.stories_open) if open_stories_state.available else None
+        ),
+        blocked_stories=(
+            _blocked_stories_count(issues.stories_open) if open_stories_state.available else None
         ),
     )

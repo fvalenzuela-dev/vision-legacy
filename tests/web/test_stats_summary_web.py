@@ -26,16 +26,15 @@ NOT_CONFIGURED_TEXT = "Jira no está configurado."
 UNAVAILABLE_TEXT = "Jira no respondió."
 SERVICE_UNAVAILABLE = 503
 OPEN_CLAUSE = "statusCategory != Done"
-SEARCHES_WITHOUT_HISTORY = 3  # the period range, the open snapshot and the resolved tickets
+SEARCHES_WITHOUT_HISTORY = 2  # the open snapshot and the resolved tickets
 MONTH_RANGE_JQL = 'created >= "2026-11-01" AND created < "2026-12-01"'
 WEEK_RANGE_JQL = 'created >= "2026-11-16" AND created < "2026-11-23"'
 YEAR_RANGE_JQL = 'created >= "2026-01-01" AND created < "2027-01-01"'
-STATS_FILTER_FIELDS = ["period", "person_id"]
+STATS_FILTER_FIELDS = ["period"]
 JIRA_FILTER_LABEL_TEXT = "Filtro de Jira"
 IGNORED_JIRA_FILTERS = ["open", "foo", "current_month", "current_year", "week", "month", "year"]
 EXPORT_LABEL = "Exportar resumen (JSON)"
 INVALID_PERIOD_TEXT = "El período elegido no es válido."
-ROW_PATTERN = re.compile(r"<tr>\s*<td>(.*?)</td>\s*<td>(\d+)</td>\s*</tr>")
 
 
 def add_record(session: Session, person_ids: list[int], **overrides: object) -> None:
@@ -48,12 +47,6 @@ def add_record(session: Session, person_ids: list[int], **overrides: object) -> 
     }
     values.update(overrides)
     records.create_record(session, records.RecordInput.model_validate(values), lambda: NOW)
-
-
-def ticket_rows(page: str) -> dict[str, int]:
-    """Read the name and ticket count of every row of the Jira tickets table."""
-    section = page.split(TICKETS_HEADING, 1)[1].split("<h2>", 1)[0]
-    return {name: int(count) for name, count in ROW_PATTERN.findall(section)}
 
 
 def create_team(session: Session) -> None:
@@ -171,33 +164,6 @@ def test_summary_json_for_the_current_week_has_its_monday_and_sunday(
     assert parsed.meta.date_to == dt.date(2026, 11, 22)
 
 
-def test_stats_page_range_filter_uses_the_selected_period(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    params = {"period": "current_year", "jira_filter": "range"}
-
-    response = new_jira_client().get(STATS_PATH, params=params)
-
-    assert response.status_code == OK_STATUS
-    assert YEAR_RANGE_JQL in fake_jira.jqls()[0]
-    assert "Del 2026-01-01 al 2026-12-31" in response.text
-
-
-def test_stats_page_shows_ticket_counts_per_person(
-    new_jira_client: JiraClientFactory, session: Session
-):
-    create_team(session)
-
-    response = new_jira_client().get(STATS_PATH, params=PERIOD)
-
-    assert response.status_code == OK_STATUS
-    assert ticket_rows(response.text) == {
-        "Ana": 1,
-        "Sin asignar": 1,
-        "Fuera del catálogo": 1,
-    }
-
-
 def test_stats_page_links_the_summary_export_with_only_the_period(
     new_jira_client: JiraClientFactory, session: Session
 ):
@@ -220,15 +186,13 @@ def test_stats_page_links_the_summary_export_with_only_the_period(
         ("current_year", YEAR_RANGE_JQL),
     ],
 )
-def test_stats_page_searches_the_ticket_range_of_the_selected_period(
+def test_stats_page_does_not_search_the_ticket_range_of_the_selected_period(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, period: str, range_jql: str
 ):
     response = new_jira_client().get(STATS_PATH, params={"period": period})
 
-    range_searches = [jql for jql in fake_jira.jqls() if "created >=" in jql]
     assert response.status_code == OK_STATUS
-    assert len(range_searches) == 1
-    assert range_jql in range_searches[0]
+    assert not any(range_jql in jql for jql in fake_jira.jqls())
 
 
 def test_stats_page_shares_the_incidents_cache(
@@ -240,7 +204,7 @@ def test_stats_page_shares_the_incidents_cache(
     response = client.get(STATS_PATH, params=PERIOD)
 
     open_searches = [jql for jql in fake_jira.jqls() if OPEN_CLAUSE in jql]
-    assert ticket_rows(response.text)["Sin asignar"] == 1
+    assert response.status_code == OK_STATUS
     assert len(open_searches) == 1
     assert len(fake_jira.jqls()) == SEARCHES_WITHOUT_HISTORY
 
@@ -250,7 +214,7 @@ def test_stats_page_works_without_jira(new_jira_client: JiraClientFactory, fake_
 
     assert response.status_code == OK_STATUS
     assert NOT_CONFIGURED_TEXT in response.text
-    assert TICKETS_HEADING in response.text
+    assert TICKETS_HEADING not in response.text
     assert fake_jira.requests == []
 
 
@@ -264,7 +228,7 @@ def test_stats_page_works_with_jira_down(new_jira_client: JiraClientFactory, fak
     assert UNAVAILABLE_TEXT in response.text
 
 
-def test_changing_person_with_htmx_queries_jira_once_within_the_ttl(
+def test_ignored_person_id_with_htmx_queries_jira_once_within_the_ttl(
     new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
 ):
     create_team(session)
@@ -277,11 +241,11 @@ def test_changing_person_with_htmx_queries_jira_once_within_the_ttl(
     ]
 
     assert [response.status_code for response in responses] == [OK_STATUS, OK_STATUS]
-    assert all(TICKETS_HEADING in response.text for response in responses)
+    assert all(TICKETS_HEADING not in response.text for response in responses)
     assert len(fake_jira.requests) == SEARCHES_WITHOUT_HISTORY
 
 
-def test_stats_form_has_only_the_period_and_person_fields(new_jira_client: JiraClientFactory):
+def test_stats_form_has_only_the_period_field(new_jira_client: JiraClientFactory):
     html = new_jira_client().get(STATS_PATH, params=PERIOD).text
 
     names = re.findall(r'<select[^>]*name="([^"]*)"', html)
@@ -304,40 +268,11 @@ def test_stats_page_ignores_the_jira_filter_in_the_url(
 
 
 @pytest.mark.parametrize("value", IGNORED_JIRA_FILTERS)
-def test_stats_page_asks_jira_for_the_range_whatever_the_filter_in_the_url(
+def test_stats_page_never_asks_jira_for_the_range_whatever_the_filter_in_the_url(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, value: str
 ):
     response = new_jira_client().get(STATS_PATH, params={**PERIOD, "jira_filter": value})
 
-    range_searches = [jql for jql in fake_jira.jqls() if "created >=" in jql]
     assert response.status_code == OK_STATUS
-    assert len(range_searches) == 1
-    assert MONTH_RANGE_JQL in range_searches[0]
+    assert not any("created >=" in jql for jql in fake_jira.jqls())
     assert not any("-7d" in jql for jql in fake_jira.jqls())
-
-
-def test_summary_json_after_the_page_reuses_the_range_search_of_the_same_period(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    client = new_jira_client()
-
-    client.get(STATS_PATH, params=PERIOD)
-    response = client.get(SUMMARY_PATH, params=PERIOD)
-
-    range_searches = [jql for jql in fake_jira.jqls() if MONTH_RANGE_JQL in jql]
-    assert response.status_code == OK_STATUS
-    assert len(range_searches) == 1
-
-
-def test_stale_range_snapshot_keeps_the_ticket_rows_and_warns_when_jira_goes_down(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    new_jira_client().get(STATS_PATH, params=PERIOD)
-    fake_jira.search_status = SERVICE_UNAVAILABLE
-    fake_jira.search_body = {}
-
-    response = new_jira_client(now=LATER).get(STATS_PATH, params=PERIOD)
-
-    assert response.status_code == OK_STATUS
-    assert ticket_rows(response.text)["Sin asignar"] == 1
-    assert "Datos del" in response.text

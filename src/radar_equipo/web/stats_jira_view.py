@@ -1,4 +1,4 @@
-"""View models of the Jira summary and the Warroom of the stats screen.
+"""View models of the Jira summary and the per-kind record cards of the stats screen.
 
 The templates only draw what is built here: every figure comes from ``TeamSummary`` or from the
 statistics report, and every text is already formatted.
@@ -24,6 +24,18 @@ from radar_equipo.web import ui_messages
 ALERT_DANGER = "danger"
 ALERT_WARNING = "warning"
 WEEKLY_PERIOD = periods.RecordPeriod.CURRENT_YEAR
+KIND_CARD_HEADINGS = {
+    records.RecordKind.EMERGENCY: ("stats-warroom-heading", ui_messages.WARROOM_HEADING),
+    records.RecordKind.MEETING: (
+        "stats-meeting-heading",
+        ui_messages.KIND_LABELS[records.RecordKind.MEETING.value],
+    ),
+    records.RecordKind.UNOFFICIAL: (
+        "stats-unofficial-heading",
+        ui_messages.KIND_LABELS[records.RecordKind.UNOFFICIAL.value],
+    ),
+}
+OTHER_KIND_CARDS = (records.RecordKind.MEETING, records.RecordKind.UNOFFICIAL)
 
 
 class SummaryCard(NamedTuple):
@@ -40,13 +52,6 @@ class CountRow(NamedTuple):
 
     label: str
     amount: int
-
-
-class IssueLink(NamedTuple):
-    """The key of an issue and its link to Jira."""
-
-    issue_key: str
-    url: str
 
 
 class StoryRowView(NamedTuple):
@@ -66,7 +71,7 @@ class ProgressRowView(NamedTuple):
     name: str
     development: str
     qa: str
-    other: str
+    blocked: str
     total: str
     finished: str
 
@@ -94,24 +99,26 @@ class JiraSummaryView(NamedTuple):
     by_day: list[CountRow]
     by_person: list[CountRow]
     show_resolved: bool
-    source: str | None
-    dismissed: list[IssueLink]
     stories: StoriesView
+    story_cards: list[SummaryCard]
 
 
-class WarroomRow(NamedTuple):
-    """An emergency record: date, duration and description, already formatted."""
+class KindRecordsRow(NamedTuple):
+    """A record of one kind: date, duration, people names and description, already formatted."""
 
     date: str
     duration: str
+    people: list[str]
     description: str
 
 
-class Warroom(NamedTuple):
-    """The emergencies of the period: their count, the first ones and how many are not listed."""
+class KindRecords(NamedTuple):
+    """The records of one kind in the period: heading, count, first rows and the unlisted rest."""
 
+    heading_id: str
+    heading: str
     total: int
-    rows: list[WarroomRow]
+    rows: list[KindRecordsRow]
     more: str | None
 
 
@@ -190,13 +197,48 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     ]
 
 
+STORY_CARD_TITLES = (
+    ui_messages.STORY_CARD_FINISHED_TITLE,
+    ui_messages.QA_HEADING,
+    ui_messages.STORY_CARD_DEVELOPMENT_TITLE,
+    ui_messages.STORY_CARD_PENDING_TITLE,
+    ui_messages.STORY_CARD_BLOCKED_TITLE,
+)
+
+
+def _story_cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
+    """Build the row of five story cards: finished, in QA, in development, pending and blocked.
+
+    Without ``JIRA_JQL_HISTORY`` the cards carry no figure and say so; a card whose section
+    failed shows the empty-cell text.
+    """
+    in_progress = team.in_progress
+    finished_title, qa_title, development_title, pending_title, blocked_title = STORY_CARD_TITLES
+    if issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL:
+        return [
+            SummaryCard(title, None, ui_messages.STORIES_NOT_CONFIGURED_TEXT)
+            for title in STORY_CARD_TITLES
+        ]
+    return [
+        SummaryCard(finished_title, _figure(team.finished_count)),
+        SummaryCard(qa_title, _figure(in_progress.qa if in_progress else None)),
+        SummaryCard(development_title, _figure(in_progress.development if in_progress else None)),
+        SummaryCard(
+            pending_title,
+            _figure(team.unassigned_todo_stories),
+            ui_messages.STORY_CARD_PENDING_NOTE,
+        ),
+        SummaryCard(blocked_title, _figure(team.blocked_stories)),
+    ]
+
+
 def _progress_row(row: StoryProgressRow) -> ProgressRowView:
     """Format a row of the in-progress breakdown; no finished figure shows the empty-cell text."""
     return ProgressRowView(
         row.name,
         str(row.development),
         str(row.qa),
-        str(row.other),
+        str(row.blocked),
         str(row.total),
         _figure(row.finished),
     )
@@ -224,7 +266,9 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
         progress_problem=not_configured,
         progress_alert=_error_alert(issues.stories_open),
         progress_note=ui_messages.STORIES_PROGRESS_NOTE.format(
-            development=in_progress.development, qa=in_progress.qa, other=in_progress.other
+            development=in_progress.development,
+            qa=in_progress.qa,
+            blocked=in_progress.blocked,
         )
         if in_progress
         else None,
@@ -249,14 +293,13 @@ def build_jira_summary(
         period: Period on screen; a year is shown by week and the rest by day.
         date_from: First day of the period.
         date_to: Last day of the period.
-        base_url: Jira site URL, used to link the dismissed tickets.
+        base_url: Jira site URL, used to link the finished stories.
 
     Returns:
         The block; without Jira it only carries ``problem``.
     """
     weekly = period is WEEKLY_PERIOD
     tickets_ok = team.tickets_resolved_state.available
-    any_resolved = tickets_ok or team.stories_resolved_state.available
     if issues.tickets_resolved.reason is SummaryReason.NO_JIRA:
         return JiraSummaryView(
             ui_messages.JIRA_NOT_CONFIGURED_TEXT,
@@ -266,9 +309,8 @@ def build_jira_summary(
             [],
             [],
             False,
-            None,
-            [],
             _build_stories(issues, team, base_url),
+            [],
         )
     return JiraSummaryView(
         problem=None,
@@ -278,48 +320,40 @@ def build_jira_summary(
         by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
         by_person=[CountRow(item.name, item.count) for item in team.resolved_by_person],
         show_resolved=tickets_ok,
-        source=ui_messages.SOURCE_TEXT.format(
-            date_from=date_from.strftime(ui_messages.SHORT_DATE_FORMAT),
-            date_to=date_to.strftime(ui_messages.LONG_DATE_FORMAT),
-        )
-        if any_resolved
-        else None,
-        dismissed=[
-            IssueLink(issue.issue_key, browse_url(base_url, issue.issue_key))
-            for issue in team.dismissed
-        ],
         stories=_build_stories(issues, team, base_url),
+        story_cards=_story_cards(issues, team),
     )
 
 
-def build_warroom(session: Session, report: stats.StatsReport) -> Warroom:
-    """Build the emergencies card: the count of the report and the newest records of the period.
+def build_kind_records(
+    session: Session, report: stats.StatsReport, kind: records.RecordKind
+) -> KindRecords:
+    """Build the card of one record kind: the report count and the newest records of the period.
 
     Args:
         session: Database session.
-        report: Statistics of the period; its count of emergencies is the figure shown.
+        report: Statistics of the period; its count for ``kind`` is the figure shown.
+        kind: Kind of record of the card.
 
     Returns:
-        The count, up to one page of emergencies and, if there are more, the "y N más" text.
+        The heading, the count, up to one page of records and, if there are more, the "y N más"
+        text.
     """
-    count = next(
-        (item.count for item in report.team.by_kind if item.kind is records.RecordKind.EMERGENCY),
-        0,
-    )
+    count = next((item.count for item in report.team.by_kind if item.kind is kind), 0)
     found = records.list_records(
-        session,
-        date_from=report.date_from,
-        date_to=report.date_to,
-        kind=records.RecordKind.EMERGENCY,
+        session, date_from=report.date_from, date_to=report.date_to, kind=kind
     )
+    people = records.people_names_by_record(session, [record.id for record in found])
     rows = [
-        WarroomRow(
+        KindRecordsRow(
             record.date.strftime(ui_messages.LONG_DATE_FORMAT),
             ui_messages.DURATION_FORMAT.format(minutes=record.duration_min),
+            people[record.id],
             record.description,
         )
         for record in found
     ]
     remaining = count - len(rows)
-    more = ui_messages.WARROOM_MORE_TEXT.format(count=remaining) if remaining > 0 else None
-    return Warroom(count, rows, more)
+    more = ui_messages.KIND_RECORDS_MORE_TEXT.format(count=remaining) if remaining > 0 else None
+    heading_id, heading = KIND_CARD_HEADINGS[kind]
+    return KindRecords(heading_id, heading, count, rows, more)

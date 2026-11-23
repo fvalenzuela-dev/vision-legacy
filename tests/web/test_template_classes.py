@@ -23,7 +23,6 @@ MIGRATED_TEMPLATES = [
     "incidents.html",
     "history.html",
     "stats.html",
-    "stats_member.html",
 ]
 COLOR_CHECKED_TEMPLATES = [
     *MIGRATED_TEMPLATES,
@@ -197,7 +196,6 @@ def test_migrated_pages_render_no_raw_colors_or_pico_classes(
         "records_table.html",
         "incidents.html",
         "stats.html",
-        "stats_member.html",
     ],
 )
 def test_data_tables_are_drawn_by_the_tables_macro(name: str):
@@ -324,9 +322,7 @@ def test_stats_pages_render_no_raw_colors_or_pico_classes(
     client = new_jira_client()
     pages = [
         client.get("/stats", params=params).text,
-        client.get(
-            "/stats", params={**params, "person_id": str(ana.id)}, headers={"HX-Request": "true"}
-        ).text,
+        client.get("/stats", params=params, headers={"HX-Request": "true"}).text,
         client.get("/stats", params={"period": "all"}).text,
         new_jira_client(configured=False).get("/stats", params=params).text,
         new_jira_client(history_jql="project = HIST").get("/stats", params=params).text,
@@ -343,7 +339,6 @@ def test_stats_pages_render_no_raw_colors_or_pico_classes(
     for page in pages:
         assert forbidden_classes(page) == []
     assert "c-stat__value" in pages[0]
-    assert "text-muted" in pages[0]
     assert "c-alert--danger" in pages[2]
     assert "c-alert--warning" in pages[5]
     assert "stats-jira-summary-heading" in pages[4]

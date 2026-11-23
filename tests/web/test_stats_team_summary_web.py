@@ -31,7 +31,12 @@ SUMMARY_ID = "stats-jira-summary-heading"
 DAY_ID = "stats-resolved-day-heading"
 PERSON_ID = "stats-resolved-person-heading"
 WARROOM_ID = "stats-warroom-heading"
+UNPLANNED_ID = "stats-unplanned-heading"
+UNPLANNED_TEXT = "Incidencias no planeadas"
 SOURCE_ID = "stats-source"
+SOURCE_LABEL = "Fuente:"
+DISMISSED_LABEL = "Desestimados:"
+JIRA_SUMMARY_ID = "stats-jira-summary-heading"
 FINISHED_ID = "stats-stories-finished-heading"
 PROGRESS_ID = "stats-stories-progress-heading"
 ARTICLE_PATTERN = re.compile(r"<article class=\"c-card c-stat\">(.*?)</article>", re.DOTALL)
@@ -44,19 +49,17 @@ STORIES_NOT_CONFIGURED_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
 NO_DATA_TEXT = "Sin datos en el período."
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
-SOURCE_TEXT = (
-    "Fuente: Jira · tickets e historias con fecha de resolución entre el 09/11 y el 15/11/2026"
-)
 EMPTY_CELL_TEXT = "—"
 STORY_URL = f"{JIRA_URL}/browse/HIST-1"
-PROGRESS_NOTE = "1 En desarrollo · 1 En QA · 1 otros"
+PROGRESS_NOTE = "1 En desarrollo · 2 En QA · 3 Bloqueadas"
+ZERO_BLOCKED_NOTE = "1 En desarrollo · 1 En QA · 0 Bloqueadas"
 FINISHED_HEADERS = ["Clave", "Resumen", "Épica", "Asignado", "Finalizada"]
 PROGRESS_HEADERS = [
     "Asignado",
     "En desarrollo",
     "En QA",
-    "Otros",
-    "Total en curso",
+    "Bloqueadas",
+    "Total",
     "Finalizadas (período)",
 ]
 SCRIPT_NAME = "<script>alert(1)</script>"
@@ -269,9 +272,9 @@ def test_warroom_lists_the_emergencies_of_the_period(
     section = section_of(response.text, WARROOM_ID)
     assert '<strong class="c-stat__value">2</strong>' in section
     assert table_rows(section) == [
-        ["Fecha", "Duración", "Descripción"],
-        ["12/11/2026", "45 min", "Falla de pago"],
-        ["10/11/2026", "30 min", "Caída del servicio"],
+        ["Nombre", "Fecha", "Duración", "Descripción"],
+        ["Person 2", "12/11/2026", "45 min", "Falla de pago"],
+        ["Person 1", "10/11/2026", "30 min", "Caída del servicio"],
     ]
     assert " más" not in section
 
@@ -309,19 +312,26 @@ def test_warroom_lists_at_most_fifty_and_counts_the_rest(
     assert f"y {EXTRA_EMERGENCIES} más" in section
 
 
-def test_source_states_the_dates_and_links_every_dismissed_ticket(
+def test_the_source_line_and_the_dismissed_links_are_gone_but_the_card_keeps_its_figure(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = summary_replies()
 
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
-    assert f'id="{SOURCE_ID}"' in response.text
-    source = response.text.split(f'id="{SOURCE_ID}"', 1)[1].split("</p>", 1)[0]
-    assert SOURCE_TEXT in TAG_PATTERN.sub("", source)
-    assert (
-        f'<a href="{DISMISSED_URL}" target="_blank" rel="noopener noreferrer">OPS-13</a>' in source
-    )
+    assert SOURCE_ID not in response.text
+    assert SOURCE_LABEL not in response.text
+    assert DISMISSED_LABEL not in response.text
+    assert DISMISSED_URL not in response.text
+    cards = [card_text(card) for card in summary_cards(response.text)]
+    assert cards[2] == "Tickets desestimados|1"
+
+
+def test_without_jira_there_is_no_source_line(new_jira_client: JiraClientFactory):
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    assert SOURCE_ID not in response.text
+    assert SOURCE_LABEL not in response.text
 
 
 def test_without_history_jql_the_stories_card_says_so_and_stories_are_not_searched(
@@ -336,7 +346,7 @@ def test_without_history_jql_the_stories_card_says_so_and_stories_are_not_search
     assert cards[1] == f"Historias finalizadas|{STORIES_NOT_CONFIGURED_TEXT}"
     assert cards[3].startswith("Tickets pendientes|6")
     assert not any("HIST" in jql for jql in fake_jira.jqls())
-    assert len(fake_jira.requests) == 3
+    assert len(fake_jira.requests) == 2
 
 
 def test_without_jira_the_block_says_it_is_not_configured_and_warroom_still_shows(
@@ -423,7 +433,7 @@ def test_a_failing_section_does_not_hide_the_others(
     assert 'class="c-alert c-alert--danger"' in section_of(response.text, SUMMARY_ID)
 
 
-def test_cold_load_searches_five_times_whatever_the_jira_filter_in_the_url(
+def test_cold_load_searches_four_times_whatever_the_jira_filter_in_the_url(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = summary_replies()
@@ -431,7 +441,7 @@ def test_cold_load_searches_five_times_whatever_the_jira_filter_in_the_url(
 
     client.get(STATS_PATH, params={**WEEK, "jira_filter": "open"})
 
-    assert len(fake_jira.requests) == 5
+    assert len(fake_jira.requests) == 4
 
 
 def test_changing_the_period_searches_only_what_depends_on_the_period(
@@ -445,13 +455,12 @@ def test_changing_the_period_searches_only_what_depends_on_the_period(
     client.get(STATS_PATH, params={"period": "current_month"})
 
     new_jqls = fake_jira.jqls()[first:]
-    assert first == 5
-    assert len(new_jqls) == 3
-    assert sum('created >= "2026-11-01"' in jql for jql in new_jqls) == 1
-    assert sum("resolutiondate" in jql for jql in new_jqls) == 2
+    assert first == 4
+    assert len(new_jqls) == 2
+    assert all("resolutiondate" in jql for jql in new_jqls)
 
 
-def test_htmx_request_for_another_person_reuses_the_cache_and_the_summary(
+def test_htmx_request_with_a_person_id_in_the_url_reuses_the_cache_and_the_summary(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     add_record(session)
@@ -492,6 +501,57 @@ def test_names_from_jira_are_escaped(new_jira_client: JiraClientFactory, fake_ji
 
     assert SCRIPT_NAME not in response.text
     assert ESCAPED_SCRIPT in section_of(response.text, PERSON_ID)
+
+
+def test_warroom_shows_every_participant_ordered_by_name(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    zoe = catalog.create_person(session, "Zoe")
+    ana = catalog.create_person(session, "Ana Pérez")
+    add_record(session, kind="emergency", person_ids=[zoe.id, ana.id])
+
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    rows = table_rows(section_of(response.text, WARROOM_ID))
+    assert rows[1][0] == "Ana Pérez, Zoe"
+
+
+def test_warroom_participant_names_are_escaped(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    hacker = catalog.create_person(session, SCRIPT_NAME)
+    add_record(session, kind="emergency", person_ids=[hacker.id])
+
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    assert SCRIPT_NAME not in response.text
+    assert ESCAPED_SCRIPT in section_of(response.text, WARROOM_ID)
+
+
+def test_warroom_ignores_deleted_emergencies_and_their_people(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    """Characterization: deleted records never show, with or without the people column."""
+    person = catalog.create_person(session, "Borrada")
+    data = records.RecordInput.model_validate(
+        {
+            "kind": "emergency",
+            "date": dt.date(2026, 11, 10),
+            "duration_min": 30,
+            "person_ids": [person.id],
+            "description": "Eliminada",
+        }
+    )
+    deleted = records.create_record(session, data, lambda: FRIDAY)
+    records.soft_delete_record(session, deleted.id, lambda: LATER)
+    add_record(session, kind="emergency")
+
+    response = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, WARROOM_ID)
+    assert '<strong class="c-stat__value">1</strong>' in section
+    assert "Borrada" not in section
+    assert len(table_rows(section)) == 2
 
 
 def test_warroom_descriptions_are_escaped(new_jira_client: JiraClientFactory, session: Session):
@@ -540,6 +600,18 @@ def story_replies(**overrides: dict[str, Any]) -> dict[str, Any]:
                     "HIST-12", ZOE_ACCOUNT, "Zoe", status="Review", status_category="indeterminate"
                 ),
                 issue_json("HIST-13", ZOE_ACCOUNT, "Zoe", status="To do", status_category="new"),
+                issue_json("HIST-14", status="En QA", status_category="indeterminate"),
+                issue_json(
+                    "HIST-40", ZOE_ACCOUNT, "Zoe", status="Bloqueado", status_category="new"
+                ),
+                issue_json(
+                    "HIST-41",
+                    ZOE_ACCOUNT,
+                    "Zoe",
+                    status="Bloqueada",
+                    status_category="indeterminate",
+                ),
+                issue_json("HIST-42", status="Bloqueado", status_category="indeterminate"),
             ),
         }
     )
@@ -611,13 +683,115 @@ def test_in_progress_stories_show_the_note_the_rows_and_the_total_row(
     assert PROGRESS_NOTE in TAG_PATTERN.sub("", section)
     assert table_rows(section) == [
         PROGRESS_HEADERS,
-        ["Ana Pérez", "1", "1", "0", "2", "1"],
-        ["Zoe", "0", "0", "1", "1", "1"],
-        ["Total", "1", "1", "1", "3", "2"],
+        ["Ana Pérez", "1", "2", "1", "4", "1"],
+        ["Zoe", "0", "0", "2", "2", "1"],
+        ["Total", "1", "2", "3", "6", "2"],
     ]
+    text = TAG_PATTERN.sub("", section)
+    assert "Otros" not in text
+    assert "otros" not in text
+    assert "Total en curso" not in text
     assert '<th scope="row">Total</th>' in section
     assert section.count('scope="row"') == 1
     assert "c-table-wrap" in section
+
+
+UNASSIGNED_IN_PROGRESS_STORIES = (
+    issue_json("HIST-50", None, status="En Desarrollo", status_category="indeterminate"),
+    issue_json("HIST-51", None, status="En QA", status_category="indeterminate"),
+    issue_json("HIST-52", None, status="QA", status_category="indeterminate"),
+    issue_json("HIST-53", None, status="Bloqueado", status_category="indeterminate"),
+)
+UNASSIGNED_FINISHED_STORY = issue_json(
+    "HIST-54", None, status="Done", status_category="done", resolved=resolved_on(11)
+)
+
+
+def unassigned_progress_replies() -> dict[str, Any]:
+    """Return story replies with unassigned stories open and finished."""
+    base = story_replies()
+    return story_replies(
+        **{
+            STORIES_OPEN: body(*base[STORIES_OPEN]["issues"], *UNASSIGNED_IN_PROGRESS_STORIES),
+            STORIES_RESOLVED: body(*base[STORIES_RESOLVED]["issues"], UNASSIGNED_FINISHED_STORY),
+        }
+    )
+
+
+def test_in_progress_table_leaves_out_unassigned_stories_and_the_total_adds_up_the_rows(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = unassigned_progress_replies()
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, PROGRESS_ID)
+    assert table_rows(section) == [
+        PROGRESS_HEADERS,
+        ["Ana Pérez", "1", "2", "1", "4", "1"],
+        ["Zoe", "0", "0", "2", "2", "1"],
+        ["Total", "1", "2", "3", "6", "2"],
+    ]
+    assert "Sin asignar" not in section
+
+
+def test_cards_and_note_still_count_the_unassigned_in_progress_stories(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = unassigned_progress_replies()
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    cards = story_cards(response.text)
+    assert cards[0] == "Finalizados|3"
+    assert cards[1] == "En QA|4"
+    assert cards[2] == "En Desarrollo|2"
+    assert cards[4] == "Bloqueados|4"
+    note = TAG_PATTERN.sub("", section_of(response.text, PROGRESS_ID))
+    assert "2 En desarrollo · 4 En QA · 4 Bloqueadas" in note
+
+
+BASE_OPEN_STORIES = ("HIST-10", "HIST-11")
+
+
+def test_in_progress_stories_without_blocked_ones_show_zeros_in_the_blocked_column(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    open_stories = [
+        issue
+        for issue in story_replies()[STORIES_OPEN]["issues"]
+        if issue["key"] in BASE_OPEN_STORIES
+    ]
+    fake_jira.search_by_jql = story_replies(**{STORIES_OPEN: body(*open_stories)})
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, PROGRESS_ID)
+    rows = table_rows(section)
+    assert [row[BLOCKED_COLUMN] for row in rows[1:]] == ["0", "0", "0"]
+    assert ZERO_BLOCKED_NOTE in TAG_PATTERN.sub("", section)
+
+
+def test_blocked_story_assignee_name_is_escaped(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{
+            STORIES_OPEN: body(
+                issue_json(
+                    "HIST-40", "acc-evil", SCRIPT_NAME, status="Bloqueado", status_category="new"
+                )
+            )
+        }
+    )
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    assert SCRIPT_NAME not in response.text
+    assert ESCAPED_SCRIPT in section_of(response.text, PROGRESS_ID)
 
 
 def test_without_in_progress_stories_the_card_says_there_is_no_data(
@@ -702,14 +876,422 @@ def test_without_jira_the_story_cards_are_not_drawn(new_jira_client: JiraClientF
     assert PROGRESS_ID not in response.text
 
 
-def test_the_source_line_comes_after_the_story_cards(
+def test_warroom_comes_after_the_story_cards(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = story_replies()
 
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
-    positions = [html.find(f'id="{item}"') for item in (WARROOM_ID, FINISHED_ID, PROGRESS_ID)]
-    positions.append(html.find(f'id="{SOURCE_ID}"'))
+    positions = [html.find(f'id="{item}"') for item in (FINISHED_ID, PROGRESS_ID, WARROOM_ID)]
     assert min(positions) >= 0
     assert positions == sorted(positions)
+
+
+STORY_CARDS_ID = "stats-stories-cards"
+STORY_CARD_LABELS = ["Finalizados", "En QA", "En Desarrollo", "Pendientes", "Bloqueados"]
+PENDING_NOTE_TEXT = "Por hacer y sin persona asignada."
+TOTAL_DEVELOPMENT_COLUMN = 1
+TOTAL_QA_COLUMN = 2
+BLOCKED_COLUMN = 3
+BLOCKED_STORIES = 3
+QA_STORIES = 2
+DEVELOPMENT_STORIES = 1
+UNASSIGNED_TODO_STORIES = (
+    issue_json("HIST-20", None, status="To do", status_category="new"),
+    issue_json("HIST-21", None, status="En QA", status_category="new"),
+)
+
+
+def story_cards(html: str) -> list[str]:
+    """Return the visible text of the articles of the stories row, in order."""
+    marker = f'id="{STORY_CARDS_ID}"'
+    assert marker in html
+    grid = html.split(marker, 1)[1].split("</div>", 1)[0]
+    return [card_text(card) for card in ARTICLE_PATTERN.findall(grid)]
+
+
+def open_stories_with_unassigned() -> dict[str, Any]:
+    """Return story replies whose open stories add two unassigned ``new`` ones."""
+    open_stories = story_replies()[STORIES_OPEN]["issues"]
+    return story_replies(**{STORIES_OPEN: body(*open_stories, *UNASSIGNED_TODO_STORIES)})
+
+
+EXTRA_IN_PROGRESS_STORIES = (
+    issue_json("HIST-30", status="En curso", status_category="indeterminate"),
+    issue_json("HIST-31", status=" EN CURSO ", status_category="indeterminate"),
+    issue_json("HIST-33", ZOE_ACCOUNT, "Zoe", status="Bloqueado", status_category="new"),
+)
+
+
+def test_story_cards_show_the_five_figures_in_order_and_all_different(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    open_stories = open_stories_with_unassigned()[STORIES_OPEN]["issues"]
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_OPEN: body(*open_stories, *EXTRA_IN_PROGRESS_STORIES)}
+    )
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    assert response.status_code == OK_STATUS
+    assert story_cards(response.text) == [
+        "Finalizados|2",
+        "En QA|2",
+        "En Desarrollo|3",
+        f"Pendientes|2|{PENDING_NOTE_TEXT}",
+        "Bloqueados|4",
+    ]
+    assert 'class="c-card-grid" id="stats-stories-cards"' in response.text
+
+
+def test_story_cards_match_the_summary_and_the_story_tables(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    open_stories = story_replies()[STORIES_OPEN]["issues"]
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_OPEN: body(*open_stories, *UNASSIGNED_TODO_STORIES)}
+    )
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    cards = story_cards(html)
+    finished_rows = table_rows(section_of(html, FINISHED_ID))[1:]
+    total_row = table_rows(section_of(html, PROGRESS_ID))[-1]
+    assert cards[0] == f"Finalizados|{card_text(summary_cards(html)[1]).split('|')[1]}"
+    assert cards[0] == f"Finalizados|{len(finished_rows)}"
+    assert cards[1] == f"En QA|{total_row[TOTAL_QA_COLUMN]}"
+    assert cards[2] == f"En Desarrollo|{total_row[TOTAL_DEVELOPMENT_COLUMN]}"
+    assert cards[4] == f"Bloqueados|{total_row[BLOCKED_COLUMN]}"
+    assert cards[4] == f"Bloqueados|{BLOCKED_STORIES}"
+    assert cards[1] == f"En QA|{QA_STORIES}"
+    assert cards[2] == f"En Desarrollo|{DEVELOPMENT_STORIES}"
+
+
+def test_story_cards_come_before_the_finished_stories_and_warroom_follows_the_progress_table(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    ids = (STORY_CARDS_ID, FINISHED_ID, PROGRESS_ID, WARROOM_ID)
+    positions = [html.find(f'id="{item}"') for item in ids]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+
+
+def test_warroom_follows_the_jira_summary_without_jira(new_jira_client: JiraClientFactory):
+    html = new_jira_client(configured=False).get(STATS_PATH, params=WEEK).text
+
+    positions = [html.find(f'id="{item}"') for item in (JIRA_SUMMARY_ID, WARROOM_ID)]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+
+
+def test_story_cards_without_history_jql_have_no_figure_and_say_so(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert story_cards(html) == [
+        f"{label}|{STORIES_NOT_CONFIGURED_TEXT}" for label in STORY_CARD_LABELS
+    ]
+
+
+def test_story_cards_with_failing_open_stories_show_dashes_but_finished(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})}
+    )
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert story_cards(html) == [
+        "Finalizados|2",
+        f"En QA|{EMPTY_CELL_TEXT}",
+        f"En Desarrollo|{EMPTY_CELL_TEXT}",
+        f"Pendientes|{EMPTY_CELL_TEXT}|{PENDING_NOTE_TEXT}",
+        f"Bloqueados|{EMPTY_CELL_TEXT}",
+    ]
+
+
+def test_story_cards_with_failing_finished_stories_show_only_finished_as_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})}
+    )
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert story_cards(html) == [
+        f"Finalizados|{EMPTY_CELL_TEXT}",
+        "En QA|2",
+        "En Desarrollo|1",
+        f"Pendientes|0|{PENDING_NOTE_TEXT}",
+        "Bloqueados|3",
+    ]
+
+
+def test_story_cards_without_jira_are_not_drawn_and_warroom_stays(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert STORY_CARDS_ID not in html
+    assert WARROOM_ID in html
+
+
+def test_story_cards_without_open_stories_show_zeros(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(**{STORIES_OPEN: body()})
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert story_cards(html)[1:] == [
+        "En QA|0",
+        "En Desarrollo|0",
+        f"Pendientes|0|{PENDING_NOTE_TEXT}",
+        "Bloqueados|0",
+    ]
+
+
+STORIES_SUMMARY_ID = "stats-stories-summary-heading"
+STORIES_SUMMARY_TITLE = "Resumen de Historias"
+
+
+def test_story_cards_sit_under_the_stories_summary_title(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    section = section_of(html, STORIES_SUMMARY_ID)
+    heading = f'<h2 id="{STORIES_SUMMARY_ID}">{STORIES_SUMMARY_TITLE}</h2>'
+    assert heading in section
+    assert section.index(heading) < section.index(f'id="{STORY_CARDS_ID}"')
+    assert len(ARTICLE_PATTERN.findall(section)) == len(STORY_CARD_LABELS)
+    assert html.index(STORIES_SUMMARY_ID) < html.index(f'id="{FINISHED_ID}"')
+    assert html.index(f'aria-labelledby="{STORIES_SUMMARY_ID}"') < html.index(
+        f'id="{STORY_CARDS_ID}"'
+    )
+
+
+def test_stories_summary_title_is_absent_without_jira(new_jira_client: JiraClientFactory):
+    html = new_jira_client(configured=False).get(STATS_PATH, params=WEEK).text
+
+    assert STORIES_SUMMARY_ID not in html
+    assert STORIES_SUMMARY_TITLE not in html
+
+
+def test_unplanned_title_wraps_the_warroom_card_after_the_progress_table(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert f'<h2 id="{UNPLANNED_ID}">{UNPLANNED_TEXT}</h2>' in html
+    ids = (PROGRESS_ID, UNPLANNED_ID, WARROOM_ID)
+    positions = [html.find(f'id="{item}"') for item in ids]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+    assert WARROOM_ID in section_of(html, UNPLANNED_ID)
+
+
+def test_unplanned_title_and_warroom_show_without_jira(new_jira_client: JiraClientFactory):
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert f'<h2 id="{UNPLANNED_ID}">{UNPLANNED_TEXT}</h2>' in html
+    assert html.find(f'id="{UNPLANNED_ID}"') < html.find(f'id="{WARROOM_ID}"')
+
+
+MEETING_ID = "stats-meeting-heading"
+UNOFFICIAL_ID = "stats-unofficial-heading"
+KIND_HEADERS = ["Nombre", "Fecha", "Duración", "Descripción"]
+EXTRA_MEETINGS = 2
+EMERGENCY_FIGURE = 1
+MEETING_FIGURE = 2
+UNOFFICIAL_FIGURE = 3
+
+
+def add_kind_fixture(session: Session) -> None:
+    """Create 1 emergency, 2 meetings and 3 unofficial tasks in the week, with unique texts."""
+    add_record(session, kind="emergency", description="emergency A")
+    for number in range(MEETING_FIGURE):
+        add_record(session, kind="meeting", description=f"meeting {number}")
+    for number in range(UNOFFICIAL_FIGURE):
+        add_record(session, kind="unofficial", description=f"unofficial {number}")
+
+
+def figure(html: str, heading_id: str) -> str:
+    """Return the figure of a kind card as text."""
+    match = re.search(
+        r'<strong class="c-stat__value">(.*?)</strong>', section_of(html, heading_id), re.DOTALL
+    )
+    assert match
+    return match.group(1)
+
+
+def descriptions(html: str, heading_id: str) -> list[str]:
+    """Return the description cell of every row of a kind card."""
+    return [row[3] for row in table_rows(section_of(html, heading_id))[1:]]
+
+
+def test_each_kind_card_shows_its_own_figure_and_records_without_jira(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_kind_fixture(session)
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert figure(html, WARROOM_ID) == str(EMERGENCY_FIGURE)
+    assert figure(html, MEETING_ID) == str(MEETING_FIGURE)
+    assert figure(html, UNOFFICIAL_ID) == str(UNOFFICIAL_FIGURE)
+    assert descriptions(html, WARROOM_ID) == ["emergency A"]
+    assert sorted(descriptions(html, MEETING_ID)) == ["meeting 0", "meeting 1"]
+    assert sorted(descriptions(html, UNOFFICIAL_ID)) == [
+        "unofficial 0",
+        "unofficial 1",
+        "unofficial 2",
+    ]
+
+
+def test_new_cards_have_their_titles_and_table_headers(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_kind_fixture(session)
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert '<h2 id="stats-meeting-heading">Reunión</h2>' in html
+    assert '<h2 id="stats-unofficial-heading">Tarea no oficial</h2>' in html
+    assert '<h2 id="stats-warroom-heading">Warroom</h2>' in html
+    for heading_id in (MEETING_ID, UNOFFICIAL_ID):
+        assert table_rows(section_of(html, heading_id))[0] == KIND_HEADERS
+
+
+def test_cards_come_in_order_and_only_warroom_is_inside_the_unplanned_section(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_kind_fixture(session)
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    positions = [html.find(f'id="{item}"') for item in (WARROOM_ID, MEETING_ID, UNOFFICIAL_ID)]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+    unplanned = section_of(html, UNPLANNED_ID)
+    assert WARROOM_ID in unplanned
+    assert MEETING_ID not in unplanned
+    assert UNOFFICIAL_ID not in unplanned
+
+
+def test_new_cards_also_show_with_jira_configured_after_the_unplanned_section(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    add_kind_fixture(session)
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    positions = [
+        html.find(f'id="{item}"') for item in (PROGRESS_ID, WARROOM_ID, MEETING_ID, UNOFFICIAL_ID)
+    ]
+    assert min(positions) >= 0
+    assert positions == sorted(positions)
+    assert figure(html, MEETING_ID) == str(MEETING_FIGURE)
+    assert figure(html, UNOFFICIAL_ID) == str(UNOFFICIAL_FIGURE)
+
+
+def test_a_kind_without_records_shows_zero_and_no_table(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_record(session, kind="emergency")
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    for heading_id in (MEETING_ID, UNOFFICIAL_ID):
+        section = section_of(html, heading_id)
+        assert figure(html, heading_id) == "0"
+        assert NO_DATA_TEXT in section
+        assert "<table" not in section
+    for removed in ("stats-team-heading", "stats-requesters-heading", "stats-weekly-heading"):
+        assert removed not in html
+
+
+def test_a_deleted_meeting_neither_counts_nor_shows_its_person(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    person = catalog.create_person(session, "Borrada")
+    data = records.RecordInput.model_validate(
+        {
+            "kind": "meeting",
+            "date": dt.date(2026, 11, 10),
+            "duration_min": 30,
+            "person_ids": [person.id],
+            "description": "Eliminada",
+        }
+    )
+    deleted = records.create_record(session, data, lambda: FRIDAY)
+    records.soft_delete_record(session, deleted.id, lambda: LATER)
+    add_record(session, kind="meeting")
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert figure(html, MEETING_ID) == "1"
+    assert "Borrada" not in section_of(html, MEETING_ID)
+
+
+def test_names_and_descriptions_of_the_new_cards_are_escaped(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    hacker = catalog.create_person(session, SCRIPT_NAME)
+    add_record(session, kind="unofficial", person_ids=[hacker.id])
+    add_record(session, kind="meeting", description=SCRIPT_NAME)
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert SCRIPT_NAME not in html
+    assert ESCAPED_SCRIPT in section_of(html, UNOFFICIAL_ID)
+    assert ESCAPED_SCRIPT in section_of(html, MEETING_ID)
+
+
+def test_meetings_beyond_a_page_list_fifty_and_count_the_rest_only_there(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    person = catalog.create_person(session, "Eva")
+    for number in range(WARROOM_LIMIT + EXTRA_MEETINGS):
+        add_record(session, kind="meeting", person_ids=[person.id], description=f"M {number}")
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    section = section_of(html, MEETING_ID)
+    assert len(table_rows(section)) == WARROOM_LIMIT + 1
+    assert f"y {EXTRA_MEETINGS} más" in section
+    assert " más" not in section_of(html, UNOFFICIAL_ID)
+    assert " más" not in section_of(html, WARROOM_ID)
+
+
+def test_a_person_id_in_the_url_does_not_filter_the_kind_cards(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    add_kind_fixture(session)
+    person = catalog.list_people(session)[0]
+
+    html = (
+        new_jira_client(configured=False, now=FRIDAY)
+        .get(STATS_PATH, params={**WEEK, "person_id": str(person.id)})
+        .text
+    )
+
+    assert figure(html, WARROOM_ID) == str(EMERGENCY_FIGURE)
+    assert figure(html, MEETING_ID) == str(MEETING_FIGURE)
+    assert figure(html, UNOFFICIAL_ID) == str(UNOFFICIAL_FIGURE)

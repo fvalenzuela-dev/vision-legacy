@@ -1,10 +1,9 @@
-"""Statistics screen: team, member and requester figures, with CSV export."""
+"""Statistics screen: Jira summary and record cards, with the JSON summary download."""
 
 import datetime as dt
 from collections.abc import Callable
-from enum import StrEnum
 from functools import partial
-from typing import Annotated, NamedTuple
+from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -13,28 +12,18 @@ from sqlalchemy.orm import Session
 
 from radar_equipo.config import Settings
 from radar_equipo.domain import catalog, periods, records, stats, summary
-from radar_equipo.jira.connection import error_text
-from radar_equipo.jira.incidents import (
-    IncidentService,
-    IncidentsStatus,
-    IncidentsView,
-    ticket_total,
-)
+from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
-from radar_equipo.web import csv_export, stats_jira_view, ui_messages
+from radar_equipo.web import stats_jira_view, ui_messages
 from radar_equipo.web.deps import get_clock, get_incident_service, get_session, get_settings
-from radar_equipo.web.routes_records import optional_int
 from radar_equipo.web.routes_settings import templates
 
 STATS_PATH = "/stats"
-EXPORT_PATH = f"{STATS_PATH}/export.csv"
 SUMMARY_PATH = f"{STATS_PATH}/summary.json"
 JSON_MEDIA_TYPE = "application/json"
 JSON_INDENT = 2
 STATS_TEMPLATE = "stats.html"
-MINUTES_PER_HOUR = 60
-DECIMALS = 1
 
 router = APIRouter()
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -54,51 +43,8 @@ ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
-class StatsSection(StrEnum):
-    """Section of the statistics that can be exported to CSV."""
-
-    BY_KIND = "by_kind"
-    BY_MEMBER = "by_member"
-    REQUESTERS = "requesters"
-    WEEKLY = "weekly"
-
-
-class CsvTable(NamedTuple):
-    """Headers and rows of one CSV file."""
-
-    headers: list[str]
-    rows: list[list[csv_export.Cell]]
-
-
 class StatsRequestError(Exception):
     """Raised when the request of the statistics screen is not valid; the text is Spanish."""
-
-
-def format_decimal(value: float) -> str:
-    """Write a number with one decimal and a comma, as in Chile (``85.7`` becomes ``85,7``)."""
-    return f"{value:.{DECIMALS}f}".replace(".", ui_messages.DECIMAL_SEPARATOR)
-
-
-def format_percent(value: float) -> str:
-    """Write a percentage such as ``85,7 %``."""
-    return ui_messages.PERCENT_FORMAT.format(value=format_decimal(value))
-
-
-def format_hours(person_minutes: int) -> str:
-    """Write minutes as hours with one decimal and a comma."""
-    return format_decimal(person_minutes / MINUTES_PER_HOUR)
-
-
-def format_share(item: stats.KindStats) -> str:
-    """Write the minutes of a kind with their share, such as ``30 min (33,3 %)``."""
-    return ui_messages.SHARE_FORMAT.format(
-        minutes=item.person_minutes, percent=format_decimal(item.percent)
-    )
-
-
-def _kind_label(kind: records.RecordKind) -> str:
-    """Return the Spanish label of a record kind."""
-    return ui_messages.KIND_LABELS[kind.value]
 
 
 def _resolve_period(raw_period: str, clock: records.Clock) -> tuple[dt.date, dt.date]:
@@ -140,187 +86,31 @@ def _load_report(session: Session, clock: records.Clock, raw_period: str) -> sta
     return _run_for_period(raw_period, clock, partial(stats.compute_stats, session))
 
 
-class JiraCounts(NamedTuple):
-    """Ticket counts per person for the statistics screen, or the reason there are none."""
-
-    rows: list[tuple[str, int]]
-    warnings: list[str]
-    problem: str | None
-
-
-def _jira_counts(view: IncidentsView) -> JiraCounts:
-    """Count the tickets of every section of a view.
-
-    Every person of the catalog with an account appears, then the unassigned tickets and those of
-    people outside the catalog. A view without data gives a Spanish ``problem`` text instead.
-    """
-    if view.status is IncidentsStatus.NOT_CONFIGURED:
-        return JiraCounts([], [], ui_messages.JIRA_NOT_CONFIGURED_TEXT)
-    if view.status is IncidentsStatus.ERROR:
-        problem = error_text(view.error_kind, view.error_message) if view.error_kind else None
-        return JiraCounts([], [], problem or ui_messages.JIRA_UNAVAILABLE_TEXT)
-    rows = [(section.name, len(section.tickets)) for section in view.people]
-    rows.append((ui_messages.UNASSIGNED_HEADING, len(view.unassigned)))
-    outside = sum(len(group.tickets) for group in view.outside)
-    rows.append((ui_messages.OUTSIDE_COUNT_LABEL, outside))
-    return JiraCounts(rows, view.warnings, None)
-
-
-def _pick_members(
-    report: stats.StatsReport, raw_person_id: str | None
-) -> tuple[list[stats.MemberStats], int | None]:
-    """Return the members to show and the chosen person id (``None`` means everyone).
-
-    A person who is not in the report (for example an inactive one with no records in the period)
-    gives everyone, so changing the period never leaves the screen with an invalid person.
-
-    Args:
-        report: Statistics of the period.
-        raw_person_id: Value of the ``person_id`` parameter; blank or missing means everyone.
-
-    Raises:
-        StatsRequestError: If the id is not a whole number.
-    """
-    try:
-        person_id = optional_int(raw_person_id or "")
-    except ValueError as error:
-        raise StatsRequestError(ui_messages.INVALID_STATS_PERSON_ERROR) from error
-    if person_id is None:
-        return report.members, None
-    chosen = [member for member in report.members if member.person_id == person_id]
-    if not chosen:
-        return report.members, None
-    return chosen, person_id
-
-
-def _export_urls(period: str) -> dict[str, str]:
-    """Return the CSV export link of every section for the period on screen."""
-    return {
-        section.value: f"{EXPORT_PATH}?" + urlencode({"section": section.value, "period": period})
-        for section in StatsSection
-    }
-
-
 def _summary_url(period: str) -> str:
     """Return the link that downloads the JSON summary of the period on screen."""
     return f"{SUMMARY_PATH}?{urlencode({'period': period})}"
 
 
-def _by_kind_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV of the team breakdown by kind."""
-    return CsvTable(
-        [
-            ui_messages.KIND_LEGEND,
-            ui_messages.RECORDS_HEADING,
-            ui_messages.PERSON_MINUTES_HEADING,
-            ui_messages.PERCENT_HEADING,
-        ],
-        [
-            [_kind_label(item.kind), item.count, item.person_minutes, format_decimal(item.percent)]
-            for item in report.team.by_kind
-        ],
-    )
-
-
-def _by_member_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV with one row per member and their minutes by kind."""
-    headers = [
-        ui_messages.PERSON_FILTER_LABEL,
-        ui_messages.STATE_HEADING,
-        ui_messages.RECORDS_HEADING,
-        ui_messages.MINUTES_HEADING,
-        *[
-            ui_messages.KIND_MINUTES_HEADING.format(label=_kind_label(kind))
-            for kind in records.RecordKind
-        ],
-    ]
-    rows: list[list[csv_export.Cell]] = [
-        [
-            member.name,
-            ui_messages.ACTIVE_STATUS if member.active else ui_messages.INACTIVE_STATUS,
-            member.record_count,
-            member.minutes,
-            *[item.person_minutes for item in member.by_kind],
-        ]
-        for member in report.members
-    ]
-    return CsvTable(headers, rows)
-
-
-def _requesters_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV of the top requesters."""
-    return CsvTable(
-        [
-            ui_messages.REQUESTER_LABEL,
-            ui_messages.RECORDS_HEADING,
-            ui_messages.PERSON_MINUTES_HEADING,
-        ],
-        [[item.requester, item.record_count, item.person_minutes] for item in report.requesters],
-    )
-
-
-def _weekly_table(report: stats.StatsReport) -> CsvTable:
-    """Build the CSV of the weekly series, with a total column."""
-    headers = [
-        ui_messages.WEEK_HEADING,
-        *[_kind_label(kind) for kind in records.RecordKind],
-        ui_messages.TOTAL_HEADING,
-    ]
-    rows: list[list[csv_export.Cell]] = [
-        [
-            week.week_start.isoformat(),
-            *[week.by_kind[kind] for kind in records.RecordKind],
-            sum(week.by_kind.values()),
-        ]
-        for week in report.weekly
-    ]
-    return CsvTable(headers, rows)
-
-
-SECTION_BUILDERS: dict[StatsSection, Callable[[stats.StatsReport], CsvTable]] = {
-    StatsSection.BY_KIND: _by_kind_table,
-    StatsSection.BY_MEMBER: _by_member_table,
-    StatsSection.REQUESTERS: _requesters_table,
-    StatsSection.WEEKLY: _weekly_table,
-}
-
-
 def _context(
     report: stats.StatsReport | None,
-    members: list[stats.MemberStats],
     *,
     period: str,
-    selected_person_id: int | None = None,
     error: str | None = None,
-    jira_counts: JiraCounts | None = None,
-    jira_view: IncidentsView | None = None,
     jira_summary: stats_jira_view.JiraSummaryView | None = None,
-    warroom: stats_jira_view.Warroom | None = None,
+    warroom: stats_jira_view.KindRecords | None = None,
+    other_kind_records: list[stats_jira_view.KindRecords] | None = None,
 ) -> dict[str, object]:
     """Build the template context of the stats page."""
     return {
-        "jira_counts": jira_counts,
-        "totals": stats.period_totals(report) if report else None,
-        "ticket_total": ticket_total(jira_view) if jira_view else None,
-        "ticket_truncated": jira_view.truncated if jira_view else False,
-        "ticket_label": jira_view.label if jira_view else "",
         "jira_summary": jira_summary,
         "warroom": warroom,
+        "other_kind_records": other_kind_records or [],
         "summary_url": _summary_url(period) if report else "",
         "report": report,
-        "members": members,
         "period": period,
         "period_options": PERIOD_OPTIONS,
-        "selected_person_id": selected_person_id,
         "error": error,
         "stats_path": STATS_PATH,
-        "export_urls": _export_urls(period) if report else {},
-        "kinds": list(records.RecordKind),
-        "format_decimal": format_decimal,
-        "format_percent": format_percent,
-        "format_hours": format_hours,
-        "format_share": format_share,
-        "kind_label": _kind_label,
         "ui": ui_messages,
     }
 
@@ -333,27 +123,24 @@ def show_stats(
     service: ServiceDep,
     settings: SettingsDep,
     period: RawQuery = "",
-    person_id: str | None = None,
 ) -> HTMLResponse:
     """Show the statistics of a period; HTMX requests get the full page too.
 
     The page also shows the Jira summary of the period (resolved, finished, dismissed and pending
-    figures, resolved by day and person, and the source), the Warroom (emergency records) and
-    counts the tickets of the Jira snapshot per person whose date field falls in the period (the
-    ``range`` filter). The period is one of ``STATS_PERIODS`` (blank means the current month);
-    ``from``, ``to`` and ``jira_filter`` are ignored. A person who is not in the period shows
-    everyone. Invalid periods or person ids that are not whole numbers give status 400 with a
-    Spanish message in the page.
+    figures, resolved by day and person) and three record cards: the Warroom (emergency records,
+    inside the unplanned incidents section), Meeting and Unofficial task, each with the count and
+    the newest records of its kind.
+    The period is one of ``STATS_PERIODS`` (blank means the current month); ``from``, ``to`` and
+    any other query parameter (such as ``jira_filter``) are ignored. An invalid period gives
+    status 400 with a Spanish message in the page.
     """
     try:
         report = _load_report(session, clock, period)
-        members, selected = _pick_members(report, person_id)
     except StatsRequestError as error:
-        context = _context(None, [], period=period, error=str(error))
+        context = _context(None, period=period, error=str(error))
         return templates.TemplateResponse(
             request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
         )
-    view = service.get_incidents(STATS_JIRA_FILTER, report.date_from, report.date_to)
     issues = service.get_summary_issues(report.date_from, report.date_to)
     chosen_period = periods.RecordPeriod(period.strip() or DEFAULT_PERIOD)
     team = build_team_summary(
@@ -369,11 +156,7 @@ def show_stats(
     )
     context = _context(
         report,
-        members,
         period=chosen_period.value,
-        selected_person_id=selected,
-        jira_counts=_jira_counts(view),
-        jira_view=view,
         jira_summary=stats_jira_view.build_jira_summary(
             issues,
             team,
@@ -382,34 +165,13 @@ def show_stats(
             report.date_to,
             settings.jira_base_url or "",
         ),
-        warroom=stats_jira_view.build_warroom(session, report),
+        warroom=stats_jira_view.build_kind_records(session, report, records.RecordKind.EMERGENCY),
+        other_kind_records=[
+            stats_jira_view.build_kind_records(session, report, kind)
+            for kind in stats_jira_view.OTHER_KIND_CARDS
+        ],
     )
     return templates.TemplateResponse(request, STATS_TEMPLATE, context)
-
-
-@router.get(EXPORT_PATH)
-def export_stats(
-    session: SessionDep,
-    clock: ClockDep,
-    section: RawQuery = "",
-    period: RawQuery = "",
-) -> Response:
-    """Download one section of the statistics as a CSV file."""
-    try:
-        chosen = StatsSection(section)
-    except ValueError as error:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail=ui_messages.INVALID_SECTION_ERROR
-        ) from error
-    try:
-        report = _load_report(session, clock, period)
-    except StatsRequestError as error:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
-    table = SECTION_BUILDERS[chosen](report)
-    filename = ui_messages.STATS_CSV_FILENAME.format(
-        section=chosen.value, date_from=report.date_from, date_to=report.date_to
-    )
-    return csv_export.csv_download(csv_export.to_csv(table.headers, table.rows), filename)
 
 
 @router.get(SUMMARY_PATH)

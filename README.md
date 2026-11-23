@@ -93,48 +93,39 @@ de `src/radar_equipo/web/csv_export.py`.
 
 Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
 **Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
-defecto, Mes actual): llega hasta el último día del mes o del año, así que la serie semanal muestra
-en 0 las semanas que faltan. `from` y `to` en la URL se ignoran. **Período** y **Persona**
-se aplican al cambiarlos, sin recargar la página (sin JavaScript aparece el botón
-Filtrar). El selector de persona muestra las personas del período elegido; si la persona elegida no
-está en él, la pantalla vuelve a "Todos".
-Una **hora-persona** es la duración de un registro multiplicada por el número de personas que
-participaron: una reunión de 60 min con 3 personas son 180 minutos-persona (3 horas-persona). La
-pantalla abre con cuatro tarjetas (las horas-persona, los registros con sus minutos de reloj, las
-personas con registros y los tickets de Jira cuyo campo de fecha (`JIRA_CAMPO_FECHA`) cae en el período elegido; sin Jira, la tarjeta dice el
-motivo) y luego muestra el equipo por tipo (con su porcentaje, con coma decimal), cada persona, los 5 solicitantes principales (sin distinguir mayúsculas)
-y la serie semanal por semana ISO (de lunes a domingo,
-con las semanas vacías en 0). Los registros eliminados no cuentan. Cada tabla tiene su enlace
-**Exportar CSV** (`/stats/export.csv?section=<sección>&period=<período>`, con `section` igual a `by_kind`,
-`by_member`, `requesters` o `weekly`), con el mismo formato que Registros. Un
-período fuera de la lista (también `all`) o una sección inválida responde `400` con un mensaje claro.
+defecto, Mes actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
+que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el botón Filtrar).
+La pantalla abre con las cuatro tarjetas del Resumen de Jira (abajo) y termina con las tarjetas de registros
+**Reunión** y **Tarea no oficial**. Un período fuera de la lista (también `all`) responde `400` con un mensaje claro. La exportación `/stats/export.csv` ya no existe (responde `404`); los datos siguen disponibles como JSON y, para Registros, como CSV.
 
-Bajo las tarjetas de registros, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
+Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
 **Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su
 desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla
 reconoce). Los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; sin esta última, la
 tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto en el período con
-estado "Desestimado" o "Rechazado" no cuenta como resuelto: aparece en **Desestimados**, con enlace a
-Jira, en la línea **Fuente**. Los pendientes son una foto del momento de la consulta, no del período.
+estado "Desestimado" o "Rechazado" no cuenta como resuelto: se cuenta en la tarjeta **Tickets desestimados**. Los pendientes son una foto del momento de la consulta, no del período.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
-y **Warroom**: las emergencias registradas en el período (cifra, fecha, duración y descripción; hasta 50
-y "y N más"), que no dependen de Jira. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
-asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y en otros estados, y su desglose por
-asignado con una fila **Total** y las finalizadas del período), antes de la línea **Fuente**. El selector de persona no filtra este resumen. Sin Jira
+y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),
+**En QA**, **En Desarrollo** (estados "En desarrollo" y "En curso"; cuentan también las historias sin asignar, por lo que pueden superar la fila Total de **Historias en curso**), **Pendientes** (historias
+en estado "Por hacer" y sin persona asignada; es una foto del momento de la consulta) y **Bloqueados** (historias en estado
+"Bloqueado" o "Bloqueada", de cualquier categoría). Sin `JIRA_JQL_HISTORY` las
+cinco lo dicen y no llevan cifra, con una sección caída solo las tarjetas que dependen de ella muestran "—", y sin Jira la
+fila no aparece. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
+asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y bloqueadas, y su desglose por
+asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla). Después va el título **Incidencias no planeadas** y, debajo, la tarjeta **Warroom**: las emergencias registradas en el período (cifra y, por emergencia, nombre de las personas que participaron, fecha, duración y descripción; hasta 50
+y "y N más"), que no dependen de Jira y se ven también sin él. Después de «Incidencias no planeadas» vienen las tarjetas **Reunión** y **Tarea no oficial**, con la misma forma que Warroom (cifra, tabla de registros del tipo y "y N más"), también sin Jira. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
-Al final, **Tickets de Jira por persona** cuenta los tickets del snapshot de Jira de cada persona
-del catálogo con `accountId` (con 0 si no tiene), los **Sin asignar** y los de **Fuera del
-catálogo**. Cuenta los tickets cuyo campo de fecha (`JIRA_CAMPO_FECHA`)
-cae en el período elegido: no hay otro filtro de Jira, y un `jira_filter` en la URL se ignora. Sin Jira configurado o con Jira caído, la tabla
-muestra el motivo y el resto de la pantalla funciona igual.
+Estadísticas no tiene filtro de Jira (un `jira_filter` en la URL se ignora) ni consulta el rango de Jira: solo lo hace `/stats/summary.json`.
 
 **Exportar resumen (JSON)** (`/stats/summary.json?period=`) descarga
 `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
-- `stats`: las mismas cifras de la pantalla (equipo, personas, solicitantes y serie
-  semanal).
+- `stats`: las cifras de registros del período (equipo por tipo, personas, solicitantes y serie
+  semanal); no todas se muestran en pantalla. Una **hora-persona** es la duración de un registro
+  multiplicada por el número de personas que participaron: una reunión de 60 min con 3 personas son
+  180 minutos-persona (3 horas-persona); los registros eliminados no cuentan.
 - `records`: cada registro del período (tipo, fecha, duración, personas, impacto,
   descripción y solicitante); los eliminados no aparecen.
 - `jira`: los tickets del snapshot (clave, resumen, estado, prioridad, asignado y fechas), o
