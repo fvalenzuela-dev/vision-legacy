@@ -1935,3 +1935,39 @@ def test_the_filters_heading_text_is_shared_with_records(
     assert f'<h2 id="records-filters-heading">{FILTERS_HEADING_TEXT}</h2>' in html
     assert ui_messages.FILTERS_HEADING == FILTERS_HEADING_TEXT
     assert not hasattr(ui_messages, "RECORDS_FILTERS_HEADING")
+
+
+def test_incidents_page_hides_dismissed_tickets_and_does_not_count_them(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    fake_jira.search_body = {
+        "issues": [
+            issue_json("OPS-1", status="Desestimado"),
+            issue_json("OPS-2", status=" RECHAZADO "),
+            issue_json("OPS-3", status="En curso"),
+        ]
+    }
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert "OPS-3" in html
+    assert "OPS-1" not in html
+    assert "OPS-2" not in html
+    assert labels_of(html) == ["Ana Gómez (1)", "Sin asignar (0)"]
+
+
+def test_incidents_page_with_only_dismissed_keeps_zero_tab_and_no_outside_tab(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    fake_jira.search_body = {
+        "issues": [
+            issue_json("OPS-1", status="Desestimado"),
+            issue_json("OPS-2", INACTIVE_ACCOUNT, "Out", status="Rechazado"),
+        ]
+    }
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert labels_of(html) == ["Ana Gómez (0)", "Sin asignar (0)"]
