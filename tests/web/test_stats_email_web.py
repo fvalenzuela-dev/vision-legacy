@@ -148,7 +148,17 @@ def table_after(markup: str, heading: str) -> list[list[str]]:
 
 def known_styles() -> set[str]:
     """Return every style text that ``email_style`` offers."""
-    names = ("BODY", "HEADING", "SECTION_HEADING", "TABLE", "TH", "TD", "CARD_LABEL", "CARD_VALUE", "NOTE")
+    names = (
+        "BODY",
+        "HEADING",
+        "SECTION_HEADING",
+        "TABLE",
+        "TH",
+        "TD",
+        "CARD_LABEL",
+        "CARD_VALUE",
+        "NOTE",
+    )
     return {getattr(email_style, name) for name in names} | set(email_style.ALERT_STYLES.values())
 
 

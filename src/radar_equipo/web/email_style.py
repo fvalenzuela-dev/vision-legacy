@@ -30,6 +30,9 @@ BODY = (
     f"color: {PALETTE['text']}; background-color: {PALETTE['surface']};"
 )
 HEADING = f"margin: 0 0 8px 0; font-size: 22px; font-weight: 700; color: {PALETTE['text']};"
+SECTION_HEADING = (
+    f"margin: 20px 0 8px 0; font-size: 17px; font-weight: 700; color: {PALETTE['text']};"
+)
 TABLE = f"border-collapse: collapse; width: 100%; border: {BORDER_WIDTH} solid {PALETTE['border']};"
 TH = (
     f"padding: 6px 10px; text-align: left; font-size: 12px; font-weight: 600; "

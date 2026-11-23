@@ -39,7 +39,7 @@
   <h1 style="{{ email_style.HEADING }}">{{ ui.EMAIL_SUMMARY_TITLE }}</h1>
   <p style="{{ email_style.NOTE }}">{{ period_text }}</p>
 
-  <h2 style="{{ email_style.HEADING }}">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
   {% if jira_summary.problem %}
   <p>{{ jira_summary.problem }}</p>
   {% else %}
@@ -49,10 +49,10 @@
   {{ stat_cards(jira_summary.cards) }}
 
   {% if jira_summary.show_resolved %}
-  <h2 style="{{ email_style.HEADING }}">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
   {{ count_table([jira_summary.by_day_header, ui.RESOLVED_COUNT_HEADING], jira_summary.by_day) }}
 
-  <h2 style="{{ email_style.HEADING }}">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
   {% if jira_summary.by_person %}
   {{ count_table([ui.PERSON_FILTER_LABEL, ui.RESOLVED_COUNT_HEADING], jira_summary.by_person) }}
   {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}

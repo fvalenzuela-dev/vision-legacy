@@ -10,7 +10,17 @@ LIGHT_BLOCK_START = ":root:not([data-theme=dark]),\n[data-theme=light] {"
 TOKEN_PATTERN = re.compile(r"--c-([a-z-]+): (#[0-9a-f]{6});")
 HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 FORBIDDEN_FRAGMENTS = ("var(", "rem", '"', "<", ">")
-STYLE_NAMES = ("BODY", "HEADING", "SECTION_HEADING", "TABLE", "TH", "TD", "CARD_LABEL", "CARD_VALUE", "NOTE")
+STYLE_NAMES = (
+    "BODY",
+    "HEADING",
+    "SECTION_HEADING",
+    "TABLE",
+    "TH",
+    "TD",
+    "CARD_LABEL",
+    "CARD_VALUE",
+    "NOTE",
+)
 
 
 def light_tokens() -> dict[str, str]:
