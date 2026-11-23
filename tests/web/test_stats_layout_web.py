@@ -40,7 +40,7 @@ REMOVED_JIRA_HEADING_ID = "stats-jira-heading"
 REMOVED_JIRA_HEADING_TEXT = "Tickets de Jira por persona"
 EXPORT_PATH = "/stats/export.csv"
 ZERO_TOTAL = "0"
-SUMMARY_PATH = "/stats/summary.json"
+SUMMARY_PATH = "/stats/summary.html"
 NO_DATA_TEXT = "Sin datos en el período."
 
 

@@ -10,6 +10,7 @@ from html_tree import without_theme_form
 from jira_fakes import ANA_ACCOUNT, JIRA_EMAIL, JIRA_TOKEN, FakeJira
 from person_sql import set_account
 from radar_equipo.domain import catalog, records, summary
+from radar_equipo.web import ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -33,7 +34,9 @@ YEAR_RANGE_JQL = 'created >= "2026-01-01" AND created < "2027-01-01"'
 STATS_FILTER_FIELDS = ["period"]
 JIRA_FILTER_LABEL_TEXT = "Filtro de Jira"
 IGNORED_JIRA_FILTERS = ["open", "foo", "current_month", "current_year", "week", "month", "year"]
-EXPORT_LABEL = "Exportar resumen (JSON)"
+EXPORT_LABEL = "Exportar resumen para correo"
+OLD_EXPORT_LABEL = "Exportar resumen (JSON)"
+EMAIL_HREF = 'href="/stats/summary.html?period={period}"'
 INVALID_PERIOD_TEXT = "El período elegido no es válido."
 
 
@@ -164,7 +167,7 @@ def test_summary_json_for_the_current_week_has_its_monday_and_sunday(
     assert parsed.meta.date_to == dt.date(2026, 11, 22)
 
 
-def test_stats_page_links_the_summary_export_with_only_the_period(
+def test_stats_page_links_the_email_export_with_only_the_period(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_team(session)
@@ -172,10 +175,37 @@ def test_stats_page_links_the_summary_export_with_only_the_period(
     text = new_jira_client().get(STATS_PATH, params=PERIOD).text
 
     assert EXPORT_LABEL in text
-    assert 'href="/stats/summary.json?period=current_month"' in text
+    assert EMAIL_HREF.format(period="current_month") in text
+    assert "summary.json" not in text
+    assert OLD_EXPORT_LABEL not in text
     assert "jira_filter" not in text
-    assert "summary.json?from=" not in text
+    assert "from=" not in text
     assert "&amp;to=" not in text
+
+
+def test_email_export_link_follows_the_period_chosen_with_htmx(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_team(session)
+
+    response = new_jira_client().get(
+        STATS_PATH, params={"period": "current_week"}, headers={"HX-Request": "true"}
+    )
+
+    assert EMAIL_HREF.format(period="current_week") in response.text
+    assert "summary.json" not in response.text
+
+
+def test_period_all_is_rejected_and_has_no_export_button(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(STATS_PATH, params={"period": "all"})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert EXPORT_LABEL not in response.text
+
+
+def test_export_summary_link_constant_was_removed():
+    assert not hasattr(ui_messages, "EXPORT_SUMMARY_LINK")
+    assert ui_messages.EXPORT_SUMMARY_EMAIL_LINK == EXPORT_LABEL
 
 
 @pytest.mark.parametrize(
