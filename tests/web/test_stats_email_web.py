@@ -1451,8 +1451,9 @@ class Notice(NamedTuple):
 
 
 NOTICE_PATTERN = re.compile(
-    r'<div style="([^"]*)">\s*<h2 style="([^"]*)">{heading}</h2>\s*'
-    r'<div style="([^"]*)">([^<]*)</div>(.*?)</div>\s*</td>',
+    r'<table width="100%" cellpadding="0" cellspacing="0" role="presentation">\s*<tr>\s*'
+    r'<td style="([^"]*)">\s*<h2 style="([^"]*)">{heading}</h2>\s*'
+    r'<div style="([^"]*)">([^<]*)</div>(.*?)</td>\s*</tr>\s*</table>',
     re.DOTALL,
 )
 
@@ -1515,6 +1516,7 @@ def test_more_than_a_page_of_meetings_keeps_the_rest_note_inside_the_accent_noti
     notice = notice_of(text, MEETING_HEADING)
     assert notice.box == email_style.NOTICE_STYLES["accent"]
     assert notice.figure_style == email_style.NOTICE_TOTAL_STYLES["accent"]
+    assert "Eva" in notice.rest
     assert f'<p style="{email_style.NOTE}">y {EXTRA_MEETINGS} más</p>' in notice.rest
     assert notice.rest.count("<tr>") == PAGE_LIMIT + 1
 

@@ -402,8 +402,24 @@ def test_notice_headings_and_figures_use_the_text_color_of_the_tone(tone):
 
     assert style_value(heading, "color") == NOTICE_TEXT_COLORS[tone]
     assert style_value(total, "color") == NOTICE_TEXT_COLORS[tone]
-    assert style_value(total, "font-size") == "28px"
+    assert style_value(total, "font-size") == "20px"
     assert style_value(total, "font-weight") == "700"
+
+
+def test_a_notice_heading_is_14px_bold():
+    heading = email_style.NOTICE_HEADING_STYLES["accent"]
+
+    assert style_value(heading, "font-size") == "14px"
+    assert style_value(heading, "font-weight") == "700"
+
+
+@pytest.mark.parametrize("tone", NOTICE_TONES)
+def test_a_notice_cell_has_13px_text_padding_and_no_margin(tone):
+    style = email_style.NOTICE_STYLES[tone]
+
+    assert style_value(style, "font-size") == "13px"
+    assert style_value(style, "padding") == "10px 14px"
+    assert "margin" not in style
 
 
 def test_the_warning_notice_text_uses_the_darker_amber():
