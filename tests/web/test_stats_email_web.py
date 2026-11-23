@@ -5,7 +5,7 @@ import html
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import httpx
 import pytest
@@ -49,6 +49,19 @@ WARROOM_HEADING = "Warroom"
 MEETING_HEADING = "Reunión"
 UNOFFICIAL_HEADING = "Tarea no oficial"
 EMPTY_CELL_TEXT = "—"
+CARD_PATTERN = re.compile(
+    r'<table[^>]*style="([^"]*)"[^>]*>\s*<tr>\s*<td[^>]*height="118"[^>]*style="([^"]*)"[^>]*>(.*?)</td>',
+    re.DOTALL,
+)
+DIV_PATTERN = re.compile(r'<div style="([^"]*)">(.*?)</div>', re.DOTALL)
+JIRA_SUMMARY_HEADING = "Resumen de Jira"
+SUCCESS_TONE = "success"
+JIRA_TONES = ["primary", "success", "neutral", "warning"]
+STORY_TONES = ["success", "qa", "development", "warning", "blocked"]
+CARD_HEIGHT_ATTRIBUTE = 'height="118"'
+CARD_FIGURE_FRAGMENT = "font-size: 30px"
+STATS_CARDS_MACRO = "macro stat_cards"
+END_MACRO = "endmacro"
 PROGRESS_NOTE = "1 En desarrollo · 2 En QA · 3 Bloqueadas"
 PROGRESS_HEADERS = [
     "Asignado",
@@ -333,15 +346,15 @@ def test_cards_show_the_figures_and_notes_of_the_screen(week_client: TestClient)
     lines = text_lines(text)
     assert CARD_LABELS[0] in lines
     start = lines.index(CARD_LABELS[0])
-    assert lines[start : start + 10] == [
-        "Tickets resueltos",
+    assert lines[start - 1 : start + 9] == [
         "3",
+        "Tickets resueltos",
+        "1",
         "Historias finalizadas",
         "1",
         "Tickets desestimados",
-        "1",
-        "Tickets pendientes",
         "6",
+        "Tickets pendientes",
         PENDING_NOTE,
         SNAPSHOT_NOTE,
     ]
@@ -435,7 +448,8 @@ def test_jira_down_shows_the_danger_alert_and_empty_ticket_cards(
     lines = text_lines(text)
     assert CARD_LABELS[0] in lines
     start = lines.index(CARD_LABELS[0])
-    assert lines[start : start + 8] == [
+    assert lines[start - 1 : start + 7] == [
+        "—",
         "Tickets resueltos",
         "—",
         "Historias finalizadas",
@@ -443,7 +457,6 @@ def test_jira_down_shows_the_danger_alert_and_empty_ticket_cards(
         "Tickets desestimados",
         "—",
         "Tickets pendientes",
-        "—",
     ]
 
 
@@ -517,9 +530,10 @@ def test_without_history_jql_the_stories_card_has_the_notice_and_no_figure(
 
     lines = text_lines(text)
     start = lines.index(CARD_LABELS[1])
-    assert lines[start : start + 3] == [
+    assert lines[start : start + 4] == [
         "Historias finalizadas",
         STORIES_NOT_CONFIGURED_TEXT,
+        "1",
         "Tickets desestimados",
     ]
 
@@ -736,17 +750,17 @@ def test_story_cards_show_the_five_cards_of_the_screen_in_order(
     text = get_email(client, period="current_week").text
 
     assert text_lines(section_after(text, STORIES_SUMMARY_HEADING)) == [
+        "2",
         "Finalizados",
         "2",
         "En QA",
-        "2",
-        "En Desarrollo",
         "1",
-        "Pendientes",
+        "En Desarrollo",
         "0",
+        "Pendientes",
         STORY_PENDING_NOTE,
-        "Bloqueados",
         "3",
+        "Bloqueados",
     ]
 
 
@@ -778,17 +792,17 @@ def test_a_failing_open_stories_section_blanks_only_its_cards_and_alerts_in_prog
     text = get_email(client, period="current_week").text
 
     cards = text_lines(section_after(text, STORIES_SUMMARY_HEADING))
-    assert cards[:2] == ["Finalizados", "2"]
+    assert cards[:2] == ["2", "Finalizados"]
     assert cards[2:] == [
+        EMPTY_CELL_TEXT,
         "En QA",
         EMPTY_CELL_TEXT,
         "En Desarrollo",
         EMPTY_CELL_TEXT,
         "Pendientes",
-        EMPTY_CELL_TEXT,
         STORY_PENDING_NOTE,
-        "Bloqueados",
         EMPTY_CELL_TEXT,
+        "Bloqueados",
     ]
     progress = section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
     assert UNAVAILABLE_TEXT in progress
@@ -878,8 +892,8 @@ def test_a_failing_resolved_stories_section_blanks_only_finished_and_keeps_in_pr
     text = get_email(client, period="current_week").text
 
     cards = text_lines(section_after(text, STORIES_SUMMARY_HEADING))
-    assert cards[:2] == ["Finalizados", EMPTY_CELL_TEXT]
-    assert cards[2:4] == ["En QA", "2"]
+    assert cards[:2] == [EMPTY_CELL_TEXT, "Finalizados"]
+    assert cards[2:4] == ["2", "En QA"]
     progress = section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
     assert "<table" in progress
     assert UNAVAILABLE_TEXT not in progress
@@ -973,3 +987,178 @@ def test_every_block_drawn_keeps_the_standalone_and_style_rules(
     values = [html.unescape(value) for value in STYLE_ATTRIBUTE_PATTERN.findall(text)]
     assert set(values) <= known_styles()
     assert not HEX_PATTERN.findall(TEMPLATE_PATH.read_text(encoding="utf-8"))
+
+
+class Card(NamedTuple):
+    """One card of the e-mail: its box style and, in order, figure, label and notes."""
+
+    box: str
+    inner: str
+    value_style: str | None
+    value: str | None
+    label_style: str
+    label: str
+    notes: list[tuple[str, str]]
+
+
+def parse_cards(markup: str) -> list[Card]:
+    """Return the cards drawn in a fragment, in order."""
+    cards = []
+    for box, inner, content in CARD_PATTERN.findall(markup):
+        divs = [
+            (html.unescape(style), html.unescape(text))
+            for style, text in DIV_PATTERN.findall(content)
+        ]
+        value_style, value = (None, None)
+        if divs and CARD_FIGURE_FRAGMENT in divs[0][0]:
+            value_style, value = divs.pop(0)
+        label_style, label = divs.pop(0)
+        cards.append(
+            Card(
+                html.unescape(box),
+                html.unescape(inner),
+                value_style,
+                value,
+                label_style,
+                label,
+                divs,
+            )
+        )
+    return cards
+
+
+def assert_tones(cards: list[Card], tones: list[str]) -> None:
+    """Check that every card draws its box, figure, label and notes with its own tone."""
+    assert len(cards) == len(tones)
+    for card, tone in zip(cards, tones, strict=True):
+        assert card.box == email_style.CARD_BOX_STYLES[tone]
+        assert card.label_style == email_style.CARD_LABEL_STYLES[tone]
+        assert card.value_style in (None, email_style.CARD_VALUE_STYLES[tone])
+        assert all(style == email_style.CARD_NOTE_STYLES[tone] for style, _ in card.notes)
+        assert card.inner == email_style.CARD_INNER
+
+
+def test_jira_summary_cards_use_the_style_of_their_tone(week_client: TestClient):
+    text = get_email(week_client, period="current_week").text
+
+    cards = parse_cards(section_after(text, JIRA_SUMMARY_HEADING).split("<h2")[0])
+
+    assert_tones(cards, JIRA_TONES)
+    assert [card.label for card in cards] == CARD_LABELS
+    assert [card.value for card in cards] == ["3", "1", "1", "6"]
+    assert all(card.value_style for card in cards)
+    assert [text for _, text in cards[3].notes] == [PENDING_NOTE, SNAPSHOT_NOTE]
+    assert all(not card.notes for card in cards[:3])
+
+
+def test_card_cells_have_a_common_height_and_a_fixed_row(week_client: TestClient):
+    text = get_email(week_client, period="current_week").text
+
+    assert text.count(CARD_HEIGHT_ATTRIBUTE) == len(JIRA_TONES) + len(STORY_TONES)
+    assert text.count(f'style="{email_style.CARD_ROW}"') == 2
+    assert text.count(f'style="{email_style.CARD_CELL}"') == len(JIRA_TONES) + len(STORY_TONES)
+
+
+def test_the_card_macro_does_not_compute_widths():
+    source = TEMPLATE_PATH.read_text(encoding="utf-8")
+    macro = source.split(STATS_CARDS_MACRO, 1)[1].split(END_MACRO, 1)[0]
+
+    assert "width" not in macro.replace('width="100%"', "")
+    assert "CARD_ROW" in macro
+
+
+def test_jira_down_keeps_the_tones_of_the_ticket_cards(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    text = get_email(
+        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
+    ).text
+
+    cards = parse_cards(section_after(text, JIRA_SUMMARY_HEADING).split("<h2")[0])
+    assert_tones(cards, JIRA_TONES)
+    assert [card.value for card in cards] == [EMPTY_CELL_TEXT] * len(JIRA_TONES)
+
+
+def test_without_history_jql_the_stories_card_keeps_its_tone_and_has_no_figure(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies()
+
+    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+
+    cards = parse_cards(section_after(text, JIRA_SUMMARY_HEADING).split("<h2")[0])
+    assert_tones(cards, JIRA_TONES)
+    assert cards[1].value is None
+    assert [text for _, text in cards[1].notes] == [STORIES_NOT_CONFIGURED_TEXT]
+    assert cards[1].notes[0][0] == email_style.CARD_NOTE_STYLES[SUCCESS_TONE]
+
+
+def test_without_jira_no_card_is_drawn(new_jira_client: JiraClientFactory):
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    assert not parse_cards(text)
+    for style in set(email_style.CARD_BOX_STYLES.values()):
+        assert f'style="{style}"' not in text
+
+
+def test_story_cards_use_the_style_of_their_tone_in_order(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    cards = parse_cards(section_after(text, STORIES_SUMMARY_HEADING).split("<h2")[0])
+    assert_tones(cards, STORY_TONES)
+    assert [card.label for card in cards] == STORY_CARD_LABELS
+    assert [card.value for card in cards] == ["2", "2", "1", "0", "3"]
+    assert [text for _, text in cards[3].notes] == [STORY_PENDING_NOTE]
+    assert all(not card.notes for card in cards if card is not cards[3])
+
+
+def test_without_history_jql_the_five_story_cards_keep_their_tones_and_say_so(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+
+    cards = parse_cards(section_after(text, STORIES_SUMMARY_HEADING).split("<h2")[0])
+    assert_tones(cards, STORY_TONES)
+    assert all(card.value is None for card in cards)
+    assert all([text for _, text in card.notes] == [STORIES_NOT_CONFIGURED_TEXT] for card in cards)
+
+
+def test_a_failing_open_stories_section_blanks_four_cards_and_keeps_the_tones(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client,
+        fake_jira,
+        **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})},
+    )
+
+    text = get_email(client, period="current_week").text
+
+    cards = parse_cards(section_after(text, STORIES_SUMMARY_HEADING).split("<h2")[0])
+    assert_tones(cards, STORY_TONES)
+    assert [card.value for card in cards] == ["2", *[EMPTY_CELL_TEXT] * 4]
+
+
+def test_a_failing_resolved_stories_section_blanks_only_the_finished_card_and_keeps_the_tones(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client,
+        fake_jira,
+        **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})},
+    )
+
+    text = get_email(client, period="current_week").text
+
+    cards = parse_cards(section_after(text, STORIES_SUMMARY_HEADING).split("<h2")[0])
+    assert_tones(cards, STORY_TONES)
+    assert [card.value for card in cards] == [EMPTY_CELL_TEXT, "2", "1", "0", "3"]

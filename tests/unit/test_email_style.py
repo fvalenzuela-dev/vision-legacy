@@ -241,3 +241,103 @@ def test_block_cell_pads_the_content_of_each_row():
 def test_the_old_heading_constant_is_replaced_by_title():
     assert not hasattr(email_style, "HEADING")
     assert hasattr(email_style, "TITLE")
+
+
+CARD_TONE_KEYS = {"background", "border", "value", "label", "note"}
+PLAIN_TONES = ("primary", "success", "neutral", "warning", "danger", "accent")
+ALL_TONES = (*PLAIN_TONES, "development", "qa", "blocked")
+PLAIN_CARD_BACKGROUND = "#e8f0fa"
+CARD_FIGURE_SIZE = "30px"
+CARD_HEIGHT = "118px"
+CARD_STYLE_DICTS = (
+    "CARD_BOX_STYLES",
+    "CARD_VALUE_STYLES",
+    "CARD_LABEL_STYLES",
+    "CARD_NOTE_STYLES",
+)
+
+
+def test_card_tones_have_one_entry_per_card_tone():
+    assert set(email_style.CARD_TONES) == set(stats_jira_view.CardTone)
+    for tone, colors in email_style.CARD_TONES.items():
+        assert set(colors) == CARD_TONE_KEYS, tone
+
+
+@pytest.mark.parametrize("tone", ALL_TONES)
+def test_each_card_tone_meets_the_contrast_of_its_texts(tone):
+    colors = email_style.CARD_TONES[tone]
+    background = colors["background"]
+
+    assert contrast_ratio(colors["value"], background) >= LARGE_TEXT_MIN
+    assert contrast_ratio(colors["label"], background) >= NORMAL_TEXT_MIN
+    assert contrast_ratio(colors["note"], background) >= NORMAL_TEXT_MIN
+
+
+@pytest.mark.parametrize("name", CARD_STYLE_DICTS)
+def test_card_style_dicts_have_one_style_per_card_tone(name):
+    styles = getattr(email_style, name)
+
+    assert set(styles) == set(stats_jira_view.CardTone)
+
+
+@pytest.mark.parametrize(
+    ("tone", "soft", "border"),
+    [
+        ("development", "#fff2cc", "#f1c232"),
+        ("qa", "#d9ead3", "#93c47d"),
+        ("blocked", "#f4cccc", "#e06666"),
+    ],
+)
+def test_colored_card_boxes_use_their_own_background_and_border(tone, soft, border):
+    box = email_style.CARD_BOX_STYLES[tone]
+
+    assert style_value(box, "background-color") == soft
+    assert f"1px solid {border}" in style_value(box, "border")
+    assert style_value(box, "border-radius") == "8px"
+
+
+@pytest.mark.parametrize("tone", PLAIN_TONES)
+def test_plain_card_boxes_use_the_soft_blue_background(tone):
+    box = email_style.CARD_BOX_STYLES[tone]
+
+    assert style_value(box, "background-color") == PLAIN_CARD_BACKGROUND
+
+
+@pytest.mark.parametrize("tone", ALL_TONES)
+def test_card_values_are_30_px_bold_in_the_color_of_the_tone(tone):
+    value = email_style.CARD_VALUE_STYLES[tone]
+
+    assert style_value(value, "font-size") == CARD_FIGURE_SIZE
+    assert style_value(value, "font-weight") == "700"
+    assert style_value(value, "color") == email_style.CARD_TONES[tone]["value"]
+
+
+@pytest.mark.parametrize("tone", ALL_TONES)
+def test_card_label_and_note_use_the_colors_of_the_tone(tone):
+    label = email_style.CARD_LABEL_STYLES[tone]
+    note = email_style.CARD_NOTE_STYLES[tone]
+
+    assert style_value(label, "color") == email_style.CARD_TONES[tone]["label"]
+    assert style_value(note, "color") == email_style.CARD_TONES[tone]["note"]
+    assert style_value(label, "font-size") == "12px"
+    assert style_value(note, "font-size") == "10px"
+
+
+def test_plain_tones_change_only_the_figure_color():
+    labels = {email_style.CARD_TONES[tone]["label"] for tone in PLAIN_TONES}
+    values = {email_style.CARD_TONES[tone]["value"] for tone in PLAIN_TONES}
+
+    assert len(labels) == 1
+    assert len(values) == len(PLAIN_TONES)
+
+
+def test_card_row_has_equal_fixed_columns():
+    assert style_value(email_style.CARD_ROW, "table-layout") == "fixed"
+    assert style_value(email_style.CARD_ROW, "width") == "100%"
+
+
+def test_card_cell_and_inner_follow_the_card_layout():
+    assert style_value(email_style.CARD_CELL, "padding") == "5px"
+    assert style_value(email_style.CARD_CELL, "vertical-align") == "top"
+    assert style_value(email_style.CARD_INNER, "height") == CARD_HEIGHT
+    assert style_value(email_style.CARD_INNER, "text-align") == "center"
