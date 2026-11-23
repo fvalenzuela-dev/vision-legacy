@@ -177,7 +177,7 @@ def _resolved_in_period(
 
 
 def _is_dismissed(issue: JiraIssue) -> bool:
-    """Tell whether the status of an issue is dismissed (see ``is_dismissed_status`` in ``jira/incidents.py``)."""
+    """Tell whether the status of an issue is dismissed (``is_dismissed_status``)."""
     return is_dismissed_status(issue.status)
 
 
