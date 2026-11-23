@@ -21,7 +21,7 @@ def discover_styles() -> list[tuple[str, str]]:
     """Return every ``(name, style)`` of the module: uppercase ``str`` constants and dict values."""
     found: list[tuple[str, str]] = []
     for name, value in vars(email_style).items():
-        if not name.isupper() or name == "PALETTE":
+        if name.startswith("_") or not name.isupper() or name == "PALETTE":
             continue
         if isinstance(value, str):
             found.append((name, value))
@@ -128,6 +128,17 @@ def test_discovery_includes_the_known_styles():
 
     assert {"BODY", "TH", "TD", "FONT_FAMILY"} <= names
     assert {f"ALERT_STYLES[{kind}]" for kind in email_style.ALERT_STYLES} <= names
+
+
+def test_discovery_leaves_out_the_alert_colors_map():
+    names = {name for name, _ in discover_styles()}
+
+    assert not any(name.lstrip("_").startswith("ALERT_COLORS") for name in names)
+
+
+@pytest.mark.parametrize("alias", ["_NORMAL", "_LARGE"])
+def test_the_module_has_no_threshold_aliases(alias):
+    assert not hasattr(email_style, alias)
 
 
 def test_styles_are_safe_inside_a_style_attribute():
