@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from jira_fakes import ANA_ACCOUNT, NOW, ZOE_ACCOUNT, FakeJira, issue_json, jira_settings
 from person_sql import set_account
 from radar_equipo.domain import catalog
+from radar_equipo.domain import summary
 from radar_equipo.jira import incidents, team_summary
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.incidents import IncidentService, IncidentsView
@@ -54,7 +55,7 @@ def test_incidents_omit_dismissed_issues_in_every_filter(session: Session, jira_
     fake = FakeJira()
     serve_mixed(fake)
 
-    view = make_service(session, fake).get_incidents(jira_filter, None, None)
+    view = make_service(session, fake).get_incidents(jira_filter, None, None, hide_dismissed=True)
 
     assert view_keys(view) == ["OPS-3"]
 
@@ -64,7 +65,7 @@ def test_stories_omit_dismissed_issues_in_every_filter(session: Session, jira_fi
     fake = FakeJira()
     serve_mixed(fake)
 
-    view = make_service(session, fake).get_stories(jira_filter, None, None)
+    view = make_service(session, fake).get_stories(jira_filter, None, None, hide_dismissed=True)
 
     assert view_keys(view) == ["OPS-3"]
 
@@ -81,7 +82,9 @@ def test_tab_counts_leave_out_dismissed_issues(session: Session):
         ]
     }
 
-    view = make_service(session, fake).get_incidents(JiraFilter.OPEN, None, None)
+    view = make_service(session, fake).get_incidents(
+        JiraFilter.OPEN, None, None, hide_dismissed=True
+    )
 
     assert tab_counts(view) == [(f"person-{ana.id}", 1), ("unassigned", 0)]
 
@@ -99,7 +102,9 @@ def test_active_person_with_only_dismissed_keeps_a_zero_tab_and_outside_disappea
         ]
     }
 
-    view = make_service(session, fake).get_incidents(JiraFilter.OPEN, None, None)
+    view = make_service(session, fake).get_incidents(
+        JiraFilter.OPEN, None, None, hide_dismissed=True
+    )
 
     assert tab_counts(view) == [(f"person-{ana.id}", 0), ("unassigned", 0)]
     assert view.outside == []
@@ -116,6 +121,33 @@ def test_summary_issues_still_carry_the_dismissed_issues(session: Session):
         "OPS-2",
         "OPS-3",
     ]
+
+
+def test_period_summary_keeps_dismissed_tickets_and_counts_them(session: Session):
+    fake = FakeJira()
+    serve_mixed(fake)
+
+    result = summary.build_period_summary(
+        session,
+        SUMMARY_FROM,
+        SUMMARY_TO,
+        JiraFilter.OPEN,
+        make_service(session, fake),
+        lambda: NOW,
+    )
+
+    assert result.jira is not None
+    assert [ticket.issue_key for ticket in result.jira.tickets] == ["OPS-1", "OPS-2", "OPS-3"]
+    assert result.meta.ticket_count == 3
+
+
+def test_views_keep_dismissed_issues_by_default(session: Session):
+    fake = FakeJira()
+    serve_mixed(fake)
+
+    view = make_service(session, fake).get_incidents(JiraFilter.OPEN, None, None)
+
+    assert view_keys(view) == ["OPS-1", "OPS-2", "OPS-3"]
 
 
 def test_dismissed_names_are_defined_once_in_incidents():
