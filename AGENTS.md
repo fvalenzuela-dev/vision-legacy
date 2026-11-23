@@ -444,7 +444,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   de constantes de módulo, comparadas tras `strip()` y `casefold()` y revisables cuando se conozcan los
   nombres reales: `DEPLOY_STATUS_NAMES`,
   `BLOCKED_STATUS_NAMES` (`bloqueado`, `bloqueada`), `DEV_STATUS_NAMES` (`en desarrollo`, `en curso`) y `QA_STATUS_NAMES`;
-  `DISMISSED_STATUS_NAMES` se importa de `jira/incidents.py`.
+  los desestimados se reconocen con `is_dismissed_status`, importada de `jira/incidents.py` (donde vive `DISMISSED_STATUS_NAMES`).
   - Desestimado: ticket resuelto en el período con un estado desestimado; se lista en `dismissed` y no
     cuenta como resuelto (ni por día ni por persona). Una historia con ese estado no es finalizada.
   - Resuelto o finalizada: no desestimado y con `resolutiondate` dentro del período en hora de Santiago
