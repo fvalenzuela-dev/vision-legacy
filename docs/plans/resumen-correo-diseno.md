@@ -116,7 +116,7 @@ cambia cómo se ve. La pantalla `/stats` no cambia.
   lo mismo sin que la plantilla divida nada. Sin cifra (`value` `None`) no se dibuja la línea de
   cifra, como hoy.
 - **Títulos de sección:** `h2` con `SECTION_HEADING` (16 px, negrita, `primary`, `margin: 0`,
-  `padding: 22px 24px 8px`, `border-bottom: 2px solid primary-soft`).
+  `padding: 22px 0 8px 0`, `border-bottom: 2px solid primary-soft`; los 24 px laterales los pone `BLOCK_CELL`, así que el subrayado cubre el ancho del contenido — ajuste aceptado en la revisión 1 de E3).
 - **Barras:** `email_view.bar_rows(rows, max_width=BAR_MAX_WIDTH)` convierte `CountRow` en
   `BarRow(label, amount, width)`. `BAR_MAX_WIDTH = 300`, `BAR_MIN_WIDTH = 2`. Ancho = `amount ×
   max_width / máximo`, redondeado al entero más cercano con las mitades hacia arriba (aritmética
@@ -273,7 +273,7 @@ las usa nadie: las conectan las etapas 3 y 6.
 - Documentación al día: `AGENTS.md` lista `email_view.py` en "Estructura".
 
 ### Etapa 3 — Contenedor, cabecera, títulos de sección y alertas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 **Depende de:** etapas 1 y 2.
 
@@ -567,3 +567,5 @@ más" y "Sin datos". Cerramos el rediseño con la prueba manual de pegado.
 
 - Reporte de telemetría: `<dir>/vision-legacy/20261122_resumen-correo-diseno.md`.
 - Tanda 1 (E1, E2) — base `ab8453c`. E1 APROBADA (reviewer 0.85, test-reviewer 0.93); E2 APROBADA (reviewer 0.92, test-reviewer 0.95). Cobertura global 99.82 %. Menores: el 🟢 de E1 relajó su prueba para admitir `warning` en 3:1 (identificar cifras grandes por uso, p. ej. `LARGE_FIGURE_PAIRS`, en E4); estilos solo con `color` no se cruzan con `CONTRAST_PAIRS`; alias `_NORMAL`/`_LARGE`; `ALERT_COLORS` entra en `discover_styles`; `bar_rows` sin casos negativo ni `max_width < BAR_MIN_WIDTH`. Tiempos en el reporte.
+  - SHA base de la tanda 2: `6f60661`.
+- Tanda 2 (E3) — base `6f60661`. E3 APROBADA tras 1 rechazo (ronda 1: reviewer RECHAZADA 0.85 por `SECTION_HEADING` y `opacity`; test-reviewer 0.93. Ronda 2: reviewer 0.88, test-reviewer 0.95). Incluye menores de E1. Cobertura global 99.82 %. Desvío aceptado: `h2` sin relleno lateral (lo pone `BLOCK_CELL`); plan ajustado. Menores: `test_document_title_names_the_summary` es caracterización no declarada; `height`/`valign` permitidos aún sin uso. Tiempos en el reporte.
