@@ -22,10 +22,10 @@ from radar_equipo.jira.incidents import (
     SummaryIssues,
     SummaryReason,
     SummarySection,
+    is_dismissed_status,
 )
 from radar_equipo.web import ui_messages
 
-DISMISSED_STATUS_NAMES = frozenset({"desestimado", "rechazado"})
 DEPLOY_STATUS_NAMES = frozenset({"en deploy", "deploy"})
 BLOCKED_STATUS_NAMES = frozenset({"bloqueado", "bloqueada"})
 DEV_STATUS_NAMES = frozenset({"en desarrollo", "en curso"})
@@ -178,7 +178,7 @@ def _resolved_in_period(
 
 def _is_dismissed(issue: JiraIssue) -> bool:
     """Tell whether the status of an issue is one of ``DISMISSED_STATUS_NAMES``."""
-    return _normalized(issue.status) in DISMISSED_STATUS_NAMES
+    return is_dismissed_status(issue.status)
 
 
 def _person_name(issue: JiraIssue, people: Mapping[str, str]) -> str:

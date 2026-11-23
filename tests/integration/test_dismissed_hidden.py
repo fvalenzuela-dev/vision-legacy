@@ -7,11 +7,10 @@ from sqlalchemy.orm import Session
 from jira_fakes import ANA_ACCOUNT, NOW, ZOE_ACCOUNT, FakeJira, issue_json, jira_settings
 from person_sql import set_account
 from radar_equipo.domain import catalog
-from radar_equipo.jira import incidents
+from radar_equipo.jira import incidents, team_summary
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.incidents import IncidentService, IncidentsView
 from radar_equipo.jira.jql import JiraFilter
-from radar_equipo.jira.team_summary import DISMISSED_STATUS_NAMES
 
 HISTORY_JQL = "project = DEV AND issuetype = Story"
 TTL_MIN = 5
@@ -120,4 +119,5 @@ def test_summary_issues_still_carry_the_dismissed_issues(session: Session):
 
 
 def test_dismissed_names_are_defined_once_in_incidents():
-    assert DISMISSED_STATUS_NAMES is incidents.DISMISSED_STATUS_NAMES
+    assert incidents.DISMISSED_STATUS_NAMES == {"desestimado", "rechazado"}
+    assert not hasattr(team_summary, "DISMISSED_STATUS_NAMES")

@@ -175,7 +175,8 @@ variables de Jira, la sección **Jira** de **Configuración** lo indica.
 cada una: una por persona **activa** del catálogo con `accountId` (aunque tenga 0 tickets; en el orden
 de **Configuración**), **Sin asignar** y **Otros** (solo si hay tickets de personas fuera del
 catálogo o de personas inactivas, agrupados por responsable y ordenados por nombre; las personas
-inactivas nunca tienen pestaña propia). Las pestañas de
+inactivas nunca tienen pestaña propia). No se muestran los tickets en estado «Desestimado» o
+«Rechazado» (ni se cuentan en las pestañas); Estadísticas sí los cuenta en «Tickets desestimados». Las pestañas de
 personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida no se guarda en la URL: al
 recargar la página o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
@@ -208,7 +209,7 @@ actividades y las estadísticas funcionan igual con Jira caído o sin configurar
 **Historias** (`/history`, en el menú después de Incidencias Jira) funciona como Incidencias pero con las historias de `JIRA_JQL_HISTORY`:
 pestañas por ingeniero activo, «Sin asignar» y «Otros», con las columnas Clave, Resumen, Épica
 (enlace a la épica, solo con su clave), Estado y Creación.
-Ofrece los mismos filtros que Incidencias (otro valor responde `400`) y, con `open`, comparte la
+No muestra las historias en estado «Desestimado» o «Rechazado». Ofrece los mismos filtros que Incidencias (otro valor responde `400`) y, con `open`, comparte la
 caché con «Historias en curso» de Estadísticas. Sin Jira muestra «Jira no está configurado.» y sin
 `JIRA_JQL_HISTORY`, «Defina JIRA_JQL_HISTORY para ver las historias.»; en ambos casos no consulta Jira.
 

@@ -88,6 +88,21 @@ class LinkState(StrEnum):
 
 
 REJECTED_STATUS_NAMES = frozenset({"rechazado"})
+DISMISSED_STATUS_NAMES = frozenset({"desestimado", "rechazado"})
+
+
+def is_dismissed_status(status: str) -> bool:
+    """Tell whether a status name is one of ``DISMISSED_STATUS_NAMES``.
+
+    The name is compared after ``strip`` and ``casefold``.
+
+    Args:
+        status: Name of the status of a Jira issue.
+
+    Returns:
+        ``True`` when the issue counts as dismissed.
+    """
+    return status.strip().casefold() in DISMISSED_STATUS_NAMES
 
 
 def link_state(link: LinkedIssue) -> LinkState:
@@ -656,8 +671,12 @@ class IncidentService:
             )
 
     def _build_view(self, label: str, fetched_at: dt.datetime, payload: _Payload) -> IncidentsView:
-        """Build the view of a payload, distributing its tickets."""
-        tickets = [self._ticket(issue, payload.viewer_account_id) for issue in payload.issues]
+        """Build the view of a payload, distributing its tickets except the dismissed ones."""
+        tickets = [
+            self._ticket(issue, payload.viewer_account_id)
+            for issue in payload.issues
+            if not is_dismissed_status(issue.status)
+        ]
         unassigned, people, outside = self._distribute(tickets)
         warnings = [_truncated_text()]
         return IncidentsView(
