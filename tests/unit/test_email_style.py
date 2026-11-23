@@ -79,12 +79,33 @@ def test_contrast_pair_minimums_are_the_two_thresholds():
         assert minimum in allowed
 
 
-def test_only_the_large_figures_use_the_relaxed_minimum():
+def test_large_figure_pairs_come_from_the_card_tones():
+    expected = {
+        (colors["value"], colors["background"], LARGE_TEXT_MIN)
+        for colors in email_style.CARD_TONES.values()
+    }
+
+    assert set(email_style.LARGE_FIGURE_PAIRS) == expected
+
+
+def test_only_the_large_figure_pairs_use_the_relaxed_minimum():
     relaxed = [pair for pair in email_style.CONTRAST_PAIRS if pair[2] == LARGE_TEXT_MIN]
 
     assert relaxed
-    large_figures = {email_style.PALETTE["neutral"], email_style.PALETTE["warning"]}
-    assert all(pair[0] in large_figures for pair in relaxed)
+    assert set(relaxed) == set(email_style.LARGE_FIGURE_PAIRS)
+
+
+def test_every_text_color_of_a_style_is_covered_by_a_contrast_pair():
+    covered = {foreground for foreground, _, _ in email_style.CONTRAST_PAIRS}
+    for colors in email_style.CARD_TONES.values():
+        covered |= {colors["value"], colors["label"], colors["note"]}
+    for _, style in discover_styles():
+        if BACKGROUND_PATTERN.search(style):
+            covered.update(COLOR_PATTERN.findall(style))
+
+    for name, style in discover_styles():
+        for color in COLOR_PATTERN.findall(style):
+            assert color in covered, (name, color)
 
 
 def test_a_weak_gray_pair_is_detected_by_the_threshold():
