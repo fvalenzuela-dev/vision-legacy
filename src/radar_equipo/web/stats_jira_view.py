@@ -151,7 +151,7 @@ class KindRecords(NamedTuple):
     total: int
     rows: list[KindRecordsRow]
     more: str | None
-    tone: CardTone
+    tone: CardTone = CardTone.PRIMARY
 
 
 def _figure(value: int | None) -> str:

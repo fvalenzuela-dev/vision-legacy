@@ -100,7 +100,16 @@ TH = (
 
 
 def _cell_style(color: str, *, bold: bool = False, left: bool = False) -> str:
-    """Return the style of a table cell: compact padding, 13 px text and the row separator."""
+    """Return the style of a table cell: compact padding, 13 px text and the row separator.
+
+    Args:
+        color: Text color of the cell.
+        bold: Whether the text is bold.
+        left: Whether the text is aligned to the left.
+
+    Returns:
+        The inline ``style`` value.
+    """
     return (
         f"padding: 6px 10px; {'text-align: left; ' if left else ''}font-size: 13px; "
         f"{'font-weight: 700; ' if bold else ''}color: {color}; "
@@ -204,13 +213,18 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = _NORMAL_TEXT_PAIRS + LARGE_
 _ALERT_COLORS: dict[str, str] = {ALERT_DANGER: PALETTE["danger"], ALERT_WARNING: PALETTE["warning"]}
 
 
+def _accent_box_style(padding: str, border_color: str, font_size: str = "") -> str:
+    """Return the style of a light box with the given padding and a colored left border."""
+    return (
+        f"padding: {padding}; {font_size}background-color: {PALETTE['surface-alt']}; "
+        f"color: {PALETTE['text']}; "
+        f"border-left: {ALERT_BORDER_WIDTH} solid {border_color};"
+    )
+
+
 def _alert_style(kind: str) -> str:
     """Return the inline style of an alert: notice background, text and a colored left border."""
-    return (
-        f"padding: 8px 12px; background-color: {PALETTE['surface-alt']}; "
-        f"color: {PALETTE['text']}; "
-        f"border-left: {ALERT_BORDER_WIDTH} solid {_ALERT_COLORS[kind]};"
-    )
+    return _accent_box_style("8px 12px", _ALERT_COLORS[kind])
 
 
 ALERT_STYLES: dict[str, str] = {kind: _alert_style(kind) for kind in _ALERT_COLORS}
@@ -226,18 +240,15 @@ _NOTICE_TEXT_COLORS: dict[CardTone, str] = {
     CardTone.WARNING: PALETTE["warning-strong"],
 }
 NOTICE_STYLES: dict[CardTone, str] = {
-    tone: (
-        f"margin: 12px 0 0 0; padding: 10px 14px; background-color: {PALETTE['surface-alt']}; "
-        f"color: {PALETTE['text']}; border-left: {ALERT_BORDER_WIDTH} solid {border};"
-    )
+    tone: _accent_box_style("10px 14px", border, font_size="font-size: 13px; ")
     for tone, border in _NOTICE_BORDER_COLORS.items()
 }
 NOTICE_HEADING_STYLES: dict[CardTone, str] = {
-    tone: f"margin: 0; font-size: 16px; font-weight: 700; color: {color};"
+    tone: f"margin: 0; font-size: 14px; font-weight: 700; color: {color};"
     for tone, color in _NOTICE_TEXT_COLORS.items()
 }
 NOTICE_TOTAL_STYLES: dict[CardTone, str] = {
-    tone: f"font-size: 28px; font-weight: 700; color: {color};"
+    tone: f"font-size: 20px; font-weight: 700; color: {color};"
     for tone, color in _NOTICE_TEXT_COLORS.items()
 }
 NOTICE_TABLE = f"{TABLE} margin-top: 8px; background-color: {PALETTE['surface']};"

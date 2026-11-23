@@ -41,7 +41,9 @@
 </table>
 {% endmacro -%}
 {% macro kind_records(card) %}
-<div style="{{ email_style.NOTICE_STYLES[card.tone] }}">
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+<tr>
+<td style="{{ email_style.NOTICE_STYLES[card.tone] }}">
   <h2 style="{{ email_style.NOTICE_HEADING_STYLES[card.tone] }}">{{ card.heading }}</h2>
   <div style="{{ email_style.NOTICE_TOTAL_STYLES[card.tone] }}">{{ card.total }}</div>
   {% if card.rows %}
@@ -64,7 +66,9 @@
   </table>
   {% if card.more %}<p style="{{ email_style.NOTE }}">{{ card.more }}</p>{% endif %}
   {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
-</div>
+</td>
+</tr>
+</table>
 {% endmacro -%}
 {% macro figure_cell(value, bold) %}
 {% if bold %}<td style="{{ email_style.TD_TOTAL_ROW }}">{{ value }}</td>{% else %}<td style="{{ email_style.TD }}">{{ value }}</td>{% endif %}
