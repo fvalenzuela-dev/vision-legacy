@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `fix/ocultar-desestimados` (ya activa)
 **Fecha:** 2026-11-23
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 Las pantallas Incidencias Jira (`/incidents`) e Historias (`/history`) dejan de mostrar los issues
@@ -43,7 +43,7 @@ período (`build_period_summary`, contrato de la fase 2) los conserva.
 ## Etapas
 
 ### Etapa 1 — Incidencias e Historias sin desestimados
-**Estado:** 🔍 En revisión
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** ya está hecho en los commits del camino directo. La etapa los revisa
@@ -138,3 +138,6 @@ descripción `revisión <k>: …`, sin reescribir historia.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+
+- Reporte de telemetría: `<dir>/vision-legacy/20261123_ocultar-desestimados.md`.
+- Tanda 1 (E1) — base `d5acf5e` (absorbe los commits del camino directo). E1 APROBADA tras 1 rechazo en el plan (ronda 1: reviewer RECHAZADA 0.88 por `AGENTS.md`; test-reviewer 0.95. Ronda 2: reviewer 0.92, test-reviewer 0.95). Cobertura global 99.83 %. Menores: docstring de `build_team_summary` aún cita `DISMISSED_STATUS_NAMES`; `strip().casefold()` repetido (fuera de alcance). Tiempos en el reporte.
