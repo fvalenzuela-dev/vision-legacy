@@ -213,10 +213,14 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
             _figure(pending.total),
             note,
             ui_messages.PENDING_SNAPSHOT_NOTE,
-            CardTone.WARNING,
+            tone=CardTone.WARNING,
         )
     return [
-        SummaryCard(ui_messages.TICKETS_RESOLVED_CARD_TITLE, _figure(team.resolved_count)),
+        SummaryCard(
+            ui_messages.TICKETS_RESOLVED_CARD_TITLE,
+            _figure(team.resolved_count),
+            tone=CardTone.PRIMARY,
+        ),
         finished,
         SummaryCard(
             ui_messages.TICKETS_DISMISSED_CARD_TITLE, _figure(dismissed), tone=CardTone.NEUTRAL
