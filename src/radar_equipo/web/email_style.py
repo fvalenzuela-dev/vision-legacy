@@ -92,13 +92,25 @@ SECTION_HEADING = (
 )
 TABLE = f"border-collapse: collapse; width: 100%; border: {BORDER_WIDTH} solid {PALETTE['frame']};"
 TH = (
-    f"padding: 6px 10px; text-align: left; font-size: 12px; font-weight: 600; "
-    f"color: {PALETTE['muted']}; "
+    f"padding: 6px 10px; text-align: left; font-size: 11px; font-weight: 600; "
+    f"text-transform: uppercase; color: {PALETTE['muted']}; "
     f"border-bottom: {HEADER_BORDER_WIDTH} solid {PALETTE['primary-soft']};"
 )
 TD = (
-    f"padding: 6px 10px; font-size: 14px; color: {PALETTE['text']}; "
+    f"padding: 6px 10px; font-size: 13px; color: {PALETTE['text']}; "
     f"border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
+)
+TD_TOTAL = (
+    f"padding: 6px 10px; font-size: 13px; font-weight: 700; color: {PALETTE['primary']}; "
+    f"border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
+)
+TD_FINISHED = (
+    f"padding: 6px 10px; font-size: 13px; font-weight: 700; color: {PALETTE['success']}; "
+    f"border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
+)
+TH_ROW = (
+    f"padding: 6px 10px; text-align: left; font-size: 13px; font-weight: 700; "
+    f"color: {PALETTE['text']}; border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
 )
 CARD_VALUE = f"font-size: 28px; font-weight: 700; color: {PALETTE['text']};"
 NOTE = f"font-size: 13px; color: {PALETTE['muted']};"

@@ -103,6 +103,7 @@ class StoriesView(NamedTuple):
     progress_note: str | None
     progress_rows: list[ProgressRowView]
     progress_total: ProgressRowView | None
+    progress_cards: list[SummaryCard]
 
 
 class JiraSummaryView(NamedTuple):
@@ -289,6 +290,22 @@ def _progress_row(row: StoryProgressRow) -> ProgressRowView:
     )
 
 
+def _progress_cards(team: TeamSummary) -> list[SummaryCard]:
+    """Build the three state cards of the in-progress stories; none without that section."""
+    in_progress = team.in_progress
+    if in_progress is None:
+        return []
+    return [
+        SummaryCard(
+            ui_messages.DEVELOPMENT_HEADING, str(in_progress.development), tone=CardTone.DEVELOPMENT
+        ),
+        SummaryCard(ui_messages.QA_HEADING, str(in_progress.qa), tone=CardTone.QA),
+        SummaryCard(
+            ui_messages.BLOCKED_STORIES_HEADING, str(in_progress.blocked), tone=CardTone.BLOCKED
+        ),
+    ]
+
+
 def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> StoriesView:
     """Build the finished and in-progress story cards from the summary."""
     missing = issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL
@@ -319,6 +336,7 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
         else None,
         progress_rows=[_progress_row(row) for row in in_progress.rows] if in_progress else [],
         progress_total=_progress_row(in_progress.total_row) if in_progress else None,
+        progress_cards=_progress_cards(team),
     )
 
 

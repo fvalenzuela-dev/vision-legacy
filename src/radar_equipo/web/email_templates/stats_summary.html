@@ -66,12 +66,12 @@
 {% endmacro -%}
 {% macro progress_row(row, header=false) %}
 <tr>
-  {% if header %}<th scope="row" style="{{ email_style.TH }}">{{ row.name }}</th>{% else %}<td style="{{ email_style.TD }}">{{ row.name }}</td>{% endif %}
+  {% if header %}<th scope="row" style="{{ email_style.TH_ROW }}">{{ row.name }}</th>{% else %}<td style="{{ email_style.TD }}">{{ row.name }}</td>{% endif %}
   <td style="{{ email_style.TD }}">{{ row.development }}</td>
   <td style="{{ email_style.TD }}">{{ row.qa }}</td>
   <td style="{{ email_style.TD }}">{{ row.blocked }}</td>
-  <td style="{{ email_style.TD }}">{{ row.total }}</td>
-  <td style="{{ email_style.TD }}">{{ row.finished }}</td>
+  <td style="{{ email_style.TD_TOTAL }}">{{ row.total }}</td>
+  <td style="{{ email_style.TD_FINISHED }}">{{ row.finished }}</td>
 </tr>
 {% endmacro -%}
 <!DOCTYPE html>
@@ -129,7 +129,7 @@
   {% elif stories.progress_alert %}
   <p style="{{ email_style.DANGER_ALERT }}">{{ stories.progress_alert }}</p>
   {% elif stories.progress_rows %}
-  <p style="{{ email_style.NOTE }}">{{ stories.progress_note }}</p>
+  {{ stat_cards(stories.progress_cards) }}
   <table style="{{ email_style.TABLE }}">
     <thead>
       <tr>
