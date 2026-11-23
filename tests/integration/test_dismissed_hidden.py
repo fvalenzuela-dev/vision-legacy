@@ -6,8 +6,7 @@ from sqlalchemy.orm import Session
 
 from jira_fakes import ANA_ACCOUNT, NOW, ZOE_ACCOUNT, FakeJira, issue_json, jira_settings
 from person_sql import set_account
-from radar_equipo.domain import catalog
-from radar_equipo.domain import summary
+from radar_equipo.domain import catalog, summary
 from radar_equipo.jira import incidents, team_summary
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.incidents import IncidentService, IncidentsView
