@@ -390,7 +390,7 @@ común, cifra de 30 px del color del tono, rótulo, nota y nota al pie). La pant
 - Documentación al día: `AGENTS.md` describe `tone` y `CARD_TONES`.
 
 ### Etapa 5 — Historias en curso: tarjetas por estado y desglose
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 **Depende de:** etapa 4 (usa `CardTone` y `stat_cards`).
 
@@ -443,7 +443,7 @@ negrita). La pantalla sigue mostrando la nota.
 - Documentación al día: `AGENTS.md` describe `progress_cards` y el desglose.
 
 ### Etapa 6 — Resueltos por día y por persona como barras
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 **Depende de:** etapas 2 y 3.
 
@@ -571,3 +571,5 @@ más" y "Sin datos". Cerramos el rediseño con la prueba manual de pegado.
 - Tanda 2 (E3) — base `6f60661`. E3 APROBADA tras 1 rechazo (ronda 1: reviewer RECHAZADA 0.85 por `SECTION_HEADING` y `opacity`; test-reviewer 0.93. Ronda 2: reviewer 0.88, test-reviewer 0.95). Incluye menores de E1. Cobertura global 99.82 %. Desvío aceptado: `h2` sin relleno lateral (lo pone `BLOCK_CELL`); plan ajustado. Menores: `test_document_title_names_the_summary` es caracterización no declarada; `height`/`valign` permitidos aún sin uso. Tiempos en el reporte.
   - SHA base de la tanda 3: `1f2752d`.
 - Tanda 3 (E4) — base `1f2752d`. E4 APROBADA (reviewer 0.88, test-reviewer 0.93). Incluye menores de E1 (`LARGE_FIGURE_PAIRS`). Cobertura global 99.83 %. Menores: Tickets resueltos toma `PRIMARY` por defecto (hacerlo explícito) y `CardTone.WARNING` posicional; `test_every_text_color_…` deriva `covered` de más que `CONTRAST_PAIRS`; prueba de anchos mira el texto de la macro; `CARD_VALUE` sigue por `kind_records`. Tiempos en el reporte.
+  - SHA base de la tanda 4: `cb8113a`.
+- Tanda 4 (E5, E6) — base `cb8113a`. E5 APROBADA (reviewer 0.87, test-reviewer 0.93); E6 APROBADA (reviewer 0.88, test-reviewer 0.94). Incluye menores de E1 y E4. Cobertura global 99.83 %. Menores: `TD`/`TD_TOTAL`/`TD_FINISHED`/`TH_ROW` repiten texto (R-10); en la fila Total solo el rótulo va en negrita (la referencia la pone toda); `TH` en mayúsculas ya afecta las tablas de registros (documentar en E7); `_progress_cards` relee `team.in_progress`; la celda de la barra reutiliza `BAR_TABLE`; aserción de `510e8a7` no se ve fallar aislada. Tiempos en el reporte.
