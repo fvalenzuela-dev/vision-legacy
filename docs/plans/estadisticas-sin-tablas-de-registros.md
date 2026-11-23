@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/estadisticas-sin-tablas-de-registros`, creada desde `feature/estadisticas-tarjetas-historias` (PR #14) si esa rama aún no se fusionó; si el usuario prefiere seguir en la rama activa, el plan no cambia.
 **Fecha:** 2026-11-22
-**Estado:** 🟡 En curso
+**Estado:** ✅ Terminado
 
 ## ¿Qué queremos lograr?
 En Estadísticas, debajo de «Tarea no oficial» quedan cuatro tarjetas con tablas de registros que ya
@@ -237,7 +237,7 @@ sin uso en la plantilla se borra en la etapa 4 (la ruta CSV todavía lo usa).
 - Documentación al día: `README.md` (Estadísticas) sin «Por persona» ni «Exportar CSV» de Estadísticas; `AGENTS.md` (Interfaz y `MIGRATED_TEMPLATES`) sin `stats_member.html`.
 
 ### Etapa 4 — Quitar `/stats/export.csv` y el código que quedó sin uso
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** quitamos la ruta `/stats/export.csv` (`export_stats`) y todo lo que solo la
@@ -309,3 +309,5 @@ dominio no cambian.
 - Tanda 2 (E2): base `04c1f15` · E2 APROBADA (reviewer 0.90, test-reviewer 0.92) · cobertura global 99.75 % · tiempos en el reporte. Cobertura baja temporal: format_percent/format_hours sin uso hasta E4. Menores: renombrar test_stats_page_shows_every_table_with_decimal_comma_percentages; línea en blanco sobrante en stats.html:183; ajustes de 9d1b6bc debieron ir en el 🔴.
 - SHA base de la tanda 3: `d469975`
 - Tanda 3 (E3): base `d469975` · E3 APROBADA (reviewer 0.90, test-reviewer 0.92) · cobertura global 99.71 % · tiempos en el reporte. Cobertura baja temporal (format_share sin uso hasta E4). Menores: pruebas con nombres que prometen más (test_stats_web.py:284, :468), constantes de prueba duplicadas (PAGE_EXPORT_LINK=EXPORT_PATH; MEMBER_* en dos archivos), test_stats_with_a_person_id_ignores_it redundante.
+- SHA base de la tanda 4: `2117196`
+- Tanda 4 (E4): base `2117196` · E4 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.82 % · tiempos en el reporte. Menores: test_current_week_period_runs_from_monday_to_sunday ya no verifica los extremos (cubiertos en summary.json y periods); noqa SLF001 sobrante; test_stats_member_page_requested_with_htmx_wraps_its_tables con nombre viejo; menores de E2/E3 commiteados con ámbito E4.
