@@ -21,7 +21,7 @@ src/radar_equipo/
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
   jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira)
-  web/     routes_*.py (incl. `routes_history.py`, Historias) · csv_export.py · downloads.py (cabecera `Content-Disposition` de las descargas) · static/htmx.min.js · app.css
+  web/     routes_*.py (incl. `routes_history.py`, Historias) · csv_export.py · downloads.py (cabecera `Content-Disposition` de las descargas) · email_style.py (estilos en línea del correo) · static/htmx.min.js · app.css
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
            `settings_people.html`, parcial de la grilla;
            `components/forms.html`, macros de formulario;
@@ -112,6 +112,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   separa del texto). El nombre sale del código; para sumar un ícono se agrega su nombre a la tupla y una rama. Está en
   `COLOR_CHECKED_TEMPLATES`. Editar y Eliminar del listado de Registros llevan lápiz y papelera
   y Exportar CSV el ícono de descarga, antes del texto.
+- Correo: los colores fijos del correo viven solo en `PALETTE` de `web/email_style.py`, copiados de la paleta clara de `styles/app.css` y vigilados por `tests/unit/test_email_style.py`; los estilos van en `px`, con fuentes de sistema y solo tema claro (`ALERT_STYLES` por tipo de alerta).
 - `forms.alert(kind, text)` dibuja `<p class="c-alert c-alert--<kind>">`: `danger` y `warning` llevan
   `role="alert"`, `success` e `info` llevan `role="status"`, y un tipo distinto no dibuja nada. Cada tipo usa
   `--c-<tipo>-soft`, `--c-<tipo>-soft-foreground` y el borde izquierdo en `--c-<tipo>` (en oscuro, la
