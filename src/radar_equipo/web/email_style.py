@@ -40,30 +40,27 @@ PALETTE: dict[str, str] = {
 NORMAL_TEXT_MIN_CONTRAST = 4.5
 LARGE_TEXT_MIN_CONTRAST = 3.0
 
-_NORMAL = NORMAL_TEXT_MIN_CONTRAST
-_LARGE = LARGE_TEXT_MIN_CONTRAST
-
 CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
-    (PALETTE["on-primary"], PALETTE["primary"], _NORMAL),
-    (PALETTE["primary"], PALETTE["surface"], _NORMAL),
-    (PALETTE["primary"], PALETTE["primary-soft"], _NORMAL),
-    (PALETTE["text"], PALETTE["surface"], _NORMAL),
-    (PALETTE["text"], PALETTE["primary-soft"], _NORMAL),
-    (PALETTE["label"], PALETTE["primary-soft"], _NORMAL),
-    (PALETTE["secondary"], PALETTE["surface"], _NORMAL),
-    (PALETTE["muted"], PALETTE["surface"], _NORMAL),
-    (PALETTE["muted"], PALETTE["primary-soft"], _NORMAL),
-    (PALETTE["muted"], PALETTE["surface-alt"], _NORMAL),
-    (PALETTE["success"], PALETTE["surface"], _NORMAL),
-    (PALETTE["success"], PALETTE["primary-soft"], _NORMAL),
-    (PALETTE["warning-strong"], PALETTE["surface-alt"], _NORMAL),
-    (PALETTE["danger"], PALETTE["surface-alt"], _NORMAL),
-    (PALETTE["accent"], PALETTE["surface-alt"], _NORMAL),
-    (PALETTE["warning"], PALETTE["primary-soft"], _LARGE),
-    (PALETTE["neutral"], PALETTE["primary-soft"], _LARGE),
-    (PALETTE["development-text"], PALETTE["development-soft"], _NORMAL),
-    (PALETTE["qa-text"], PALETTE["qa-soft"], _NORMAL),
-    (PALETTE["blocked-text"], PALETTE["blocked-soft"], _NORMAL),
+    (PALETTE["on-primary"], PALETTE["primary"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["primary"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["primary"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["text"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["text"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["label"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["secondary"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["muted"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["muted"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["muted"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["success"], PALETTE["surface"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["success"], PALETTE["primary-soft"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["warning-strong"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["danger"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["accent"], PALETTE["surface-alt"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["warning"], PALETTE["primary-soft"], LARGE_TEXT_MIN_CONTRAST),
+    (PALETTE["neutral"], PALETTE["primary-soft"], LARGE_TEXT_MIN_CONTRAST),
+    (PALETTE["development-text"], PALETTE["development-soft"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["qa-text"], PALETTE["qa-soft"], NORMAL_TEXT_MIN_CONTRAST),
+    (PALETTE["blocked-text"], PALETTE["blocked-soft"], NORMAL_TEXT_MIN_CONTRAST),
 )
 
 FONT_FAMILY = "Segoe UI, Arial, sans-serif"
@@ -93,7 +90,7 @@ TD = (
 CARD_LABEL = f"font-size: 12px; font-weight: 600; color: {PALETTE['label']};"
 CARD_VALUE = f"font-size: 28px; font-weight: 700; color: {PALETTE['text']};"
 NOTE = f"font-size: 13px; color: {PALETTE['muted']};"
-ALERT_COLORS: dict[str, str] = {ALERT_DANGER: PALETTE["danger"], ALERT_WARNING: PALETTE["warning"]}
+_ALERT_COLORS: dict[str, str] = {ALERT_DANGER: PALETTE["danger"], ALERT_WARNING: PALETTE["warning"]}
 
 
 def _alert_style(kind: str) -> str:
@@ -101,9 +98,9 @@ def _alert_style(kind: str) -> str:
     return (
         f"padding: 8px 12px; background-color: {PALETTE['surface-alt']}; "
         f"color: {PALETTE['text']}; "
-        f"border-left: {ALERT_BORDER_WIDTH} solid {ALERT_COLORS[kind]};"
+        f"border-left: {ALERT_BORDER_WIDTH} solid {_ALERT_COLORS[kind]};"
     )
 
 
-ALERT_STYLES: dict[str, str] = {kind: _alert_style(kind) for kind in ALERT_COLORS}
+ALERT_STYLES: dict[str, str] = {kind: _alert_style(kind) for kind in _ALERT_COLORS}
 DANGER_ALERT = ALERT_STYLES[ALERT_DANGER]
