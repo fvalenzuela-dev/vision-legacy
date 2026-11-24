@@ -108,7 +108,7 @@ está definida, la tarjeta no aparece.
 ## Etapas
 
 ### Etapa 1 — Variable `JIRA_PRIORITY_LABEL`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos la variable opcional con su validador y su documentación. Todavía nadie
@@ -393,3 +393,6 @@ payload para que los snapshots viejos se pidan de nuevo.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+
+- Reporte de telemetría: `<dir>/vision-legacy/20261124_tickets-priorizados.md`.
+- Tanda 1 (E1) — base `b0c9b46`. E1 APROBADA (reviewer 0.93, test-reviewer 0.95). Cobertura global 99.83 %. Menores: `_validate_priority_label` repite la forma de `_validate_project` (trivial); el README ya menciona la tarjeta (confirmar en E4); `MAX_LABEL_LENGTH` declarado a mitad del archivo de pruebas. Tiempos en el reporte.
