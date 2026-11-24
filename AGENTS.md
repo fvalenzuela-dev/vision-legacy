@@ -429,7 +429,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   agregó `LastComment.text`, que se quitó después sin subir la versión: un snapshot v5 con `text`
   se lee igual y el campo se ignora; uno anterior a la 5 se pide de nuevo dentro del TTL y, servido
   como dato viejo, no trae orígenes).
-- `IncidentService.get_stories(jira_filter, date_from, date_to)` es `get_incidents` sobre `JIRA_JQL_HISTORY` (comparten un método interno): mismos filtros, caché y TTL; con `open` comparte snapshot con `stories_open` del resumen. Sin `JIRA_JQL_HISTORY` devuelve `NOT_CONFIGURED` con `reason=NO_HISTORY_JQL` sin llamar a Jira (ni `/myself`). `IncidentsView.reason` (`SummaryReason`, por defecto `None`) vale `NO_JIRA` cuando no hay Jira. `PAYLOAD_VERSION` sigue en 7.
+- `IncidentService.get_stories(jira_filter, date_from, date_to)` es `get_incidents` sobre `JIRA_JQL_HISTORY` (comparten un método interno): mismos filtros, caché y TTL; con `open` comparte snapshot con `stories_open` del resumen. Sin `JIRA_JQL_HISTORY` devuelve `NOT_CONFIGURED` con `reason=NO_HISTORY_JQL` sin llamar a Jira (ni `/myself`). `IncidentsView.reason` (`SummaryReason`, por defecto `None`) vale `NO_JIRA` cuando no hay Jira. `PAYLOAD_VERSION` vale 7.
 - `IncidentService.get_summary_issues(date_from, date_to)` devuelve `SummaryIssues` con cuatro
   `SummarySection` (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`): los
   tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`, con `build_resolved_jql` y
