@@ -2,7 +2,8 @@
 
 Aplicación local para que un líder de equipo registre actividades (reuniones, emergencias y
 trabajo no oficial), consulte incidencias de Jira y revise estadísticas del período.
-Corre solo en su equipo, en `127.0.0.1`.
+Por defecto corre solo en su equipo, en `127.0.0.1`; con Docker (ver «Docker en la red local») queda
+disponible para su red.
 
 ## Requisitos
 
@@ -29,6 +30,8 @@ Todas las variables son opcionales:
 |---|---|---|
 | `RADAR_PORT` | Puerto local | `8000` |
 | `RADAR_DB_PATH` | Ruta de la base SQLite | `data/radar.db` |
+| `RADAR_HOST` | Dirección IP en la que escucha (`0.0.0.0` dentro de Docker) | `127.0.0.1` |
+| `RADAR_ALLOWED_HOSTS` | Nombres o IPv4 extra, separados por comas y sin puerto, con los que se puede abrir la app (por ejemplo la IP del equipo en la red) | sin definir |
 | `JIRA_BASE_URL` | Sitio de Jira (debe empezar con `https://`) | sin definir |
 | `JIRA_EMAIL` | Correo de la cuenta de Jira | sin definir |
 | `JIRA_API_TOKEN` | API token personal (nunca se muestra ni se registra) | sin definir |
@@ -52,8 +55,25 @@ ejemplo en minúsculas) impide el arranque.
 uv run radar-equipo
 ```
 
-Abra `http://127.0.0.1:8000` (o el puerto configurado). La aplicación escucha siempre en
-`127.0.0.1`; no hay opción para cambiarlo.
+Abra `http://127.0.0.1:8000` (o el puerto configurado). Sin Docker, la aplicación escucha en
+`127.0.0.1` (`RADAR_HOST`).
+
+### Docker en la red local
+
+1. En su `.env`, defina `RADAR_ALLOWED_HOSTS` con la IP del equipo que corre Docker (por ejemplo
+   `RADAR_ALLOWED_HOSTS=192.168.1.50`). Cualquier otra dirección en la barra del navegador recibe
+   `400`.
+2. `docker compose up -d --build`. El contenedor escucha en `0.0.0.0`, publica `RADAR_PORT` (el mismo
+   puerto dentro y fuera) y guarda la base en `./data` (la misma `data/radar.db` de siempre). No corra
+   a la vez `uv run radar-equipo` sobre la misma base.
+3. Desde otro equipo de la red: `http://192.168.1.50:8000`. Si no responde, permita ese puerto en el
+   firewall del equipo (en Windows, una regla de entrada TCP para el puerto).
+
+**Importante:** la aplicación no tiene inicio de sesión. Cualquier persona de la red puede ver,
+registrar, editar y borrar, cambiar personas y sincronizar, y ve los datos de Jira que se consultan
+con **su** token. El tráfico va por `http`, sin cifrar.
+
+Ver logs: `docker compose logs -f`. Detener: `docker compose down`.
 
 Primer paso: defina `JIRA_PROJECT`, abra **Configuración** (`/settings`) y pulse **Sincronizar
 personas desde Jira**. Las personas nuevas llegan inactivas: active las que forman parte del
@@ -103,7 +123,7 @@ Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
 desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla
 reconoce). Los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; sin esta última, la
 tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto en el período con
-estado "Desestimado" o "Rechazado" no cuenta como resuelto: se cuenta en la tarjeta **Tickets desestimados**. Los pendientes son una foto del momento de la consulta, no del período.
+estado "Desestimado" o "Rechazado" no cuenta como resuelto: se cuenta en la tarjeta **Tickets desestimados**. Los pendientes son una foto del momento de la consulta, no del período, y no incluyen los tickets desestimados.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
 y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),

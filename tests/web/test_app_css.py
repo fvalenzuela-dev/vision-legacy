@@ -29,7 +29,7 @@ CLASS_PATTERN = re.compile(r"\bc-[a-z]+(?:__[a-z]+)?(?:--?[a-z0-9]+)*")
 FIXED_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(|color-mix")
 FIXED_FONT_PIXELS_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
 ALERT_KINDS = ["success", "danger", "warning", "info"]
-BADGE_KINDS = [*ALERT_KINDS, "primary"]
+BADGE_KINDS = [*ALERT_KINDS, "primary", "caution"]
 DYNAMIC_CLASSES = [
     "c-field--narrow",
     "c-field--date",

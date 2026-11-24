@@ -1,5 +1,6 @@
 """Application settings loaded from environment variables and an optional dotenv file."""
 
+import ipaddress
 import logging
 import re
 import stat
@@ -13,6 +14,11 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_ENV_FILE = Path(".env")
 DEFAULT_PORT = 8000
+DEFAULT_HOST = "127.0.0.1"
+ALLOWED_HOSTS_SEPARATOR = ","
+HOST_NAME_PATTERN = re.compile(
+    r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*"
+)
 DEFAULT_DB_PATH = Path("data/radar.db")
 DEFAULT_CACHE_TTL_MIN = 5
 DEFAULT_TIMEOUT_S = 10
@@ -28,6 +34,11 @@ JIRA_JQL_HISTORY_VAR = "JIRA_JQL_HISTORY"
 JIRA_PROJECT_VAR = "JIRA_PROJECT"
 PROJECT_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{1,9}")
 
+INVALID_HOST_MESSAGE = "RADAR_HOST must be an IP address, such as 127.0.0.1 or 0.0.0.0"
+INVALID_ALLOWED_HOST_MESSAGE = (
+    "RADAR_ALLOWED_HOSTS must be a comma-separated list of host names or IPv4 addresses, "
+    "without scheme, port or path"
+)
 INVALID_BASE_URL_MESSAGE = "JIRA_BASE_URL must start with https://"
 INVALID_PROJECT_KEY_MESSAGE = (
     "JIRA_PROJECT must be a Jira project key: an uppercase letter followed by 1 to 9 uppercase "
@@ -57,6 +68,8 @@ class Settings(BaseSettings):
     )
 
     port: int = Field(default=DEFAULT_PORT, validation_alias="RADAR_PORT", ge=1, le=65535)
+    host: str = Field(default=DEFAULT_HOST, validation_alias="RADAR_HOST")
+    allowed_hosts_text: str = Field(default="", validation_alias="RADAR_ALLOWED_HOSTS")
     db_path: Path = Field(default=DEFAULT_DB_PATH, validation_alias="RADAR_DB_PATH")
     jira_base_url: str | None = Field(default=None, validation_alias=JIRA_BASE_URL_VAR)
     jira_email: str | None = Field(default=None, validation_alias=JIRA_EMAIL_VAR)
@@ -71,6 +84,25 @@ class Settings(BaseSettings):
     jira_timeout_s: Annotated[int, Field(gt=0)] = Field(
         default=DEFAULT_TIMEOUT_S, validation_alias="JIRA_TIMEOUT_S"
     )
+
+    @field_validator("host")
+    @classmethod
+    def _validate_host(cls, value: str) -> str:
+        """Require the bind address to be an IP address."""
+        try:
+            ipaddress.ip_address(value)
+        except ValueError:
+            raise ValueError(INVALID_HOST_MESSAGE) from None
+        return value
+
+    @field_validator("allowed_hosts_text")
+    @classmethod
+    def _validate_allowed_hosts(cls, value: str) -> str:
+        """Normalize the extra host list to lowercase names and reject anything else."""
+        names = _split_hosts(value)
+        if any(not HOST_NAME_PATTERN.fullmatch(name) for name in names):
+            raise ValueError(INVALID_ALLOWED_HOST_MESSAGE)
+        return ALLOWED_HOSTS_SEPARATOR.join(names)
 
     @field_validator("jira_base_url")
     @classmethod
@@ -122,6 +154,20 @@ class Settings(BaseSettings):
     def jira_configured(self) -> bool:
         """Whether every Jira variable is defined."""
         return self.jira_base_url is not None and self.jira_jql is not None
+
+    @property
+    def allowed_hosts(self) -> tuple[str, ...]:
+        """Extra host names the Host and Origin checks accept besides the loopback names."""
+        return _split_hosts(self.allowed_hosts_text)
+
+
+def _split_hosts(text: str) -> tuple[str, ...]:
+    """Split a comma-separated host list into lowercase, stripped, non-empty names."""
+    return tuple(
+        name
+        for name in (part.strip().lower() for part in text.split(ALLOWED_HOSTS_SEPARATOR))
+        if name
+    )
 
 
 def warn_if_file_too_open(path: Path) -> None:

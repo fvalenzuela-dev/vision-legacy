@@ -73,6 +73,7 @@ flowchart LR
 ### Red y acceso
 
 - La app escucha **solo en `127.0.0.1`**, sin login: la protección es la cuenta del sistema operativo del líder.
+- **Actualización 2026-11-23:** a pedido del líder, la app también puede correr en Docker y quedar abierta a la red local (`RADAR_HOST=0.0.0.0` dentro del contenedor y `RADAR_ALLOWED_HOSTS` con la IP del equipo). Sigue sin login, por decisión del líder: en ese modo cualquier persona de la red puede leer y cambiar datos y ve lo que Jira devuelve con el token del líder. Por defecto, sin Docker, sigue en `127.0.0.1`.
 - **Protección mínima para una app en localhost:** se rechazan peticiones cuyo `Host` no sea `127.0.0.1` o `localhost`, y los `POST` cuyo `Origin` no sea la propia app. Así una página web abierta en el mismo navegador no puede enviar formularios a la app.
 - Jira Cloud se accede por HTTPS; "sin HTTPS" aplica solo al tráfico local entre el navegador y la app.
 

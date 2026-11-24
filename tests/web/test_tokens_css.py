@@ -54,7 +54,7 @@ COLOR_SCHEME_PROPERTY = "color-scheme"
 MIN_CONTRAST = 4.5
 CONTRAST_TOLERANCE = 0.01
 
-TYPES = ("primary", "secondary", "success", "danger", "warning", "info")
+TYPES = ("primary", "secondary", "success", "danger", "warning", "info", "caution")
 TYPE_SUFFIXES = ("", "-foreground", "-soft", "-soft-foreground")
 TYPE_TOKENS = [f"{kind}{suffix}" for kind in TYPES for suffix in TYPE_SUFFIXES]
 SURFACE_TOKENS = [
@@ -103,6 +103,10 @@ APPROVED_VALUES = [
     ("warning-foreground", "#ffffff", "#422006"),
     ("warning-soft", "#fef9c3", "#3f2e05"),
     ("warning-soft-foreground", "#713f12", "#fef08a"),
+    ("caution", "#c2410c", "#fb923c"),
+    ("caution-foreground", "#ffffff", "#431407"),
+    ("caution-soft", "#ffedd5", "#431407"),
+    ("caution-soft-foreground", "#7c2d12", "#ffedd5"),
     ("info", "#1d4ed8", "#60a5fa"),
     ("info-foreground", "#ffffff", "#172554"),
     ("info-soft", "#dbeafe", "#1e3a8a"),

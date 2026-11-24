@@ -111,3 +111,30 @@ def test_is_allowed_origin_falls_back_to_referer_when_origin_is_missing(referer:
 )
 def test_is_allowed_origin_rejects_missing_origin_without_valid_referer(referer: str | None):
     assert security.is_allowed_origin(None, referer, PORT) is False
+
+
+LAN_HOSTS = ("192.168.1.24", "radar-pc")
+
+
+@pytest.mark.parametrize("host", ["192.168.1.24:8000", "RADAR-PC:8000", "localhost:8000"])
+def test_is_allowed_host_accepts_extra_names_and_keeps_loopback(host: str):
+    assert security.is_allowed_host(host, PORT, LAN_HOSTS) is True
+
+
+@pytest.mark.parametrize(
+    "host", ["192.168.1.24:9999", "192.168.1.24", "192.168.1.25:8000", "evil.radar-pc:8000"]
+)
+def test_is_allowed_host_rejects_extra_names_with_another_port_or_name(host: str):
+    assert security.is_allowed_host(host, PORT, LAN_HOSTS) is False
+
+
+def test_is_allowed_origin_accepts_extra_names_with_the_app_port():
+    assert security.is_allowed_origin("http://192.168.1.24:8000", None, PORT, LAN_HOSTS) is True
+    assert security.is_allowed_origin(None, "http://radar-pc:8000/records", PORT, LAN_HOSTS) is True
+
+
+@pytest.mark.parametrize(
+    "origin", ["http://192.168.1.24:9999", "https://192.168.1.24:8000", "http://192.168.1.25:8000"]
+)
+def test_is_allowed_origin_rejects_extra_names_with_another_port_scheme_or_name(origin: str):
+    assert security.is_allowed_origin(origin, None, PORT, LAN_HOSTS) is False

@@ -606,6 +606,24 @@ def test_compiled_header_uses_surface_and_border_tokens():
     assert "var(--c-border)" in body
 
 
+def test_compiled_header_sticks_to_the_top_above_the_content():
+    body = one_rule(compiled_css(), ".c-app-header")
+
+    assert "position:sticky" in body
+    assert "top:0" in body
+    assert "z-index:10" in body
+
+
+def test_compiled_scroll_padding_keeps_focus_below_the_sticky_header():
+    css = compiled_css()
+
+    assert any(
+        "scroll-padding-top:7rem" in body
+        for body in rule_bodies(strip_at_rule(css, SM_MEDIA), "html")
+    )
+    assert "scroll-padding-top:4.5rem" in one_rule(at_rule_body(css, SM_MEDIA), "html")
+
+
 def test_compiled_nav_is_a_two_column_grid_on_mobile_and_three_columns_from_sm():
     css = compiled_css()
 

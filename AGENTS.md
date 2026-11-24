@@ -14,7 +14,7 @@ Desarrollo: `pytest`, `pytest-cov`, `diff-cover`, `ruff`, `mypy`, `pytailwindcss
 ```text
 src/radar_equipo/
   app.py            # create_app(): FastAPI, routers, middleware
-  main.py           # entry point `radar-equipo`: migrate + uvicorn on 127.0.0.1
+  main.py           # entry point `radar-equipo`: migrate + uvicorn on RADAR_HOST (127.0.0.1)
   config.py         # Settings (pydantic-settings)
   security.py       # Host/Origin middleware
   messages.py       # backend message constants (R-06, R-07)
@@ -57,7 +57,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `styles/app.css`, con los selectores de tema (`:root:not([data-theme=dark]), [data-theme=light]`,
   la media query `prefers-color-scheme: dark` con `:root:not([data-theme])` y `[data-theme=dark]`);
   cada bloque declara `color-scheme`. Por cada tipo (`primary`, `secondary`, `success`, `danger`,
-  `warning`, `info`) hay `--c-<tipo>`, `-foreground`, `-soft` y `-soft-foreground`; además
+  `warning`, `info`, `caution`; `caution` es el naranjo, Tailwind orange) hay `--c-<tipo>`, `-foreground`, `-soft` y `-soft-foreground`; además
   `--c-background`, `surface`, `surface-alt`, `border`, `text`, `muted`, `selected`,
   `selected-foreground`, `focus`, `shadow`, `table-stripe` y `table-hover`. La paleta se llama "Piedra y ámbar"
   (stone + amber de Tailwind). `@theme inline` los mapea a `--color-<nombre>` (clases
@@ -120,7 +120,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `--c-<tipo>-soft`, `--c-<tipo>-soft-foreground` y el borde izquierdo en `--c-<tipo>` (en oscuro, la
   variante `soft` mantiene el aspecto de `.notice`/`.error`). Errores → `danger`, avisos de Jira → `warning`,
   confirmaciones → `success`.
-- También en `styles/app.css`: `c-badge` (por defecto `primary`; `c-badge--primary|success|danger|warning|info`
+- También en `styles/app.css`: `c-badge` (por defecto `primary`; `c-badge--primary|success|danger|warning|info|caution`
   con los tokens `soft`, borde en el tipo y forma de píldora), `c-table-wrap` (`overflow-x: auto`, borde `border` y
   radio `.625rem`) con `c-table` (celdas compactas con línea inferior `border`; encabezado sombreado en
   `surface-alt` con texto `muted` en mayúsculas pequeñas; filas pares con `table-stripe` y `tr:hover` con
@@ -204,7 +204,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `layout.html` configura htmx con `<meta name="htmx-config">` y `historyRestoreAsHxRequest: false`:
   al volver atrás sin caché de historial se pide la página completa, no el parcial `HX-Request`.
 - La franja del menú es `<header class="c-app-header"><nav class="container">` (fondo a todo el
-  ancho, línea inferior); `app.css` usa `--c-surface-alt` y `--c-border`.
+  ancho, línea inferior); `app.css` usa `--c-surface-alt` y `--c-border`. Queda fija arriba al
+  desplazarse (`position: sticky`, `top: 0`, `z-index: 10`) en todos los anchos.
 - El `nav` de la franja tiene tres `ul` con clase, en el orden del foco (marca, enlaces, tema):
   `c-app-brand` (logo y título), `c-app-menu` (enlaces) y `c-app-tools` (botón de tema). Desde `sm`
   (36rem) es una sola fila, grilla `auto 1fr auto`: marca, enlaces con una línea
@@ -295,7 +296,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `parse_offered_filter` (`400` con otro valor); llama a `IncidentService.get_stories`, con ids de pestaña `history-tab-…`.
   Tabla de 5 columnas: Clave, Resumen (`c-ticket-summary`), Épica, Estado y Creación (sin Comentario). La celda Épica sale de
   `routes_history.epic_cell` (enlace `browse_url(epic_key)` con solo la clave, sin el resumen; `EMPTY_CELL_TEXT` sin épica) y el texto
-  sin datos de `_not_configured_text` según `view.reason` (`STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`).
+  sin datos de `_not_configured_text` según `view.reason` (`STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`). La celda Estado es una `span.c-badge` con la clase de
+  `routes_history.status_badge_class` (nombre con `strip()` y `casefold()` contra `STATUS_BADGE_GROUPS`, que reutiliza
+  las listas de `team_summary`: QA y «Listo para QA» `warning`; En curso, En desarrollo y «Tareas por hacer» `info`;
+  deploy y «Listo para deploy» `success`; bloqueado `caution`); otro estado queda en texto plano y la plantilla no compara.
   Vacío: `NO_STORIES_TEXT`. Está en `MIGRATED_TEMPLATES`.
 - En Incidencias, el enlace de la clave lleva `target="_blank"` y `rel="noopener noreferrer"`. Cada
   tabla se dibuja con la macro `tables.table` (`c-table-wrap` > `c-table`, sin `.overflow-auto`, sin
@@ -349,7 +353,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `JIRA_PROJECT` (opcional) se valida con `PROJECT_KEY_PATTERN`, solo lo usa Sincronizar y solo
   entra en una JQL por `build_project_assignees_jql` (regla en "Jira"); sin él,
   `POST /settings/jira/sync` avisa y no llama a Jira.
-- No se permite escuchar fuera de `127.0.0.1`: `main.py` lo fija como constante, sin opción.
+- La dirección de escucha es `RADAR_HOST` (`Settings.host`, por defecto `127.0.0.1`, validada como IP);
+  `main.run` la pasa a uvicorn. `RADAR_ALLOWED_HOSTS` (`Settings.allowed_hosts`, nombres o IPv4 sin
+  esquema ni puerto, en minúsculas, validados con `HOST_NAME_PATTERN`) suma `Host` aceptados.
+  Docker: `Dockerfile` (python 3.15-slim + uv, proyecto instalado en `/app` junto a `migrations/`,
+  usuario sin privilegios, `RADAR_HOST=0.0.0.0`, base en `/data`), `docker-compose.yml` (mismo puerto
+  dentro y fuera, `env_file: .env`, `./data:/data`) y `.dockerignore` (el `.env` nunca entra a la
+  imagen). Abierta a la red, la app no tiene login: decisión del usuario (noviembre de 2026).
 - Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
 
 ## Base de datos
@@ -449,7 +459,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     cuenta como resuelto (ni por día ni por persona). Una historia con ese estado no es finalizada.
   - Resuelto o finalizada: no desestimado y con `resolutiondate` dentro del período en hora de Santiago
     (sin fecha utilizable o sin zona, se ignora).
-  - Pendientes (`tickets_open`): primero por nombre (deploy y luego bloqueado); si no, por categoría
+  - Pendientes (`tickets_open`): los desestimados (`is_dismissed_status`) no cuentan en ningún grupo;
+    el resto, primero por nombre (deploy y luego bloqueado); si no, por categoría
     (`indeterminate` en curso, `new` por hacer); lo demás es `other`, que siempre existe aunque valga 0.
   - Historias en curso (`stories_open`): una sola clasificación (`_story_bucket`): estado bloqueado
     (`_is_blocked_story`) en cualquier categoría gana y cuenta como `blocked`; si no, solo la categoría
@@ -542,9 +553,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 
 ## Seguridad
 
-- `security.py` aplica `HostOriginMiddleware` en `create_app(port)`: un `Host` que no sea
-  `127.0.0.1:<puerto>` ni `localhost:<puerto>` recibe `400`; un `POST`/`PUT`/`PATCH`/`DELETE` cuyo
-  `Origin` (o `Referer`, si falta `Origin`) no sea la propia app recibe `403`. Las lecturas (`GET`)
+- `security.py` aplica `HostOriginMiddleware` en `create_app(port)` con `settings.allowed_hosts`: un
+  `Host` que no sea `127.0.0.1:<puerto>`, `localhost:<puerto>` ni `<RADAR_ALLOWED_HOSTS>:<puerto>`
+  recibe `400`; un `POST`/`PUT`/`PATCH`/`DELETE` cuyo
+  `Origin` (o `Referer`, si falta `Origin`) no sea la propia app (con esos mismos nombres) recibe `403`. Las lecturas (`GET`)
   no exigen `Origin`.
 - `POST /theme` queda detrás de `HostOriginMiddleware`. `next` solo acepta rutas locales
   (`safe_return_path`: lista blanca; `//`, `\\`, esquemas, espacios, caracteres de control y

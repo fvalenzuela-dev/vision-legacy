@@ -14,11 +14,12 @@
 {% call tables.table(headers) %}
     {% for story in stories %}
     {% set epic = epic_cell(story) %}
+    {% set status_badge = status_badge_class(story.status) %}
     <tr>
       {{ jira_issues.key_cell(story) }}
       <td class="c-ticket-summary">{{ story.summary }}</td>
       <td class="c-nowrap">{% if epic %}<a href="{{ epic[0] }}" target="_blank" rel="noopener noreferrer">{{ epic[1] }}</a>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif %}</td>
-      <td class="c-nowrap">{{ story.status }}</td>
+      <td class="c-nowrap">{% if status_badge %}<span class="c-badge {{ status_badge }}">{{ story.status }}</span>{% else %}{{ story.status }}{% endif %}</td>
       <td class="c-nowrap">{{ format_date(story.created) }}</td>
     </tr>
     {% endfor %}

@@ -10,6 +10,7 @@ from html_tree import has_class, parse_elements
 from jira_fakes import ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
+from radar_equipo.web.routes_history import status_badge_class
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -36,6 +37,7 @@ ESCAPED_SUMMARY = "&lt;script&gt;alert(1)&lt;/script&gt;"
 EXPECTED_HEADERS = ["Clave", "Resumen", "Épica", "Estado", "Creación"]
 EPIC_COLUMN = 2
 CREATED_COLUMN = 4
+STATE_COLUMN = 3
 CREATED_TEXT = "01-11-2026 10:00"
 COMMENT_DATE = "2026-11-19T10:21:54.473-0500"
 RESULTS_ID = "history-results"
@@ -233,6 +235,56 @@ def test_comment_column_and_last_badge_are_not_drawn(
     assert "Comentario" not in html
     assert "Último" not in html
     assert "Zoe" not in "".join(cell for cells in row_cells(html) for cell in cells)
+
+
+@pytest.mark.parametrize(
+    ("status", "badge"),
+    [
+        ("En QA", "c-badge--warning"),
+        ("QA", "c-badge--warning"),
+        ("Listo para QA", "c-badge--warning"),
+        ("En curso", "c-badge--info"),
+        ("En desarrollo", "c-badge--info"),
+        ("Tareas por hacer", "c-badge--info"),
+        ("En deploy", "c-badge--success"),
+        ("Deploy", "c-badge--success"),
+        ("Listo para deploy", "c-badge--success"),
+        ("Bloqueado", "c-badge--caution"),
+        ("Bloqueada", "c-badge--caution"),
+        ("  LISTO PARA QA ", "c-badge--warning"),
+    ],
+)
+def test_status_badge_class_colors_each_status_group(status, badge):
+    assert status_badge_class(status) == badge
+
+
+@pytest.mark.parametrize("status", ["Finalizado", "Open", "", "Listo"])
+def test_other_statuses_have_no_badge(status):
+    assert status_badge_class(status) is None
+
+
+def test_known_status_is_drawn_as_a_colored_badge(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    serve_story(fake_jira, status="Bloqueado", status_category="indeterminate")
+    make_person(session, "Ana Gómez", ANA_ACCOUNT)
+
+    cells = row_cells(new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH).text)
+
+    assert len(cells) == 1
+    assert cells[0][STATE_COLUMN] == '<span class="c-badge c-badge--caution">Bloqueado</span>'
+
+
+def test_other_status_is_drawn_as_plain_text(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    serve_story(fake_jira, status="Open")
+    make_person(session, "Ana Gómez", ANA_ACCOUNT)
+
+    cells = row_cells(new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH).text)
+
+    assert len(cells) == 1
+    assert cells[0][STATE_COLUMN] == "Open"
 
 
 def test_created_date_is_shown_in_santiago_time(
