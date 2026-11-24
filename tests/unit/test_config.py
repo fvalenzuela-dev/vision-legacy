@@ -11,6 +11,7 @@ from radar_equipo import config
 
 TOKEN_VALUE = "super-secret-token-123"
 PROJECT_KEY = "OPS"
+MAX_LABEL_LENGTH = 255
 ENV_FILE_NAME = ".env"
 VALID_JIRA = {
     "JIRA_BASE_URL": "https://acme.atlassian.net",
@@ -246,7 +247,6 @@ def test_jira_project_alone_is_valid_and_does_not_configure_jira():
 
 
 PRIORITY_LABEL = "LLT_Priorizado"
-MAX_LABEL_LENGTH = 255
 
 
 def test_priority_label_constants_are_fixed():
