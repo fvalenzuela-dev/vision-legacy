@@ -425,11 +425,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
   `_Payload.viewer_account_id` (un autor sin cuenta cuenta como otra persona; sin comentario, con
   la lista incompleta o sin `viewer_account_id` es falso). El dominio lo calcula y nunca se guarda
-  estado de lectura. `PAYLOAD_VERSION` vale 6 (la 6 agregó `status_category`, `epic_key` y `epic_summary` a `JiraIssue`; un snapshot v5 se pide de nuevo dentro del TTL y, servido como dato viejo, los trae vacíos; la 5 agregó `LinkedIssue.link_type` y `side`; la 4
+  estado de lectura. `PAYLOAD_VERSION` vale 7 (la 7 agregó `labels` a `JiraIssue`; un snapshot v6 se pide de nuevo dentro del TTL y, servido como dato viejo, trae las etiquetas vacías; la 6 agregó `status_category`, `epic_key` y `epic_summary` a `JiraIssue`; un snapshot v5 se pide de nuevo dentro del TTL y, servido como dato viejo, los trae vacíos; la 5 agregó `LinkedIssue.link_type` y `side`; la 4
   agregó `LastComment.text`, que se quitó después sin subir la versión: un snapshot v5 con `text`
   se lee igual y el campo se ignora; uno anterior a la 5 se pide de nuevo dentro del TTL y, servido
   como dato viejo, no trae orígenes).
-- `IncidentService.get_stories(jira_filter, date_from, date_to)` es `get_incidents` sobre `JIRA_JQL_HISTORY` (comparten un método interno): mismos filtros, caché y TTL; con `open` comparte snapshot con `stories_open` del resumen. Sin `JIRA_JQL_HISTORY` devuelve `NOT_CONFIGURED` con `reason=NO_HISTORY_JQL` sin llamar a Jira (ni `/myself`). `IncidentsView.reason` (`SummaryReason`, por defecto `None`) vale `NO_JIRA` cuando no hay Jira. `PAYLOAD_VERSION` sigue en 6.
+- `IncidentService.get_stories(jira_filter, date_from, date_to)` es `get_incidents` sobre `JIRA_JQL_HISTORY` (comparten un método interno): mismos filtros, caché y TTL; con `open` comparte snapshot con `stories_open` del resumen. Sin `JIRA_JQL_HISTORY` devuelve `NOT_CONFIGURED` con `reason=NO_HISTORY_JQL` sin llamar a Jira (ni `/myself`). `IncidentsView.reason` (`SummaryReason`, por defecto `None`) vale `NO_JIRA` cuando no hay Jira. `PAYLOAD_VERSION` sigue en 7.
 - `IncidentService.get_summary_issues(date_from, date_to)` devuelve `SummaryIssues` con cuatro
   `SummarySection` (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`): los
   tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`, con `build_resolved_jql` y
@@ -525,6 +525,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   tipo de issue no se guarda. La clave de la categoría del estado (`new`, `indeterminate` o `done`)
   se guarda como `status_category` junto al nombre del estado (vacía si falta). Los tres campos
   tienen valor por defecto y cualquier ausencia o forma inesperada no es un error.
+- La búsqueda también pide `labels` (campo de `SEARCH_FIELDS`): `JiraIssue.labels` guarda las
+  etiquetas tal como llegan, en su orden, y omite las entradas que no son texto o están vacías; si el
+  campo falta o no es una lista queda `()`, sin error. No entra en la JQL ni agrega búsquedas.
 - La búsqueda también pide `comment`, pero solo se conservan autor y fecha del último comentario
   que no sea de una cuenta `app` (`LastComment`): el `body` no se lee ni se guarda (no se pide
   `renderedFields`) y los demás comentarios tampoco. Si la lista

@@ -42,6 +42,7 @@ SEARCH_FIELDS = [
     "issuelinks",
     "comment",
     "parent",
+    "labels",
 ]
 ASSIGNEE_FIELDS = ["assignee"]
 PAGE_SIZE = 100
@@ -152,6 +153,7 @@ class JiraIssue(BaseModel):
     status_category: str = ""
     epic_key: str | None = None
     epic_summary: str | None = None
+    labels: tuple[str, ...] = ()
 
 
 class JiraUser(BaseModel):
@@ -329,6 +331,13 @@ def _parse_epic(raw: Any) -> tuple[str | None, str | None]:
     return key, _text(fields.get("summary"))
 
 
+def _parse_labels(raw: Any) -> tuple[str, ...]:
+    """Return the non-empty text entries of a ``labels`` list, or ``()`` if it is not a list."""
+    if not isinstance(raw, list):
+        return ()
+    return tuple(label for label in raw if isinstance(label, str) and label)
+
+
 def _parse_issue(raw: Any) -> JiraIssue:
     """Convert a raw Jira issue, raising ``JiraUnavailableError`` if it is malformed."""
     try:
@@ -354,6 +363,7 @@ def _parse_issue(raw: Any) -> JiraIssue:
             status_category=_text(category.get("key")),
             epic_key=epic_key,
             epic_summary=epic_summary,
+            labels=_parse_labels(fields.get("labels")),
         )
     except (KeyError, TypeError, AttributeError, ValidationError) as error:
         raise _unavailable(JIRA_MALFORMED_REASON) from error
