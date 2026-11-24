@@ -160,7 +160,7 @@ la usa.
   describen `JIRA_PRIORITY_LABEL`.
 
 ### Etapa 2 — Pedir y guardar las etiquetas de Jira (`PAYLOAD_VERSION` 7)
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** la búsqueda pide `labels`, `JiraIssue` las guarda y subimos la versión del
@@ -213,7 +213,7 @@ payload para que los snapshots viejos se pidan de nuevo.
   declarado sin cambios porque no hay efecto visible.
 
 ### Etapa 3 — Contar los tickets priorizados en `build_team_summary`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** `build_team_summary` recibe la etiqueta y calcula `prioritized_enabled` y
@@ -396,3 +396,5 @@ payload para que los snapshots viejos se pidan de nuevo.
 
 - Reporte de telemetría: `<dir>/vision-legacy/20261124_tickets-priorizados.md`.
 - Tanda 1 (E1) — base `b0c9b46`. E1 APROBADA (reviewer 0.93, test-reviewer 0.95). Cobertura global 99.83 %. Menores: `_validate_priority_label` repite la forma de `_validate_project` (trivial); el README ya menciona la tarjeta (confirmar en E4); `MAX_LABEL_LENGTH` declarado a mitad del archivo de pruebas. Tiempos en el reporte.
+  - SHA base de la tanda 2: `7a41269`.
+- Tanda 2 (E2, E3) — base `7a41269`. E2 APROBADA (reviewer 0.92, test-reviewer 0.95); E3 APROBADA (reviewer 0.92, test-reviewer 0.95). Incluye menor de E1. Cobertura global 99.83 %. Menores: «`PAYLOAD_VERSION` sigue en 7» en AGENTS.md (decir «vale 7»); `_prioritized_count` sin `Args:`/`Returns:`; truncado solo probado en `tickets_open`. Tiempos en el reporte.
