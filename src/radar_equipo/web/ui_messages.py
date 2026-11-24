@@ -213,6 +213,7 @@ STORIES_SUMMARY_HEADING = "Resumen de Historias"
 STORIES_FINISHED_CARD_TITLE = "Historias finalizadas"
 TICKETS_DISMISSED_CARD_TITLE = "Tickets desestimados"
 TICKETS_PENDING_CARD_TITLE = "Tickets pendientes"
+TICKETS_PRIORITIZED_CARD_TITLE = "Tickets priorizados"
 PENDING_NOTE = (
     "{deploy} en deploy · {in_progress} en curso · {todo} por hacer · "
     "{blocked} bloqueados · {other} otros"

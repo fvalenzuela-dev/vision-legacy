@@ -146,7 +146,7 @@ def load_stats_page(
         session: Database session.
         clock: Clock that tells the Santiago day.
         service: Incident service that reads Jira through its cache.
-        settings: Application settings (Jira base URL for the issue links).
+        settings: Application settings (Jira base URL for the issue links and priority label).
         raw_period: Period of the request; blank means the current month.
 
     Returns:
@@ -168,6 +168,7 @@ def load_stats_page(
             for person in catalog.list_people(session)
             if person.jira_account_id
         },
+        priority_label=settings.jira_priority_label,
     )
     return StatsPage(
         report=report,
