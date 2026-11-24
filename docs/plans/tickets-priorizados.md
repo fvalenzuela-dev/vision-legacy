@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/tickets-priorizados`
 **Fecha:** 2026-11-24
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -277,7 +277,7 @@ payload para que los snapshots viejos se pidan de nuevo.
   priorizados. README declarado sin cambios.
 
 ### Etapa 4 — Tarjeta en pantalla y en correo
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:**
@@ -398,3 +398,5 @@ payload para que los snapshots viejos se pidan de nuevo.
 - Tanda 1 (E1) — base `b0c9b46`. E1 APROBADA (reviewer 0.93, test-reviewer 0.95). Cobertura global 99.83 %. Menores: `_validate_priority_label` repite la forma de `_validate_project` (trivial); el README ya menciona la tarjeta (confirmar en E4); `MAX_LABEL_LENGTH` declarado a mitad del archivo de pruebas. Tiempos en el reporte.
   - SHA base de la tanda 2: `7a41269`.
 - Tanda 2 (E2, E3) — base `7a41269`. E2 APROBADA (reviewer 0.92, test-reviewer 0.95); E3 APROBADA (reviewer 0.92, test-reviewer 0.95). Incluye menor de E1. Cobertura global 99.83 %. Menores: «`PAYLOAD_VERSION` sigue en 7» en AGENTS.md (decir «vale 7»); `_prioritized_count` sin `Args:`/`Returns:`; truncado solo probado en `tickets_open`. Tiempos en el reporte.
+  - SHA base de la tanda 3: `b96c384`.
+- Tanda 3 (E4) — base `b96c384`. E4 APROBADA (reviewer 0.93, test-reviewer 0.95). Incluye menores de E2 y E3. Cobertura global 99.83 %. Sin menores pendientes. Tiempos en el reporte.
