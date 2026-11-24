@@ -33,6 +33,8 @@ JIRA_JQL_VAR = "JIRA_JQL"
 JIRA_JQL_HISTORY_VAR = "JIRA_JQL_HISTORY"
 JIRA_PROJECT_VAR = "JIRA_PROJECT"
 PROJECT_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{1,9}")
+JIRA_PRIORITY_LABEL_VAR = "JIRA_PRIORITY_LABEL"
+LABEL_PATTERN = re.compile(r"\S{1,255}")
 
 INVALID_HOST_MESSAGE = "RADAR_HOST must be an IP address, such as 127.0.0.1 or 0.0.0.0"
 INVALID_ALLOWED_HOST_MESSAGE = (
@@ -43,6 +45,9 @@ INVALID_BASE_URL_MESSAGE = "JIRA_BASE_URL must start with https://"
 INVALID_PROJECT_KEY_MESSAGE = (
     "JIRA_PROJECT must be a Jira project key: an uppercase letter followed by 1 to 9 uppercase "
     "letters, digits or underscores"
+)
+INVALID_PRIORITY_LABEL_MESSAGE = (
+    "JIRA_PRIORITY_LABEL must be a Jira label: 1 to 255 characters without whitespace"
 )
 BLANK_JQL_MESSAGE = "{name} must not be blank"
 ORDER_BY_MESSAGE = "{name} must not contain ORDER BY; the application adds its own ordering"
@@ -77,6 +82,7 @@ class Settings(BaseSettings):
     jira_jql: str | None = Field(default=None, validation_alias=JIRA_JQL_VAR)
     jira_jql_history: str | None = Field(default=None, validation_alias=JIRA_JQL_HISTORY_VAR)
     jira_project: str | None = Field(default=None, validation_alias=JIRA_PROJECT_VAR)
+    jira_priority_label: str | None = Field(default=None, validation_alias=JIRA_PRIORITY_LABEL_VAR)
     jira_date_field: JiraDateField = Field(default="created", validation_alias="JIRA_CAMPO_FECHA")
     jira_cache_ttl_min: Annotated[int, Field(gt=0)] = Field(
         default=DEFAULT_CACHE_TTL_MIN, validation_alias="JIRA_CACHE_TTL_MIN"
@@ -134,6 +140,14 @@ class Settings(BaseSettings):
         """Require a Jira project key exactly as written, without case conversion."""
         if value is not None and not PROJECT_KEY_PATTERN.fullmatch(value):
             raise ValueError(INVALID_PROJECT_KEY_MESSAGE)
+        return value
+
+    @field_validator("jira_priority_label")
+    @classmethod
+    def _validate_priority_label(cls, value: str | None) -> str | None:
+        """Require a Jira label exactly as written: no whitespace, 1 to 255 characters."""
+        if value is not None and not LABEL_PATTERN.fullmatch(value):
+            raise ValueError(INVALID_PRIORITY_LABEL_MESSAGE)
         return value
 
     @model_validator(mode="after")

@@ -38,6 +38,7 @@ Todas las variables son opcionales:
 | `JIRA_JQL` | JQL base de las incidencias y de los tickets del resumen de Estadísticas, sin `ORDER BY` | sin definir |
 | `JIRA_JQL_HISTORY` | JQL base de las historias (las usa la pantalla **Historias** y el resumen de Estadísticas), sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
 | `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
+| `JIRA_PRIORITY_LABEL` | Etiqueta de Jira que marca los tickets priorizados, tal como está en Jira (sin espacios, hasta 255 caracteres); opcional, fuera del grupo de cuatro. Si no está, la tarjeta de tickets priorizados no aparece | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
 | `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
@@ -48,6 +49,9 @@ cuatro. `JIRA_JQL_HISTORY` es opcional, no forma parte de ese grupo de cuatro, s
 `JIRA_JQL` (ni en blanco ni con `ORDER BY`) y solo se usa si Jira está configurado.
 `JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
 ejemplo en minúsculas) impide el arranque.
+`JIRA_PRIORITY_LABEL` es opcional, no forma parte de ese grupo de cuatro, se valida tal como está escrita
+(sin espacios ni saltos de línea, de 1 a 255 caracteres; un valor inválido impide el arranque) y solo se
+usa si Jira está configurado.
 
 ## Uso
 

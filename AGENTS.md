@@ -353,6 +353,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `JIRA_PROJECT` (opcional) se valida con `PROJECT_KEY_PATTERN`, solo lo usa Sincronizar y solo
   entra en una JQL por `build_project_assignees_jql` (regla en "Jira"); sin él,
   `POST /settings/jira/sync` avisa y no llama a Jira.
+- `JIRA_PRIORITY_LABEL` (opcional, `Settings.jira_priority_label`, fuera del grupo de cuatro) es la etiqueta de
+  Jira de los tickets priorizados; se valida tal como está escrita con `LABEL_PATTERN` (`\S{1,255}`, `fullmatch`;
+  error `INVALID_PRIORITY_LABEL_MESSAGE`), nunca entra en la JQL y definida sin Jira no es un error ni se usa.
 - La dirección de escucha es `RADAR_HOST` (`Settings.host`, por defecto `127.0.0.1`, validada como IP);
   `main.run` la pasa a uvicorn. `RADAR_ALLOWED_HOSTS` (`Settings.allowed_hosts`, nombres o IPv4 sin
   esquema ni puerto, en minúsculas, validados con `HOST_NAME_PATTERN`) suma `Host` aceptados.
