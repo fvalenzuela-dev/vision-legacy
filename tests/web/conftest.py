@@ -57,8 +57,11 @@ def new_jira_client(session: Session, fake_jira: FakeJira) -> JiraClientFactory:
         now: dt.datetime = NOW,
         project: str | None = "OPS",
         history_jql: str | None = None,
+        priority_label: str | None = None,
     ) -> TestClient:
         overrides = {} if project is None else {"JIRA_PROJECT": project}
+        if priority_label is not None:
+            overrides["JIRA_PRIORITY_LABEL"] = priority_label
         if history_jql is not None:
             overrides["JIRA_JQL_HISTORY"] = history_jql
         settings = jira_settings(configured, **overrides)

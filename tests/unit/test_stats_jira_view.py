@@ -176,3 +176,122 @@ def test_each_record_kind_card_has_the_tone_of_its_kind(
 
     assert card.tone == tone
     assert card.total == 0
+
+
+PRIORITY_LABEL = "LLT_Priorizado"
+PRIORITIZED_CARD_INDEX = 4
+BASE_CARD_TITLES = [
+    ui_messages.TICKETS_RESOLVED_CARD_TITLE,
+    ui_messages.STORIES_FINISHED_CARD_TITLE,
+    ui_messages.TICKETS_DISMISSED_CARD_TITLE,
+    ui_messages.TICKETS_PENDING_CARD_TITLE,
+]
+PRIORITIZED_TITLE = "Tickets priorizados"
+
+
+def prioritized_ticket(key: str) -> JiraIssue:
+    """Return a pending ticket that carries the priority label."""
+    return JiraIssue(
+        issue_key=key,
+        summary="Summary",
+        status="Open",
+        assignee_account_id=None,
+        assignee_name=None,
+        priority=None,
+        created=None,
+        updated=None,
+        resolved=None,
+        status_category="new",
+        labels=(PRIORITY_LABEL,),
+    )
+
+
+def build_labeled_view(label: str | None, **sections: SummarySection):
+    """Return the summary view built with a priority label (all sections ``ok`` by default)."""
+    ok = SummarySection(status=IncidentsStatus.OK)
+    values = {
+        "tickets_resolved": ok,
+        "tickets_open": SummarySection(
+            status=IncidentsStatus.OK,
+            issues=[prioritized_ticket("OPS-1"), prioritized_ticket("OPS-2")],
+        ),
+        "stories_resolved": ok,
+        "stories_open": ok,
+    }
+    values.update(sections)
+    issues = SummaryIssues(**values)
+    team = build_team_summary(issues, DAY, DAY, DAY, {}, priority_label=label)
+    return stats_jira_view.build_jira_summary(issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, "")
+
+
+def prioritized_card(view: stats_jira_view.JiraSummaryView) -> stats_jira_view.SummaryCard:
+    """Return the fifth card, after checking that the view draws five."""
+    assert len(view.cards) == PRIORITIZED_CARD_INDEX + 1
+    return view.cards[PRIORITIZED_CARD_INDEX]
+
+
+def test_the_prioritized_title_is_the_agreed_text():
+    assert ui_messages.TICKETS_PRIORITIZED_CARD_TITLE == PRIORITIZED_TITLE
+
+
+def test_with_a_label_the_fifth_card_shows_the_count():
+    view = build_labeled_view(PRIORITY_LABEL)
+
+    card = prioritized_card(view)
+    assert card.label == PRIORITIZED_TITLE
+    assert card.value == "2"
+
+
+def test_the_prioritized_card_has_no_notes():
+    card = prioritized_card(build_labeled_view(PRIORITY_LABEL))
+
+    assert not card.note
+    assert not card.footnote
+
+
+def test_the_prioritized_card_has_the_accent_tone():
+    card = prioritized_card(build_labeled_view(PRIORITY_LABEL))
+
+    assert card.tone is stats_jira_view.CardTone.ACCENT
+
+
+def test_with_a_label_the_first_four_cards_keep_their_order():
+    view = build_labeled_view(PRIORITY_LABEL)
+
+    assert len(view.cards) == PRIORITIZED_CARD_INDEX + 1
+    assert [card.label for card in view.cards[:PRIORITIZED_CARD_INDEX]] == BASE_CARD_TITLES
+
+
+def test_without_a_label_there_are_four_cards_and_none_is_prioritized():
+    view = build_labeled_view(None)
+
+    assert [card.label for card in view.cards] == BASE_CARD_TITLES
+    assert PRIORITIZED_TITLE not in [card.label for card in view.cards]
+
+
+def test_with_a_label_and_no_count_the_card_shows_the_empty_text_without_notes():
+    failed = SummarySection(status=IncidentsStatus.ERROR)
+
+    view = build_labeled_view(PRIORITY_LABEL, tickets_open=failed)
+
+    card = prioritized_card(view)
+    assert card.label == PRIORITIZED_TITLE
+    assert card.value == ui_messages.EMPTY_CELL_TEXT
+    assert not card.note
+    assert not card.footnote
+    assert card.tone is stats_jira_view.CardTone.ACCENT
+
+
+def test_without_jira_there_is_a_problem_and_no_cards_even_with_a_label():
+    no_jira = SummarySection(status=IncidentsStatus.NOT_CONFIGURED, reason=SummaryReason.NO_JIRA)
+
+    view = build_labeled_view(
+        PRIORITY_LABEL,
+        tickets_resolved=no_jira,
+        tickets_open=no_jira,
+        stories_resolved=no_jira,
+        stories_open=no_jira,
+    )
+
+    assert view.problem == ui_messages.JIRA_NOT_CONFIGURED_TEXT
+    assert view.cards == []
