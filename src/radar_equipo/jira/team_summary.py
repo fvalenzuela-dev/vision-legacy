@@ -196,6 +196,14 @@ def _prioritized_count(
 
     Dismissed tickets are skipped on both sides, like in the pending and resolved figures, and a
     key present in both sections counts once.
+
+    Args:
+        open_section: The pending tickets section.
+        resolved: The tickets resolved in the period, already classified.
+        label: The configured priority label.
+
+    Returns:
+        The number of distinct prioritized ticket keys.
     """
     candidates = (*open_section.issues, *(item.issue for item in resolved))
     keys = {
