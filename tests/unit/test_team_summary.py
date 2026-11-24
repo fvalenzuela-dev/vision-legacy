@@ -1358,6 +1358,16 @@ def test_a_truncated_open_section_counts_what_was_received():
     assert prioritized_count_of(issues).prioritized_count == 1
 
 
+def test_a_truncated_resolved_section_counts_what_was_received():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue(resolved=MONDAY_RESOLVED, labels=PRIORITIZED), truncated=True
+        )
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 1
+
+
 def test_stories_do_not_add_to_the_count():
     issues = make_issues(
         stories_open=section(issue(status="Open", category="new", labels=PRIORITIZED)),
