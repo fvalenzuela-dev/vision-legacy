@@ -126,6 +126,8 @@ class TeamSummary(BaseModel):
     in_progress: InProgressSummary | None
     unassigned_todo_stories: int | None
     blocked_stories: int | None
+    prioritized_enabled: bool = False
+    prioritized_count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -179,6 +181,29 @@ def _resolved_in_period(
 def _is_dismissed(issue: JiraIssue) -> bool:
     """Tell whether the status of an issue is dismissed (``is_dismissed_status``)."""
     return is_dismissed_status(issue.status)
+
+
+def _has_label(issue: JiraIssue, label: str) -> bool:
+    """Tell whether one of the labels of an issue equals ``label`` once both are normalized."""
+    wanted = _normalized(label)
+    return any(_normalized(candidate) == wanted for candidate in issue.labels)
+
+
+def _prioritized_count(
+    open_section: SummarySection, resolved: Iterable[_Resolved], label: str
+) -> int:
+    """Count the distinct tickets with the label that are pending or resolved in the period.
+
+    Dismissed tickets are skipped on both sides, like in the pending and resolved figures, and a
+    key present in both sections counts once.
+    """
+    candidates = (*open_section.issues, *(item.issue for item in resolved))
+    keys = {
+        issue.issue_key
+        for issue in candidates
+        if not _is_dismissed(issue) and _has_label(issue, label)
+    }
+    return len(keys)
 
 
 def _person_name(issue: JiraIssue, people: Mapping[str, str]) -> str:
@@ -380,6 +405,8 @@ def build_team_summary(
     date_to: dt.date,
     today: dt.date,
     people: Mapping[str, str],
+    *,
+    priority_label: str | None = None,
 ) -> TeamSummary:
     """Classify the issues of the four sections and compute the summary figures.
 
@@ -388,7 +415,9 @@ def build_team_summary(
     breakdown is by working day (the whole week, or up to ``today`` in a month, plus any day with
     resolved issues) for periods of up to a month, and by ISO week for longer ones, so the total is
     always the sum of the rows. A section that is not usable leaves its figures as ``None`` and its
-    lists empty, without affecting the others.
+    lists empty, without affecting the others. With ``priority_label``,
+    ``prioritized_count`` is the number of distinct tickets with that label that are pending or
+    resolved in the period (``None`` if either ticket section is unusable).
 
     Args:
         issues: The four sections read from Jira.
@@ -396,6 +425,7 @@ def build_team_summary(
         date_to: Last day of the period, included.
         today: Current day in Santiago.
         people: Names of the catalog people by Jira account id.
+        priority_label: Jira label that marks a prioritized ticket; ``None`` disables the count.
 
     Returns:
         The classified summary.
@@ -413,6 +443,7 @@ def build_team_summary(
     )
     open_tickets_state = _state(issues.tickets_open)
     open_stories_state = _state(issues.stories_open)
+    prioritized_usable = tickets_state.available and open_tickets_state.available
     return TeamSummary(
         tickets_resolved_state=tickets_state,
         tickets_open_state=open_tickets_state,
@@ -447,5 +478,11 @@ def build_team_summary(
         ),
         blocked_stories=(
             _blocked_stories_count(issues.stories_open) if open_stories_state.available else None
+        ),
+        prioritized_enabled=priority_label is not None,
+        prioritized_count=(
+            _prioritized_count(issues.tickets_open, tickets, priority_label)
+            if priority_label is not None and prioritized_usable
+            else None
         ),
     )

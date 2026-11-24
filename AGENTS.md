@@ -481,6 +481,14 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   - Historias bloqueadas (`blocked_stories`): de `stories_open`, las de estado en `BLOCKED_STATUS_NAMES` en
     cualquier categoría; coincide con `in_progress.blocked` porque ambos usan `_is_blocked_story`; `None`
     si la sección no se usa.
+  - Tickets priorizados (`prioritized_count`, solo con `priority_label` keyword-only, que viene de
+    `JIRA_PRIORITY_LABEL`): los tickets de `tickets_open` más los de `tickets_resolved` resueltos en el
+    período, sin desestimados (`_is_dismissed`), con la etiqueta en `JiraIssue.labels`, comparada tras
+    `strip()` y `casefold()` por igualdad exacta (nunca subcadena) y contados por `issue_key` (una clave
+    en las dos secciones cuenta una vez). Las historias no aportan y una sección truncada cuenta lo
+    recibido. Vale `None` si `tickets_open` o `tickets_resolved` no están disponibles (error, sin Jira);
+    sin etiqueta, `prioritized_enabled` es `False` y `prioritized_count` `None`. El filtro es de Python:
+    la etiqueta no entra en la JQL.
   - Resueltos por día: un período de hasta 7 días muestra lunes a viernes completos; hasta 31 días, los
     días hábiles hasta hoy; más largo, una fila por semana ISO (su lunes) hasta la de hoy. En todos se
     suman los fines de semana (o días futuros) que tengan resueltos, así el total es la suma de las filas.
