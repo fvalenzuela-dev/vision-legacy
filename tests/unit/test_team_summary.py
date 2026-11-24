@@ -39,6 +39,7 @@ def issue(
     name: str | None = None,
     epic: str | None = None,
     summary: str = "Summary",
+    labels: tuple[str, ...] = (),
 ) -> JiraIssue:
     return JiraIssue(
         issue_key=key,
@@ -53,6 +54,7 @@ def issue(
         status_category=category,
         epic_key=None if epic is None else "EPIC-1",
         epic_summary=epic,
+        labels=labels,
     )
 
 
@@ -1148,3 +1150,218 @@ def test_unavailable_open_stories_have_no_blocked_count(open_stories):
     summary = week_summary(make_issues(stories_open=open_stories))
 
     assert summary.blocked_stories is None
+
+
+PRIORITY_LABEL = "LLT_Priorizado"
+PRIORITIZED_FIELDS = {"prioritized_enabled", "prioritized_count"}
+DAY_BEFORE_PERIOD_RESOLVED = "2026-11-08T15:00:00.000+0000"
+NAIVE_RESOLVED = "2026-11-10T15:00:00"
+LAST_DAY_SANTIAGO_RESOLVED = "2026-11-16T01:30:00.000+0000"
+DISMISSED_STATUS = "Desestimado"
+REJECTED_STATUS = "Rechazado"
+PRIORITIZED = (PRIORITY_LABEL,)
+
+
+def prioritized_count_of(
+    issues: SummaryIssues, label: str | None = PRIORITY_LABEL
+) -> team_summary.TeamSummary:
+    return team_summary.build_team_summary(
+        issues, WEEK_FROM, WEEK_TO, FRIDAY, PEOPLE, priority_label=label
+    )
+
+
+def test_without_a_priority_label_the_count_is_disabled_and_the_rest_is_unchanged():
+    issues = make_issues(
+        tickets_resolved=section(issue("OPS-1", resolved=MONDAY_RESOLVED, labels=PRIORITIZED)),
+        tickets_open=section(issue("OPS-2", status="Open", category="new", labels=PRIORITIZED)),
+    )
+
+    without = week_summary(issues)
+    explicit_none = prioritized_count_of(issues, None)
+
+    assert without.prioritized_enabled is False
+    assert without.prioritized_count is None
+    assert explicit_none.prioritized_enabled is False
+    assert explicit_none.prioritized_count is None
+    assert explicit_none.model_dump(exclude=PRIORITIZED_FIELDS) == without.model_dump(
+        exclude=PRIORITIZED_FIELDS
+    )
+
+
+def test_a_pending_ticket_with_the_label_counts():
+    issues = make_issues(
+        tickets_open=section(issue(status="Open", category="new", labels=PRIORITIZED))
+    )
+
+    summary = prioritized_count_of(issues)
+
+    assert summary.prioritized_enabled is True
+    assert summary.prioritized_count == 1
+
+
+def test_a_dismissed_pending_ticket_with_the_label_does_not_count():
+    issues = make_issues(
+        tickets_open=section(issue(status=DISMISSED_STATUS, category="new", labels=PRIORITIZED))
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 0
+
+
+def test_a_pending_ticket_without_the_label_does_not_count():
+    issues = make_issues(tickets_open=section(issue(status="Open", category="new", labels=("x",))))
+
+    assert prioritized_count_of(issues).prioritized_count == 0
+
+
+def test_a_ticket_resolved_in_the_period_with_the_label_counts():
+    issues = make_issues(
+        tickets_resolved=section(issue(resolved=MONDAY_RESOLVED, labels=PRIORITIZED))
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 1
+
+
+def test_a_rejected_resolved_ticket_with_the_label_does_not_count():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue(status=REJECTED_STATUS, resolved=MONDAY_RESOLVED, labels=PRIORITIZED)
+        )
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 0
+
+
+def test_a_ticket_resolved_the_day_before_the_period_does_not_count():
+    issues = make_issues(
+        tickets_resolved=section(issue(resolved=DAY_BEFORE_PERIOD_RESOLVED, labels=PRIORITIZED))
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 0
+
+
+@pytest.mark.parametrize("resolved", [None, "", NAIVE_RESOLVED], ids=["none", "empty", "naive"])
+def test_a_resolved_ticket_without_a_usable_date_does_not_count(resolved: str | None):
+    issues = make_issues(tickets_resolved=section(issue(resolved=resolved, labels=PRIORITIZED)))
+
+    assert prioritized_count_of(issues).prioritized_count == 0
+
+
+def test_a_ticket_resolved_after_midnight_utc_on_the_last_day_in_santiago_counts():
+    issues = make_issues(
+        tickets_resolved=section(issue(resolved=LAST_DAY_SANTIAGO_RESOLVED, labels=PRIORITIZED))
+    )
+
+    summary = prioritized_count_of(issues)
+
+    assert summary.resolved_count == 1
+    assert summary.prioritized_count == 1
+
+
+def test_the_label_is_compared_after_strip_and_casefold():
+    issues = make_issues(
+        tickets_open=section(issue(status="Open", category="new", labels=(" llt_priorizado ",)))
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 1
+
+
+@pytest.mark.parametrize("label", ["LLT_Priorizado2", "XLLT_Priorizado"])
+def test_a_label_that_only_contains_the_configured_one_does_not_count(label: str):
+    issues = make_issues(
+        tickets_open=section(issue(status="Open", category="new", labels=(label,)))
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 0
+
+
+def test_an_issue_with_several_labels_counts_once():
+    issues = make_issues(
+        tickets_open=section(
+            issue(status="Open", category="new", labels=("a", PRIORITY_LABEL, "b"))
+        )
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 1
+
+
+def test_the_same_key_in_both_sections_counts_once():
+    issues = make_issues(
+        tickets_open=section(issue("OPS-1", status="Open", category="new", labels=PRIORITIZED)),
+        tickets_resolved=section(issue("OPS-1", resolved=MONDAY_RESOLVED, labels=PRIORITIZED)),
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 1
+
+
+def test_two_pending_and_one_resolved_ticket_count_three():
+    issues = make_issues(
+        tickets_open=section(
+            issue("OPS-1", status="Open", category="new", labels=PRIORITIZED),
+            issue("OPS-2", status="In progress", category="indeterminate", labels=PRIORITIZED),
+        ),
+        tickets_resolved=section(issue("OPS-3", resolved=MONDAY_RESOLVED, labels=PRIORITIZED)),
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 3
+
+
+def test_empty_available_sections_count_zero():
+    summary = prioritized_count_of(make_issues())
+
+    assert summary.prioritized_enabled is True
+    assert summary.prioritized_count == 0
+
+
+def test_the_count_is_none_when_open_tickets_fail():
+    issues = make_issues(
+        tickets_open=error_section(),
+        tickets_resolved=section(issue(resolved=MONDAY_RESOLVED, labels=PRIORITIZED)),
+    )
+
+    summary = prioritized_count_of(issues)
+
+    assert summary.prioritized_enabled is True
+    assert summary.prioritized_count is None
+
+
+def test_the_count_is_none_when_resolved_tickets_fail():
+    issues = make_issues(
+        tickets_open=section(issue(status="Open", category="new", labels=PRIORITIZED)),
+        tickets_resolved=error_section(),
+    )
+
+    summary = prioritized_count_of(issues)
+
+    assert summary.prioritized_enabled is True
+    assert summary.prioritized_count is None
+
+
+def test_the_count_is_none_without_jira():
+    issues = make_issues(
+        tickets_open=skipped_section(SummaryReason.NO_JIRA),
+        tickets_resolved=skipped_section(SummaryReason.NO_JIRA),
+    )
+
+    summary = prioritized_count_of(issues)
+
+    assert summary.prioritized_enabled is True
+    assert summary.prioritized_count is None
+
+
+def test_a_truncated_open_section_counts_what_was_received():
+    issues = make_issues(
+        tickets_open=section(
+            issue(status="Open", category="new", labels=PRIORITIZED), truncated=True
+        )
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 1
+
+
+def test_stories_do_not_add_to_the_count():
+    issues = make_issues(
+        stories_open=section(issue(status="Open", category="new", labels=PRIORITIZED)),
+        stories_resolved=section(issue(resolved=MONDAY_RESOLVED, labels=PRIORITIZED)),
+    )
+
+    assert prioritized_count_of(issues).prioritized_count == 0
