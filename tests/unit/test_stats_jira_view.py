@@ -295,3 +295,20 @@ def test_without_jira_there_is_a_problem_and_no_cards_even_with_a_label():
 
     assert view.problem == ui_messages.JIRA_NOT_CONFIGURED_TEXT
     assert view.cards == []
+
+
+def test_stories_view_no_longer_has_a_progress_note():
+    assert "progress_note" not in stats_jira_view.StoriesView._fields
+
+
+def test_the_progress_note_message_is_gone():
+    assert not hasattr(stats_jira_view.ui_messages, "STORIES_PROGRESS_NOTE")
+
+
+@pytest.mark.parametrize("name", ["DAY_HEADING", "WEEK_COLUMN_HEADING", "RESOLVED_COUNT_HEADING"])
+def test_the_resolved_table_header_texts_are_gone(name: str):
+    assert not hasattr(ui_messages, name)
+
+
+def test_the_jira_summary_view_has_no_day_header_field():
+    assert "by_day_header" not in stats_jira_view.JiraSummaryView._fields

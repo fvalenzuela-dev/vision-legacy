@@ -17,7 +17,10 @@ STATS_PATH = "/stats"
 HTMX_HEADERS = {"HX-Request": "true"}
 NOW = dt.datetime(2026, 11, 20, 15, 0)
 PERIOD = {"period": "current_month"}
-ARTICLE_PATTERN = re.compile(r'<article class="c-card c-stat">(.*?)</article>', re.DOTALL)
+ARTICLE_PATTERN = re.compile(
+    r'<article class="c-card c-stat c-stat--[a-z]+">(.*?)</article>', re.DOTALL
+)
+TONE_PATTERN = re.compile(r'<article class="c-card c-stat c-stat--([a-z]+)">')
 JIRA_SUMMARY_MARKER = 'aria-labelledby="stats-jira-summary-heading"'
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 OLD_TOTALS_TEXT = "Registros: 3 · Minutos"
@@ -338,3 +341,34 @@ def test_the_search_count_without_history_is_unchanged_with_a_label(
     new_jira_client(priority_label=PRIORITY_LABEL).get(STATS_PATH, params=PERIOD)
 
     assert len(fake_jira.jqls()) == JIRA_QUERIES_WITHOUT_HISTORY
+
+
+LABELED_TONES = ["primary", "success", "neutral", "warning", "accent"]
+UNLABELED_TONES = ["primary", "success", "neutral", "warning"]
+
+
+def jira_summary_tones(response_text: str) -> list[str]:
+    """Return the tone class of every card of the Jira summary section, in order."""
+    section = results_html(response_text).split(JIRA_SUMMARY_MARKER, 1)[1]
+    return TONE_PATTERN.findall(section.split(JIRA_SUMMARY_END, 1)[0])
+
+
+def test_with_a_label_the_five_jira_cards_carry_their_tones_in_order(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = labeled_replies()
+
+    response = new_jira_client(priority_label=PRIORITY_LABEL).get(STATS_PATH, params=PERIOD)
+
+    assert jira_summary_tones(response.text) == LABELED_TONES
+
+
+def test_without_the_variable_the_four_jira_cards_have_no_accent_tone(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = labeled_replies()
+
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
+
+    assert jira_summary_tones(response.text) == UNLABELED_TONES
+    assert "c-stat--accent" not in response.text

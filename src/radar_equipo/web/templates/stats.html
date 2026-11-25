@@ -5,24 +5,35 @@
 {% block title %}{{ ui.STATS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% macro story_card(heading_id, heading, problem, alert) %}
 <section class="c-card" aria-labelledby="{{ heading_id }}">
-  <h2 id="{{ heading_id }}">{{ heading }}</h2>
+  <h2 id="{{ heading_id }}" class="c-stats-heading">{{ heading }}</h2>
   {% if problem %}<p>{{ problem }}</p>
   {% elif alert %}{{ forms.alert("danger", alert) }}
   {% else %}{{ caller() }}{% endif %}
 </section>
 {% endmacro %}
 {% macro stat_card(card) %}
-<article class="c-card c-stat">
-  <p class="c-stat__label">{{ card.label }}</p>
+<article class="c-card c-stat c-stat--{{ card.tone }}">
   {% if card.value is not none %}<strong class="c-stat__value">{{ card.value }}</strong>{% endif %}
+  <p class="c-stat__label">{{ card.label }}</p>
   {% if card.note %}<p class="c-stat__note">{{ card.note }}</p>{% endif %}
   {% if card.footnote %}<p class="c-stat__note">{{ card.footnote }}</p>{% endif %}
 </article>
 {% endmacro %}
+{% macro bar_chart(rows) %}
+<ul class="c-bars">
+  {% for row in rows %}
+  <li class="c-bar">
+    <span class="c-bar__label">{{ row.label }}</span>
+    <svg class="c-bar__track" aria-hidden="true" focusable="false">{% if row.width %}<rect class="c-bar__fill" x="0" y="0" width="{{ row.width }}%" height="100%"></rect>{% endif %}</svg>
+    <strong class="c-bar__value">{{ row.amount }}</strong>
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
 {% macro kind_records_card(card) %}
-<section class="c-card" aria-labelledby="{{ card.heading_id }}">
+<section class="c-card c-notice c-notice--{{ card.tone }}" aria-labelledby="{{ card.heading_id }}">
   <div class="c-card-header">
-    <h2 id="{{ card.heading_id }}">{{ card.heading }}</h2>
+    <h2 id="{{ card.heading_id }}" class="c-notice__heading">{{ card.heading }}</h2>
     <strong class="c-stat__value">{{ card.total }}</strong>
   </div>
   {% if card.rows %}
@@ -64,7 +75,7 @@
       <a class="c-btn c-btn--secondary c-btn--sm" href="{{ summary_url }}">{{ icons.icon("download") }}{{ ui.EXPORT_SUMMARY_EMAIL_LINK }}</a>
     </div>
     <section aria-labelledby="stats-jira-summary-heading">
-      <h2 id="stats-jira-summary-heading">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
+      <h2 id="stats-jira-summary-heading" class="c-stats-heading">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
       {% if jira_summary.problem %}
       <p>{{ jira_summary.problem }}</p>
       {% else %}
@@ -79,37 +90,21 @@
 
     {% if jira_summary.show_resolved %}
     <section class="c-card" aria-labelledby="stats-resolved-day-heading">
-      <h2 id="stats-resolved-day-heading">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
-      {% set day_headers = [jira_summary.by_day_header, ui.RESOLVED_COUNT_HEADING] %}
-      {% call tables.table(day_headers) %}
-        {% for row in jira_summary.by_day %}
-        <tr>
-          <td class="c-nowrap">{{ row.label }}</td>
-          <td class="c-nowrap">{{ row.amount }}</td>
-        </tr>
-        {% endfor %}
-      {% endcall %}
+      <h2 id="stats-resolved-day-heading" class="c-stats-heading">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
+      {{ bar_chart(resolved_by_day_bars) }}
     </section>
 
     <section class="c-card" aria-labelledby="stats-resolved-person-heading">
-      <h2 id="stats-resolved-person-heading">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
-      {% if jira_summary.by_person %}
-      {% set person_headers = [ui.PERSON_FILTER_LABEL, ui.RESOLVED_COUNT_HEADING] %}
-      {% call tables.table(person_headers) %}
-        {% for row in jira_summary.by_person %}
-        <tr>
-          <td>{{ row.label }}</td>
-          <td class="c-nowrap">{{ row.amount }}</td>
-        </tr>
-        {% endfor %}
-      {% endcall %}
+      <h2 id="stats-resolved-person-heading" class="c-stats-heading">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
+      {% if resolved_by_person_bars %}
+      {{ bar_chart(resolved_by_person_bars) }}
       {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
     </section>
     {% endif %}
 
     {% if not jira_summary.problem %}
     <section aria-labelledby="stats-stories-summary-heading">
-      <h2 id="stats-stories-summary-heading">{{ ui.STORIES_SUMMARY_HEADING }}</h2>
+      <h2 id="stats-stories-summary-heading" class="c-stats-heading">{{ ui.STORIES_SUMMARY_HEADING }}</h2>
       <div class="c-card-grid" id="stats-stories-cards">
         {% for card in jira_summary.story_cards %}
         {{ stat_card(card) }}
@@ -136,7 +131,11 @@
 
     {% call story_card("stats-stories-progress-heading", ui.STORIES_IN_PROGRESS_HEADING, stories.progress_problem, stories.progress_alert) %}
       {% if stories.progress_rows %}
-      <p class="c-stat__note">{{ stories.progress_note }}</p>
+      <div class="c-card-grid" id="stats-progress-cards">
+        {% for card in stories.progress_cards %}
+        {{ stat_card(card) }}
+        {% endfor %}
+      </div>
       {% set progress_headers = [ui.ASSIGNEE_HEADING, ui.DEVELOPMENT_HEADING, ui.QA_HEADING, ui.BLOCKED_STORIES_HEADING, ui.TOTAL_HEADING, ui.FINISHED_IN_PERIOD_HEADING] %}
       {% call tables.table(progress_headers) %}
         {% for row in stories.progress_rows %}
@@ -145,18 +144,18 @@
           <td class="c-nowrap">{{ row.development }}</td>
           <td class="c-nowrap">{{ row.qa }}</td>
           <td class="c-nowrap">{{ row.blocked }}</td>
-          <td class="c-nowrap">{{ row.total }}</td>
-          <td class="c-nowrap">{{ row.finished }}</td>
+          <td class="c-nowrap c-stats-total">{{ row.total }}</td>
+          <td class="c-nowrap c-stats-finished">{{ row.finished }}</td>
         </tr>
         {% endfor %}
         {% set total = stories.progress_total %}
-        <tr>
+        <tr class="c-stats-total-row">
           <th scope="row">{{ total.name }}</th>
           <td class="c-nowrap">{{ total.development }}</td>
           <td class="c-nowrap">{{ total.qa }}</td>
           <td class="c-nowrap">{{ total.blocked }}</td>
-          <td class="c-nowrap">{{ total.total }}</td>
-          <td class="c-nowrap">{{ total.finished }}</td>
+          <td class="c-nowrap c-stats-total">{{ total.total }}</td>
+          <td class="c-nowrap c-stats-finished">{{ total.finished }}</td>
         </tr>
       {% endcall %}
       {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
@@ -164,7 +163,7 @@
     {% endif %}
 
     <section aria-labelledby="stats-unplanned-heading">
-      <h2 id="stats-unplanned-heading">{{ ui.UNPLANNED_HEADING }}</h2>
+      <h2 id="stats-unplanned-heading" class="c-stats-heading">{{ ui.UNPLANNED_HEADING }}</h2>
       {{ kind_records_card(warroom) }}
     </section>
 
