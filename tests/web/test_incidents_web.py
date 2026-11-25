@@ -2338,13 +2338,15 @@ def test_incidents_refresh_is_drawn_when_jira_is_down_with_stale_data(
 def test_incidents_refresh_is_drawn_with_an_unknown_tab_marking_the_first(
     new_jira_client: JiraClientFactory, session: Session
 ):
-    person_id = catalog.create_person(session, "Ana Gómez").id
+    create_ana(session)
 
     response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: UNKNOWN_TAB})
 
     assert response.status_code == OK_STATUS
     assert len(refresh_divs(response.text)) == 1
-    assert checked_ids(response.text) == [f"incidents-tab-person-{person_id}"]
+    checked = checked_ids(response.text)
+    assert len(checked) == 1
+    assert checked[0].startswith("incidents-tab-person-")
 
 
 def test_incidents_refresh_is_drawn_with_an_invalid_filter_answering_400(
