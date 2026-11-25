@@ -20,9 +20,9 @@
 </article>
 {% endmacro %}
 {% macro kind_records_card(card) %}
-<section class="c-card" aria-labelledby="{{ card.heading_id }}">
+<section class="c-card c-notice c-notice--{{ card.tone }}" aria-labelledby="{{ card.heading_id }}">
   <div class="c-card-header">
-    <h2 id="{{ card.heading_id }}">{{ card.heading }}</h2>
+    <h2 id="{{ card.heading_id }}" class="c-notice__heading">{{ card.heading }}</h2>
     <strong class="c-stat__value">{{ card.total }}</strong>
   </div>
   {% if card.rows %}

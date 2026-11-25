@@ -143,7 +143,7 @@ class KindRecordsRow(NamedTuple):
 class KindRecords(NamedTuple):
     """The records of one kind in the period: heading, count, first rows and the unlisted rest.
 
-    ``tone`` is the color family of the kind; only the e-mail summary reads it.
+    ``tone`` is the color family of the kind; the screen and the e-mail summary read it.
     """
 
     heading_id: str
