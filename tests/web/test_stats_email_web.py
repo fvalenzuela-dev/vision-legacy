@@ -1579,3 +1579,144 @@ def test_a_description_is_escaped_inside_its_notice(
 
     assert ESCAPED_SCRIPT in notice_of(text, UNOFFICIAL_HEADING).rest
     assert "<script" not in text
+
+
+PRIORITY_LABEL = "LLT_Priorizado"
+PRIORITIZED_TITLE = "Tickets priorizados"
+ACCENT_TONE = "accent"
+PRIORITIZED_POSITION = 4
+JIRA_CARDS_WITH_LABEL = 5
+SERVER_ERROR = 500
+
+
+def labeled_replies(**overrides: Any) -> dict[str, Any]:
+    """Return replies with 1 pending and 1 resolved ticket labeled, 1 dismissed labeled."""
+    replies = summary_replies(
+        **{
+            TICKETS_OPEN: body(
+                issue_json("OPS-20", labels=[PRIORITY_LABEL]),
+                issue_json("OPS-21", labels=["other"]),
+            ),
+            TICKETS_RESOLVED: body(
+                issue_json(
+                    "OPS-10",
+                    status="Done",
+                    status_category="done",
+                    resolved=resolved_on(9),
+                    labels=[PRIORITY_LABEL],
+                ),
+                issue_json(
+                    "OPS-11",
+                    status="Desestimado",
+                    status_category="done",
+                    resolved=resolved_on(11),
+                    labels=[PRIORITY_LABEL],
+                ),
+            ),
+        }
+    )
+    replies.update(overrides)
+    return replies
+
+
+def labeled_jira_block(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    replies: dict[str, Any],
+    **client_options: Any,
+) -> str:
+    """Return the markup of the Jira summary block of the e-mail of the week."""
+    fake_jira.search_by_jql = replies
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, **client_options)
+    return section_after(get_email(client, period="current_week").text, JIRA_SUMMARY_HEADING)
+
+
+def prioritized_card(block: str) -> Card:
+    """Return the fifth card of the block, after checking that there are five cells and cards."""
+    assert block.count(f'style="{email_style.CARD_CELL}"') == JIRA_CARDS_WITH_LABEL
+    cards = parse_cards(block)
+    assert len(cards) == JIRA_CARDS_WITH_LABEL
+    return cards[PRIORITIZED_POSITION]
+
+
+def test_with_the_variable_the_first_card_row_has_five_cells(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = labeled_jira_block(
+        new_jira_client, fake_jira, labeled_replies(), priority_label=PRIORITY_LABEL
+    )
+
+    assert block.count(f'style="{email_style.CARD_CELL}"') == JIRA_CARDS_WITH_LABEL
+
+
+def test_the_fifth_card_has_the_accent_tone_figure_label_and_no_note(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = labeled_jira_block(
+        new_jira_client, fake_jira, labeled_replies(), priority_label=PRIORITY_LABEL
+    )
+
+    card = prioritized_card(block)
+    assert card.box == email_style.CARD_BOX_STYLES[ACCENT_TONE]
+    assert card.value == "2"
+    assert card.value_style == email_style.CARD_VALUE_STYLES[ACCENT_TONE]
+    assert card.label == PRIORITIZED_TITLE
+    assert card.label_style == email_style.CARD_LABEL_STYLES[ACCENT_TONE]
+    assert card.notes == []
+
+
+def test_the_first_four_cards_keep_their_tones_with_the_variable(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = labeled_jira_block(
+        new_jira_client, fake_jira, labeled_replies(), priority_label=PRIORITY_LABEL
+    )
+
+    assert len(parse_cards(block)) == JIRA_CARDS_WITH_LABEL
+    assert_tones(parse_cards(block), [*JIRA_TONES, ACCENT_TONE])
+
+
+def test_without_the_variable_the_first_row_has_four_cells_and_no_prioritized_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = labeled_replies()
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL)
+
+    text = get_email(client, period="current_week").text
+
+    block = section_after(text, JIRA_SUMMARY_HEADING)
+    assert block.count(f'style="{email_style.CARD_CELL}"') == len(JIRA_TONES)
+    assert PRIORITIZED_TITLE not in text
+
+
+def test_with_the_open_search_failing_the_fifth_cell_shows_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    replies = labeled_replies(**{TICKETS_OPEN: httpx.Response(SERVER_ERROR, json={})})
+
+    block = labeled_jira_block(new_jira_client, fake_jira, replies, priority_label=PRIORITY_LABEL)
+
+    card = prioritized_card(block)
+    assert card.value == EMPTY_CELL_TEXT
+    assert card.label == PRIORITIZED_TITLE
+
+
+def test_with_the_resolved_search_failing_the_fifth_cell_shows_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    replies = labeled_replies(**{TICKETS_RESOLVED: httpx.Response(SERVER_ERROR, json={})})
+
+    block = labeled_jira_block(new_jira_client, fake_jira, replies, priority_label=PRIORITY_LABEL)
+
+    card = prioritized_card(block)
+    assert card.value == EMPTY_CELL_TEXT
+    assert card.label == PRIORITIZED_TITLE
+
+
+def test_without_jira_the_e_mail_has_no_prioritized_card(new_jira_client: JiraClientFactory):
+    client = new_jira_client(configured=False, now=FRIDAY, priority_label=PRIORITY_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    assert PRIORITIZED_TITLE not in text
+    assert NOT_CONFIGURED_TEXT in text

@@ -34,6 +34,7 @@ EXPECTED_FIELDS = [
     "issuelinks",
     "comment",
     "parent",
+    "labels",
 ]
 MAX_PAGES = 20
 PAGE_SIZE = 100
@@ -1323,3 +1324,53 @@ def test_a_stored_issue_without_the_new_fields_validates_with_defaults():
     assert issue.status_category == ""
     assert issue.epic_key is None
     assert issue.epic_summary is None
+
+
+PRIORITY_LABEL = "LLT_Priorizado"
+
+
+def test_the_search_asks_for_the_labels_field():
+    fake = FakeJira([httpx.Response(200, json={"issues": []})])
+
+    make_client(fake).search_issues(JQL)
+
+    assert "labels" in fake.body(0)["fields"]
+
+
+def test_labels_are_kept_in_the_order_jira_sends_them():
+    issue = parsed_issue(labels=[PRIORITY_LABEL, "otra"])
+
+    assert issue.labels == (PRIORITY_LABEL, "otra")
+
+
+def test_an_issue_without_the_labels_field_has_no_labels():
+    issue = parsed_issue()
+
+    assert issue.labels == ()
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [PRIORITY_LABEL, {"a": 1}, 5],
+    ids=["text", "mapping", "number"],
+)
+def test_labels_that_are_not_a_list_give_no_labels_and_no_error(labels: Any):
+    issue = parsed_issue(labels=labels)
+
+    assert issue.labels == ()
+
+
+def test_a_null_labels_field_gives_no_labels_and_no_error():
+    raw = issue_json("OPS-1")
+    raw["fields"]["labels"] = None
+    reply = httpx.Response(200, json={"issues": [raw]})
+
+    issue = make_client(FakeJira([reply])).search_issues(JQL).issues[0]
+
+    assert issue.labels == ()
+
+
+def test_label_entries_that_are_not_non_empty_text_are_dropped():
+    issue = parsed_issue(labels=[1, None, "", PRIORITY_LABEL])
+
+    assert issue.labels == (PRIORITY_LABEL,)

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from contrast import contrast_ratio
+from radar_equipo.web.email_style import PALETTE
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB_DIR = ROOT / "src" / "radar_equipo" / "web"
@@ -135,6 +136,81 @@ CONTRAST_PAIRS = [
     *[(f"{kind}-foreground", kind) for kind in TYPES],
     *[(f"{kind}-soft-foreground", f"{kind}-soft") for kind in TYPES],
 ]
+MIN_LARGE_CONTRAST = 3.0
+REPORT_PALETTE_KEYS = {
+    "report-card": "primary-soft",
+    "report-card-label": "label",
+    "report-card-note": "muted",
+    "report-primary": "primary",
+    "report-primary-soft": "primary-soft",
+    "report-success": "success",
+    "report-neutral": "neutral",
+    "report-warning": "warning",
+    "report-warning-strong": "warning-strong",
+    "report-danger": "danger",
+    "report-accent": "accent",
+    "report-development-soft": "development-soft",
+    "report-development-border": "development-border",
+    "report-development-text": "development-text",
+    "report-qa-soft": "qa-soft",
+    "report-qa-border": "qa-border",
+    "report-qa-text": "qa-text",
+    "report-blocked-soft": "blocked-soft",
+    "report-blocked-border": "blocked-border",
+    "report-blocked-text": "blocked-text",
+    "report-notice": "surface-alt",
+    "report-notice-text": "text",
+}
+REPORT_TOKENS = list(REPORT_PALETTE_KEYS)
+REPORT_APPROVED_DARK = {
+    "report-card": "#172536",
+    "report-card-label": "#d5dde7",
+    "report-card-note": "#b3bfcc",
+    "report-primary": "#8cbcf0",
+    "report-primary-soft": "#172536",
+    "report-success": "#93d07a",
+    "report-neutral": "#a8b0ba",
+    "report-warning": "#f2a85a",
+    "report-warning-strong": "#f5b878",
+    "report-danger": "#ff8a8a",
+    "report-accent": "#c3b0f5",
+    "report-development-soft": "#3a2f08",
+    "report-development-border": "#c9a227",
+    "report-development-text": "#ffe28a",
+    "report-qa-soft": "#1d3517",
+    "report-qa-border": "#6fa257",
+    "report-qa-text": "#c8ebb8",
+    "report-blocked-soft": "#451717",
+    "report-blocked-border": "#c95454",
+    "report-blocked-text": "#ffc4c4",
+    "report-notice": "#232a33",
+    "report-notice-text": "#e3e8ee",
+}
+FLAT_TONES = ("primary", "success", "neutral", "warning", "danger", "accent")
+STATE_TONES = ("development", "qa", "blocked")
+REPORT_STATE_PAIRS = [(f"report-{tone}-text", f"report-{tone}-soft") for tone in STATE_TONES]
+REPORT_LARGE_PAIRS = [
+    *[(f"report-{tone}", "report-card") for tone in FLAT_TONES],
+    *REPORT_STATE_PAIRS,
+]
+REPORT_TEXT_PAIRS = [
+    ("report-card-label", "report-card"),
+    ("report-card-note", "report-card"),
+    *REPORT_STATE_PAIRS,
+    ("report-notice-text", "report-notice"),
+    ("report-card-note", "report-notice"),
+    ("report-danger", "report-notice"),
+    ("report-accent", "report-notice"),
+    ("report-warning-strong", "report-notice"),
+    ("report-primary", "surface"),
+    ("report-primary", "background"),
+    *[
+        (foreground, row)
+        for row in ("surface", *TABLE_ROW_TOKENS)
+        for foreground in ("report-primary", "report-success", "report-notice-text")
+    ],
+]
+REPORT_NON_TEXT_PAIRS = [("report-primary", "surface")]
 GITATTRIBUTES_LINE = "src/radar_equipo/web/static/app.css -diff linguist-generated"
 
 
@@ -164,12 +240,14 @@ def parse_blocks(css: str) -> dict[str, dict[str, str]]:
     return blocks
 
 
-def missing_tokens(blocks: dict[str, dict[str, str]]) -> list[tuple[str, str]]:
+def missing_tokens(
+    blocks: dict[str, dict[str, str]], tokens: list[str] = ALL_TOKENS
+) -> list[tuple[str, str]]:
     """Return the (block, token) pairs whose ``--c-<token>`` is not declared."""
     return [
         (name, token)
         for name, declarations in blocks.items()
-        for token in ALL_TOKENS
+        for token in tokens
         if f"--c-{token}" not in declarations
     ]
 
@@ -287,6 +365,85 @@ def test_text_pairs_meet_wcag_aa(blocks, theme, foreground, background):
     assert ratio >= MIN_CONTRAST
 
 
+@pytest.mark.parametrize("token", REPORT_TOKENS)
+def test_report_token_is_a_hex_color_in_the_four_theme_contexts(blocks, token):
+    for name in BLOCK_PATTERNS:
+        assert HEX_PATTERN.match(blocks[name].get(f"--c-{token}", "")), (name, token)
+
+
+def test_every_report_token_is_declared_in_the_four_theme_contexts(blocks):
+    assert missing_tokens(blocks, REPORT_TOKENS) == []
+
+
+def test_missing_report_token_is_detected_in_a_sample_css():
+    sample = (
+        f"{PALETTE_MARKER} */\n"
+        ":root:not([data-theme=dark]), [data-theme=light] { --c-report-card: #e8f0fa; }\n"
+        "@media (prefers-color-scheme: dark) {\n"
+        "  :root:not([data-theme]) { --c-report-primary: #8cbcf0; }\n"
+        "}\n"
+        "[data-theme=dark] { --c-report-card: #172536; }\n"
+    )
+
+    missing = missing_tokens(parse_blocks(sample), REPORT_TOKENS)
+
+    assert ("media", "report-card") in missing
+    assert ("light", "report-card") not in missing
+    assert ("dark", "report-card") not in missing
+
+
+@pytest.mark.parametrize(("token", "key"), list(REPORT_PALETTE_KEYS.items()))
+def test_report_token_in_light_matches_the_email_palette(blocks, token, key):
+    assert theme_value(blocks, LIGHT, token) == PALETTE[key]
+
+
+@pytest.mark.parametrize(("token", "dark"), list(REPORT_APPROVED_DARK.items()))
+def test_report_token_in_dark_has_the_approved_value(blocks, token, dark):
+    assert theme_value(blocks, DARK, token) == dark
+
+
+def test_report_dark_values_cover_every_report_token():
+    assert set(REPORT_APPROVED_DARK) == set(REPORT_TOKENS)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize(("foreground", "background"), REPORT_LARGE_PAIRS)
+def test_report_large_text_pairs_meet_three_to_one(blocks, theme, foreground, background):
+    ratio = contrast_ratio(
+        theme_value(blocks, theme, foreground), theme_value(blocks, theme, background)
+    )
+
+    assert ratio >= MIN_LARGE_CONTRAST
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize(("foreground", "background"), REPORT_TEXT_PAIRS)
+def test_report_text_pairs_meet_wcag_aa(blocks, theme, foreground, background):
+    ratio = contrast_ratio(
+        theme_value(blocks, theme, foreground), theme_value(blocks, theme, background)
+    )
+
+    assert ratio >= MIN_CONTRAST
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize(("foreground", "background"), REPORT_NON_TEXT_PAIRS)
+def test_report_bar_fill_meets_non_text_contrast(blocks, theme, foreground, background):
+    ratio = contrast_ratio(
+        theme_value(blocks, theme, foreground), theme_value(blocks, theme, background)
+    )
+
+    assert ratio >= MIN_LARGE_CONTRAST
+
+
+def test_report_tokens_are_not_mapped_in_theme_inline(source_css):
+    outside, _ = split_palette(source_css)
+    inline = THEME_INLINE_PATTERN.search(outside)
+
+    assert inline
+    assert "report" not in inline[1]
+
+
 def test_contrast_ratio_matches_known_values():
     assert contrast_ratio("#000000", "#ffffff") == pytest.approx(21.0, abs=CONTRAST_TOLERANCE)
     assert contrast_ratio("#777777", "#ffffff") == pytest.approx(4.48, abs=CONTRAST_TOLERANCE)
@@ -391,6 +548,13 @@ def test_compiled_bundle_has_the_palette_and_no_default_tailwind_colors():
     assert "--c-danger-soft-foreground" in compiled
     assert "36rem" in compiled
     assert not DEFAULT_PALETTE_PATTERN.search(compiled)
+
+
+def test_compiled_bundle_has_report_variables_but_no_report_utilities():
+    compiled = COMPILED_CSS.read_text(encoding="utf-8")
+
+    assert "--c-report-card" in compiled
+    assert "--color-report-" not in compiled
 
 
 def test_gitattributes_marks_the_compiled_bundle_as_generated():

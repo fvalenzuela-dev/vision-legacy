@@ -62,6 +62,7 @@ def issue_json(
     name: str = "Ana",
     links: list[dict[str, Any]] | None = None,
     comment: dict[str, Any] | None = None,
+    labels: list[str] | None = None,
 ) -> dict[str, Any]:
     assignee = None if account_id is None else {"accountId": account_id, "displayName": name}
     fields: dict[str, Any] = {
@@ -77,6 +78,8 @@ def issue_json(
         fields["issuelinks"] = links
     if comment is not None:
         fields["comment"] = comment
+    if labels is not None:
+        fields["labels"] = labels
     return {
         "key": issue_key,
         "fields": fields,
@@ -760,7 +763,7 @@ def test_the_payload_version_is_stored_in_the_snapshot(session: Session):
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
-    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 6
+    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 7
 
 
 BLOCKS = "Blocks"
@@ -963,14 +966,14 @@ def stored_payload(session: Session) -> dict[str, Any]:
     return json.loads(only_snapshot(session).issues_json or "")
 
 
-def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_six(session: Session):
+def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_seven(session: Session):
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
     assert fake.calls == ["myself", "search"]
     payload = stored_payload(session)
-    assert payload.get("version") == 6
+    assert payload.get("version") == 7
     assert payload.get("viewer_account_id") == LEAD_ACCOUNT
 
 
@@ -1242,3 +1245,66 @@ def test_a_version_five_snapshot_served_as_stale_has_empty_new_fields(session: S
     assert ticket.status_category == ""
     assert ticket.epic_key is None
     assert ticket.epic_summary is None
+
+
+def downgrade_to_version_six(session: Session) -> None:
+    row = only_snapshot(session)
+    payload = json.loads(row.issues_json or "")
+    payload["version"] = 6
+    for issue in payload["issues"]:
+        issue.pop("labels", None)
+    row.issues_json = json.dumps(payload)
+    session.commit()
+
+
+def test_the_payload_version_is_seven():
+    assert incidents.PAYLOAD_VERSION == 7
+
+
+def test_a_version_six_snapshot_inside_the_ttl_is_fetched_again_with_labels(session: Session):
+    fake = FakeJira(
+        [ok(issue_json("OPS-1", None)), ok(issue_json("OPS-2", None, labels=["LLT_Priorizado"]))]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_six(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert first_ticket(view).issue_key == "OPS-2"
+    assert first_ticket(view).labels == ("LLT_Priorizado",)
+
+
+def test_a_version_six_snapshot_served_as_stale_has_empty_labels(session: Session):
+    fake = FakeJira(
+        [
+            ok(issue_json("OPS-1", None, labels=["LLT_Priorizado"])),
+            httpx.Response(503),
+            httpx.Response(503),
+        ]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_six(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.stale is True
+    assert first_ticket(view).labels == ()
+
+
+def test_a_version_seven_snapshot_keeps_the_labels_when_read_again(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None, labels=["LLT_Priorizado", "otra"]))])
+    service = make_service(session, fake)
+    service.get_incidents(OPEN, None, None)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 1
+    assert first_ticket(view).labels == ("LLT_Priorizado", "otra")
+    assert stored_payload(session)["issues"][0]["labels"] == ["LLT_Priorizado", "otra"]

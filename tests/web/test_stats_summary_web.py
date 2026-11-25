@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from html_tree import without_theme_form
-from jira_fakes import ANA_ACCOUNT, JIRA_EMAIL, JIRA_TOKEN, FakeJira
+from jira_fakes import ANA_ACCOUNT, JIRA_EMAIL, JIRA_TOKEN, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog, records, summary
 from radar_equipo.web import ui_messages
@@ -306,3 +306,21 @@ def test_stats_page_never_asks_jira_for_the_range_whatever_the_filter_in_the_url
     assert response.status_code == OK_STATUS
     assert not any("created >=" in jql for jql in fake_jira.jqls())
     assert not any("-7d" in jql for jql in fake_jira.jqls())
+
+
+PRIORITY_LABEL = "LLT_Priorizado"
+LABELS_KEY = "labels"
+
+
+def test_summary_json_tickets_keep_their_keys_with_a_priority_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_body = {"issues": [issue_json("OPS-1", labels=[PRIORITY_LABEL])]}
+
+    response = new_jira_client(priority_label=PRIORITY_LABEL).get(SUMMARY_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    tickets = response.json()["jira"]["tickets"]
+    assert len(tickets) == 1
+    assert set(tickets[0]) == set(summary.SummaryTicket.model_fields)
+    assert LABELS_KEY not in tickets[0]

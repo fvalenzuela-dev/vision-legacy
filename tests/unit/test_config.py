@@ -11,6 +11,7 @@ from radar_equipo import config
 
 TOKEN_VALUE = "super-secret-token-123"
 PROJECT_KEY = "OPS"
+MAX_LABEL_LENGTH = 255
 ENV_FILE_NAME = ".env"
 VALID_JIRA = {
     "JIRA_BASE_URL": "https://acme.atlassian.net",
@@ -243,6 +244,79 @@ def test_jira_project_alone_is_valid_and_does_not_configure_jira():
 
     assert settings.jira_configured is False
     assert settings.jira_project == PROJECT_KEY
+
+
+PRIORITY_LABEL = "LLT_Priorizado"
+
+
+def test_priority_label_constants_are_fixed():
+    assert config.JIRA_PRIORITY_LABEL_VAR == "JIRA_PRIORITY_LABEL"
+    assert config.LABEL_PATTERN.pattern == r"\S{1,255}"
+    assert "JIRA_PRIORITY_LABEL" in config.INVALID_PRIORITY_LABEL_MESSAGE
+
+
+def test_priority_label_defaults_to_none():
+    settings = config.Settings(_env_file=None)
+
+    assert settings.jira_priority_label is None
+
+
+def test_priority_label_is_kept_without_changing_case():
+    settings = build(JIRA_PRIORITY_LABEL=PRIORITY_LABEL)
+
+    assert settings.jira_priority_label == PRIORITY_LABEL
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "LLT Priorizado",
+        "",
+        "   ",
+        "LLT\tPriorizado",
+        "LLT\nPriorizado",
+        " LLT_Priorizado",
+        "LLT_Priorizado ",
+        "x" * (MAX_LABEL_LENGTH + 1),
+    ],
+    ids=[
+        "inner-space",
+        "empty",
+        "blank",
+        "tab",
+        "newline",
+        "leading-space",
+        "trailing-space",
+        "too-long",
+    ],
+)
+def test_rejects_invalid_priority_labels(label: str):
+    with pytest.raises(ValidationError, match=re.escape(config.INVALID_PRIORITY_LABEL_MESSAGE)):
+        build(JIRA_PRIORITY_LABEL=label)
+
+
+def test_accepts_priority_label_at_the_length_limit():
+    label = "x" * MAX_LABEL_LENGTH
+
+    settings = build(JIRA_PRIORITY_LABEL=label)
+
+    assert settings.jira_priority_label == label
+
+
+def test_priority_label_alone_is_valid_and_does_not_configure_jira():
+    settings = config.Settings(_env_file=None, JIRA_PRIORITY_LABEL=PRIORITY_LABEL)
+
+    assert settings.jira_configured is False
+    assert settings.jira_priority_label == PRIORITY_LABEL
+
+
+def test_priority_label_error_does_not_leak_the_rejected_value():
+    rejected = "secret label"
+
+    with pytest.raises(ValidationError) as error_info:
+        build(JIRA_PRIORITY_LABEL=rejected)
+
+    assert rejected not in str(error_info.value)
 
 
 def test_host_and_allowed_hosts_default_to_loopback_only():

@@ -38,6 +38,7 @@ Todas las variables son opcionales:
 | `JIRA_JQL` | JQL base de las incidencias y de los tickets del resumen de Estadísticas, sin `ORDER BY` | sin definir |
 | `JIRA_JQL_HISTORY` | JQL base de las historias (las usa la pantalla **Historias** y el resumen de Estadísticas), sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
 | `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
+| `JIRA_PRIORITY_LABEL` | Etiqueta de Jira que marca los tickets priorizados, tal como está en Jira (sin espacios, hasta 255 caracteres); opcional, fuera del grupo de cuatro. Si no está, la tarjeta de tickets priorizados no aparece | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
 | `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
@@ -48,6 +49,9 @@ cuatro. `JIRA_JQL_HISTORY` es opcional, no forma parte de ese grupo de cuatro, s
 `JIRA_JQL` (ni en blanco ni con `ORDER BY`) y solo se usa si Jira está configurado.
 `JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
 ejemplo en minúsculas) impide el arranque.
+`JIRA_PRIORITY_LABEL` es opcional, no forma parte de ese grupo de cuatro, se valida tal como está escrita
+(sin espacios ni saltos de línea, de 1 a 255 caracteres; un valor inválido impide el arranque) y solo se
+usa si Jira está configurado.
 
 ## Uso
 
@@ -115,26 +119,30 @@ Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período s
 **Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
 defecto, Mes actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
 que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el botón Filtrar).
-La pantalla abre con las cuatro tarjetas del Resumen de Jira (abajo) y termina con las tarjetas de registros
+La pantalla abre con las tarjetas del Resumen de Jira (abajo) y termina con las tarjetas de registros
 **Reunión** y **Tarea no oficial**. Un período fuera de la lista (también `all`) responde `400` con un mensaje claro. La exportación `/stats/export.csv` ya no existe (responde `404`); los datos siguen disponibles como JSON y, para Registros, como CSV.
 
-Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido:
+Las tarjetas de los dos resúmenes muestran la cifra grande arriba, centrada, y su rótulo debajo, con el color del correo (azul, verde, gris, ámbar, violeta, o amarillo, verde y rojo para En Desarrollo, En QA y Bloqueados), y los títulos de sección van en azul con una línea fina debajo, como en el correo; con el tema oscuro usan colores propios.
+
+Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido (cinco con `JIRA_PRIORITY_LABEL`):
 **Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su
 desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla
 reconoce). Los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; sin esta última, la
 tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto en el período con
 estado "Desestimado" o "Rechazado" no cuenta como resuelto: se cuenta en la tarjeta **Tickets desestimados**. Los pendientes son una foto del momento de la consulta, no del período, y no incluyen los tickets desestimados.
+Con `JIRA_PRIORITY_LABEL` definida se suma una quinta tarjeta, **Tickets priorizados**, al final: cuenta los tickets con esa etiqueta (sin distinguir mayúsculas) que están pendientes ahora más los resueltos en el período, sin los desestimados ni los rechazados, y cada ticket una sola vez. No lleva desglose y muestra "—" si falla la búsqueda de pendientes o la de resueltos; sin la variable no aparece, y sin Jira el bloque solo dice que no está configurado. La tarjeta viaja también en el correo de **Exportar resumen para correo**, pero no en `/stats/summary.json`.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
-resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
+resueltos; mes: días hábiles hasta hoy; año: una barra por semana ISO) y **Tickets resueltos por persona**,
+ambos como barras horizontales azules con el rótulo a la izquierda y la cifra al lado (sin fila de encabezado),
 y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),
 **En QA**, **En Desarrollo** (estados "En desarrollo" y "En curso"; cuentan también las historias sin asignar, por lo que pueden superar la fila Total de **Historias en curso**), **Pendientes** (historias
 en estado "Por hacer" y sin persona asignada; es una foto del momento de la consulta) y **Bloqueados** (historias en estado
 "Bloqueado" o "Bloqueada", de cualquier categoría). Sin `JIRA_JQL_HISTORY` las
 cinco lo dicen y no llevan cifra, con una sección caída solo las tarjetas que dependen de ella muestran "—", y sin Jira la
 fila no aparece. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
-asignado y fecha) e **Historias en curso** (cuántas hay en desarrollo, en QA y bloqueadas, y su desglose por
-asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla). Después va el título **Incidencias no planeadas** y, debajo, la tarjeta **Warroom**: las emergencias registradas en el período (cifra y, por emergencia, nombre de las personas que participaron, fecha, duración y descripción; hasta 50
-y "y N más"), que no dependen de Jira y se ven también sin él. Después de «Incidencias no planeadas» vienen las tarjetas **Reunión** y **Tarea no oficial**, con la misma forma que Warroom (cifra, tabla de registros del tipo y "y N más"), también sin Jira. Sin Jira
+asignado y fecha) e **Historias en curso** (tres tarjetas de color, en desarrollo, en QA y bloqueadas, y su desglose por
+asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; la columna Total va en azul, Finalizadas en verde y la fila Total en negrita; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla). Después va el título **Incidencias no planeadas** y, debajo, la tarjeta **Warroom**: las emergencias registradas en el período (cifra y, por emergencia, nombre de las personas que participaron, fecha, duración y descripción; hasta 50
+y "y N más"), que no dependen de Jira y se ven también sin él. Después de «Incidencias no planeadas» vienen las tarjetas **Reunión** y **Tarea no oficial**, con la misma forma que Warroom (cifra, tabla de registros del tipo y "y N más"), también sin Jira. Las tres tarjetas se ven como los avisos del correo: fondo claro, borde izquierdo de color (Warroom rojo, Reunión violeta y Tarea no oficial ámbar) y el título y la cifra de ese color. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.
 
 Estadísticas no tiene filtro de Jira (un `jira_filter` en la URL se ignora) ni consulta el rango de Jira: solo lo hace `/stats/summary.json`.

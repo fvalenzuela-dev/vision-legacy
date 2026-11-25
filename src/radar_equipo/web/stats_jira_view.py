@@ -29,7 +29,7 @@ from radar_equipo.web import ui_messages
 
 
 class CardTone(StrEnum):
-    """Color family of a card; only the e-mail summary reads it, the screen ignores it."""
+    """Color family of a card; the stats screen and the e-mail summary both read it."""
 
     PRIMARY = "primary"
     SUCCESS = "success"
@@ -65,7 +65,10 @@ OTHER_KIND_CARDS = (records.RecordKind.MEETING, records.RecordKind.UNOFFICIAL)
 
 
 class SummaryCard(NamedTuple):
-    """One card of the Jira summary grid; ``value`` is ``None`` when the card has no figure."""
+    """One card of the Jira summary grid; ``value`` is ``None`` when the card has no figure.
+
+    ``tone`` picks the card color on the stats screen and in the e-mail summary.
+    """
 
     label: str
     value: str | None
@@ -111,7 +114,6 @@ class StoriesView(NamedTuple):
     finished_rows: list[StoryRowView]
     progress_problem: str | None
     progress_alert: str | None
-    progress_note: str | None
     progress_rows: list[ProgressRowView]
     progress_total: ProgressRowView | None
     progress_cards: list[SummaryCard]
@@ -123,7 +125,6 @@ class JiraSummaryView(NamedTuple):
     problem: str | None
     alerts: list[tuple[str, str]]
     cards: list[SummaryCard]
-    by_day_header: str
     by_day: list[CountRow]
     by_person: list[CountRow]
     show_resolved: bool
@@ -143,7 +144,7 @@ class KindRecordsRow(NamedTuple):
 class KindRecords(NamedTuple):
     """The records of one kind in the period: heading, count, first rows and the unlisted rest.
 
-    ``tone`` is the color family of the kind; only the e-mail summary reads it.
+    ``tone`` is the color family of the kind; the screen and the e-mail summary read it.
     """
 
     heading_id: str
@@ -194,7 +195,7 @@ def _day_label(row: DayCount, weekly: bool) -> str:
 
 
 def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
-    """Build the four cards: resolved, finished, dismissed and pending."""
+    """Build the cards: resolved, finished, dismissed and pending, plus prioritized if enabled."""
     stories_missing = issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL
     finished = (
         SummaryCard(
@@ -231,7 +232,7 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
             ui_messages.PENDING_SNAPSHOT_NOTE,
             tone=CardTone.WARNING,
         )
-    return [
+    cards = [
         SummaryCard(
             ui_messages.TICKETS_RESOLVED_CARD_TITLE,
             _figure(team.resolved_count),
@@ -243,6 +244,15 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
         ),
         pending_card,
     ]
+    if team.prioritized_enabled:
+        cards.append(
+            SummaryCard(
+                ui_messages.TICKETS_PRIORITIZED_CARD_TITLE,
+                _figure(team.prioritized_count),
+                tone=CardTone.ACCENT,
+            )
+        )
+    return cards
 
 
 STORY_CARD_TONES = (
@@ -306,7 +316,11 @@ def _progress_row(row: StoryProgressRow) -> ProgressRowView:
 
 
 def _progress_cards(in_progress: InProgressSummary | None) -> list[SummaryCard]:
-    """Build the three state cards of the in-progress stories; none without that section."""
+    """Build the three state cards of the in-progress stories, shown on screen and in the email.
+
+    Returns:
+        The development, QA and blocked cards, or none without that section.
+    """
     if in_progress is None:
         return []
     return [
@@ -341,13 +355,6 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
         ],
         progress_problem=not_configured,
         progress_alert=_error_alert(issues.stories_open),
-        progress_note=ui_messages.STORIES_PROGRESS_NOTE.format(
-            development=in_progress.development,
-            qa=in_progress.qa,
-            blocked=in_progress.blocked,
-        )
-        if in_progress
-        else None,
         progress_rows=[_progress_row(row) for row in in_progress.rows] if in_progress else [],
         progress_total=_progress_row(in_progress.total_row) if in_progress else None,
         progress_cards=_progress_cards(in_progress),
@@ -382,7 +389,6 @@ def build_jira_summary(
             ui_messages.JIRA_NOT_CONFIGURED_TEXT,
             [],
             [],
-            "",
             [],
             [],
             False,
@@ -393,7 +399,6 @@ def build_jira_summary(
         problem=None,
         alerts=_alerts(issues),
         cards=_cards(issues, team),
-        by_day_header=ui_messages.WEEK_COLUMN_HEADING if weekly else ui_messages.DAY_HEADING,
         by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
         by_person=[CountRow(item.name, item.count) for item in team.resolved_by_person],
         show_resolved=tickets_ok,
