@@ -430,7 +430,7 @@ La cifra pasa arriba, centrada y más grande, y el rótulo deja las mayúsculas 
   `SummaryCard.tone`).
 
 ### Etapa 4 — Historias en curso: tarjetas por estado y desglose con colores
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:**
@@ -499,7 +499,7 @@ La cifra pasa arriba, centrada y más grande, y el rótulo deja las mayúsculas 
 **Cómo lo comprobamos:**
 - `uv run python tools/build_css.py` y después
   `uv run python -m pytest tests/web/test_stats_team_summary_web.py tests/unit/test_stats_jira_view.py tests/web/test_app_css.py tests/web/test_stats_email_web.py`
-- `grep -rn "progress_note\|STORIES_PROGRESS_NOTE" src tests` → sin resultados.
+- `grep -rn "progress_note\|STORIES_PROGRESS_NOTE" src` → sin resultados (en `tests` solo quedan las pruebas de ausencia).
 - Suite completa, diff-cover, ruff y mypy.
 
 **Lista para aprobar cuando:**
@@ -646,3 +646,5 @@ La cifra pasa arriba, centrada y más grande, y el rótulo deja las mayúsculas 
 - Tanda 1 (E1, E2) — base `305a160`. E1 APROBADA (reviewer 0.90, test-reviewer 0.95); E2 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.83 %. Menores: docstring de `CardTone` dice que solo lo lee el correo (E3); texto de las tablas dentro del aviso sin par en `REPORT_TEXT_PAIRS`; `KindRecords.tone` por defecto `primary` sin regla `c-notice--primary`; pruebas de CSS atadas a la forma del minificado. Tiempos en el reporte.
   - SHA base de la tanda 2: `209747b`.
 - Tanda 2 (E3) — base `209747b`. E3 APROBADA (reviewer 0.88, test-reviewer 0.93). Incluye menor de E2. Cobertura global 99.83 %. Desvío aceptado: token 22 `report-primary-soft` (la Decisión 1 listaba 21). Menores: AGENTS.md (bloque Stats dice «solo rem» pero el título usa `2px`; `-primary-soft` sí corresponde a `PALETTE["primary-soft"]`); el rótulo perdió la aserción de `letter-spacing`; pruebas web actualizadas fallan en rojo por `IndexError` en vez de nombrar el tono. Tiempos en el reporte.
+  - SHA base de la tanda 3: `8d528a0`.
+- Tanda 3 (E4) — base `8d528a0`. E4 APROBADA tras 1 rechazo (ronda 1: reviewer RECHAZADA 0.88 por `AGENTS.md`; test-reviewer 0.93. Ronda 2, solo docs: reviewer 0.92). Incluye menores de E3. Cobertura global 99.83 %. Menores: `specificity()` de las pruebas es aproximada; `AGENTS.md:201` podría remitir a la condición «solo con filas». Tiempos en el reporte.
