@@ -1,6 +1,7 @@
 """Jira incidents screen: tickets per team member, unassigned and outside the catalog."""
 
 import datetime as dt
+from collections.abc import Sequence
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -96,6 +97,24 @@ def tab_label(tab: IncidentTab) -> str:
     return ui_messages.TAB_LABEL_TEXT.format(name=name, count=tab.count)
 
 
+def selected_tab_key(items: Sequence[tuple[str, str, Any]], raw_tab: str) -> str | None:
+    """Pick the tab to mark among the ones of a response.
+
+    The raw value is only compared with keys the server generated, so it never reaches the page.
+
+    Args:
+        items: Tab triples ``(key, label, payload)`` of the response.
+        raw_tab: Value of the tab parameter; may be anything.
+
+    Returns:
+        ``raw_tab`` if it is one of the keys, otherwise the first key, or ``None`` without tabs.
+    """
+    keys = [key for key, _label, _payload in items]
+    if raw_tab in keys:
+        return raw_tab
+    return keys[0] if keys else None
+
+
 def link_badge_class(link: IncidentLink) -> str:
     """Return the badge color class of a linked issue: green done, red rejected, blue otherwise."""
     return LINK_BADGE_CLASSES[link.state]
@@ -156,11 +175,14 @@ def _render(
     *,
     view: IncidentsView | None,
     raw_filter: str,
+    raw_tab: str,
     error: str | None = None,
 ) -> HTMLResponse:
     """Render the screen with a view or with an error message."""
+    page_context = issues_page_context(view, raw_filter, error)
     context = {
-        **issues_page_context(view, raw_filter, error),
+        **page_context,
+        "selected_tab": selected_tab_key(page_context["tab_items"], raw_tab),
         "tabs_name": TABS_NAME,
         "incidents_path": INCIDENTS_PATH,
         "link_badge_class": link_badge_class,
@@ -177,11 +199,15 @@ def show_incidents(
     request: Request,
     service: ServiceDep,
     filter_: Annotated[str, Query(alias="filter")] = "",
+    tab: Annotated[str, Query(alias=TABS_NAME)] = "",
 ) -> HTMLResponse:
-    """Show the Jira incidents of a filter; a filter that is not offered gives status 400."""
+    """Show the Jira incidents of a filter; a filter that is not offered gives status 400.
+
+    The tab parameter only marks a tab of the response; an unknown one marks the first.
+    """
     try:
         jira_filter = parse_offered_filter(filter_, INCIDENT_FILTERS)
     except JiraRequestError as error:
-        return _render(request, view=None, raw_filter=filter_, error=str(error))
+        return _render(request, view=None, raw_filter=filter_, raw_tab=tab, error=str(error))
     view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
-    return _render(request, view=view, raw_filter=filter_)
+    return _render(request, view=view, raw_filter=filter_, raw_tab=tab)

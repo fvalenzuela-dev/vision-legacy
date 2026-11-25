@@ -206,8 +206,9 @@ catálogo o de personas inactivas, agrupados por responsable y ordenados por nom
 inactivas nunca tienen pestaña propia). No se muestran los tickets en estado «Desestimado» o
 «Rechazado» (ni se cuentan en las pestañas); Estadísticas sí los cuenta en «Tickets desestimados». Las pestañas de
 personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
-Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). La pestaña elegida no se guarda en la URL: al
-recargar la página o filtrar vuelve a la primera. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
+Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). Al filtrar se conserva la pestaña elegida: la URL
+lleva `incidents-tab` y, al recargar el navegador, se vuelve a esa pestaña; si ya no existe, se muestra la primera.
+Hacer clic en otra pestaña no cambia la URL. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
 estado, creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
 **Comentario** muestra quién escribió el último comentario y **Último** cuando fue otra
 persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. No se guarda el texto de los comentarios ni qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no

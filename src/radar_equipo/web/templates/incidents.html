@@ -45,8 +45,8 @@
 <div class="c-card-stack">
   <section class="c-card" aria-labelledby="incidents-filters-heading">
     <h2 id="incidents-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
-    <form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar" hx-get="{{ incidents_path }}"
-          hx-trigger="change" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
+    <form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar" id="incidents-filter-form"
+          hx-get="{{ incidents_path }}" hx-include="#incident-results" hx-trigger="change" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
           hx-push-url="true">
       {% call forms.field_row("toolbar") %}
       {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
@@ -58,7 +58,7 @@
   <section class="c-card" aria-labelledby="incidents-tickets-heading">
     <h2 id="incidents-tickets-heading">{{ ui.JIRA_TICKETS_CARD_TITLE }}</h2>
     <div id="incident-results">
-    {% call(tickets) jira_issues.results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, ui.NO_TICKETS_TEXT) %}
+    {% call(tickets) jira_issues.results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, ui.NO_TICKETS_TEXT, selected_tab) %}
     {{ ticket_rows(tickets) }}
     {% endcall %}
     </div>

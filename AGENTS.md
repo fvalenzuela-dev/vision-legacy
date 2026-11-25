@@ -215,11 +215,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
   `show_stats` pasa `jira_summary`, `warroom` y `other_kind_records`. La carga en frío hace 4 búsquedas con
   `JIRA_JQL_HISTORY` y 2 sin historias (abiertos y resueltos); en ambos casos una menos si la de abiertos ya está en la caché de Incidencias. Estadísticas no consulta el rango de Jira: solo lo hace `/stats/summary.json`.
-- `tabs(legend, name, items)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
+- `tabs(legend, name, items, selected=none)` dibuja pestañas con radios reales dentro de un `fieldset`/`legend`:
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
   `<name>-<key>`, con claves seguras (constantes o enteros), y la barra de etiquetas se envuelve en
-  varias filas. Solo el primer radio va marcado; sin `items` no dibuja nada. Aspecto: el `legend` es
+  varias filas. Con `selected=none` solo el primer radio va marcado; con una clave, solo ese radio (Historias no la pasa); sin `items` no dibuja nada. Aspecto: el `legend` es
   un rótulo chico, atenuado y en mayúsculas en su propia fila; cada pestaña lleva una línea inferior
   (`--c-border`) que un `::after` del `fieldset` completa a todo el ancho, y el panel deja espacio
   arriba para que la tabla no quede pegada. Sus reglas `c-tabs*` viven en `styles/app.css`.
@@ -309,7 +309,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   refresco (`POST /incidents/refresh` responde `404`): los datos se renuevan cuando vence
   `JIRA_CACHE_TTL_MIN`. Filtrar es `forms.button` `primary` con todo `actions()` dentro de `<noscript>`,
   como en Registros, así que con JavaScript la fila del selector no deja ningún hueco.
-- Las celdas de clave y de comentario de Incidencias y el bloque de resultados (error, no configurado, avisos, pestañas y grupos `outside`) salen de las macros de `components/jira_issues.html` (`key_cell`, `comment_cell`, `results`; no leen el contexto, los textos entran por parámetro, y `results` llama al bloque de la página solo con listas no vacías). `routes_incidents.issues_page_context` arma el contexto común (con `not_configured_text`) y `issues_status_code` el código de estado.
+- Las celdas de clave y de comentario de Incidencias y el bloque de resultados (error, no configurado, avisos, pestañas y grupos `outside`) salen de las macros de `components/jira_issues.html` (`key_cell`, `comment_cell`, `results(..., selected_tab=none)`, que pasa `selected_tab` a `tabs`; no leen el contexto, los textos entran por parámetro, y `results` llama al bloque de la página solo con listas no vacías). `routes_incidents.issues_page_context` arma el contexto común (con `not_configured_text`) y `issues_status_code` el código de estado.
 - `history.html` (`/history`, `routes_history.py`) extiende `layout.html` y copia la estructura de Incidencias con las
   macros de `components/jira_issues.html`: `h1` «Historias», `div.c-card-stack` con la tarjeta de filtros
   (`history-filters-heading`, formulario `GET` con `hx-get="/history"`, `hx-trigger="change"`, `hx-target` y `hx-select`
@@ -346,9 +346,14 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `link_status_text` y `link_aria_label` (estado en Jira o, si llega vacío, el texto de `LinkState`).
   La plantilla no compara estados ni cuenta; sin enlaces muestra `EMPTY_CELL_TEXT`.
   El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
-  `hx-push-url="true"`, sin JavaScript propio): `/incidents` no tiene parcial y responde siempre la
+  `hx-push-url="true"`, sin JavaScript propio; el formulario lleva `id="incidents-filter-form"` y `hx-include="#incident-results"`
+  para enviar el radio marcado): `/incidents` no tiene parcial y responde siempre la
   página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no
-  configurado" y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza. Dentro de
+  configurado" y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza. El parámetro `incidents-tab` (`TABS_NAME`; `Query(alias=TABS_NAME)` en `show_incidents`)
+  marca la pestaña: `routes_incidents.selected_tab_key(tab_items, raw_tab)` devuelve la clave si está entre las de **esta**
+  respuesta y, si no (desconocida, persona inactiva, `outside` ausente, vacía), la primera, o `None` sin pestañas; nunca
+  `400` por la pestaña (sí por un filtro inválido), nunca entra en la JQL ni en la clave de caché y no se escribe en la
+  página (el contexto la pasa como `selected_tab`). Historias no lee el parámetro. Dentro de
   `#incident-results`, el error es `forms.alert("danger")` y cada aviso de la vista
   `forms.alert("warning")`; "Jira no está configurado." y "Sin tickets." quedan en `<p>`. En la
   pestaña `outside`, cada grupo es un `div.c-ticket-group` con un `h3` (el `h2` es el título de la
