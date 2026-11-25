@@ -441,10 +441,10 @@ def test_tabs_selected_marks_only_the_requested_radio():
     assert ["checked" in radio for radio in radios] == [False, True, False]
 
 
-def test_tabs_selected_that_does_not_exist_marks_no_radio():
+def test_tabs_selected_that_does_not_exist_marks_the_first_radio():
     radios = tags_of(render_selected_tabs("zz"), "input")
 
-    assert ["checked" in radio for radio in radios] == [False, False, False]
+    assert ["checked" in radio for radio in radios] == [True, False, False]
 
 
 def test_tabs_single_item_is_checked():
