@@ -1072,7 +1072,7 @@ STATS_TOTAL = ".c-table .c-stats-total"
 STATS_FINISHED = ".c-table .c-stats-finished"
 STATS_TOTAL_ROW_CELL = ".c-table .c-stats-total-row td"
 STATS_TOTAL_ROW_HEADER = ".c-table .c-stats-total-row th"
-TRANSPARENT_VALUES = ("transparent", "#0000")
+INHERITED_BACKGROUND = "inherit"
 SPECIFICITY_CLASS = re.compile(r"\.[\w-]+")
 SPECIFICITY_ELEMENT = re.compile(r"(?:^|[\s>+~])([a-z][\w-]*)")
 
@@ -1136,7 +1136,7 @@ def test_stats_total_row_header_takes_the_font_size_of_a_cell():
 def test_stats_total_row_header_has_no_header_shading():
     properties = declarations(one_rule(compiled_css(), STATS_TOTAL_ROW_HEADER))
 
-    assert properties["background-color"] in TRANSPARENT_VALUES
+    assert properties["background-color"] == INHERITED_BACKGROUND
 
 
 @pytest.mark.parametrize(
