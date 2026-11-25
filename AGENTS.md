@@ -198,9 +198,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `JIRA_JQL_HISTORY` las cinco van sin cifra y con `STORIES_NOT_CONFIGURED_TEXT`, una sección caída deja "—" solo en sus
   tarjetas y sin Jira no se dibuja), que comparte con la grilla del Resumen la macro `stat_card` de `stats.html`, y las
   tarjetas de historias (`stats-stories-finished-heading`: clave con enlace `browse_url`, resumen, épica o `EMPTY_CELL_TEXT`,
-  asignado y `dd/mm`; `stats-stories-progress-heading`: la nota "N En desarrollo · N En QA · N Bloqueadas" y el desglose por
+  asignado y `dd/mm`; `stats-stories-progress-heading`: las tres tarjetas de `progress_cards` (`#stats-progress-cards`) y el desglose por
   asignado (Asignado · En desarrollo · En QA · Bloqueadas · Total · Finalizadas (período), sin "Otros") con la fila Total como
-  `th scope="row"`, sin fila de historias sin asignar (la fila Total suma solo las filas, así que difiere de las tarjetas y de la nota cuando las hay); cada una, con `tables.table`, muestra
+  `th scope="row"`, sin fila de historias sin asignar (la fila Total suma solo las filas, así que difiere de las tarjetas cuando las hay); cada una, con `tables.table`, muestra
   `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY`, una `forms.alert("danger")` si su sección falla y "Sin datos" si
   no hay filas), después de ellas
   `section[aria-labelledby=stats-unplanned-heading]` con un `h2` «Incidencias no planeadas» (`ui_messages.UNPLANNED_HEADING`, también sin Jira) y dentro la tarjeta Warroom
