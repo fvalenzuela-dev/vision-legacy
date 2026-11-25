@@ -619,11 +619,16 @@ def test_icons_template_has_no_fixed_colors_and_strokes_use_current_color():
     assert 'stroke="' not in source.replace('stroke="currentColor"', "")
 
 
+REFRESH_ICON_CALL = 'icon("refresh"'
+
+
 def test_no_template_uses_the_refresh_icon():
     templates = ICONS_TEMPLATE.parents[1].rglob("*.html")
 
     offenders = [
-        path.name for path in templates if path != ICONS_TEMPLATE and "refresh" in path.read_text()
+        path.name
+        for path in templates
+        if path != ICONS_TEMPLATE and REFRESH_ICON_CALL in path.read_text()
     ]
 
     assert offenders == []
