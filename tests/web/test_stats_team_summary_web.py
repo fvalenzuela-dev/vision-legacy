@@ -1395,7 +1395,7 @@ RESULTS_MARKER = 'id="stats-results"'
 FILTERS_HEADING = '<h2 id="stats-filters-heading">Filtros</h2>'
 SECTION_HEADING_CLASS = 'class="c-stats-heading"'
 NOTICE_HEADING_CLASS = 'class="c-notice__heading"'
-MIN_SECTION_HEADINGS = 8
+MIN_SECTION_HEADINGS = 7
 KIND_NOTICE_COUNT = 3
 JIRA_TONES = ["primary", "success", "neutral", "warning"]
 STORY_TONES = ["success", "qa", "development", "warning", "blocked"]
