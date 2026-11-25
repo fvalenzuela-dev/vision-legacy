@@ -1064,3 +1064,98 @@ def test_stats_source_block_sits_before_the_palette_without_a_literal_breakpoint
     block = source[source.index(STATS_MARKER) : source.index(PALETTE_MARKER)]
     assert "36rem" not in block
     assert ".c-stat__value" in block
+
+
+TABLE_CELL = ".c-table td"
+TABLE_HEADER = ".c-table th"
+STATS_TOTAL = ".c-table .c-stats-total"
+STATS_FINISHED = ".c-table .c-stats-finished"
+STATS_TOTAL_ROW_CELL = ".c-table .c-stats-total-row td"
+STATS_TOTAL_ROW_HEADER = ".c-table .c-stats-total-row th"
+TRANSPARENT_VALUES = ("transparent", "#0000")
+SPECIFICITY_CLASS = re.compile(r"\.[\w-]+")
+SPECIFICITY_ELEMENT = re.compile(r"(?:^|[\s>+~])([a-z][\w-]*)")
+
+
+def specificity(selector: str) -> tuple[int, int]:
+    """Return the (classes, elements) specificity of a selector without ids or pseudo-classes."""
+    return (
+        len(SPECIFICITY_CLASS.findall(selector)),
+        len(SPECIFICITY_ELEMENT.findall(selector)),
+    )
+
+
+def test_stats_total_column_is_bold_primary_report_blue():
+    assert declarations(one_rule(compiled_css(), STATS_TOTAL))["color"] == "var(--c-report-primary)"
+
+
+def test_stats_total_column_is_bold():
+    assert declarations(one_rule(compiled_css(), STATS_TOTAL))["font-weight"] == "700"
+
+
+def test_stats_finished_column_is_report_green():
+    assert (
+        declarations(one_rule(compiled_css(), STATS_FINISHED))["color"] == "var(--c-report-success)"
+    )
+
+
+def test_stats_finished_column_is_bold():
+    assert declarations(one_rule(compiled_css(), STATS_FINISHED))["font-weight"] == "700"
+
+
+def test_stats_total_row_cells_are_bold():
+    assert declarations(one_rule(compiled_css(), STATS_TOTAL_ROW_CELL))["font-weight"] == "700"
+
+
+def test_stats_total_row_header_is_bold():
+    assert declarations(one_rule(compiled_css(), STATS_TOTAL_ROW_HEADER))["font-weight"] == "700"
+
+
+def test_stats_total_row_header_uses_the_text_color():
+    assert (
+        declarations(one_rule(compiled_css(), STATS_TOTAL_ROW_HEADER))["color"] == "var(--c-text)"
+    )
+
+
+def test_stats_total_row_header_is_not_uppercase():
+    properties = declarations(one_rule(compiled_css(), STATS_TOTAL_ROW_HEADER))
+
+    assert properties["text-transform"] == "none"
+
+
+def test_stats_total_row_header_has_normal_letter_spacing():
+    properties = declarations(one_rule(compiled_css(), STATS_TOTAL_ROW_HEADER))
+
+    assert properties["letter-spacing"] == "normal"
+
+
+def test_stats_total_row_header_takes_the_font_size_of_a_cell():
+    assert declarations(one_rule(compiled_css(), STATS_TOTAL_ROW_HEADER))["font-size"] == "inherit"
+
+
+def test_stats_total_row_header_has_no_header_shading():
+    properties = declarations(one_rule(compiled_css(), STATS_TOTAL_ROW_HEADER))
+
+    assert properties["background-color"] in TRANSPARENT_VALUES
+
+
+@pytest.mark.parametrize(
+    ("selector", "table_rule"),
+    [
+        (STATS_TOTAL, TABLE_CELL),
+        (STATS_FINISHED, TABLE_CELL),
+        (STATS_TOTAL_ROW_CELL, TABLE_CELL),
+        (STATS_TOTAL_ROW_HEADER, TABLE_HEADER),
+    ],
+)
+def test_stats_table_rules_beat_the_table_cell_rules_in_specificity(selector, table_rule):
+    assert rule_bodies(compiled_css(), selector)
+    assert specificity(selector) > specificity(table_rule)
+
+
+@pytest.mark.parametrize(
+    "selector", [STATS_TOTAL, STATS_FINISHED, STATS_TOTAL_ROW_CELL, STATS_TOTAL_ROW_HEADER]
+)
+def test_stats_table_rules_are_not_inside_a_media_query(selector):
+    assert rule_bodies(strip_at_rule(compiled_css(), ""), selector)
+    assert not rule_bodies(at_rule_body(compiled_css(), ""), selector)

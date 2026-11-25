@@ -56,7 +56,10 @@ PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 ot
 EMPTY_CELL_TEXT = "—"
 STORY_URL = f"{JIRA_URL}/browse/HIST-1"
 PROGRESS_NOTE = "1 En desarrollo · 2 En QA · 3 Bloqueadas"
-ZERO_BLOCKED_NOTE = "1 En desarrollo · 1 En QA · 0 Bloqueadas"
+PROGRESS_CARDS_ID = "stats-progress-cards"
+PROGRESS_TOTAL_CLASS = "c-stats-total"
+PROGRESS_FINISHED_CLASS = "c-stats-finished"
+PROGRESS_TOTAL_ROW_CLASS = "c-stats-total-row"
 FINISHED_HEADERS = ["Clave", "Resumen", "Épica", "Asignado", "Finalizada"]
 PROGRESS_HEADERS = [
     "Asignado",
@@ -130,6 +133,34 @@ def table_rows(fragment: str) -> list[list[str]]:
     return [
         [TAG_PATTERN.sub("", cell).strip() for cell in CELL_PATTERN.findall(row)]
         for row in ROW_PATTERN.findall(fragment)
+    ]
+
+
+def progress_cards_grid(html: str) -> str:
+    """Return the markup of the grid with the three in-progress state cards."""
+    marker = f'id="{PROGRESS_CARDS_ID}"'
+    assert marker in html
+    return html.split(marker, 1)[1].split("</div>", 1)[0]
+
+
+def progress_cards(html: str) -> list[str]:
+    """Return the visible text of the in-progress state cards, in order."""
+    return [card_text(card) for card in ARTICLE_PATTERN.findall(progress_cards_grid(html))]
+
+
+def progress_card_tones(html: str) -> list[str]:
+    """Return the tone class of each in-progress state card, in order."""
+    return re.findall(r"c-stat c-stat--([a-z]+)\"", progress_cards_grid(html))
+
+
+def progress_cells(section: str) -> list[list[tuple[str, list[str]]]]:
+    """Return, per body row, the (tag, classes) of every cell of the in-progress table."""
+    return [
+        [
+            (tag, (classes or "").split())
+            for tag, classes in re.findall(r"<(t[hd])(?:[^>]*?class=\"([^\"]*)\")?[^>]*>", row)
+        ]
+        for row in ROW_PATTERN.findall(section)
     ]
 
 
@@ -695,7 +726,7 @@ def test_without_finished_stories_the_card_says_there_is_no_data_and_draws_no_ta
     assert "<table" not in section
 
 
-def test_in_progress_stories_show_the_note_the_rows_and_the_total_row(
+def test_in_progress_stories_show_the_three_state_cards_the_rows_and_the_total_row(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_catalog(session)
@@ -704,7 +735,9 @@ def test_in_progress_stories_show_the_note_the_rows_and_the_total_row(
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
     section = section_of(response.text, PROGRESS_ID)
-    assert PROGRESS_NOTE in TAG_PATTERN.sub("", section)
+    assert progress_card_tones(response.text) == ["development", "qa", "blocked"]
+    assert progress_cards(response.text) == ["1|En desarrollo", "2|En QA", "3|Bloqueadas"]
+    assert PROGRESS_NOTE not in TAG_PATTERN.sub("", section)
     assert table_rows(section) == [
         PROGRESS_HEADERS,
         ["Ana Pérez", "1", "2", "1", "4", "1"],
@@ -760,7 +793,7 @@ def test_in_progress_table_leaves_out_unassigned_stories_and_the_total_adds_up_t
     assert "Sin asignar" not in section
 
 
-def test_cards_and_note_still_count_the_unassigned_in_progress_stories(
+def test_cards_still_count_the_unassigned_in_progress_stories(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_catalog(session)
@@ -773,8 +806,109 @@ def test_cards_and_note_still_count_the_unassigned_in_progress_stories(
     assert cards[1] == "4|En QA"
     assert cards[2] == "2|En Desarrollo"
     assert cards[4] == "4|Bloqueados"
-    note = TAG_PATTERN.sub("", section_of(response.text, PROGRESS_ID))
-    assert "2 En desarrollo · 4 En QA · 4 Bloqueadas" in note
+    assert progress_card_tones(response.text) == ["development", "qa", "blocked"]
+    assert progress_cards(response.text) == ["2|En desarrollo", "4|En QA", "4|Bloqueadas"]
+    assert table_rows(section_of(response.text, PROGRESS_ID))[-1] == [
+        "Total",
+        "1",
+        "2",
+        "3",
+        "6",
+        "2",
+    ]
+
+
+def test_in_progress_cells_mark_the_total_and_finished_columns_of_each_person(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    rows = progress_cells(section_of(html, PROGRESS_ID))
+    assert PROGRESS_TOTAL_CLASS in rows[1][4][1]
+    assert PROGRESS_FINISHED_CLASS in rows[1][5][1]
+    assert PROGRESS_TOTAL_CLASS in rows[2][4][1]
+    assert PROGRESS_FINISHED_CLASS in rows[2][5][1]
+
+
+def test_in_progress_state_cells_and_names_carry_neither_total_nor_finished_class(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    rows = progress_cells(section_of(html, PROGRESS_ID))
+    assert PROGRESS_TOTAL_CLASS in rows[1][4][1]
+    for row in rows[1:]:
+        for _tag, classes in row[:4]:
+            assert PROGRESS_TOTAL_CLASS not in classes
+            assert PROGRESS_FINISHED_CLASS not in classes
+
+
+def test_in_progress_total_row_is_bold_and_keeps_its_row_header_and_column_marks(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    section = section_of(html, PROGRESS_ID)
+    assert f'<tr class="{PROGRESS_TOTAL_ROW_CLASS}">' in section
+    assert section.count(PROGRESS_TOTAL_ROW_CLASS) == 1
+    assert '<th scope="row">Total</th>' in section
+    total_row = progress_cells(section)[-1]
+    assert total_row[0] == ("th", [])
+    assert PROGRESS_TOTAL_CLASS in total_row[4][1]
+    assert PROGRESS_FINISHED_CLASS in total_row[5][1]
+
+
+def test_in_progress_without_rows_says_there_is_no_data_and_draws_no_cards(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(**{STORIES_OPEN: body(), STORIES_RESOLVED: body()})
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert NO_DATA_TEXT in section_of(html, PROGRESS_ID)
+    assert PROGRESS_CARDS_ID not in html
+
+
+def test_in_progress_with_failing_open_stories_shows_the_alert_without_cards_or_table(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})}
+    )
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    section = section_of(html, PROGRESS_ID)
+    assert 'class="c-alert c-alert--danger"' in section
+    assert PROGRESS_CARDS_ID not in html
+    assert "<table" not in section
+
+
+def test_in_progress_without_history_jql_says_so_without_cards(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert STORIES_NOT_CONFIGURED_TEXT in TAG_PATTERN.sub("", section_of(html, PROGRESS_ID))
+    assert PROGRESS_CARDS_ID not in html
+
+
+def test_in_progress_without_jira_draws_no_cards(new_jira_client: JiraClientFactory):
+    html = new_jira_client(now=FRIDAY, configured=False).get(STATS_PATH, params=WEEK).text
+
+    assert PROGRESS_ID not in html
+    assert PROGRESS_CARDS_ID not in html
 
 
 BASE_OPEN_STORIES = ("HIST-10", "HIST-11")
@@ -795,8 +929,9 @@ def test_in_progress_stories_without_blocked_ones_show_zeros_in_the_blocked_colu
 
     section = section_of(response.text, PROGRESS_ID)
     rows = table_rows(section)
+    assert progress_card_tones(response.text) == ["development", "qa", "blocked"]
+    assert progress_cards(response.text) == ["1|En desarrollo", "1|En QA", "0|Bloqueadas"]
     assert [row[BLOCKED_COLUMN] for row in rows[1:]] == ["0", "0", "0"]
-    assert ZERO_BLOCKED_NOTE in TAG_PATTERN.sub("", section)
 
 
 def test_blocked_story_assignee_name_is_escaped(
