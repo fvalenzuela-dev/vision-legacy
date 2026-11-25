@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/estadisticas-estilo-correo` (ya creada encima de `feature/tickets-priorizados`, PR #18 sin merge)
 **Fecha:** 2026-11-24
-**Estado:** 🟡 En curso
+**Estado:** ✋ Esperando usuario (prueba manual: comparar /stats con el correo en claro y oscuro)
 
 ## ¿Qué queremos lograr?
 
@@ -512,7 +512,7 @@ La cifra pasa arriba, centrada y más grande, y el rótulo deja las mayúsculas 
 - Documentación al día: `README.md` (Estadísticas, Historias en curso) y `AGENTS.md` (Interfaz).
 
 ### Etapa 5 — Resueltos por día y por persona como barras horizontales
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:**
@@ -648,3 +648,5 @@ La cifra pasa arriba, centrada y más grande, y el rótulo deja las mayúsculas 
 - Tanda 2 (E3) — base `209747b`. E3 APROBADA (reviewer 0.88, test-reviewer 0.93). Incluye menor de E2. Cobertura global 99.83 %. Desvío aceptado: token 22 `report-primary-soft` (la Decisión 1 listaba 21). Menores: AGENTS.md (bloque Stats dice «solo rem» pero el título usa `2px`; `-primary-soft` sí corresponde a `PALETTE["primary-soft"]`); el rótulo perdió la aserción de `letter-spacing`; pruebas web actualizadas fallan en rojo por `IndexError` en vez de nombrar el tono. Tiempos en el reporte.
   - SHA base de la tanda 3: `8d528a0`.
 - Tanda 3 (E4) — base `8d528a0`. E4 APROBADA tras 1 rechazo (ronda 1: reviewer RECHAZADA 0.88 por `AGENTS.md`; test-reviewer 0.93. Ronda 2, solo docs: reviewer 0.92). Incluye menores de E3. Cobertura global 99.83 %. Menores: `specificity()` de las pruebas es aproximada; `AGENTS.md:201` podría remitir a la condición «solo con filas». Tiempos en el reporte.
+  - SHA base de la tanda 4: `13770bf`.
+- Tanda 4 (E5) — base `13770bf`. E5 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.83 %. Menores: docstring de `BarRow` dice solo píxeles; rótulo con elipsis sin `title` para nombres largos; dos pruebas fallan en rojo por `IndexError`; falta prueba de barras ausentes con solo `tickets_resolved` caída. Pendiente del usuario: prueba manual en claro y oscuro. Tiempos en el reporte.
