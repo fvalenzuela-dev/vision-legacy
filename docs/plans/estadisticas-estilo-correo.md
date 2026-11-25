@@ -337,7 +337,7 @@ prefijos dinámicos (Decisión 3).
   describe `c-notice`, el uso de `KindRecords.tone` en pantalla y los prefijos dinámicos.
 
 ### Etapa 3 — Tarjetas de color en el Resumen de Jira y el Resumen de Historias
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** las tarjetas de `stat_card` toman el color de su `tone`, como en el correo.
@@ -644,3 +644,5 @@ La cifra pasa arriba, centrada y más grande, y el rótulo deja las mayúsculas 
 
 - Reporte de telemetría: `<dir>/vision-legacy/20261124_estadisticas-estilo-correo.md`.
 - Tanda 1 (E1, E2) — base `305a160`. E1 APROBADA (reviewer 0.90, test-reviewer 0.95); E2 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.83 %. Menores: docstring de `CardTone` dice que solo lo lee el correo (E3); texto de las tablas dentro del aviso sin par en `REPORT_TEXT_PAIRS`; `KindRecords.tone` por defecto `primary` sin regla `c-notice--primary`; pruebas de CSS atadas a la forma del minificado. Tiempos en el reporte.
+  - SHA base de la tanda 2: `209747b`.
+- Tanda 2 (E3) — base `209747b`. E3 APROBADA (reviewer 0.88, test-reviewer 0.93). Incluye menor de E2. Cobertura global 99.83 %. Desvío aceptado: token 22 `report-primary-soft` (la Decisión 1 listaba 21). Menores: AGENTS.md (bloque Stats dice «solo rem» pero el título usa `2px`; `-primary-soft` sí corresponde a `PALETTE["primary-soft"]`); el rótulo perdió la aserción de `letter-spacing`; pruebas web actualizadas fallan en rojo por `IndexError` en vez de nombrar el tono. Tiempos en el reporte.
