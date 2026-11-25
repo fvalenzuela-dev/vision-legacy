@@ -204,7 +204,7 @@ REPORT_TEXT_PAIRS = [
     *[
         (foreground, row)
         for row in ("surface", *TABLE_ROW_TOKENS)
-        for foreground in ("report-primary", "report-success")
+        for foreground in ("report-primary", "report-success", "report-notice-text")
     ],
 ]
 REPORT_NON_TEXT_PAIRS = [("report-primary", "surface")]
