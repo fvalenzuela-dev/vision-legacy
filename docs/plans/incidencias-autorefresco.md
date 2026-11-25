@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/incidencias-autorefresco`
 **Fecha:** 2026-11-25
-**Estado:** 🟡 En curso
+**Estado:** ✋ Esperando usuario (prueba manual en el navegador)
 
 ## ¿Qué queremos lograr?
 Que la pantalla **Incidencias Jira** (`/incidents`) se recargue sola cada minuto mientras está abierta, sin que el usuario pierda el filtro ni la pestaña de persona que estaba mirando. No cambia la caché de Jira: los datos nuevos aparecen cuando la caché vence (`JIRA_CACHE_TTL_MIN`), igual que hoy; el refresco solo vuelve a pedir la pantalla.
@@ -110,7 +110,7 @@ Fijadas aquí para que las dos etapas las apliquen sin reabrirlas.
 - Documentación al día: `README.md` (Incidencias Jira) describe que filtrar conserva la pestaña y el parámetro `incidents-tab`; `AGENTS.md` (Interfaz) describe las firmas nuevas de `tabs` y `results` y la validación del parámetro.
 
 ### Etapa 2 — Refresco automático cada minuto
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 **Depende de:** etapa 1 (usa el parámetro `incidents-tab` para conservar la pestaña).
 
@@ -188,3 +188,5 @@ Fijadas aquí para que las dos etapas las apliquen sin reabrirlas.
 
 - Reporte de telemetría: `<dir>/vision-legacy/20261125_incidencias-autorefresco.md`.
 - Tanda 1 (E1) — base `6e372ce`. E1 APROBADA (reviewer 0.90, test-reviewer 0.95). Cobertura global 99.83 %. Menores: `tabs` con `selected` inexistente no marca ningún radio (recomendado: caer a la primera); una prueba web mezcla dos casos; el envío de `incidents-tab` por htmx al filtrar queda para la prueba manual. Tiempos en el reporte.
+  - SHA base de la tanda 2: `75f85c9`.
+- Tanda 2 (E2) — base `75f85c9`. E2 APROBADA (reviewer 0.88, test-reviewer 0.95). Incluye el menor de E1 (`tabs` cae a la primera pestaña). Cobertura global 99.83 %. Menores: la prueba del ícono `refresh` solo detecta comillas dobles; el `div` del refresco quedó como primer hijo de `.c-card-stack` (la decisión 1 decía dentro de la tarjeta de tickets; sin efecto). Pendiente del usuario: prueba manual de 6 pasos. Tiempos en el reporte.
