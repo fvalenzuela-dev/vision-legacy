@@ -66,6 +66,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   ese bloque no hay colores fijos. `tests/web/test_tokens_css.py` vigila que cada token exista en los
   cuatro contextos, los valores aprobados de todos los tokens, el contraste AA (4.5:1) de texto sobre fondo,
   sobre la franja y el hover de la tabla y de cada `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
+- Tokens `--c-report-*` (21, en los mismos tres bloques de la Palette y los cuatro contextos): los colores del correo para Estadísticas
+  (`report-card`, `-card-label`, `-card-note`, `-primary`, `-success`, `-neutral`, `-warning`, `-warning-strong`, `-danger`, `-accent`,
+  `-notice`, `-notice-text` y, por estado `development|qa|blocked`, `-soft`, `-border` y `-text`). No están en `@theme inline` (sin
+  utilidades `bg-report-*`): solo los leen las clases `c-*` del bloque "Stats" con `var(--c-report-*)`. El valor claro es el de
+  `email_style.PALETTE` (la prueba de `test_tokens_css.py` los compara token por token; ningún módulo de producción importa al otro) y el
+  oscuro es propio, con contraste AA (3:1 en cifras grandes y relleno de barra, 4.5:1 en el resto) probado en ambos temas.
 - `layout.html` es el único esqueleto de las páginas (menú, `main`, botón de tema) y enlaza solo
   `app.css`. Usa clases `c-*` y `container c-container`. `static/` solo contiene `htmx.min.js` y
   `app.css`.

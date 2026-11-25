@@ -959,6 +959,27 @@
   --c-focus: #b4530966;
   --c-table-stripe: #fafaf9;
   --c-table-hover: #fffbeb;
+  --c-report-card: #e8f0fa;
+  --c-report-card-label: #444444;
+  --c-report-card-note: #666666;
+  --c-report-primary: #0b5394;
+  --c-report-success: #38761d;
+  --c-report-neutral: #888888;
+  --c-report-warning: #b45f06;
+  --c-report-warning-strong: #9c5205;
+  --c-report-danger: #cc0000;
+  --c-report-accent: #674ea7;
+  --c-report-development-soft: #fff2cc;
+  --c-report-development-border: #f1c232;
+  --c-report-development-text: #7f6000;
+  --c-report-qa-soft: #d9ead3;
+  --c-report-qa-border: #93c47d;
+  --c-report-qa-text: #274e13;
+  --c-report-blocked-soft: #f4cccc;
+  --c-report-blocked-border: #e06666;
+  --c-report-blocked-text: #990000;
+  --c-report-notice: #f7f9fc;
+  --c-report-notice-text: #333333;
   --c-shadow: 0 1px 2px #1c19170f, 0 2px 8px #1c19170a;
 }
 
@@ -1004,6 +1025,27 @@
     --c-focus: #f59e0b66;
     --c-table-stripe: #211f1c;
     --c-table-hover: #2c2721;
+    --c-report-card: #172536;
+    --c-report-card-label: #d5dde7;
+    --c-report-card-note: #b3bfcc;
+    --c-report-primary: #8cbcf0;
+    --c-report-success: #93d07a;
+    --c-report-neutral: #a8b0ba;
+    --c-report-warning: #f2a85a;
+    --c-report-warning-strong: #f5b878;
+    --c-report-danger: #ff8a8a;
+    --c-report-accent: #c3b0f5;
+    --c-report-development-soft: #3a2f08;
+    --c-report-development-border: #c9a227;
+    --c-report-development-text: #ffe28a;
+    --c-report-qa-soft: #1d3517;
+    --c-report-qa-border: #6fa257;
+    --c-report-qa-text: #c8ebb8;
+    --c-report-blocked-soft: #451717;
+    --c-report-blocked-border: #c95454;
+    --c-report-blocked-text: #ffc4c4;
+    --c-report-notice: #232a33;
+    --c-report-notice-text: #e3e8ee;
     --c-shadow: 0 1px 2px #00000099;
   }
 }
@@ -1049,5 +1091,26 @@
   --c-focus: #f59e0b66;
   --c-table-stripe: #211f1c;
   --c-table-hover: #2c2721;
+  --c-report-card: #172536;
+  --c-report-card-label: #d5dde7;
+  --c-report-card-note: #b3bfcc;
+  --c-report-primary: #8cbcf0;
+  --c-report-success: #93d07a;
+  --c-report-neutral: #a8b0ba;
+  --c-report-warning: #f2a85a;
+  --c-report-warning-strong: #f5b878;
+  --c-report-danger: #ff8a8a;
+  --c-report-accent: #c3b0f5;
+  --c-report-development-soft: #3a2f08;
+  --c-report-development-border: #c9a227;
+  --c-report-development-text: #ffe28a;
+  --c-report-qa-soft: #1d3517;
+  --c-report-qa-border: #6fa257;
+  --c-report-qa-text: #c8ebb8;
+  --c-report-blocked-soft: #451717;
+  --c-report-blocked-border: #c95454;
+  --c-report-blocked-text: #ffc4c4;
+  --c-report-notice: #232a33;
+  --c-report-notice-text: #e3e8ee;
   --c-shadow: 0 1px 2px #00000099;
 }
