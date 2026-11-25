@@ -43,11 +43,15 @@
 {% for item in filters %}{% set _ = filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
 
 <div class="c-card-stack">
+  <div id="incidents-refresh" hidden hx-get="{{ incidents_path }}"
+       hx-trigger="every {{ refresh_seconds }}s [document.visibilityState === 'visible']"
+       hx-include="#incidents-filter-form, #incident-results" hx-target="#incident-results" hx-select="#incident-results"
+       hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .c-card-stack:drop"></div>
   <section class="c-card" aria-labelledby="incidents-filters-heading">
     <h2 id="incidents-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
     <form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar" id="incidents-filter-form"
           hx-get="{{ incidents_path }}" hx-include="#incident-results" hx-trigger="change" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
-          hx-push-url="true">
+          hx-push-url="true" hx-sync="closest .c-card-stack:replace">
       {% call forms.field_row("toolbar") %}
       {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
       <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>

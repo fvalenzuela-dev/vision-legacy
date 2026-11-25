@@ -30,6 +30,7 @@ INCIDENTS_TEMPLATE = "incidents.html"
 DEFAULT_FILTER = JiraFilter.OPEN.value
 MISSING_VALUE = ""
 TABS_NAME = "incidents-tab"
+INCIDENTS_REFRESH_SECONDS = 60
 FIXED_TAB_NAMES = {
     IncidentTabKind.UNASSIGNED: ui_messages.UNASSIGNED_HEADING,
     IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
@@ -184,6 +185,7 @@ def _render(
         **page_context,
         "selected_tab": selected_tab_key(page_context["tab_items"], raw_tab),
         "tabs_name": TABS_NAME,
+        "refresh_seconds": INCIDENTS_REFRESH_SECONDS,
         "incidents_path": INCIDENTS_PATH,
         "link_badge_class": link_badge_class,
         "link_status_text": link_status_text,
