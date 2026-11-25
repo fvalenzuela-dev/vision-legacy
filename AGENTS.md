@@ -219,7 +219,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `items` son triples `(key, label, payload)` y el contenido de cada panel sale del bloque
   `{% call(payload) %}`. Cada panel se muestra con `:checked + label + panel` (sin JS); los ids son
   `<name>-<key>`, con claves seguras (constantes o enteros), y la barra de etiquetas se envuelve en
-  varias filas. Con `selected=none` solo el primer radio va marcado; con una clave, solo ese radio (Historias no la pasa); sin `items` no dibuja nada. Aspecto: el `legend` es
+  varias filas. Con `selected=none` solo el primer radio va marcado; con una clave, solo ese radio, y si la clave no coincide con ninguna cae al primero (Historias no la pasa); sin `items` no dibuja nada. Aspecto: el `legend` es
   un rótulo chico, atenuado y en mayúsculas en su propia fila; cada pestaña lleva una línea inferior
   (`--c-border`) que un `::after` del `fieldset` completa a todo el ancho, y el panel deja espacio
   arriba para que la tabla no quede pegada. Sus reglas `c-tabs*` viven en `styles/app.css`.

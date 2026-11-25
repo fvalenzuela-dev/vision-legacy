@@ -63,10 +63,11 @@
 {%- macro tabs(legend, name, items, selected=none) -%}
 {% set item_list = items|list -%}
 {% if item_list -%}
+{% set checked_key = selected if selected in item_list|map("first") else item_list[0][0] -%}
 <fieldset class="c-tabs">
 <legend>{{ legend }}</legend>
 {% for item_key, item_label, item_payload in item_list -%}
-<input type="radio" class="c-tabs__radio" name="{{ name }}" id="{{ name }}-{{ item_key }}" value="{{ item_key }}"{% if selected is none and loop.first or item_key == selected %} checked{% endif %}>
+<input type="radio" class="c-tabs__radio" name="{{ name }}" id="{{ name }}-{{ item_key }}" value="{{ item_key }}"{% if item_key == checked_key %} checked{% endif %}>
 <label class="c-tabs__tab" id="{{ name }}-{{ item_key }}-tab" for="{{ name }}-{{ item_key }}">{{ item_label }}</label>
 <div class="c-tabs__panel" role="region" aria-labelledby="{{ name }}-{{ item_key }}-tab">{{ caller(item_payload) }}</div>
 {% endfor -%}
