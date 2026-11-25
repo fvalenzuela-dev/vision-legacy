@@ -67,7 +67,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   cuatro contextos, los valores aprobados de todos los tokens, el contraste AA (4.5:1) de texto sobre fondo,
   sobre la franja y el hover de la tabla y de cada `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
 - Tokens `--c-report-*` (22, en los mismos tres bloques de la Palette y los cuatro contextos): los colores del correo para Estadísticas
-  (`report-card`, `-card-label`, `-card-note`, `-primary`, `-primary-soft` (línea de los títulos de sección; sin par del correo propio: vale lo mismo que `-card`), `-success`, `-neutral`, `-warning`, `-warning-strong`, `-danger`, `-accent`,
+  (`report-card`, `-card-label`, `-card-note`, `-primary`, `-primary-soft` (línea de los títulos de sección; corresponde a `PALETTE["primary-soft"]`, la línea del título del correo, y vale lo mismo que `-card`), `-success`, `-neutral`, `-warning`, `-warning-strong`, `-danger`, `-accent`,
   `-notice`, `-notice-text` y, por estado `development|qa|blocked`, `-soft`, `-border` y `-text`). No están en `@theme inline` (sin
   utilidades `bg-report-*`): solo los leen las clases `c-*` del bloque "Stats" con `var(--c-report-*)`. El valor claro es el de
   `email_style.PALETTE` (la prueba de `test_tokens_css.py` los compara token por token; ningún módulo de producción importa al otro) y el
@@ -169,7 +169,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `.c-table th/td`; si hiciera falta, el selector debe ser `.c-table .c-…` para ganarles en especificidad.
   `tests/web/test_app_css.py` lo vigila.
 - Estadísticas tiene su bloque "Stats" en `styles/app.css` (`@layer components`, antes de la Palette; solo
-  `var(--c-*)` y `rem`, sin media queries; lo usa `stats.html`): `c-stat` (marca sobre `c-card` con `text-align: center`),
+  `var(--c-*)` y `rem` (única excepción: la línea de `2px` bajo el título), sin media queries; lo usa `stats.html`): `c-stat` (marca sobre `c-card` con `text-align: center`),
   `c-stat__label` (`muted`, `.8rem`, `600`, sin mayúsculas, `letter-spacing` en `em`), `c-stat__value` (`block`, `2rem`, `700`, color `text`),
   `c-stat__note` (`muted`, `.875rem`), `c-stat--<tono>` (uno por `CardTone`, `article.c-card.c-stat.c-stat--<tono>`: `.c-stat.c-stat--<tono>` pone fondo y borde y
   `.c-stat--<tono> .c-stat__value|__label|__note` el color; los tonos planos `primary|success|neutral|warning|danger|accent` usan fondo y borde `report-card`, la cifra en
