@@ -221,7 +221,6 @@ PENDING_NOTE = (
 PENDING_SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
 STORIES_NOT_CONFIGURED_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
 STORIES_IN_PROGRESS_HEADING = "Historias en curso"
-STORIES_PROGRESS_NOTE = "{development} En desarrollo · {qa} En QA · {blocked} Bloqueadas"
 EPIC_HEADING = "Épica"
 ASSIGNEE_HEADING = "Asignado"
 FINISHED_DATE_HEADING = "Finalizada"

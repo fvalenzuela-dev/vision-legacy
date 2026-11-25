@@ -1093,6 +1093,29 @@
     color: var(--c-report-warning-strong);
   }
 
+  .c-table .c-stats-total {
+    color: var(--c-report-primary);
+    font-weight: 700;
+  }
+
+  .c-table .c-stats-finished {
+    color: var(--c-report-success);
+    font-weight: 700;
+  }
+
+  .c-table .c-stats-total-row td {
+    font-weight: 700;
+  }
+
+  .c-table .c-stats-total-row th {
+    background-color: inherit;
+    color: var(--c-text);
+    font-size: inherit;
+    font-weight: 700;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
   .c-stats-results {
     display: flex;
     flex-direction: column;

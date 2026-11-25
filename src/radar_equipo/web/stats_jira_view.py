@@ -114,7 +114,6 @@ class StoriesView(NamedTuple):
     finished_rows: list[StoryRowView]
     progress_problem: str | None
     progress_alert: str | None
-    progress_note: str | None
     progress_rows: list[ProgressRowView]
     progress_total: ProgressRowView | None
     progress_cards: list[SummaryCard]
@@ -318,7 +317,11 @@ def _progress_row(row: StoryProgressRow) -> ProgressRowView:
 
 
 def _progress_cards(in_progress: InProgressSummary | None) -> list[SummaryCard]:
-    """Build the three state cards of the in-progress stories; none without that section."""
+    """Build the three state cards of the in-progress stories, shown on screen and in the email.
+
+    Returns:
+        The development, QA and blocked cards, or none without that section.
+    """
     if in_progress is None:
         return []
     return [
@@ -353,13 +356,6 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
         ],
         progress_problem=not_configured,
         progress_alert=_error_alert(issues.stories_open),
-        progress_note=ui_messages.STORIES_PROGRESS_NOTE.format(
-            development=in_progress.development,
-            qa=in_progress.qa,
-            blocked=in_progress.blocked,
-        )
-        if in_progress
-        else None,
         progress_rows=[_progress_row(row) for row in in_progress.rows] if in_progress else [],
         progress_total=_progress_row(in_progress.total_row) if in_progress else None,
         progress_cards=_progress_cards(in_progress),
