@@ -132,7 +132,8 @@ tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto
 estado "Desestimado" o "Rechazado" no cuenta como resuelto: se cuenta en la tarjeta **Tickets desestimados**. Los pendientes son una foto del momento de la consulta, no del período, y no incluyen los tickets desestimados.
 Con `JIRA_PRIORITY_LABEL` definida se suma una quinta tarjeta, **Tickets priorizados**, al final: cuenta los tickets con esa etiqueta (sin distinguir mayúsculas) que están pendientes ahora más los resueltos en el período, sin los desestimados ni los rechazados, y cada ticket una sola vez. No lleva desglose y muestra "—" si falla la búsqueda de pendientes o la de resueltos; sin la variable no aparece, y sin Jira el bloque solo dice que no está configurado. La tarjeta viaja también en el correo de **Exportar resumen para correo**, pero no en `/stats/summary.json`.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
-resueltos; mes: días hábiles hasta hoy; año: una fila por semana ISO) y **Tickets resueltos por persona**,
+resueltos; mes: días hábiles hasta hoy; año: una barra por semana ISO) y **Tickets resueltos por persona**,
+ambos como barras horizontales azules con el rótulo a la izquierda y la cifra al lado (sin fila de encabezado),
 y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),
 **En QA**, **En Desarrollo** (estados "En desarrollo" y "En curso"; cuentan también las historias sin asignar, por lo que pueden superar la fila Total de **Historias en curso**), **Pendientes** (historias
 en estado "Por hacer" y sin persona asignada; es una foto del momento de la consulta) y **Bloqueados** (historias en estado

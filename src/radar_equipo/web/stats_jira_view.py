@@ -125,7 +125,6 @@ class JiraSummaryView(NamedTuple):
     problem: str | None
     alerts: list[tuple[str, str]]
     cards: list[SummaryCard]
-    by_day_header: str
     by_day: list[CountRow]
     by_person: list[CountRow]
     show_resolved: bool
@@ -390,7 +389,6 @@ def build_jira_summary(
             ui_messages.JIRA_NOT_CONFIGURED_TEXT,
             [],
             [],
-            "",
             [],
             [],
             False,
@@ -401,7 +399,6 @@ def build_jira_summary(
         problem=None,
         alerts=_alerts(issues),
         cards=_cards(issues, team),
-        by_day_header=ui_messages.WEEK_COLUMN_HEADING if weekly else ui_messages.DAY_HEADING,
         by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
         by_person=[CountRow(item.name, item.count) for item in team.resolved_by_person],
         show_resolved=tickets_ok,

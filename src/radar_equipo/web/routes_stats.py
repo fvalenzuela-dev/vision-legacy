@@ -47,8 +47,19 @@ PERIOD_OPTIONS = [
     (chosen.value, ui_messages.RECORD_PERIOD_LABELS[chosen]) for chosen in STATS_PERIODS
 ]
 STATS_JIRA_FILTER = JiraFilter.RANGE
+SCREEN_BAR_MAX_PERCENT = 100
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+class ResolvedBars(NamedTuple):
+    """The bars of the resolved tickets, by day (or week) and by person."""
+
+    by_day: list[email_view.BarRow]
+    by_person: list[email_view.BarRow]
+
+
+EMPTY_BARS = ResolvedBars([], [])
 
 
 class StatsRequestError(Exception):
@@ -99,6 +110,25 @@ def _summary_url(period: str) -> str:
     return f"{SUMMARY_HTML_PATH}?{urlencode({'period': period})}"
 
 
+def _resolved_bars(jira_summary: stats_jira_view.JiraSummaryView, max_width: int) -> ResolvedBars:
+    """Build the bars of the resolved tickets by day and by person.
+
+    The screen and the e-mail share this helper; only the width given to the largest amount
+    differs.
+
+    Args:
+        jira_summary: The Jira summary block, with its resolved counts.
+        max_width: Width given to the largest amount (a percentage or pixels).
+
+    Returns:
+        The bars by day and by person, in display order.
+    """
+    return ResolvedBars(
+        email_view.bar_rows(jira_summary.by_day, max_width),
+        email_view.bar_rows(jira_summary.by_person, max_width),
+    )
+
+
 def _context(
     report: stats.StatsReport | None,
     *,
@@ -109,7 +139,10 @@ def _context(
     other_kind_records: list[stats_jira_view.KindRecords] | None = None,
 ) -> dict[str, object]:
     """Build the template context of the stats page."""
+    bars = _resolved_bars(jira_summary, SCREEN_BAR_MAX_PERCENT) if jira_summary else EMPTY_BARS
     return {
+        "resolved_by_day_bars": bars.by_day,
+        "resolved_by_person_bars": bars.by_person,
         "jira_summary": jira_summary,
         "warroom": warroom,
         "other_kind_records": other_kind_records or [],
@@ -276,13 +309,14 @@ def export_summary_html(
     except StatsRequestError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     date_from, date_to = page.report.date_from, page.report.date_to
+    bars = _resolved_bars(page.jira_summary, email_view.BAR_MAX_WIDTH)
     context = {
         "ui": ui_messages,
         "jira_summary": page.jira_summary,
+        "resolved_by_day_bars": bars.by_day,
+        "resolved_by_person_bars": bars.by_person,
         "warroom": page.warroom,
         "other_kind_records": page.other_kind_records,
-        "resolved_by_day_bars": email_view.bar_rows(page.jira_summary.by_day),
-        "resolved_by_person_bars": email_view.bar_rows(page.jira_summary.by_person),
         "period_text": ui_messages.EMAIL_SUMMARY_PERIOD_TEXT.format(
             period=ui_messages.RECORD_PERIOD_LABELS[page.period],
             range=email_view.date_range_text(date_from, date_to),
