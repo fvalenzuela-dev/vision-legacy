@@ -122,6 +122,8 @@ que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el b
 La pantalla abre con las tarjetas del Resumen de Jira (abajo) y termina con las tarjetas de registros
 **Reunión** y **Tarea no oficial**. Un período fuera de la lista (también `all`) responde `400` con un mensaje claro. La exportación `/stats/export.csv` ya no existe (responde `404`); los datos siguen disponibles como JSON y, para Registros, como CSV.
 
+Las tarjetas de los dos resúmenes muestran la cifra grande arriba, centrada, y su rótulo debajo, con el color del correo (azul, verde, gris, ámbar, violeta, o amarillo, verde y rojo para En Desarrollo, En QA y Bloqueados), y los títulos de sección van en azul con una línea fina debajo, como en el correo; con el tema oscuro usan colores propios.
+
 Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido (cinco con `JIRA_PRIORITY_LABEL`):
 **Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su
 desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla

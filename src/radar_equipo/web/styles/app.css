@@ -881,18 +881,21 @@
 /* Stats: figure cards and the layout of the results. Only --c-* tokens and rem, no media queries.
    .c-stat adds nothing to .c-card, which owns its padding, border and background. */
 @layer components {
+  .c-stat {
+    text-align: center;
+  }
+
   .c-stat__label {
     color: var(--c-muted);
     font-size: 0.8rem;
     font-weight: 600;
     letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
 
   .c-stat__value {
     color: var(--c-text);
     display: block;
-    font-size: 1.75rem;
+    font-size: 2rem;
     font-weight: 700;
     line-height: 1.2;
     margin-top: 0.25rem;
@@ -902,6 +905,148 @@
     color: var(--c-muted);
     font-size: 0.875rem;
     margin-top: 0.25rem;
+  }
+
+  .c-stat.c-stat--primary {
+    background-color: var(--c-report-card);
+    border-color: var(--c-report-card);
+  }
+
+  .c-stat--primary .c-stat__value {
+    color: var(--c-report-primary);
+  }
+
+  .c-stat--primary .c-stat__label {
+    color: var(--c-report-card-label);
+  }
+
+  .c-stat--primary .c-stat__note {
+    color: var(--c-report-card-note);
+  }
+
+  .c-stat.c-stat--success {
+    background-color: var(--c-report-card);
+    border-color: var(--c-report-card);
+  }
+
+  .c-stat--success .c-stat__value {
+    color: var(--c-report-success);
+  }
+
+  .c-stat--success .c-stat__label {
+    color: var(--c-report-card-label);
+  }
+
+  .c-stat--success .c-stat__note {
+    color: var(--c-report-card-note);
+  }
+
+  .c-stat.c-stat--neutral {
+    background-color: var(--c-report-card);
+    border-color: var(--c-report-card);
+  }
+
+  .c-stat--neutral .c-stat__value {
+    color: var(--c-report-neutral);
+  }
+
+  .c-stat--neutral .c-stat__label {
+    color: var(--c-report-card-label);
+  }
+
+  .c-stat--neutral .c-stat__note {
+    color: var(--c-report-card-note);
+  }
+
+  .c-stat.c-stat--warning {
+    background-color: var(--c-report-card);
+    border-color: var(--c-report-card);
+  }
+
+  .c-stat--warning .c-stat__value {
+    color: var(--c-report-warning);
+  }
+
+  .c-stat--warning .c-stat__label {
+    color: var(--c-report-card-label);
+  }
+
+  .c-stat--warning .c-stat__note {
+    color: var(--c-report-card-note);
+  }
+
+  .c-stat.c-stat--danger {
+    background-color: var(--c-report-card);
+    border-color: var(--c-report-card);
+  }
+
+  .c-stat--danger .c-stat__value {
+    color: var(--c-report-danger);
+  }
+
+  .c-stat--danger .c-stat__label {
+    color: var(--c-report-card-label);
+  }
+
+  .c-stat--danger .c-stat__note {
+    color: var(--c-report-card-note);
+  }
+
+  .c-stat.c-stat--accent {
+    background-color: var(--c-report-card);
+    border-color: var(--c-report-card);
+  }
+
+  .c-stat--accent .c-stat__value {
+    color: var(--c-report-accent);
+  }
+
+  .c-stat--accent .c-stat__label {
+    color: var(--c-report-card-label);
+  }
+
+  .c-stat--accent .c-stat__note {
+    color: var(--c-report-card-note);
+  }
+
+  .c-stat.c-stat--development {
+    background-color: var(--c-report-development-soft);
+    border-color: var(--c-report-development-border);
+  }
+
+  .c-stat--development .c-stat__value,
+  .c-stat--development .c-stat__label,
+  .c-stat--development .c-stat__note {
+    color: var(--c-report-development-text);
+  }
+
+  .c-stat.c-stat--qa {
+    background-color: var(--c-report-qa-soft);
+    border-color: var(--c-report-qa-border);
+  }
+
+  .c-stat--qa .c-stat__value,
+  .c-stat--qa .c-stat__label,
+  .c-stat--qa .c-stat__note {
+    color: var(--c-report-qa-text);
+  }
+
+  .c-stat.c-stat--blocked {
+    background-color: var(--c-report-blocked-soft);
+    border-color: var(--c-report-blocked-border);
+  }
+
+  .c-stat--blocked .c-stat__value,
+  .c-stat--blocked .c-stat__label,
+  .c-stat--blocked .c-stat__note {
+    color: var(--c-report-blocked-text);
+  }
+
+  .c-stats-heading {
+    color: var(--c-report-primary);
+    font-weight: 700;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid var(--c-report-primary-soft);
   }
 
   .c-card.c-notice {
@@ -1007,6 +1152,7 @@
   --c-report-card-label: #444444;
   --c-report-card-note: #666666;
   --c-report-primary: #0b5394;
+  --c-report-primary-soft: #e8f0fa;
   --c-report-success: #38761d;
   --c-report-neutral: #888888;
   --c-report-warning: #b45f06;
@@ -1073,6 +1219,7 @@
     --c-report-card-label: #d5dde7;
     --c-report-card-note: #b3bfcc;
     --c-report-primary: #8cbcf0;
+    --c-report-primary-soft: #172536;
     --c-report-success: #93d07a;
     --c-report-neutral: #a8b0ba;
     --c-report-warning: #f2a85a;
@@ -1139,6 +1286,7 @@
   --c-report-card-label: #d5dde7;
   --c-report-card-note: #b3bfcc;
   --c-report-primary: #8cbcf0;
+  --c-report-primary-soft: #172536;
   --c-report-success: #93d07a;
   --c-report-neutral: #a8b0ba;
   --c-report-warning: #f2a85a;

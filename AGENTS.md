@@ -66,8 +66,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   ese bloque no hay colores fijos. `tests/web/test_tokens_css.py` vigila que cada token exista en los
   cuatro contextos, los valores aprobados de todos los tokens, el contraste AA (4.5:1) de texto sobre fondo,
   sobre la franja y el hover de la tabla y de cada `-foreground` sobre su color, y que el compilado no traiga la paleta por defecto.
-- Tokens `--c-report-*` (21, en los mismos tres bloques de la Palette y los cuatro contextos): los colores del correo para Estadísticas
-  (`report-card`, `-card-label`, `-card-note`, `-primary`, `-success`, `-neutral`, `-warning`, `-warning-strong`, `-danger`, `-accent`,
+- Tokens `--c-report-*` (22, en los mismos tres bloques de la Palette y los cuatro contextos): los colores del correo para Estadísticas
+  (`report-card`, `-card-label`, `-card-note`, `-primary`, `-primary-soft` (línea de los títulos de sección; sin par del correo propio: vale lo mismo que `-card`), `-success`, `-neutral`, `-warning`, `-warning-strong`, `-danger`, `-accent`,
   `-notice`, `-notice-text` y, por estado `development|qa|blocked`, `-soft`, `-border` y `-text`). No están en `@theme inline` (sin
   utilidades `bg-report-*`): solo los leen las clases `c-*` del bloque "Stats" con `var(--c-report-*)`. El valor claro es el de
   `email_style.PALETTE` (la prueba de `test_tokens_css.py` los compara token por token; ningún módulo de producción importa al otro) y el
@@ -169,9 +169,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `.c-table th/td`; si hiciera falta, el selector debe ser `.c-table .c-…` para ganarles en especificidad.
   `tests/web/test_app_css.py` lo vigila.
 - Estadísticas tiene su bloque "Stats" en `styles/app.css` (`@layer components`, antes de la Palette; solo
-  `var(--c-*)` y `rem`, sin media queries; lo usa `stats.html`): `c-stat__label` (`muted`, `.8rem`,
-  `600`, mayúsculas, `letter-spacing` en `em`), `c-stat__value` (`block`, `1.75rem`, `700`, color `text`),
-  `c-stat__note` (`muted`, `.875rem`), `c-stats-results` (columna `flex` con `gap` de `1.5rem`) y
+  `var(--c-*)` y `rem`, sin media queries; lo usa `stats.html`): `c-stat` (marca sobre `c-card` con `text-align: center`),
+  `c-stat__label` (`muted`, `.8rem`, `600`, sin mayúsculas, `letter-spacing` en `em`), `c-stat__value` (`block`, `2rem`, `700`, color `text`),
+  `c-stat__note` (`muted`, `.875rem`), `c-stat--<tono>` (uno por `CardTone`, `article.c-card.c-stat.c-stat--<tono>`: `.c-stat.c-stat--<tono>` pone fondo y borde y
+  `.c-stat--<tono> .c-stat__value|__label|__note` el color; los tonos planos `primary|success|neutral|warning|danger|accent` usan fondo y borde `report-card`, la cifra en
+  `report-<tono>`, el rótulo `report-card-label` y la nota `report-card-note`; `development|qa|blocked` usan `report-<tono>-soft`, `-border` y `-text` para todo), `c-stats-heading`
+  (el `h2` de cada sección de `#stats-results`, como el título del correo: `report-primary`, `700`, línea inferior de `2px` en `report-primary-soft`; no lo llevan el `h2` de filtros ni los `h2` de los avisos),
+  `c-stats-results` (columna `flex` con `gap` de `1.5rem`) y
   `c-stats-toolbar` (`flex` alineado al final). Los avisos de Warroom, Reunión y Tarea no oficial (`kind_records_card`) son `section.c-card.c-notice.c-notice--<tono>` con `h2.c-notice__heading`:
   `.c-card.c-notice` fija fondo `report-notice`, texto `report-notice-text`, sin sombra y solo el borde izquierdo de `.25rem`; `.c-notice.c-notice--danger|accent|warning`
   pinta ese borde con `report-danger|accent|warning` y el `h2` y la cifra con el mismo color (en el ámbar, `report-warning-strong`); dentro del aviso la cifra mide `1.3333rem` y
@@ -201,7 +205,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   no hay filas), después de ellas
   `section[aria-labelledby=stats-unplanned-heading]` con un `h2` «Incidencias no planeadas» (`ui_messages.UNPLANNED_HEADING`, también sin Jira) y dentro la tarjeta Warroom
   (`stats-warroom-heading`, tras Historias en curso; la arma `build_kind_records(session, report, EMERGENCY)` y la dibuja la macro `kind_records_card` de `stats.html`, que recibe un `KindRecords` con `heading_id`, `heading`, `total`, `rows`, `more` y `tone` (la clase `c-notice--<tono>` de la tarjeta; también lo lee el correo), con id y título de la constante `KIND_CARD_HEADINGS`: conteo de `report.team.by_kind` y hasta `PAGE_SIZE` registros del tipo de `list_records` con sus personas, de `people_names_by_record` como en Registros, con "y N más"; columnas Nombre (las personas) · Fecha · Duración · Descripción); no hay línea de fuente ni enlaces de desestimados (la cifra vive en la tarjeta «Tickets desestimados»). Fuera de esa sección y justo después van dos tarjetas más, `section.c-card.c-notice` con la misma macro: Reunión (`stats-meeting-heading`) y Tarea no oficial (`stats-unofficial-heading`), una por tipo de `stats_jira_view.OTHER_KIND_CARDS` (`MEETING`, `UNOFFICIAL`), que `show_stats` pasa como la lista `other_kind_records` (`_context` la publica) y la plantilla recorre con `kind_records_card`, sin contar; se ven también sin Jira.
-  `SummaryCard` lleva `tone` (`CardTone`, por defecto `primary`), asignado en `stats_jira_view` y que solo usa el correo: `stats.html` no lo lee. `StoriesView.progress_cards` (tres `SummaryCard`; lista vacía sin la sección) también es solo del correo: la pantalla sigue con `progress_note`.
+  `SummaryCard` lleva `tone` (`CardTone`, por defecto `primary`), asignado en `stats_jira_view`: `stat_card` de `stats.html` lo interpola como `c-stat--{{ card.tone }}` (cifra primero, luego rótulo y notas) y el correo lo lee igual. `StoriesView.progress_cards` (tres `SummaryCard`; lista vacía sin la sección) por ahora es solo del correo: la pantalla sigue con `progress_note`.
   Las cifras salen de `build_team_summary`; `web/stats_jira_view.py` las deja formateadas (la plantilla no cuenta ni suma) y
   `show_stats` pasa `jira_summary`, `warroom` y `other_kind_records`. La carga en frío hace 4 búsquedas con
   `JIRA_JQL_HISTORY` y 2 sin historias (abiertos y resueltos); en ambos casos una menos si la de abiertos ya está en la caché de Incidencias. Estadísticas no consulta el rango de Jira: solo lo hace `/stats/summary.json`.

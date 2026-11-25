@@ -5,16 +5,16 @@
 {% block title %}{{ ui.STATS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% macro story_card(heading_id, heading, problem, alert) %}
 <section class="c-card" aria-labelledby="{{ heading_id }}">
-  <h2 id="{{ heading_id }}">{{ heading }}</h2>
+  <h2 id="{{ heading_id }}" class="c-stats-heading">{{ heading }}</h2>
   {% if problem %}<p>{{ problem }}</p>
   {% elif alert %}{{ forms.alert("danger", alert) }}
   {% else %}{{ caller() }}{% endif %}
 </section>
 {% endmacro %}
 {% macro stat_card(card) %}
-<article class="c-card c-stat">
-  <p class="c-stat__label">{{ card.label }}</p>
+<article class="c-card c-stat c-stat--{{ card.tone }}">
   {% if card.value is not none %}<strong class="c-stat__value">{{ card.value }}</strong>{% endif %}
+  <p class="c-stat__label">{{ card.label }}</p>
   {% if card.note %}<p class="c-stat__note">{{ card.note }}</p>{% endif %}
   {% if card.footnote %}<p class="c-stat__note">{{ card.footnote }}</p>{% endif %}
 </article>
@@ -64,7 +64,7 @@
       <a class="c-btn c-btn--secondary c-btn--sm" href="{{ summary_url }}">{{ icons.icon("download") }}{{ ui.EXPORT_SUMMARY_EMAIL_LINK }}</a>
     </div>
     <section aria-labelledby="stats-jira-summary-heading">
-      <h2 id="stats-jira-summary-heading">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
+      <h2 id="stats-jira-summary-heading" class="c-stats-heading">{{ ui.JIRA_SUMMARY_HEADING }}</h2>
       {% if jira_summary.problem %}
       <p>{{ jira_summary.problem }}</p>
       {% else %}
@@ -79,7 +79,7 @@
 
     {% if jira_summary.show_resolved %}
     <section class="c-card" aria-labelledby="stats-resolved-day-heading">
-      <h2 id="stats-resolved-day-heading">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
+      <h2 id="stats-resolved-day-heading" class="c-stats-heading">{{ ui.RESOLVED_BY_DAY_HEADING }}</h2>
       {% set day_headers = [jira_summary.by_day_header, ui.RESOLVED_COUNT_HEADING] %}
       {% call tables.table(day_headers) %}
         {% for row in jira_summary.by_day %}
@@ -92,7 +92,7 @@
     </section>
 
     <section class="c-card" aria-labelledby="stats-resolved-person-heading">
-      <h2 id="stats-resolved-person-heading">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
+      <h2 id="stats-resolved-person-heading" class="c-stats-heading">{{ ui.RESOLVED_BY_PERSON_HEADING }}</h2>
       {% if jira_summary.by_person %}
       {% set person_headers = [ui.PERSON_FILTER_LABEL, ui.RESOLVED_COUNT_HEADING] %}
       {% call tables.table(person_headers) %}
@@ -109,7 +109,7 @@
 
     {% if not jira_summary.problem %}
     <section aria-labelledby="stats-stories-summary-heading">
-      <h2 id="stats-stories-summary-heading">{{ ui.STORIES_SUMMARY_HEADING }}</h2>
+      <h2 id="stats-stories-summary-heading" class="c-stats-heading">{{ ui.STORIES_SUMMARY_HEADING }}</h2>
       <div class="c-card-grid" id="stats-stories-cards">
         {% for card in jira_summary.story_cards %}
         {{ stat_card(card) }}
@@ -164,7 +164,7 @@
     {% endif %}
 
     <section aria-labelledby="stats-unplanned-heading">
-      <h2 id="stats-unplanned-heading">{{ ui.UNPLANNED_HEADING }}</h2>
+      <h2 id="stats-unplanned-heading" class="c-stats-heading">{{ ui.UNPLANNED_HEADING }}</h2>
       {{ kind_records_card(warroom) }}
     </section>
 

@@ -29,7 +29,7 @@ from radar_equipo.web import ui_messages
 
 
 class CardTone(StrEnum):
-    """Color family of a card; only the e-mail summary reads it, the screen ignores it."""
+    """Color family of a card; the stats screen and the e-mail summary both read it."""
 
     PRIMARY = "primary"
     SUCCESS = "success"
@@ -65,7 +65,10 @@ OTHER_KIND_CARDS = (records.RecordKind.MEETING, records.RecordKind.UNOFFICIAL)
 
 
 class SummaryCard(NamedTuple):
-    """One card of the Jira summary grid; ``value`` is ``None`` when the card has no figure."""
+    """One card of the Jira summary grid; ``value`` is ``None`` when the card has no figure.
+
+    ``tone`` picks the card color on the stats screen and in the e-mail summary.
+    """
 
     label: str
     value: str | None
