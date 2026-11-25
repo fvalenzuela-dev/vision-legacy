@@ -753,6 +753,7 @@ def test_stat_label_is_a_small_muted_semibold_label():
     assert "var(--c-muted)" in body
     assert "font-size:.8rem" in body
     assert "font-weight:600" in body
+    assert "letter-spacing:.06em" in body
 
 
 def test_stat_label_is_not_uppercase():
