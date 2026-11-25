@@ -34,13 +34,16 @@ PERSON_ID = "stats-resolved-person-heading"
 WARROOM_ID = "stats-warroom-heading"
 UNPLANNED_ID = "stats-unplanned-heading"
 UNPLANNED_TEXT = "Incidencias no planeadas"
+UNPLANNED_HEADING = f'<h2 id="{UNPLANNED_ID}" class="c-stats-heading">{UNPLANNED_TEXT}</h2>'
 SOURCE_ID = "stats-source"
 SOURCE_LABEL = "Fuente:"
 DISMISSED_LABEL = "Desestimados:"
 JIRA_SUMMARY_ID = "stats-jira-summary-heading"
 FINISHED_ID = "stats-stories-finished-heading"
 PROGRESS_ID = "stats-stories-progress-heading"
-ARTICLE_PATTERN = re.compile(r"<article class=\"c-card c-stat\">(.*?)</article>", re.DOTALL)
+ARTICLE_PATTERN = re.compile(
+    r"<article class=\"c-card c-stat c-stat--[a-z]+\">(.*?)</article>", re.DOTALL
+)
 ROW_PATTERN = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 CELL_PATTERN = re.compile(r"<t[hd][^>]*>(.*?)</t[hd]>", re.DOTALL)
 TAG_PATTERN = re.compile(r"<[^>]+>")
@@ -172,10 +175,10 @@ def test_grid_shows_resolved_finished_dismissed_and_pending(
     cards = [card_text(card) for card in summary_cards(response.text)]
     assert response.status_code == OK_STATUS
     assert cards == [
-        "Tickets resueltos|3",
-        "Historias finalizadas|1",
-        "Tickets desestimados|1",
-        f"Tickets pendientes|6|{PENDING_NOTE}|{SNAPSHOT_NOTE}",
+        "3|Tickets resueltos",
+        "1|Historias finalizadas",
+        "1|Tickets desestimados",
+        f"6|Tickets pendientes|{PENDING_NOTE}|{SNAPSHOT_NOTE}",
     ]
 
 
@@ -325,7 +328,7 @@ def test_the_source_line_and_the_dismissed_links_are_gone_but_the_card_keeps_its
     assert DISMISSED_LABEL not in response.text
     assert DISMISSED_URL not in response.text
     cards = [card_text(card) for card in summary_cards(response.text)]
-    assert cards[2] == "Tickets desestimados|1"
+    assert cards[2] == "1|Tickets desestimados"
 
 
 def test_stats_still_counts_dismissed_tickets_when_they_are_the_only_resolved_ones(
@@ -344,8 +347,8 @@ def test_stats_still_counts_dismissed_tickets_when_they_are_the_only_resolved_on
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
     cards = [card_text(card) for card in summary_cards(response.text)]
-    assert cards[0] == "Tickets resueltos|0"
-    assert cards[2] == "Tickets desestimados|1"
+    assert cards[0] == "0|Tickets resueltos"
+    assert cards[2] == "1|Tickets desestimados"
 
 
 def test_without_jira_there_is_no_source_line(new_jira_client: JiraClientFactory):
@@ -363,9 +366,9 @@ def test_without_history_jql_the_stories_card_says_so_and_stories_are_not_search
     response = new_jira_client(now=FRIDAY).get(STATS_PATH, params=WEEK)
 
     cards = [card_text(card) for card in summary_cards(response.text)]
-    assert cards[0] == "Tickets resueltos|3"
+    assert cards[0] == "3|Tickets resueltos"
     assert cards[1] == f"Historias finalizadas|{STORIES_NOT_CONFIGURED_TEXT}"
-    assert cards[3].startswith("Tickets pendientes|6")
+    assert cards[3].startswith("6|Tickets pendientes")
     assert not any("HIST" in jql for jql in fake_jira.jqls())
     assert len(fake_jira.requests) == 2
 
@@ -398,10 +401,10 @@ def test_jira_down_without_a_snapshot_shows_one_danger_alert_and_no_figures(
     assert section.count('class="c-alert c-alert--danger"') == 1
     assert UNAVAILABLE_TEXT in section
     assert [card_text(card) for card in summary_cards(response.text)] == [
-        "Tickets resueltos|—",
-        "Historias finalizadas|—",
-        "Tickets desestimados|—",
-        "Tickets pendientes|—",
+        "—|Tickets resueltos",
+        "—|Historias finalizadas",
+        "—|Tickets desestimados",
+        "—|Tickets pendientes",
     ]
     assert DAY_ID not in response.text
     assert SOURCE_ID not in response.text
@@ -449,8 +452,8 @@ def test_a_failing_section_does_not_hide_the_others(
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
     cards = [card_text(card) for card in summary_cards(response.text)]
-    assert cards[0] == "Tickets resueltos|3"
-    assert cards[1] == "Historias finalizadas|—"
+    assert cards[0] == "3|Tickets resueltos"
+    assert cards[1] == "—|Historias finalizadas"
     assert 'class="c-alert c-alert--danger"' in section_of(response.text, SUMMARY_ID)
 
 
@@ -766,10 +769,10 @@ def test_cards_and_note_still_count_the_unassigned_in_progress_stories(
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
     cards = story_cards(response.text)
-    assert cards[0] == "Finalizados|3"
-    assert cards[1] == "En QA|4"
-    assert cards[2] == "En Desarrollo|2"
-    assert cards[4] == "Bloqueados|4"
+    assert cards[0] == "3|Finalizados"
+    assert cards[1] == "4|En QA"
+    assert cards[2] == "2|En Desarrollo"
+    assert cards[4] == "4|Bloqueados"
     note = TAG_PATTERN.sub("", section_of(response.text, PROGRESS_ID))
     assert "2 En desarrollo · 4 En QA · 4 Bloqueadas" in note
 
@@ -957,11 +960,11 @@ def test_story_cards_show_the_five_figures_in_order_and_all_different(
 
     assert response.status_code == OK_STATUS
     assert story_cards(response.text) == [
-        "Finalizados|2",
-        "En QA|2",
-        "En Desarrollo|3",
-        f"Pendientes|2|{PENDING_NOTE_TEXT}",
-        "Bloqueados|4",
+        "2|Finalizados",
+        "2|En QA",
+        "3|En Desarrollo",
+        f"2|Pendientes|{PENDING_NOTE_TEXT}",
+        "4|Bloqueados",
     ]
     assert 'class="c-card-grid" id="stats-stories-cards"' in response.text
 
@@ -980,14 +983,14 @@ def test_story_cards_match_the_summary_and_the_story_tables(
     cards = story_cards(html)
     finished_rows = table_rows(section_of(html, FINISHED_ID))[1:]
     total_row = table_rows(section_of(html, PROGRESS_ID))[-1]
-    assert cards[0] == f"Finalizados|{card_text(summary_cards(html)[1]).split('|')[1]}"
-    assert cards[0] == f"Finalizados|{len(finished_rows)}"
-    assert cards[1] == f"En QA|{total_row[TOTAL_QA_COLUMN]}"
-    assert cards[2] == f"En Desarrollo|{total_row[TOTAL_DEVELOPMENT_COLUMN]}"
-    assert cards[4] == f"Bloqueados|{total_row[BLOCKED_COLUMN]}"
-    assert cards[4] == f"Bloqueados|{BLOCKED_STORIES}"
-    assert cards[1] == f"En QA|{QA_STORIES}"
-    assert cards[2] == f"En Desarrollo|{DEVELOPMENT_STORIES}"
+    assert cards[0] == f"{card_text(summary_cards(html)[1]).split('|')[0]}|Finalizados"
+    assert cards[0] == f"{len(finished_rows)}|Finalizados"
+    assert cards[1] == f"{total_row[TOTAL_QA_COLUMN]}|En QA"
+    assert cards[2] == f"{total_row[TOTAL_DEVELOPMENT_COLUMN]}|En Desarrollo"
+    assert cards[4] == f"{total_row[BLOCKED_COLUMN]}|Bloqueados"
+    assert cards[4] == f"{BLOCKED_STORIES}|Bloqueados"
+    assert cards[1] == f"{QA_STORIES}|En QA"
+    assert cards[2] == f"{DEVELOPMENT_STORIES}|En Desarrollo"
 
 
 def test_story_cards_come_before_the_finished_stories_and_warroom_follows_the_progress_table(
@@ -1033,11 +1036,11 @@ def test_story_cards_with_failing_open_stories_show_dashes_but_finished(
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
     assert story_cards(html) == [
-        "Finalizados|2",
-        f"En QA|{EMPTY_CELL_TEXT}",
-        f"En Desarrollo|{EMPTY_CELL_TEXT}",
-        f"Pendientes|{EMPTY_CELL_TEXT}|{PENDING_NOTE_TEXT}",
-        f"Bloqueados|{EMPTY_CELL_TEXT}",
+        "2|Finalizados",
+        f"{EMPTY_CELL_TEXT}|En QA",
+        f"{EMPTY_CELL_TEXT}|En Desarrollo",
+        f"{EMPTY_CELL_TEXT}|Pendientes|{PENDING_NOTE_TEXT}",
+        f"{EMPTY_CELL_TEXT}|Bloqueados",
     ]
 
 
@@ -1051,11 +1054,11 @@ def test_story_cards_with_failing_finished_stories_show_only_finished_as_a_dash(
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
     assert story_cards(html) == [
-        f"Finalizados|{EMPTY_CELL_TEXT}",
-        "En QA|2",
-        "En Desarrollo|1",
-        f"Pendientes|0|{PENDING_NOTE_TEXT}",
-        "Bloqueados|3",
+        f"{EMPTY_CELL_TEXT}|Finalizados",
+        "2|En QA",
+        "1|En Desarrollo",
+        f"0|Pendientes|{PENDING_NOTE_TEXT}",
+        "3|Bloqueados",
     ]
 
 
@@ -1076,10 +1079,10 @@ def test_story_cards_without_open_stories_show_zeros(
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
     assert story_cards(html)[1:] == [
-        "En QA|0",
-        "En Desarrollo|0",
-        f"Pendientes|0|{PENDING_NOTE_TEXT}",
-        "Bloqueados|0",
+        "0|En QA",
+        "0|En Desarrollo",
+        f"0|Pendientes|{PENDING_NOTE_TEXT}",
+        "0|Bloqueados",
     ]
 
 
@@ -1095,7 +1098,7 @@ def test_story_cards_sit_under_the_stories_summary_title(
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
     section = section_of(html, STORIES_SUMMARY_ID)
-    heading = f'<h2 id="{STORIES_SUMMARY_ID}">{STORIES_SUMMARY_TITLE}</h2>'
+    heading = f'<h2 id="{STORIES_SUMMARY_ID}" class="c-stats-heading">{STORIES_SUMMARY_TITLE}</h2>'
     assert heading in section
     assert section.index(heading) < section.index(f'id="{STORY_CARDS_ID}"')
     assert len(ARTICLE_PATTERN.findall(section)) == len(STORY_CARD_LABELS)
@@ -1119,7 +1122,7 @@ def test_unplanned_title_wraps_the_warroom_card_after_the_progress_table(
 
     html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
 
-    assert f'<h2 id="{UNPLANNED_ID}">{UNPLANNED_TEXT}</h2>' in html
+    assert UNPLANNED_HEADING in html
     ids = (PROGRESS_ID, UNPLANNED_ID, WARROOM_ID)
     positions = [html.find(f'id="{item}"') for item in ids]
     assert min(positions) >= 0
@@ -1130,7 +1133,7 @@ def test_unplanned_title_wraps_the_warroom_card_after_the_progress_table(
 def test_unplanned_title_and_warroom_show_without_jira(new_jira_client: JiraClientFactory):
     html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
 
-    assert f'<h2 id="{UNPLANNED_ID}">{UNPLANNED_TEXT}</h2>' in html
+    assert UNPLANNED_HEADING in html
     assert html.find(f'id="{UNPLANNED_ID}"') < html.find(f'id="{WARROOM_ID}"')
 
 
@@ -1384,3 +1387,168 @@ def test_a_person_id_in_the_url_does_not_filter_the_kind_cards(
     assert figure(html, WARROOM_ID) == str(EMERGENCY_FIGURE)
     assert figure(html, MEETING_ID) == str(MEETING_FIGURE)
     assert figure(html, UNOFFICIAL_ID) == str(UNOFFICIAL_FIGURE)
+
+
+TONE_PATTERN = re.compile(r'<article class="c-card c-stat c-stat--([a-z]+)">')
+H2_PATTERN = re.compile(r"<h2 ([^>]*)>")
+RESULTS_MARKER = 'id="stats-results"'
+FILTERS_HEADING = '<h2 id="stats-filters-heading">Filtros</h2>'
+SECTION_HEADING_CLASS = 'class="c-stats-heading"'
+NOTICE_HEADING_CLASS = 'class="c-notice__heading"'
+MIN_SECTION_HEADINGS = 8
+KIND_NOTICE_COUNT = 3
+JIRA_TONES = ["primary", "success", "neutral", "warning"]
+STORY_TONES = ["success", "qa", "development", "warning", "blocked"]
+CARD_VALUE_MARKUP = 'class="c-stat__value"'
+CARD_LABEL_MARKUP = 'class="c-stat__label"'
+CARD_NOTE_MARKUP = 'class="c-stat__note"'
+
+
+def jira_summary_tones(html: str) -> list[str]:
+    """Return the tone class of every card of the Jira summary grid, in order."""
+    return TONE_PATTERN.findall(section_of(html, SUMMARY_ID))
+
+
+def story_tones(html: str) -> list[str]:
+    """Return the tone class of every card of the stories row, in order."""
+    marker = f'id="{STORY_CARDS_ID}"'
+    assert marker in html
+    return TONE_PATTERN.findall(html.split(marker, 1)[1].split("</div>", 1)[0])
+
+
+def results_headings(html: str) -> list[str]:
+    """Return the attributes of every ``h2`` from ``#stats-results`` on."""
+    return H2_PATTERN.findall(html.split(RESULTS_MARKER, 1)[1])
+
+
+def test_jira_summary_cards_carry_the_tone_of_their_figure_in_order(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert jira_summary_tones(html) == JIRA_TONES
+
+
+def test_jira_summary_cards_put_the_figure_before_the_label_and_the_notes(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    pending = summary_cards(html)[3]
+    assert pending.index(CARD_VALUE_MARKUP) < pending.index(CARD_LABEL_MARKUP)
+    assert pending.index(CARD_LABEL_MARKUP) < pending.index(CARD_NOTE_MARKUP)
+
+
+def test_jira_summary_cards_keep_their_tone_when_jira_is_down_with_a_stale_snapshot(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies()
+    new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_by_jql = {}
+    fake_jira.search_body = {}
+
+    html = new_jira_client(now=LATER, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert jira_summary_tones(html) == JIRA_TONES
+    assert 'class="c-alert c-alert--warning"' in section_of(html, SUMMARY_ID)
+
+
+def test_jira_summary_cards_keep_their_tone_when_jira_is_down_without_a_snapshot(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert jira_summary_tones(html) == JIRA_TONES
+
+
+def test_without_jira_no_card_has_a_tone_and_the_notices_stay(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert "c-stat--" not in html
+    assert NOT_CONFIGURED_TEXT in section_of(html, SUMMARY_ID)
+    assert html.count("c-card c-notice c-notice--") == KIND_NOTICE_COUNT
+
+
+def test_story_cards_carry_the_tone_of_their_state_in_order(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert story_tones(html) == STORY_TONES
+
+
+def test_story_cards_without_history_jql_keep_their_tone_and_start_with_the_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    marker = f'id="{STORY_CARDS_ID}"'
+    grid = html.split(marker, 1)[1].split("</div>", 1)[0]
+    cards = ARTICLE_PATTERN.findall(grid)
+    assert story_tones(html) == STORY_TONES
+    assert all(CARD_VALUE_MARKUP not in card for card in cards)
+    assert all(card.strip().startswith(f"<p {CARD_LABEL_MARKUP}>") for card in cards)
+
+
+def test_story_cards_keep_their_tone_when_the_open_stories_fail(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies(
+        **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})}
+    )
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert story_tones(html) == STORY_TONES
+
+
+def test_every_section_heading_of_the_results_has_the_email_title_class(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    headings = results_headings(html)
+    sections = [item for item in headings if NOTICE_HEADING_CLASS not in item]
+    assert len(sections) >= MIN_SECTION_HEADINGS
+    assert all(SECTION_HEADING_CLASS in item for item in sections)
+
+
+def test_section_headings_keep_the_title_class_without_jira(new_jira_client: JiraClientFactory):
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    sections = [item for item in results_headings(html) if NOTICE_HEADING_CLASS not in item]
+    assert sections
+    assert all(SECTION_HEADING_CLASS in item for item in sections)
+
+
+def test_notice_headings_do_not_take_the_section_title_class(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    notices = [item for item in results_headings(html) if NOTICE_HEADING_CLASS in item]
+    assert len(notices) == KIND_NOTICE_COUNT
+    assert not any(SECTION_HEADING_CLASS in item for item in notices)
+
+
+def test_the_filters_heading_keeps_its_plain_style(new_jira_client: JiraClientFactory):
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert FILTERS_HEADING in html
+    assert FILTERS_HEADING not in html.split(RESULTS_MARKER, 1)[1]

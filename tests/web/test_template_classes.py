@@ -171,6 +171,10 @@ def test_stats_template_uses_the_notice_prefix():
     assert "c-notice--" in dynamic_prefixes(template_source("stats.html"))
 
 
+def test_stats_template_uses_the_stat_tone_prefix():
+    assert "c-stat--" in dynamic_prefixes(template_source("stats.html"))
+
+
 @pytest.mark.parametrize("name", MIGRATED_TEMPLATES)
 def test_every_value_of_a_used_dynamic_prefix_exists_in_the_compiled_css(name: str):
     css = compiled_css()

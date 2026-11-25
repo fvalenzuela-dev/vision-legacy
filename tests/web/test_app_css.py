@@ -15,7 +15,7 @@ from css_rules import (
     rule_bodies,
     strip_at_rule,
 )
-from radar_equipo.web.stats_jira_view import KIND_CARD_TONES
+from radar_equipo.web.stats_jira_view import KIND_CARD_TONES, CardTone
 
 FORMS_TEMPLATE = (
     Path(__file__).resolve().parents[2]
@@ -747,21 +747,23 @@ STATS_CLASSES = ["c-stat__label", "c-stat__value", "c-stat__note", "c-stats-resu
 CARD_OWNED_PROPERTIES = ["padding", "border", "background"]
 
 
-def test_stat_label_is_a_small_muted_uppercase_label():
+def test_stat_label_is_a_small_muted_semibold_label():
     body = one_rule(compiled_css(), ".c-stat__label")
 
     assert "var(--c-muted)" in body
     assert "font-size:.8rem" in body
     assert "font-weight:600" in body
-    assert "text-transform:uppercase" in body
-    assert re.search(r"letter-spacing:[\d.]+em", body)
+
+
+def test_stat_label_is_not_uppercase():
+    assert "text-transform" not in one_rule(compiled_css(), ".c-stat__label")
 
 
 def test_stat_value_is_a_big_bold_block_in_the_text_color():
     body = one_rule(compiled_css(), ".c-stat__value")
 
     assert "display:block" in body
-    assert "font-size:1.75rem" in body
+    assert "font-size:2rem" in body
     assert "font-weight:700" in body
     assert "line-height:1.2" in body
     assert "margin-top:.25rem" in body
@@ -809,6 +811,7 @@ def test_stat_card_leaves_padding_border_and_background_to_the_card():
     css = compiled_css()
     bodies = rule_bodies(css, ".c-stat")
 
+    assert bodies
     assert ".c-stat__value" in css
     for body in bodies:
         properties = [item.split(":")[0] for item in body.split(";")]
@@ -916,6 +919,140 @@ def test_notice_rules_use_only_tokens_and_rem(selector):
 def test_notice_rules_are_not_inside_a_media_query(selector):
     assert rule_bodies(strip_at_rule(compiled_css(), ""), selector)
     assert not rule_bodies(at_rule_body(compiled_css(), ""), selector)
+
+
+STAT = ".c-stat"
+FLAT_TONES = ("primary", "success", "neutral", "warning", "danger", "accent")
+STATE_TONES = ("development", "qa", "blocked")
+STAT_PARTS = {"value": ".c-stat__value", "label": ".c-stat__label", "note": ".c-stat__note"}
+STAT_CLASS_PATTERN = re.compile(r"\.(c-stat--[a-z0-9-]+)")
+STAT_RULE_SELECTORS = [
+    *[f".c-stat.c-stat--{tone}" for tone in (*FLAT_TONES, *STATE_TONES)],
+    *[
+        f".c-stat--{tone} {part}"
+        for tone in (*FLAT_TONES, *STATE_TONES)
+        for part in STAT_PARTS.values()
+    ],
+]
+
+
+def test_stat_card_text_is_centered():
+    assert declarations(one_rule(compiled_css(), STAT))["text-align"] == "center"
+
+
+def test_stat_value_is_a_two_rem_bold_block():
+    properties = declarations(one_rule(compiled_css(), ".c-stat__value"))
+
+    assert properties["font-size"] == "2rem"
+    assert properties["font-weight"] == "700"
+    assert properties["display"] == "block"
+
+
+@pytest.mark.parametrize("tone", FLAT_TONES)
+def test_flat_tone_card_has_the_report_card_background(tone):
+    assert (
+        declarations(one_rule(compiled_css(), f".c-stat.c-stat--{tone}"))["background-color"]
+        == "var(--c-report-card)"
+    )
+
+
+@pytest.mark.parametrize("tone", FLAT_TONES)
+def test_flat_tone_card_has_the_report_card_border(tone):
+    assert (
+        declarations(one_rule(compiled_css(), f".c-stat.c-stat--{tone}"))["border-color"]
+        == "var(--c-report-card)"
+    )
+
+
+@pytest.mark.parametrize("tone", FLAT_TONES)
+def test_flat_tone_colors_the_figure_with_its_report_color(tone):
+    body = one_rule(compiled_css(), f".c-stat--{tone} .c-stat__value")
+
+    assert declarations(body)["color"] == f"var(--c-report-{tone})"
+
+
+@pytest.mark.parametrize("tone", FLAT_TONES)
+def test_flat_tone_label_uses_the_card_label_color(tone):
+    body = one_rule(compiled_css(), f".c-stat--{tone} .c-stat__label")
+
+    assert declarations(body)["color"] == "var(--c-report-card-label)"
+
+
+@pytest.mark.parametrize("tone", FLAT_TONES)
+def test_flat_tone_note_uses_the_card_note_color(tone):
+    body = one_rule(compiled_css(), f".c-stat--{tone} .c-stat__note")
+
+    assert declarations(body)["color"] == "var(--c-report-card-note)"
+
+
+@pytest.mark.parametrize("tone", STATE_TONES)
+def test_state_tone_card_has_its_soft_background(tone):
+    body = one_rule(compiled_css(), f".c-stat.c-stat--{tone}")
+
+    assert declarations(body)["background-color"] == f"var(--c-report-{tone}-soft)"
+
+
+@pytest.mark.parametrize("tone", STATE_TONES)
+def test_state_tone_card_has_its_border(tone):
+    body = one_rule(compiled_css(), f".c-stat.c-stat--{tone}")
+
+    assert declarations(body)["border-color"] == f"var(--c-report-{tone}-border)"
+
+
+@pytest.mark.parametrize("tone", STATE_TONES)
+@pytest.mark.parametrize("part", STAT_PARTS)
+def test_state_tone_colors_the_figure_label_and_note_with_its_text_color(tone, part):
+    body = one_rule(compiled_css(), f".c-stat--{tone} {STAT_PARTS[part]}")
+
+    assert declarations(body)["color"] == f"var(--c-report-{tone}-text)"
+
+
+def test_stat_tone_classes_are_exactly_the_card_tones():
+    classes = set(STAT_CLASS_PATTERN.findall(compiled_css()))
+
+    assert classes == {f"c-stat--{tone}" for tone in CardTone}
+
+
+@pytest.mark.parametrize("selector", STAT_RULE_SELECTORS)
+def test_stat_tone_rules_use_only_tokens_and_rem(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert "px" not in body
+
+
+@pytest.mark.parametrize("selector", [STAT, *STAT_RULE_SELECTORS])
+def test_stat_rules_are_not_inside_a_media_query(selector):
+    assert rule_bodies(strip_at_rule(compiled_css(), ""), selector)
+    assert not rule_bodies(at_rule_body(compiled_css(), ""), selector)
+
+
+STATS_HEADING = ".c-stats-heading"
+
+
+def test_stats_heading_is_bold_primary_text():
+    properties = declarations(one_rule(compiled_css(), STATS_HEADING))
+
+    assert properties["color"] == "var(--c-report-primary)"
+    assert properties["font-weight"] == "700"
+
+
+def test_stats_heading_has_a_two_pixel_soft_primary_line_below():
+    properties = declarations(one_rule(compiled_css(), STATS_HEADING))
+
+    assert properties["border-bottom"] == "2px solid var(--c-report-primary-soft)"
+
+
+def test_stats_heading_keeps_half_a_rem_between_the_text_and_the_line():
+    assert declarations(one_rule(compiled_css(), STATS_HEADING))["padding-bottom"] == ".5rem"
+
+
+def test_stats_heading_uses_only_tokens_and_is_not_inside_a_media_query():
+    body = one_rule(compiled_css(), STATS_HEADING)
+
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert rule_bodies(strip_at_rule(compiled_css(), ""), STATS_HEADING)
+    assert not rule_bodies(at_rule_body(compiled_css(), ""), STATS_HEADING)
 
 
 def test_stats_source_block_sits_before_the_palette_without_a_literal_breakpoint():

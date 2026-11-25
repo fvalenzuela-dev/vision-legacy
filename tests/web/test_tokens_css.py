@@ -142,6 +142,7 @@ REPORT_PALETTE_KEYS = {
     "report-card-label": "label",
     "report-card-note": "muted",
     "report-primary": "primary",
+    "report-primary-soft": "primary-soft",
     "report-success": "success",
     "report-neutral": "neutral",
     "report-warning": "warning",
@@ -166,6 +167,7 @@ REPORT_APPROVED_DARK = {
     "report-card-label": "#d5dde7",
     "report-card-note": "#b3bfcc",
     "report-primary": "#8cbcf0",
+    "report-primary-soft": "#172536",
     "report-success": "#93d07a",
     "report-neutral": "#a8b0ba",
     "report-warning": "#f2a85a",
@@ -201,6 +203,7 @@ REPORT_TEXT_PAIRS = [
     ("report-accent", "report-notice"),
     ("report-warning-strong", "report-notice"),
     ("report-primary", "surface"),
+    ("report-primary", "background"),
     *[
         (foreground, row)
         for row in ("surface", *TABLE_ROW_TOKENS)
