@@ -427,6 +427,26 @@ def test_tabs_only_first_radio_is_checked():
     assert ["checked" in radio for radio in radios] == [True, False, False]
 
 
+def render_selected_tabs(selected: str) -> str:
+    source = (
+        '{% call(payload) forms.tabs("Responsable", "t", ITEMS, selected=SELECTED) %}'
+        "<i>{{ payload }}</i>{% endcall %}"
+    )
+    return render(source.replace("ITEMS", TAB_ITEMS).replace("SELECTED", f'"{selected}"'))
+
+
+def test_tabs_selected_marks_only_the_requested_radio():
+    radios = tags_of(render_selected_tabs("b"), "input")
+
+    assert ["checked" in radio for radio in radios] == [False, True, False]
+
+
+def test_tabs_selected_that_does_not_exist_marks_no_radio():
+    radios = tags_of(render_selected_tabs("zz"), "input")
+
+    assert ["checked" in radio for radio in radios] == [False, False, False]
+
+
 def test_tabs_single_item_is_checked():
     radios = tags_of(render_tabs('[("a","Uno","p1")]'), "input")
 
