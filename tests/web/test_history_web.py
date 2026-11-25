@@ -511,3 +511,20 @@ def test_history_ignores_the_tab_parameter_and_marks_only_the_first_radio(
         if has_class(element["attrs"], "c-tabs__radio")  # type: ignore[arg-type]
     ]
     assert ["checked" in radio for radio in radios] == [True, False, False]
+
+
+def test_history_has_no_refresh_element_nor_every_trigger(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    make_person(session, "Ana Gómez", ANA_ACCOUNT)
+
+    html = new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH).text
+
+    ids = [element["attrs"].get("id") for element in parse_elements(html, "div")]
+    triggers = [
+        str(element["attrs"].get("hx-trigger"))
+        for tag in ("form", "div", "section")
+        for element in parse_elements(html, tag)
+    ]
+    assert "incidents-refresh" not in ids
+    assert not any("every" in trigger for trigger in triggers)
