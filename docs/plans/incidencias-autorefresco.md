@@ -48,7 +48,7 @@ Fijadas aquí para que las dos etapas las apliquen sin reabrirlas.
 ## Etapas
 
 ### Etapa 1 — Conservar la pestaña elegida al recargar el resultado
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos el parámetro `incidents-tab` a `/incidents`, lo validamos contra las pestañas de la respuesta y marcamos esa pestaña. Extendemos `tabs` y `results` con un argumento opcional que Historias no usa. El formulario del filtro incluye el radio marcado (`hx-include`), así filtrar no devuelve a la primera pestaña. Es la base del refresco de la etapa 2 y ya mejora el filtro por sí sola.
@@ -185,3 +185,6 @@ Fijadas aquí para que las dos etapas las apliquen sin reabrirlas.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+
+- Reporte de telemetría: `<dir>/vision-legacy/20261125_incidencias-autorefresco.md`.
+- Tanda 1 (E1) — base `6e372ce`. E1 APROBADA (reviewer 0.90, test-reviewer 0.95). Cobertura global 99.83 %. Menores: `tabs` con `selected` inexistente no marca ningún radio (recomendado: caer a la primera); una prueba web mezcla dos casos; el envío de `incidents-tab` por htmx al filtrar queda para la prueba manual. Tiempos en el reporte.
