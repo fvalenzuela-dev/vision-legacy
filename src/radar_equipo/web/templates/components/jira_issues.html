@@ -15,7 +15,7 @@
 {#- Results container content: error, not-configured text, warnings and tabs. The call block
     receives the list of issues of a tab or outside group; it is only called when the list is not
     empty, otherwise `empty_text` is drawn. -#}
-{%- macro results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, empty_text) -%}
+{%- macro results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, empty_text, selected_tab=none) -%}
 {% set rows = caller %}
 {% if error %}{{ forms.alert("danger", error) }}{% endif %}
 {% if not_configured %}
@@ -23,7 +23,7 @@
 {% elif view %}
 {% for warning in view.warnings %}{{ forms.alert("warning", warning) }}{% endfor %}
 {% if has_data %}
-{% call(tab) forms.tabs(ui.INCIDENT_TABS_LEGEND, tabs_name, tab_items) %}
+{% call(tab) forms.tabs(ui.INCIDENT_TABS_LEGEND, tabs_name, tab_items, selected_tab) %}
 {% if tab.kind == outside_kind %}
 {% for group in tab.groups %}
 <div class="c-ticket-group">

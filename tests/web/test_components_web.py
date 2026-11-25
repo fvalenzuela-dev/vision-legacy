@@ -427,6 +427,26 @@ def test_tabs_only_first_radio_is_checked():
     assert ["checked" in radio for radio in radios] == [True, False, False]
 
 
+def render_selected_tabs(selected: str) -> str:
+    source = (
+        '{% call(payload) forms.tabs("Responsable", "t", ITEMS, selected=SELECTED) %}'
+        "<i>{{ payload }}</i>{% endcall %}"
+    )
+    return render(source.replace("ITEMS", TAB_ITEMS).replace("SELECTED", f'"{selected}"'))
+
+
+def test_tabs_selected_marks_only_the_requested_radio():
+    radios = tags_of(render_selected_tabs("b"), "input")
+
+    assert ["checked" in radio for radio in radios] == [False, True, False]
+
+
+def test_tabs_selected_that_does_not_exist_marks_the_first_radio():
+    radios = tags_of(render_selected_tabs("zz"), "input")
+
+    assert ["checked" in radio for radio in radios] == [True, False, False]
+
+
 def test_tabs_single_item_is_checked():
     radios = tags_of(render_tabs('[("a","Uno","p1")]'), "input")
 
@@ -599,11 +619,16 @@ def test_icons_template_has_no_fixed_colors_and_strokes_use_current_color():
     assert 'stroke="' not in source.replace('stroke="currentColor"', "")
 
 
+REFRESH_ICON_CALL = 'icon("refresh"'
+
+
 def test_no_template_uses_the_refresh_icon():
     templates = ICONS_TEMPLATE.parents[1].rglob("*.html")
 
     offenders = [
-        path.name for path in templates if path != ICONS_TEMPLATE and "refresh" in path.read_text()
+        path.name
+        for path in templates
+        if path != ICONS_TEMPLATE and REFRESH_ICON_CALL in path.read_text()
     ]
 
     assert offenders == []

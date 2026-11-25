@@ -1971,3 +1971,400 @@ def test_incidents_page_with_only_dismissed_keeps_zero_tab_and_no_outside_tab(
     html = new_jira_client().get(INCIDENTS_PATH).text
 
     assert labels_of(html) == ["Ana Gómez (0)", "Sin asignar (0)"]
+
+
+TAB_PARAM = "incidents-tab"
+FILTER_FORM_ID = "incidents-filter-form"
+RESULTS_INCLUDE = "#incident-results"
+SCRIPT_MARKER = "zz9marker"
+UNKNOWN_TAB = "foo"
+
+
+def checked_ids(html: str) -> list[str]:
+    """Return the ids of the tab radios that are marked, in document order."""
+    return [str(radio["id"]) for radio in radios_of(html) if "checked" in radio]
+
+
+def test_incidents_marks_the_requested_unassigned_tab(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: "unassigned"})
+
+    assert response.status_code == OK_STATUS
+    assert checked_ids(response.text) == ["incidents-tab-unassigned"]
+
+
+def test_incidents_marks_the_requested_active_person_tab(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+    person_id = catalog.list_people(session)[0].id
+
+    html = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: "unassigned"}).text
+    assert checked_ids(html) == ["incidents-tab-unassigned"]
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: f"person-{person_id}"})
+
+    assert response.status_code == OK_STATUS
+    assert checked_ids(response.text) == [f"incidents-tab-person-{person_id}"]
+
+
+def test_incidents_marks_the_requested_outside_tab(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: "outside"})
+
+    assert response.status_code == OK_STATUS
+    assert checked_ids(response.text) == ["incidents-tab-outside"]
+
+
+def test_incidents_unknown_tab_marks_the_first_and_answers_200(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+    person_id = catalog.list_people(session)[0].id
+
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: UNKNOWN_TAB})
+
+    assert response.status_code == OK_STATUS
+    assert checked_ids(response.text) == [f"incidents-tab-person-{person_id}"]
+
+
+def test_incidents_empty_tab_marks_the_first_and_answers_200(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+    person_id = catalog.list_people(session)[0].id
+
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: ""})
+
+    assert response.status_code == OK_STATUS
+    assert checked_ids(response.text) == [f"incidents-tab-person-{person_id}"]
+
+
+def test_incidents_inactive_person_tab_marks_the_first_and_answers_200(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    person = catalog.create_person(session, "Viejo")
+    set_account(session, person.id, INACTIVE_ACCOUNT)
+    catalog.deactivate_person(session, person.id)
+    fake_jira.search_body = {"issues": [issue_json("OPS-9", INACTIVE_ACCOUNT, "Viejo")]}
+
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: f"person-{person.id}"})
+
+    assert response.status_code == OK_STATUS
+    assert checked_ids(response.text) == ["incidents-tab-unassigned"]
+
+
+def test_incidents_absent_outside_tab_marks_the_first_and_answers_200(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    person_id = catalog.list_people(session)[0].id
+    fake_jira.search_body = {"issues": []}
+
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: "outside"})
+
+    assert response.status_code == OK_STATUS
+    assert checked_ids(response.text) == [f"incidents-tab-person-{person_id}"]
+
+
+def test_incidents_tab_value_is_never_written_to_the_page(new_jira_client: JiraClientFactory):
+    raw = f"<script>{SCRIPT_MARKER}</script>"
+
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: raw})
+
+    assert response.status_code == OK_STATUS
+    assert SCRIPT_MARKER not in without_theme_form(response.text)
+
+
+def test_incidents_without_jira_ignores_the_tab_and_draws_no_radios(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client(configured=False).get(
+        INCIDENTS_PATH, params={TAB_PARAM: "unassigned"}
+    )
+
+    assert response.status_code == OK_STATUS
+    assert NOT_CONFIGURED_TEXT in response.text
+    assert radios_of(response.text) == []
+    assert fake_jira.requests == []
+
+
+def test_incidents_jira_down_without_data_ignores_the_tab_and_draws_no_radios(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: "unassigned"})
+
+    assert response.status_code == OK_STATUS
+    assert "Jira no respondió." in response.text
+    assert radios_of(response.text) == []
+
+
+def test_incidents_jira_down_with_stale_data_keeps_the_requested_tab(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    assert new_jira_client(now=NOW).get(INCIDENTS_PATH).status_code == OK_STATUS
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    response = new_jira_client(now=LATER).get(INCIDENTS_PATH, params={TAB_PARAM: "unassigned"})
+
+    assert response.status_code == OK_STATUS
+    assert STALE_TEXT in response.text
+    assert checked_ids(response.text) == ["incidents-tab-unassigned"]
+
+
+def test_incidents_invalid_filter_with_a_tab_still_answers_400(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client().get(
+        INCIDENTS_PATH, params={"filter": "week", TAB_PARAM: "unassigned"}
+    )
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert INVALID_FILTER_TEXT in response.text
+    assert fake_jira.requests == []
+
+
+def test_incidents_tab_value_never_reaches_the_jql_nor_the_cache_key(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    client.get(INCIDENTS_PATH, params={TAB_PARAM: SCRIPT_MARKER})
+    client.get(INCIDENTS_PATH, params={TAB_PARAM: "unassigned"})
+    client.get(INCIDENTS_PATH, params={TAB_PARAM: "outside"})
+
+    assert len(fake_jira.jqls()) == 1
+    assert SCRIPT_MARKER not in fake_jira.jqls()[0]
+
+
+def test_incidents_filter_form_includes_the_results_and_has_an_id(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    attrs = page_forms(html, "get")[0]["attrs"]
+    assert attrs["id"] == FILTER_FORM_ID
+    assert attrs["hx-include"] == RESULTS_INCLUDE
+    assert attrs["hx-get"] == INCIDENTS_PATH
+    assert attrs["hx-trigger"] == "change"
+    assert attrs["hx-push-url"] == "true"
+    assert attrs["hx-swap"] == "outerHTML"
+
+
+REFRESH_ID = "incidents-refresh"
+REFRESH_SECONDS = 60
+OTHER_REFRESH_SECONDS = 90
+REFRESH_TRIGGER = "every {seconds}s [document.visibilityState === 'visible']"
+REFRESH_SYNC_DROP = "closest .c-card-stack:drop"
+FILTER_SYNC_REPLACE = "closest .c-card-stack:replace"
+STACK_CLASS = "c-card-stack"
+HTMX_HEADERS = {"HX-Request": "true"}
+
+
+def refresh_divs(html: str) -> list[dict]:
+    """Return the elements with the id of the refresh trigger."""
+    return [d for d in parse_elements(html, "div") if d["attrs"].get("id") == REFRESH_ID]
+
+
+def refresh_attrs(html: str) -> dict:
+    """Return the attributes of the single refresh element, failing if it is not drawn once."""
+    divs = refresh_divs(html)
+    assert len(divs) == 1
+    return divs[0]["attrs"]
+
+
+def test_incidents_refresh_interval_constant_is_sixty_seconds():
+    assert routes_incidents.INCIDENTS_REFRESH_SECONDS == REFRESH_SECONDS
+
+
+def test_incidents_refresh_triggers_every_interval_only_when_the_tab_is_visible(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    expected = REFRESH_TRIGGER.format(seconds=REFRESH_SECONDS)
+    assert refresh_attrs(html)["hx-trigger"] == expected
+
+
+def test_incidents_refresh_interval_comes_from_the_constant(
+    new_jira_client: JiraClientFactory, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(routes_incidents, "INCIDENTS_REFRESH_SECONDS", OTHER_REFRESH_SECONDS)
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    expected = REFRESH_TRIGGER.format(seconds=OTHER_REFRESH_SECONDS)
+    assert refresh_attrs(html)["hx-trigger"] == expected
+
+
+def test_incidents_refresh_gets_the_incidents_page(new_jira_client: JiraClientFactory):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert refresh_attrs(html)["hx-get"] == INCIDENTS_PATH
+
+
+def test_incidents_refresh_sends_the_filter_form_and_the_results(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    include = refresh_attrs(html)["hx-include"]
+    assert include == f"#{FILTER_FORM_ID}, {RESULTS_INCLUDE}"
+
+
+def test_incidents_refresh_targets_the_results(new_jira_client: JiraClientFactory):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert refresh_attrs(html)["hx-target"] == RESULTS_SELECTOR
+
+
+def test_incidents_refresh_selects_the_results(new_jira_client: JiraClientFactory):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert refresh_attrs(html)["hx-select"] == RESULTS_SELECTOR
+
+
+def test_incidents_refresh_replaces_the_results_element(new_jira_client: JiraClientFactory):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert refresh_attrs(html)["hx-swap"] == "outerHTML"
+
+
+def test_incidents_refresh_does_not_change_the_url(new_jira_client: JiraClientFactory):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert refresh_attrs(html)["hx-push-url"] == "false"
+
+
+def test_incidents_refresh_is_dropped_when_another_request_is_running(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert refresh_attrs(html)["hx-sync"] == REFRESH_SYNC_DROP
+
+
+def test_incidents_refresh_is_hidden(new_jira_client: JiraClientFactory):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert "hidden" in refresh_attrs(html)
+
+
+def test_incidents_refresh_sits_inside_the_card_stack_and_outside_the_results(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    divs = refresh_divs(html)
+    assert len(divs) == 1
+    ancestors = divs[0]["ancestors"]
+    classes = [attrs.get("class") for _, attrs in ancestors]
+    ids = [attrs.get("id") for _, attrs in ancestors]
+    assert STACK_CLASS in classes
+    assert RESULTS_ID not in ids
+
+
+def test_incidents_filter_form_syncs_with_the_refresh_replacing_it(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    attrs = page_forms(html, "get")[0]["attrs"]
+    assert attrs.get("hx-sync") == FILTER_SYNC_REPLACE
+    assert attrs["hx-push-url"] == "true"
+
+
+def test_incidents_refresh_request_answers_the_full_page_with_the_chosen_tab(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    response = new_jira_client().get(
+        INCIDENTS_PATH,
+        params={"filter": "current_month", TAB_PARAM: "unassigned"},
+        headers=HTMX_HEADERS,
+    )
+
+    assert response.status_code == OK_STATUS
+    assert f'id="{RESULTS_ID}"' in response.text
+    assert checked_ids(response.text) == ["incidents-tab-unassigned"]
+
+
+def test_incidents_refresh_is_drawn_without_jira(new_jira_client: JiraClientFactory):
+    response = new_jira_client(configured=False).get(INCIDENTS_PATH)
+
+    assert response.status_code == OK_STATUS
+    assert len(refresh_divs(response.text)) == 1
+
+
+def test_incidents_refresh_is_drawn_when_jira_is_down_without_data(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    response = new_jira_client().get(INCIDENTS_PATH)
+
+    assert response.status_code == OK_STATUS
+    assert "Jira no respondió." in response.text
+    assert len(refresh_divs(response.text)) == 1
+
+
+def test_incidents_refresh_is_drawn_when_jira_is_down_with_stale_data(
+    new_jira_client: JiraClientFactory, session: Session, fake_jira: FakeJira
+):
+    create_ana(session)
+    assert new_jira_client(now=NOW).get(INCIDENTS_PATH).status_code == OK_STATUS
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    response = new_jira_client(now=LATER).get(INCIDENTS_PATH)
+
+    assert response.status_code == OK_STATUS
+    assert STALE_TEXT in response.text
+    assert len(refresh_divs(response.text)) == 1
+
+
+def test_incidents_refresh_is_drawn_with_an_unknown_tab_marking_the_first(
+    new_jira_client: JiraClientFactory, session: Session
+):
+    create_ana(session)
+
+    response = new_jira_client().get(INCIDENTS_PATH, params={TAB_PARAM: UNKNOWN_TAB})
+
+    assert response.status_code == OK_STATUS
+    assert len(refresh_divs(response.text)) == 1
+    checked = checked_ids(response.text)
+    assert len(checked) == 1
+    assert checked[0].startswith("incidents-tab-person-")
+
+
+def test_incidents_refresh_is_drawn_with_an_invalid_filter_answering_400(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client().get(INCIDENTS_PATH, params={"filter": "week"})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert len(refresh_divs(response.text)) == 1
+
+
+def test_incidents_refresh_requests_hit_jira_once_within_the_cache_ttl(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    first = client.get(INCIDENTS_PATH, params=MONTH_PARAMS, headers=HTMX_HEADERS)
+    second = client.get(INCIDENTS_PATH, params=MONTH_PARAMS, headers=HTMX_HEADERS)
+
+    assert first.status_code == second.status_code == OK_STATUS
+    assert len(fake_jira.jqls()) == 1
