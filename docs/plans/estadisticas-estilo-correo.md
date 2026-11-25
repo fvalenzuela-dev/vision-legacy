@@ -193,7 +193,7 @@ modo oscuro. El menú y las demás pantallas no cambian.
 ## Etapas
 
 ### Etapa 1 — Tokens `report-*` en la Palette, con contraste AA y anclados al correo
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos los 21 tokens de la Decisión 1 a los tres bloques de la Palette, en los
@@ -252,7 +252,7 @@ valores, el contraste de la Decisión 2 y la coincidencia con el correo.
   porque no hay nada visible.
 
 ### Etapa 2 — Warroom, Reunión y Tarea no oficial como avisos con borde de color
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** las tres tarjetas de registros pasan a verse como los avisos del correo. Llevan
@@ -641,3 +641,6 @@ La cifra pasa arriba, centrada y más grande, y el rótulo deja las mayúsculas 
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+
+- Reporte de telemetría: `<dir>/vision-legacy/20261124_estadisticas-estilo-correo.md`.
+- Tanda 1 (E1, E2) — base `305a160`. E1 APROBADA (reviewer 0.90, test-reviewer 0.95); E2 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.83 %. Menores: docstring de `CardTone` dice que solo lo lee el correo (E3); texto de las tablas dentro del aviso sin par en `REPORT_TEXT_PAIRS`; `KindRecords.tone` por defecto `primary` sin regla `c-notice--primary`; pruebas de CSS atadas a la forma del minificado. Tiempos en el reporte.
