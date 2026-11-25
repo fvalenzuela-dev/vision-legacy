@@ -15,6 +15,7 @@ from css_rules import (
     rule_bodies,
     strip_at_rule,
 )
+from radar_equipo.web.stats_jira_view import KIND_CARD_TONES
 
 FORMS_TEMPLATE = (
     Path(__file__).resolve().parents[2]
@@ -813,6 +814,108 @@ def test_stat_card_leaves_padding_border_and_background_to_the_card():
         properties = [item.split(":")[0] for item in body.split(";")]
         for forbidden in CARD_OWNED_PROPERTIES:
             assert not [name for name in properties if name.startswith(forbidden)], forbidden
+
+
+NOTICE = ".c-card.c-notice"
+NOTICE_TONE_TOKENS = {
+    "danger": ("danger", "danger"),
+    "accent": ("accent", "accent"),
+    "warning": ("warning", "warning-strong"),
+}
+NOTICE_RULE_SELECTORS = [
+    NOTICE,
+    ".c-notice .c-stat__value",
+    ".c-notice .c-stat__note",
+    *[f".c-notice.c-notice--{tone}" for tone in NOTICE_TONE_TOKENS],
+    *[
+        f".c-notice--{tone} {part}"
+        for tone in NOTICE_TONE_TOKENS
+        for part in (".c-notice__heading", ".c-stat__value")
+    ],
+]
+NOTICE_CLASS_PATTERN = re.compile(r"\.(c-notice--[a-z0-9-]+)")
+
+
+def declarations(body: str) -> dict[str, str]:
+    """Return the property -> value pairs of a rule body."""
+    pairs = (item.split(":", 1) for item in body.split(";") if item)
+    return {name.strip(): value.strip() for name, value in pairs}
+
+
+def test_notice_has_the_notice_background_and_text_colors():
+    properties = declarations(one_rule(compiled_css(), NOTICE))
+
+    assert properties["background-color"] == "var(--c-report-notice)"
+    assert properties["color"] == "var(--c-report-notice-text)"
+
+
+def test_notice_has_no_shadow():
+    assert declarations(one_rule(compiled_css(), NOTICE))["box-shadow"] == "none"
+
+
+def test_notice_has_no_border_but_the_left_one():
+    properties = declarations(one_rule(compiled_css(), NOTICE))
+
+    top, right, bottom, left = properties["border-width"].split()
+    assert (top, right, bottom) == ("0", "0", "0")
+    assert left != "0"
+
+
+def test_notice_left_border_is_a_quarter_rem_wide():
+    properties = declarations(one_rule(compiled_css(), NOTICE))
+
+    assert properties["border-width"].split()[-1] == ".25rem"
+
+
+def test_notice_left_border_is_solid():
+    assert declarations(one_rule(compiled_css(), NOTICE))["border-left-style"] == "solid"
+
+
+@pytest.mark.parametrize("tone", NOTICE_TONE_TOKENS)
+def test_notice_tone_colors_its_border(tone):
+    body = one_rule(compiled_css(), f".c-notice.c-notice--{tone}")
+
+    assert declarations(body)["border-left-color"] == f"var(--c-report-{tone})"
+
+
+@pytest.mark.parametrize(("tone", "tokens"), NOTICE_TONE_TOKENS.items())
+@pytest.mark.parametrize("part", [".c-notice__heading", ".c-stat__value"])
+def test_notice_tone_colors_the_heading_and_the_figure(tone, tokens, part):
+    body = one_rule(compiled_css(), f".c-notice--{tone} {part}")
+
+    assert declarations(body)["color"] == f"var(--c-report-{tokens[1]})"
+
+
+def test_notice_figure_is_smaller_than_a_card_figure():
+    body = one_rule(compiled_css(), ".c-notice .c-stat__value")
+
+    assert declarations(body)["font-size"] == "1.3333rem"
+
+
+def test_notice_note_uses_the_card_note_color():
+    body = one_rule(compiled_css(), ".c-notice .c-stat__note")
+
+    assert declarations(body)["color"] == "var(--c-report-card-note)"
+
+
+def test_notice_tone_classes_are_exactly_the_tones_of_the_kind_cards():
+    classes = set(NOTICE_CLASS_PATTERN.findall(compiled_css()))
+
+    assert classes == {f"c-notice--{tone}" for tone in set(KIND_CARD_TONES.values())}
+
+
+@pytest.mark.parametrize("selector", NOTICE_RULE_SELECTORS)
+def test_notice_rules_use_only_tokens_and_rem(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert "px" not in body
+
+
+@pytest.mark.parametrize("selector", NOTICE_RULE_SELECTORS)
+def test_notice_rules_are_not_inside_a_media_query(selector):
+    assert rule_bodies(strip_at_rule(compiled_css(), ""), selector)
+    assert not rule_bodies(at_rule_body(compiled_css(), ""), selector)
 
 
 def test_stats_source_block_sits_before_the_palette_without_a_literal_breakpoint():

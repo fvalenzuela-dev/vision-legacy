@@ -12,6 +12,7 @@ from conftest import ClientFactory, JiraClientFactory
 from css_rules import compiled_css
 from jira_fakes import FakeJira, issue_json
 from radar_equipo.domain import catalog, records
+from radar_equipo.web.stats_jira_view import KIND_CARD_TONES, CardTone
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "src" / "radar_equipo" / "web" / "templates"
 MIGRATED_TEMPLATES = [
@@ -48,6 +49,13 @@ INLINE_STYLE_PATTERN = re.compile(r"\bstyle=|<style\b", re.IGNORECASE)
 COMPONENT_CLASS_PATTERN = re.compile(r"^c-[a-z0-9_-]+$")
 # Markers that only hook the BEM elements (``c-stat__*``) and add nothing to ``c-card``.
 MARKER_CLASSES = frozenset({"c-stat"})
+# Class prefixes (``c-<name>--``) a template completes with ``{{ value }}``, and every value
+# that can fill them. A prefix that is not listed here makes the component class test fail.
+DYNAMIC_CLASS_PREFIXES: dict[str, tuple[str, ...]] = {
+    "c-notice--": tuple(sorted(set(KIND_CARD_TONES.values()))),
+    "c-stat--": tuple(CardTone),
+}
+DYNAMIC_PREFIX_SUFFIX = "--"
 LONG_COMMENT_WORDS = 200
 OK_STATUS = 200
 SERVICE_UNAVAILABLE = 503
@@ -64,6 +72,16 @@ def class_tokens(source: str) -> list[str]:
                 tokens.extend((single or double).split())
         tokens.extend(JINJA_EXPRESSION_PATTERN.sub(" ", value).split())
     return tokens
+
+
+def dynamic_prefixes(source: str) -> set[str]:
+    """Return the class tokens of ``source`` that end in ``--``, waiting for a ``{{ value }}``."""
+    return {token for token in class_tokens(source) if token.endswith(DYNAMIC_PREFIX_SUFFIX)}
+
+
+def unlisted_prefixes(source: str) -> set[str]:
+    """Return the dynamic class prefixes of ``source`` missing from ``DYNAMIC_CLASS_PREFIXES``."""
+    return dynamic_prefixes(source) - set(DYNAMIC_CLASS_PREFIXES)
 
 
 def forbidden_classes(source: str) -> list[str]:
@@ -120,13 +138,47 @@ def test_component_classes_of_migrated_templates_exist_in_the_compiled_css(name:
     components = {
         token
         for token in class_tokens(template_source(name))
-        if COMPONENT_CLASS_PATTERN.match(token) and token not in MARKER_CLASSES
+        if COMPONENT_CLASS_PATTERN.match(token)
+        and token not in MARKER_CLASSES
+        and not token.endswith(DYNAMIC_PREFIX_SUFFIX)
     }
 
     assert components
     for component in sorted(components):
         pattern = rf"\.{re.escape(component)}(?![\w-])"
         assert re.search(pattern, css), f"{component} is not defined in app.css"
+
+
+def test_analyzer_finds_the_dynamic_class_prefix_of_a_template_expression():
+    sample = '<p class="c-card c-notice c-notice--{{ card.tone }}">'
+
+    assert dynamic_prefixes(sample) == {"c-notice--"}
+    assert unlisted_prefixes(sample) == set()
+
+
+def test_analyzer_rejects_a_dynamic_class_prefix_that_is_not_listed():
+    sample = '<p class="c-foo--{{ x }} c-notice--{{ y }}">'
+
+    assert unlisted_prefixes(sample) == {"c-foo--"}
+
+
+@pytest.mark.parametrize("name", MIGRATED_TEMPLATES)
+def test_dynamic_class_prefixes_of_migrated_templates_are_listed(name: str):
+    assert unlisted_prefixes(template_source(name)) == set()
+
+
+def test_stats_template_uses_the_notice_prefix():
+    assert "c-notice--" in dynamic_prefixes(template_source("stats.html"))
+
+
+@pytest.mark.parametrize("name", MIGRATED_TEMPLATES)
+def test_every_value_of_a_used_dynamic_prefix_exists_in_the_compiled_css(name: str):
+    css = compiled_css()
+
+    for prefix in sorted(dynamic_prefixes(template_source(name))):
+        for value in DYNAMIC_CLASS_PREFIXES[prefix]:
+            pattern = rf"\.{re.escape(prefix + value)}(?![\w-])"
+            assert re.search(pattern, css), f"{prefix}{value} is not defined in app.css"
 
 
 @pytest.mark.parametrize("path", MIGRATED_PAGES)

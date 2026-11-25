@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -1191,9 +1192,11 @@ def test_new_cards_have_their_titles_and_table_headers(
 
     html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
 
-    assert '<h2 id="stats-meeting-heading">Reunión</h2>' in html
-    assert '<h2 id="stats-unofficial-heading">Tarea no oficial</h2>' in html
-    assert '<h2 id="stats-warroom-heading">Warroom</h2>' in html
+    assert '<h2 id="stats-meeting-heading" class="c-notice__heading">Reunión</h2>' in html
+    assert (
+        '<h2 id="stats-unofficial-heading" class="c-notice__heading">Tarea no oficial</h2>' in html
+    )
+    assert '<h2 id="stats-warroom-heading" class="c-notice__heading">Warroom</h2>' in html
     for heading_id in (MEETING_ID, UNOFFICIAL_ID):
         assert table_rows(section_of(html, heading_id))[0] == KIND_HEADERS
 
@@ -1245,6 +1248,72 @@ def test_a_kind_without_records_shows_zero_and_no_table(
         assert "<table" not in section
     for removed in ("stats-team-heading", "stats-requesters-heading", "stats-weekly-heading"):
         assert removed not in html
+
+
+NOTICE_KINDS = [
+    pytest.param("emergency", WARROOM_ID, "danger", id="warroom"),
+    pytest.param("meeting", MEETING_ID, "accent", id="meeting"),
+    pytest.param("unofficial", UNOFFICIAL_ID, "warning", id="unofficial"),
+]
+EXTRA_RECORDS = 2
+
+
+def notice_tag(heading_id: str, tone: str) -> str:
+    """Return the opening tag of a kind card written as a colored notice."""
+    return f'<section class="c-card c-notice c-notice--{tone}" aria-labelledby="{heading_id}">'
+
+
+@pytest.mark.parametrize(("kind", "heading_id", "tone"), NOTICE_KINDS)
+def test_each_kind_card_is_a_notice_of_its_tone(
+    new_jira_client: JiraClientFactory, session: Session, kind, heading_id, tone
+):
+    add_record(session, kind=kind)
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert notice_tag(heading_id, tone) in html
+
+
+@pytest.mark.parametrize(("kind", "heading_id", "tone"), NOTICE_KINDS)
+def test_kind_notices_keep_their_tone_with_jira_configured(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    session: Session,
+    kind,
+    heading_id,
+    tone,
+):
+    add_record(session, kind=kind)
+    fake_jira.search_by_jql = story_replies()
+
+    html = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK).text
+
+    assert notice_tag(heading_id, tone) in html
+
+
+@pytest.mark.parametrize(("kind", "heading_id", "tone"), NOTICE_KINDS)
+def test_a_kind_notice_without_records_keeps_its_tone_zero_and_no_data(
+    new_jira_client: JiraClientFactory, kind, heading_id, tone
+):
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert notice_tag(heading_id, tone) in html
+    assert figure(html, heading_id) == "0"
+    assert NO_DATA_TEXT in section_of(html, heading_id)
+
+
+@pytest.mark.parametrize(("kind", "heading_id", "tone"), NOTICE_KINDS)
+def test_a_kind_notice_beyond_a_page_keeps_its_tone_and_counts_the_rest(
+    new_jira_client: JiraClientFactory, session: Session, kind, heading_id, tone
+):
+    person = catalog.create_person(session, "Eva")
+    for number in range(WARROOM_LIMIT + EXTRA_RECORDS):
+        add_record(session, kind=kind, person_ids=[person.id], description=f"R {number}")
+
+    html = new_jira_client(configured=False, now=FRIDAY).get(STATS_PATH, params=WEEK).text
+
+    assert notice_tag(heading_id, tone) in html
+    assert f"y {EXTRA_RECORDS} más" in section_of(html, heading_id)
 
 
 def test_a_deleted_meeting_neither_counts_nor_shows_its_person(
