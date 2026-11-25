@@ -17,6 +17,7 @@ from radar_equipo.domain import catalog, records
 type JiraClientFactory = Callable[..., TestClient]
 
 OK_STATUS = 200
+BAD_REQUEST = 400
 SERVICE_UNAVAILABLE = 503
 STATS_PATH = "/stats"
 FRIDAY = dt.datetime(2026, 11, 13, 15, 0)
@@ -47,6 +48,13 @@ ARTICLE_PATTERN = re.compile(
 ROW_PATTERN = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 CELL_PATTERN = re.compile(r"<t[hd][^>]*>(.*?)</t[hd]>", re.DOTALL)
 TAG_PATTERN = re.compile(r"<[^>]+>")
+BAR_PATTERN = re.compile(r'<li class="c-bar">(.*?)</li>', re.DOTALL)
+BAR_LABEL_PATTERN = re.compile(r'<span class="c-bar__label">(.*?)</span>', re.DOTALL)
+BAR_VALUE_PATTERN = re.compile(r'<strong class="c-bar__value">(.*?)</strong>', re.DOTALL)
+BAR_FILL_PATTERN = re.compile(r'<rect class="c-bar__fill"[^>]*?\swidth="([^"]*)"')
+BAR_TRACK_PATTERN = re.compile(r"<svg[^>]*c-bar__track[^>]*>")
+RESOLVED_HEADER_TEXTS = ("Día", "Semana", "Tickets resueltos")
+EXPECTED_BIG_BAR_COUNT = 200
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 UNAVAILABLE_TEXT = "Jira no respondió."
 STORIES_NOT_CONFIGURED_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
@@ -136,6 +144,36 @@ def table_rows(fragment: str) -> list[list[str]]:
     ]
 
 
+def bars(fragment: str) -> list[tuple[str, str, str | None]]:
+    """Return the (label, figure, fill width) of every bar of a fragment, in order."""
+    result = []
+    for item in BAR_PATTERN.findall(fragment):
+        fill = BAR_FILL_PATTERN.search(item)
+        result.append(
+            (
+                BAR_LABEL_PATTERN.search(item).group(1).strip(),
+                BAR_VALUE_PATTERN.search(item).group(1).strip(),
+                fill.group(1) if fill else None,
+            )
+        )
+    return result
+
+
+def day_replies(per_day: dict[int, int]) -> dict[str, Any]:
+    """Return the summary replies where each day of November 2026 resolves that many tickets."""
+    issues = [
+        issue_json(
+            f"OPS-{day}{index:03d}",
+            status="Done",
+            status_category="done",
+            resolved=resolved_on(day),
+        )
+        for day, count in per_day.items()
+        for index in range(count)
+    ]
+    return summary_replies(**{TICKETS_RESOLVED: body(*issues)})
+
+
 def progress_cards_grid(html: str) -> str:
     """Return the markup of the grid with the three in-progress state cards."""
     marker = f'id="{PROGRESS_CARDS_ID}"'
@@ -213,59 +251,74 @@ def test_grid_shows_resolved_finished_dismissed_and_pending(
     ]
 
 
-def test_resolved_by_day_has_a_row_per_working_day_of_the_week(
+def test_resolved_by_day_draws_a_bar_per_day_scaled_to_the_busiest(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
-    fake_jira.search_by_jql = summary_replies()
+    fake_jira.search_by_jql = day_replies({9: 4, 10: 2})
 
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
     section = section_of(response.text, DAY_ID)
-    assert 'class="c-table-wrap"' in section
-    assert table_rows(section) == [
-        ["Día", "Tickets resueltos"],
-        ["lun 09/11", "1"],
-        ["mar 10/11", "1"],
-        ["mié 11/11", "0"],
-        ["jue 12/11", "0"],
-        ["vie 13/11", "1"],
+    assert '<ul class="c-bars">' in section
+    assert bars(section) == [
+        ("lun 09/11", "4", "100%"),
+        ("mar 10/11", "2", "50%"),
+        ("mié 11/11", "0", None),
+        ("jue 12/11", "0", None),
+        ("vie 13/11", "0", None),
     ]
 
 
-def test_resolved_on_a_saturday_adds_its_row(
+def test_a_tiny_amount_next_to_a_huge_one_keeps_the_minimum_bar_of_two_percent(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
-    fake_jira.search_by_jql = summary_replies(
-        **{
-            TICKETS_RESOLVED: body(
-                issue_json(
-                    "OPS-30", status="Done", status_category="done", resolved=resolved_on(14)
-                )
-            )
-        }
-    )
+    fake_jira.search_by_jql = day_replies({9: EXPECTED_BIG_BAR_COUNT, 10: 1})
 
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
-    rows = table_rows(section_of(response.text, DAY_ID))
-    assert rows[-1] == ["sáb 14/11", "1"]
-    assert len(rows) == 7
+    assert bars(section_of(response.text, DAY_ID))[:2] == [
+        ("lun 09/11", str(EXPECTED_BIG_BAR_COUNT), "100%"),
+        ("mar 10/11", "1", "2%"),
+    ]
 
 
-def test_resolved_by_day_of_a_year_is_a_row_per_iso_week(
+def test_resolved_on_a_saturday_adds_its_bar(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = day_replies({14: 1})
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    found = bars(section_of(response.text, DAY_ID))
+    assert found[-1] == ("sáb 14/11", "1", "100%")
+    assert len(found) == 6
+
+
+def test_resolved_by_day_of_a_year_is_a_bar_per_iso_week(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = summary_replies()
 
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=YEAR)
 
-    rows = table_rows(section_of(response.text, DAY_ID))
-    assert rows[0] == ["Semana", "Tickets resueltos"]
-    assert rows[1] == ["Semana del 29/12", "0"]
-    assert rows[-1] == ["Semana del 09/11", "3"]
+    found = bars(section_of(response.text, DAY_ID))
+    assert found[0] == ("Semana del 29/12", "0", None)
+    assert found[-1] == ("Semana del 09/11", "3", "100%")
 
 
-def test_resolved_by_person_uses_catalog_names_most_first(
+def test_without_resolved_tickets_every_figure_is_zero_and_no_bar_is_filled(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies(**{TICKETS_RESOLVED: body()})
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, DAY_ID)
+    assert [figure for _, figure, _ in bars(section)] == ["0"] * 5
+    assert "<rect" not in section
+
+
+def test_resolved_by_person_draws_a_bar_per_person_in_the_order_of_the_view(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_catalog(session)
@@ -274,12 +327,102 @@ def test_resolved_by_person_uses_catalog_names_most_first(
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
     section = section_of(response.text, PERSON_ID)
-    assert 'class="c-table-wrap"' in section
-    assert table_rows(section) == [
-        ["Persona", "Tickets resueltos"],
-        ["Ana Pérez", "2"],
-        ["Zoe", "1"],
+    assert '<ul class="c-bars">' in section
+    assert bars(section) == [("Ana Pérez", "2", "100%"), ("Zoe", "1", "50%")]
+
+
+def test_resolved_sections_have_no_table_and_no_column_headers(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = summary_replies()
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    for heading in (DAY_ID, PERSON_ID):
+        section = section_of(response.text, heading)
+        assert "<table" not in section
+        assert "<th" not in section
+        assert not any(f">{text}<" in section for text in RESOLVED_HEADER_TEXTS)
+
+
+def test_every_bar_track_is_hidden_from_screen_readers_and_the_text_is_label_then_figure(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = day_replies({9: 4, 10: 2})
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, DAY_ID)
+    items = BAR_PATTERN.findall(section)
+    tracks = BAR_TRACK_PATTERN.findall(section)
+    assert len(tracks) == len(items) == 5
+    assert all('aria-hidden="true"' in track for track in tracks)
+    assert [" ".join(TAG_PATTERN.sub(" ", item).split()) for item in items][:2] == [
+        "lun 09/11 4",
+        "mar 10/11 2",
     ]
+
+
+def test_bar_width_is_an_attribute_and_never_an_inline_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = day_replies({9: 4, 10: 2})
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, DAY_ID)
+    assert "style=" not in section
+    assert '<rect class="c-bar__fill"' in section
+
+
+def test_resolved_by_person_without_rows_says_there_is_no_data_and_draws_no_list(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies(**{TICKETS_RESOLVED: body()})
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, PERSON_ID)
+    assert NO_DATA_TEXT in section
+    assert "<ul" not in section
+    assert "c-bars" not in section
+
+
+def test_resolved_by_person_still_escapes_names_in_the_bar_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies(
+        **{
+            TICKETS_RESOLVED: body(
+                issue_json(
+                    "OPS-40",
+                    "acc-evil",
+                    SCRIPT_NAME,
+                    status="Done",
+                    status_category="done",
+                    resolved=resolved_on(10),
+                )
+            )
+        }
+    )
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    assert bars(section_of(response.text, PERSON_ID)) == [(ESCAPED_SCRIPT, "1", "100%")]
+
+
+def test_with_an_invalid_period_the_page_answers_400_without_bars(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = summary_replies()
+
+    response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(
+        STATS_PATH, params={"period": "bogus"}
+    )
+
+    assert response.status_code == BAD_REQUEST
+    assert "c-bars" not in response.text
 
 
 def test_warroom_lists_the_emergencies_of_the_period(

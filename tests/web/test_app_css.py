@@ -1159,3 +1159,97 @@ def test_stats_table_rules_beat_the_table_cell_rules_in_specificity(selector, ta
 def test_stats_table_rules_are_not_inside_a_media_query(selector):
     assert rule_bodies(strip_at_rule(compiled_css(), ""), selector)
     assert not rule_bodies(at_rule_body(compiled_css(), ""), selector)
+
+
+BARS = ".c-bars"
+BAR = ".c-bar"
+BAR_LABEL = ".c-bar__label"
+BAR_TRACK = ".c-bar__track"
+BAR_FILL = ".c-bar__fill"
+BAR_VALUE = ".c-bar__value"
+BAR_SELECTORS = [BARS, BAR, BAR_LABEL, BAR_TRACK, BAR_FILL, BAR_VALUE]
+BAR_COLUMNS = re.compile(r"^minmax\(0,\s?\d+(\.\d+)?rem\) 1fr auto$")
+PIXEL_VALUE = re.compile(r"[\d.]px\b")
+
+
+def test_bar_is_a_grid_of_label_track_and_figure_columns():
+    properties = declarations(one_rule(compiled_css(), BAR))
+
+    assert properties["display"] == "grid"
+    assert BAR_COLUMNS.match(properties["grid-template-columns"])
+
+
+def test_bar_label_column_is_capped_in_rem_and_the_track_takes_the_rest():
+    columns = declarations(one_rule(compiled_css(), BAR))["grid-template-columns"]
+
+    assert "rem" in columns.split(" 1fr")[0]
+    assert columns.endswith("1fr auto")
+
+
+def test_bar_centers_its_columns_vertically():
+    assert declarations(one_rule(compiled_css(), BAR))["align-items"] == "center"
+
+
+def test_bar_keeps_three_quarters_of_a_rem_between_its_columns():
+    assert declarations(one_rule(compiled_css(), BAR))["gap"] == ".75rem"
+
+
+def test_bar_fill_uses_the_report_primary_token():
+    assert declarations(one_rule(compiled_css(), BAR_FILL))["fill"] == "var(--c-report-primary)"
+
+
+def test_bar_track_is_sixteen_pixels_tall_in_rem():
+    assert declarations(one_rule(compiled_css(), BAR_TRACK))["height"] == "1.0667rem"
+
+
+def test_bar_track_fills_its_column():
+    assert declarations(one_rule(compiled_css(), BAR_TRACK))["width"] == "100%"
+
+
+def test_bar_value_uses_the_report_primary_token():
+    assert declarations(one_rule(compiled_css(), BAR_VALUE))["color"] == "var(--c-report-primary)"
+
+
+def test_bar_value_is_bold():
+    assert declarations(one_rule(compiled_css(), BAR_VALUE))["font-weight"] == "700"
+
+
+def test_bar_label_never_wraps():
+    assert declarations(one_rule(compiled_css(), BAR_LABEL))["white-space"] == "nowrap"
+
+
+def test_bar_label_clips_a_long_name_with_an_ellipsis():
+    properties = declarations(one_rule(compiled_css(), BAR_LABEL))
+
+    assert properties["overflow"] == "hidden"
+    assert properties["text-overflow"] == "ellipsis"
+
+
+def test_bars_is_a_list_without_bullets_margin_or_padding():
+    properties = declarations(one_rule(compiled_css(), BARS))
+
+    assert properties["list-style"] == "none"
+    assert properties["margin"] == "0"
+    assert properties["padding"] == "0"
+
+
+def test_bars_stack_their_rows_with_half_a_rem_between_them():
+    properties = declarations(one_rule(compiled_css(), BARS))
+
+    assert properties["display"] == "flex"
+    assert properties["flex-direction"] == "column"
+    assert properties["gap"] == ".5rem"
+
+
+@pytest.mark.parametrize("selector", BAR_SELECTORS)
+def test_bar_rules_use_only_tokens_and_rem(selector):
+    body = one_rule(compiled_css(), selector)
+
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert not PIXEL_VALUE.search(body)
+
+
+@pytest.mark.parametrize("selector", BAR_SELECTORS)
+def test_bar_rules_are_not_inside_a_media_query(selector):
+    assert rule_bodies(strip_at_rule(compiled_css(), ""), selector)
+    assert not rule_bodies(at_rule_body(compiled_css(), ""), selector)
