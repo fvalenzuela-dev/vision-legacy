@@ -357,7 +357,7 @@ lectura: no rompe la regla de escrituras. El doble `FakeJira` aprende a responde
   comportamiento visible.
 
 ### Etapa 4 — Servicio: comentar, transicionar y parchear la caché
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 **Depende de:** etapas 1, 2 y 3.
 
@@ -644,3 +644,6 @@ con los textos en español de cada resultado. Todavía sin botones ni pop up.
 - Tanda 2 (E2, crítica) — base `2994f46`. E2 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.85 %. Mutación 58/59. Menores: la guarda de `ISSUE_KEY_PATTERN` está repetida en cuatro métodos y en la ruta de prioridad (extraer `_validate_issue_key` en una próxima etapa); «2000» y «1 to 10 digits» escritos a mano en `messages.py` (atar a las constantes y fijarlo con una prueba); el riesgo «Timeout, un reintento» de la arquitectura no aclara que comentar y transicionar no reintentan; README dice «la aplicación solo lee» (corregir en E6 con los permisos del token). Tiempos en el reporte.
   - SHA base de la tanda 3: `2a11509`.
 - Tanda 3 (E3, crítica) — base `2a11509`. E3 APROBADA (reviewer 0.90, test-reviewer 0.95). Cobertura global 99.85 %. Mutación 31/35 (los 4 sobrevivientes son los valores por defecto `False` de `can_finish`/`can_dismiss`, equivalentes en producción). Menores: `_normalized` repetido en `ticket_actions` y `team_summary`; «Estructura» de AGENTS.md no lista `comment_text.py` ni `ticket_actions.py`; AGENTS.md («Jira») no menciona `CommentProblem.EMPTY`; prueba de valores por defecto de `IncidentTicket`; prueba duplicada de «ya desestimado». Tiempos en el reporte.
+  - SHA base de la tanda 4: `d910ff2`.
+- Tanda 4 (E4, crítica) — base `d910ff2`. E4 APROBADA (reviewer 0.90, test-reviewer 0.96). Incluye menores de E3. Cobertura global 99.86 %. Mutación 105/111 (6 equivalentes en anotaciones). Menores: docstrings sin `Args:`/`Returns:` en ayudantes privados; la decisión 4 del plan pone la validación de la observación después de la pertenencia, pero el código (y el caso «cero peticiones») la hace primero; `_find_in_view(view, issue_key)` difiere de la firma del plan; `make_service_outcome` definido después de su uso. Tiempos en el reporte.
+- **Pausa pedida por el usuario tras la tanda 4** (contexto de la sesión). Para seguir: retomar este plan desde la **tanda 5** (etapa 5, rutas `POST`), con SHA base el commit de aprobación de la etapa 4 (abajo).
