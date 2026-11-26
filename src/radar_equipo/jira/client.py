@@ -87,7 +87,10 @@ class JiraError(Exception):
 
 
 class JiraAuthError(JiraError):
-    """Raised when Jira rejects the login (``401``/``403``)."""
+    """Raised when Jira rejects the login (``401``).
+
+    A ``403`` arrives as the subclass ``JiraForbiddenError``.
+    """
 
 
 class JiraForbiddenError(JiraAuthError):
