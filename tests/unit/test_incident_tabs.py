@@ -231,3 +231,10 @@ def test_outside_groups_are_sorted_ignoring_case():
     outside_tab = incidents.incident_tabs(view)[-1]
 
     assert [group.name for group in outside_tab.groups] == ["alberto", "Ana", "Zoe"]
+
+
+def test_ticket_actions_are_off_by_default():
+    ticket = make_ticket("OPS-1")
+
+    assert ticket.can_finish is False
+    assert ticket.can_dismiss is False
