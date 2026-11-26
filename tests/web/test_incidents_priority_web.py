@@ -12,6 +12,8 @@ from sqlalchemy import event
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from contrast import contrast_ratio
+from css_rules import compiled_css, one_rule
 from html_tree import has_class, parse_elements
 from jira_fakes import JIRA_TOKEN, FakeJira, issue_json
 from person_sql import set_account
@@ -44,9 +46,10 @@ FOREIGN_ORIGIN = "http://evil.example"
 ORIGIN_ERROR_BODY = {"detail": "Cross-origin request rejected"}
 JIRA_DETAILS = "Field 'labels' cannot be set"
 CHECK_ICON = "check"
-PRESSED_CLASS = "text-success"
+PRESSED_CLASS = "text-caution"
 UNPRESSED_CLASS = "text-muted"
 TOGGLE_CLASS = "c-priority-toggle"
+NON_TEXT_CONTRAST = 3
 PRESS_LABEL = "Priorizar"
 UNPRESS_LABEL = "Quitar prioridad"
 SERVICE_UNAVAILABLE = 503
@@ -758,14 +761,29 @@ def test_the_priority_route_is_published_with_its_fixed_path():
 
 
 def test_the_toggle_button_has_its_rules_in_the_compiled_css():
-    from css_rules import compiled_css, one_rule
-
     body = one_rule(compiled_css(), f".{TOGGLE_CLASS}")
 
     assert "border:1px solid var(--c-border)" in body
     assert "var(--c-surface-alt)" in one_rule(compiled_css(), f".{TOGGLE_CLASS}:hover")
     pressed = one_rule(compiled_css(), f'.{TOGGLE_CLASS}[aria-pressed="true"]')
-    assert "var(--c-success)" in pressed
+    assert "border-color:var(--c-caution)" in pressed
+    assert "background-color:var(--c-caution-soft)" in pressed
+    assert "--c-success" not in pressed
+
+
+def _palette_color(token: str, scope_start: str) -> str:
+    """Return the hex value of ``--c-<token>`` in the first block after ``scope_start``."""
+    css = compiled_css()
+    block = css[css.index(scope_start) :]
+    return re.search(rf"--c-{token}:(#[0-9a-fA-F]{{6}})", block).group(1)
+
+
+@pytest.mark.parametrize("scope_start", ["[data-theme=light]{", "[data-theme=dark]{"])
+def test_the_orange_check_on_its_soft_background_meets_the_non_text_contrast(scope_start):
+    icon = _palette_color("caution", scope_start)
+    background = _palette_color("caution-soft", scope_start)
+
+    assert contrast_ratio(icon, background) >= NON_TEXT_CONTRAST
 
 
 def test_the_ui_messages_hold_the_texts_of_the_priority_actions():

@@ -2374,7 +2374,7 @@ def test_incidents_refresh_requests_hit_jira_once_within_the_cache_ttl(
 PRIORITY_LABEL = "LLT_Priorizado"
 PRIORITY_COLUMNS = 9
 PRIORITY_COLUMN = 3
-PRIORITY_ICON_CLASS = "text-success"
+PRIORITY_ICON_CLASS = "text-caution"
 CHECK_ICON = "check"
 PRIORITY_HEADINGS = [
     KEY_HEADING,
@@ -2539,7 +2539,7 @@ def test_the_priority_column_does_not_appear_with_an_invalid_filter(
     assert f'data-icon="{CHECK_ICON}"' not in response.text
 
 
-def test_the_green_check_color_is_the_success_token_in_the_compiled_css():
+def test_the_orange_check_color_is_the_caution_token_in_the_compiled_css():
     body = one_rule(compiled_css(), f".{PRIORITY_ICON_CLASS}")
 
-    assert "color:var(--c-success)" in body
+    assert "color:var(--c-caution)" in body
