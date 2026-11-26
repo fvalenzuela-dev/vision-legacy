@@ -2,6 +2,7 @@
 {% import "components/forms.html" as forms %}
 {% import "components/tables.html" as tables %}
 {% import "components/jira_issues.html" as jira_issues %}
+{% import "components/icons.html" as icons %}
 {% block title %}{{ ui.INCIDENTS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
 {% macro ticket_rows(tickets) %}
 {% set headers = [
@@ -14,12 +15,14 @@
   ui.LINKED_HEADING,
   ui.COMMENT_HEADING,
 ] %}
+{% if priority_enabled %}{% set headers = headers[:3] + [ui.PRIORITY_HEADING] + headers[3:] %}{% endif %}
 {% call tables.table(headers) %}
     {% for ticket in tickets %}
     <tr>
       {{ jira_issues.key_cell(ticket) }}
       <td class="c-ticket-summary">{{ ticket.summary }}</td>
       <td class="c-nowrap">{{ ticket.status }}</td>
+      {% if priority_enabled %}<td class="c-nowrap c-cell-center">{% if ticket.prioritized %}<span class="text-success" role="img" aria-label="{{ ui.PRIORITIZED_TEXT }}" title="{{ ui.PRIORITIZED_TEXT }}">{{ icons.icon("check") }}</span>{% endif %}</td>{% endif %}
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
       <td class="c-nowrap c-origin-cell">{% if ticket.origins %}<ul class="c-origin-list">
         {% for origin in ticket.origins %}

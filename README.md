@@ -38,7 +38,7 @@ Todas las variables son opcionales:
 | `JIRA_JQL` | JQL base de las incidencias y de los tickets del resumen de Estadísticas, sin `ORDER BY` | sin definir |
 | `JIRA_JQL_HISTORY` | JQL base de las historias (las usa la pantalla **Historias** y el resumen de Estadísticas), sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
 | `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
-| `JIRA_PRIORITY_LABEL` | Etiqueta de Jira que marca los tickets priorizados, tal como está en Jira (sin espacios, hasta 255 caracteres); opcional, fuera del grupo de cuatro. Si no está, la tarjeta de tickets priorizados no aparece | sin definir |
+| `JIRA_PRIORITY_LABEL` | Etiqueta de Jira que marca los tickets priorizados, tal como está en Jira (sin espacios, hasta 255 caracteres); opcional, fuera del grupo de cuatro. Si no está, la tarjeta de tickets priorizados no aparece ni la columna **Prioridad** de Incidencias Jira | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
 | `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
@@ -209,7 +209,7 @@ personas muestran nombre y apellido (con 3 o más palabras, la primera y la pen�
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). Al filtrar se conserva la pestaña elegida: la URL
 lleva `incidents-tab` y, al recargar el navegador, se vuelve a esa pestaña; si ya no existe, se muestra la primera.
 Hacer clic en otra pestaña no cambia la URL. La pantalla se recarga sola cada minuto mientras la pestaña del navegador está visible, conservando el filtro y la pestaña elegidos; no cambia la caché (los datos de Jira cambian al vencer `JIRA_CACHE_TTL_MIN`) y, si la recarga falla, se queda lo que se veía. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
-estado, creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
+estado, **Prioridad** (solo con `JIRA_PRIORITY_LABEL` definida: un check verde en los tickets que tienen esa etiqueta), creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
 **Comentario** muestra quién escribió el último comentario y **Último** cuando fue otra
 persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. No se guarda el texto de los comentarios ni qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
 entregó todos los comentarios y «—», que no hay. **Origen** es la solicitud de la que nace la

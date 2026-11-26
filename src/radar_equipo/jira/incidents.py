@@ -2,6 +2,7 @@
 
 import datetime as dt
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -125,6 +126,23 @@ def link_state(link: LinkedIssue) -> LinkState:
     return LinkState.OTHER
 
 
+def has_label(labels: Iterable[str], label: str) -> bool:
+    """Tell whether one of ``labels`` equals ``label`` once both are normalized.
+
+    Both sides are compared after ``strip`` and ``casefold``, by exact equality (never as a
+    substring).
+
+    Args:
+        labels: Labels of a Jira issue.
+        label: Label to look for.
+
+    Returns:
+        ``True`` when one of the labels matches.
+    """
+    wanted = label.strip().casefold()
+    return any(candidate.strip().casefold() == wanted for candidate in labels)
+
+
 class IncidentLink(LinkedIssue):
     """Linked issue with its link to the Jira site and its state."""
 
@@ -138,12 +156,15 @@ class IncidentTicket(JiraIssue):
     ``origins`` are the issues this one blocks (the original requests), in Jira's order. ``links``
     lists the other linked issues, the open ones first.
     ``comment_unseen`` is true when the last comment is from an account other than the viewer's.
+    ``prioritized`` is true when the issue has the configured priority label; it is computed, never
+    stored.
     """
 
     url: str
     origins: tuple[IncidentLink, ...] = ()
     links: tuple[IncidentLink, ...] = ()
     comment_unseen: bool = False
+    prioritized: bool = False
 
 
 class PersonIncidents(BaseModel):
@@ -721,6 +742,8 @@ class IncidentService:
             and last_comment.author_account_id != viewer_account_id
         )
         base_url = self._settings.jira_base_url or ""
+        priority_label = self._settings.jira_priority_label
+        prioritized = priority_label is not None and has_label(issue.labels, priority_label)
         with_urls = [
             IncidentLink(
                 **link.model_dump(),
@@ -739,6 +762,7 @@ class IncidentService:
             origins=origins,
             links=links,
             comment_unseen=comment_unseen,
+            prioritized=prioritized,
         )
 
     def _distribute(

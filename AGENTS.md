@@ -112,7 +112,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `danger`, `success-soft`, `danger-soft`, `info-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
   los atributos extra pasan por `attrs`.
 - `web/templates/components/icons.html` define `icon(name)` (`{% import "components/icons.html" as icons %}`):
-  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear`, `radar` y `book`; un nombre desconocido no dibuja nada. Dibuja un SVG con
+  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear`, `radar`, `book` y `check`; un nombre desconocido no dibuja nada. Dibuja un SVG con
   `class="c-icon"`, `data-icon`, `viewBox="0 0 24 24"`, `width`/`height` de `1em`, `fill="none"` y
   `stroke="currentColor"` (toma el color del botón, también en `:hover`), `aria-hidden="true"` y
   `focusable="false"`; sin colores fijos, sin `|safe` y sin CSS propio (el `gap` de `.c-btn` lo
@@ -329,7 +329,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`th` por el mapa `{"text", "class"}` y `td`) llevan `.c-ticket-summary` (`min-width` en `rem`), así
   que la tabla se desplaza dentro de su contenedor y no comprime el resumen, sin depender del número
   de columnas; la página no se desplaza. La tabla tiene 8 columnas: clave, resumen, estado, creación,
-  Origen, Estado origen, Enlazados y Comentario; todas las celdas salvo el resumen llevan `c-nowrap`.
+  Origen, Estado origen, Enlazados y Comentario (9 con la columna Prioridad, abajo); todas las celdas salvo el resumen llevan `c-nowrap`.
+  Con Jira y `JIRA_PRIORITY_LABEL` (`priority_enabled`, que publica `routes_incidents` desde `Settings`: `jira_configured` y etiqueta definida), la columna
+  «Prioridad» (`ui.PRIORITY_HEADING`) va entre Estado y Creación: su `td` (`c-nowrap c-cell-center`) dibuja solo, si `ticket.prioritized`,
+  `span.text-success[role=img]` (color `success`; `aria-label` y `title` `ui.PRIORITIZED_TEXT`, «Priorizado») con el ícono `check`;
+  sin la marca la celda queda vacía y la plantilla no compara etiquetas. Sin la etiqueta o sin Jira no hay columna ni check. Historias no la tiene.
   La columna Comentario es la última y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
   `last_comment.author_name` (o `COMMENT_UNKNOWN_AUTHOR_TEXT`) y, antes, si `comment_unseen`, la insignia
   sólida `<strong class="c-badge">` "Último" (`primary` con `primary-foreground`; la plantilla no compara
@@ -456,6 +460,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   no cambia y un snapshot viejo también tiene estado). `_Payload` lleva `version` y `PAYLOAD_VERSION` sube cada vez que
   el payload gana datos: un snapshot de otra versión no se reutiliza dentro del TTL, pero sí se
   sirve como dato viejo si Jira falla (con los datos nuevos vacíos).
+- `IncidentTicket.prioritized` es verdadero si `JiraIssue.labels` trae `Settings.jira_priority_label` según `has_label(labels, label)`
+  (`jira/incidents.py`, pública: `strip()` y `casefold()` por igualdad exacta); `team_summary` usa esa misma función. Sin la etiqueta es falso;
+  se calcula al armar la vista y no se guarda (`PAYLOAD_VERSION` no cambia).
 - `IncidentTicket.comment_unseen` es verdadero si el último comentario es de una cuenta distinta de
   `_Payload.viewer_account_id` (un autor sin cuenta cuenta como otra persona; sin comentario, con
   la lista incompleta o sin `viewer_account_id` es falso). El dominio lo calcula y nunca se guarda

@@ -22,6 +22,7 @@ from radar_equipo.jira.incidents import (
     SummaryIssues,
     SummaryReason,
     SummarySection,
+    has_label,
     is_dismissed_status,
 )
 from radar_equipo.web import ui_messages
@@ -185,8 +186,7 @@ def _is_dismissed(issue: JiraIssue) -> bool:
 
 def _has_label(issue: JiraIssue, label: str) -> bool:
     """Tell whether one of the labels of an issue equals ``label`` once both are normalized."""
-    wanted = _normalized(label)
-    return any(_normalized(candidate) == wanted for candidate in issue.labels)
+    return has_label(issue.labels, label)
 
 
 def _prioritized_count(

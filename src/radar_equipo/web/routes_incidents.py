@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import HTMLResponse
 
+from radar_equipo.config import Settings
 from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import (
     IncidentLink,
@@ -21,7 +22,7 @@ from radar_equipo.jira.incidents import (
 )
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import ui_messages
-from radar_equipo.web.deps import get_incident_service
+from radar_equipo.web.deps import get_incident_service, get_settings
 from radar_equipo.web.names import short_person_name
 from radar_equipo.web.routes_settings import templates
 
@@ -49,6 +50,7 @@ LINK_STATE_TEXTS = {
 
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 class JiraRequestError(Exception):
@@ -177,6 +179,7 @@ def _render(
     view: IncidentsView | None,
     raw_filter: str,
     raw_tab: str,
+    priority_enabled: bool,
     error: str | None = None,
 ) -> HTMLResponse:
     """Render the screen with a view or with an error message."""
@@ -185,6 +188,7 @@ def _render(
         **page_context,
         "selected_tab": selected_tab_key(page_context["tab_items"], raw_tab),
         "tabs_name": TABS_NAME,
+        "priority_enabled": priority_enabled,
         "refresh_seconds": INCIDENTS_REFRESH_SECONDS,
         "incidents_path": INCIDENTS_PATH,
         "link_badge_class": link_badge_class,
@@ -200,6 +204,7 @@ def _render(
 def show_incidents(
     request: Request,
     service: ServiceDep,
+    settings: SettingsDep,
     filter_: Annotated[str, Query(alias="filter")] = "",
     tab: Annotated[str, Query(alias=TABS_NAME)] = "",
 ) -> HTMLResponse:
@@ -207,9 +212,19 @@ def show_incidents(
 
     The tab parameter only marks a tab of the response; an unknown one marks the first.
     """
+    priority_enabled = settings.jira_configured and settings.jira_priority_label is not None
     try:
         jira_filter = parse_offered_filter(filter_, INCIDENT_FILTERS)
     except JiraRequestError as error:
-        return _render(request, view=None, raw_filter=filter_, raw_tab=tab, error=str(error))
+        return _render(
+            request,
+            view=None,
+            raw_filter=filter_,
+            raw_tab=tab,
+            priority_enabled=priority_enabled,
+            error=str(error),
+        )
     view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
-    return _render(request, view=view, raw_filter=filter_, raw_tab=tab)
+    return _render(
+        request, view=view, raw_filter=filter_, raw_tab=tab, priority_enabled=priority_enabled
+    )
