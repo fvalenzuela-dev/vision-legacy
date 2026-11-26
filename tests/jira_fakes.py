@@ -19,6 +19,8 @@ MYSELF_PATH = "/rest/api/3/myself"
 JIRA_ROUTES = {SEARCH_PATH, MYSELF_PATH}
 ISSUE_PATH_PREFIX = "/rest/api/3/issue/"
 ISSUE_KEY_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}")
+TRANSITIONS_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}/transitions")
+TRANSITIONS_QUERY = b"expand=transitions.fields"
 LEAD_ACCOUNT = "acc-lead"
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
@@ -74,7 +76,9 @@ def issue_json(
 
 
 class FakeJira:
-    """HTTP double of the read endpoints and the label ``PUT``; anything else fails the test.
+    """HTTP double of the read endpoints, the transitions ``GET`` and the label ``PUT``.
+
+    Anything else fails the test.
 
     ``requests`` only holds the searches: ``GET /myself`` is answered apart and recorded in
     ``myself_requests``. ``search_by_jql`` maps a fragment of the JQL to the reply of the searches
@@ -98,8 +102,16 @@ class FakeJira:
         self.label_requests: list[httpx.Request] = []
         self.label_status = 204
         self.label_body: Any = None
+        self.transition_list_requests: list[httpx.Request] = []
+        self.transitions_status = 200
+        self.transitions_body: Any = {"transitions": []}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if TRANSITIONS_ROUTE.fullmatch(request.url.path):
+            assert request.method == "GET", (request.method, request.url.path)
+            assert request.url.query == TRANSITIONS_QUERY, request.url.query
+            self.transition_list_requests.append(request)
+            return httpx.Response(self.transitions_status, json=self.transitions_body)
         if request.url.path.startswith(ISSUE_PATH_PREFIX):
             assert request.method == "PUT", (request.method, request.url.path)
             assert ISSUE_KEY_ROUTE.fullmatch(request.url.path), request.url.path

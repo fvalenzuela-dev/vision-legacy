@@ -610,6 +610,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `JiraAuthError`) y `404` `JiraNotFoundError` (subclase de `JiraUnavailableError`), también en las
   lecturas; `401` sigue siendo `JiraAuthError`. Los mensajes (`messages.py`) no traen el token ni el
   cuerpo de Jira.
+- `JiraClient.get_transitions(issue_key) -> tuple[JiraTransition, ...]` es una lectura: `GET
+  /rest/api/3/issue/{clave}/transitions?expand=transitions.fields` (query fija en `ISSUE_TRANSITIONS_PATH`),
+  con la clave validada por `ISSUE_KEY_PATTERN` (`ValueError`, sin petición) y el reintento normal.
+  `JiraTransition` trae `transition_id` (`TRANSITION_ID_PATTERN`, `[0-9]{1,10}`), `to_name`, `to_category` y
+  `required_fields` (nombres de los campos `required: true` sin `hasDefaultValue`; sin nombre, la clave del
+  campo). Una transición sin id válido o sin `to.name` se omite; `transitions` ausente o que no es lista →
+  `JiraUnavailableError`.
 - La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
   cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
   (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado

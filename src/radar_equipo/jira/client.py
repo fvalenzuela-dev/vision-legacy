@@ -1,12 +1,13 @@
 """Jira Cloud client: reads, plus one bounded write.
 
-The client reads (searches and the lookup of the account behind the API token) and has a single
-write, ``JiraClient.set_label``, which only adds or removes one validated label on one issue
-(decision of 2026-11-26). The API token is never logged, shown in an error message or included in
-a ``repr``.
+The client reads (searches, the lookup of the account behind the API token and the transitions
+available for an issue) and has a single write, ``JiraClient.set_label``, which only adds or
+removes one validated label on one issue (decision of 2026-11-26). The API token is never logged,
+shown in an error message or included in a ``repr``.
 """
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -41,6 +42,8 @@ logger = logging.getLogger(__name__)
 SEARCH_PATH = "/rest/api/3/search/jql"
 MYSELF_PATH = "/rest/api/3/myself"
 ISSUE_PATH = "/rest/api/3/issue/{issue_key}"
+ISSUE_TRANSITIONS_PATH = "/rest/api/3/issue/{issue_key}/transitions?expand=transitions.fields"
+TRANSITION_ID_PATTERN = re.compile(r"[0-9]{1,10}")
 LABEL_ADD_OPERATION = "add"
 LABEL_REMOVE_OPERATION = "remove"
 SEARCH_FIELDS = [
@@ -189,6 +192,21 @@ class JiraUser(BaseModel):
     account_id: str
     display_name: str
     email: str | None = None
+
+
+class JiraTransition(BaseModel):
+    """Workflow transition an issue can take now.
+
+    ``required_fields`` holds the names of the fields Jira requires on the transition screen and
+    for which it has no default value.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    transition_id: str
+    to_name: str
+    to_category: str
+    required_fields: tuple[str, ...] = ()
 
 
 class ProjectUsers(BaseModel):
@@ -424,6 +442,39 @@ def _parse_assignee(raw: Any) -> JiraUser | None:
     if assignee is None:
         return None
     return _parse_user(assignee)
+
+
+def _parse_required_fields(raw: Any) -> tuple[str, ...]:
+    """Return the names of the required fields without a default value, in Jira's order.
+
+    A field without ``name`` is reported by its key. Anything that is not an object is ignored.
+    """
+    required: list[str] = []
+    for key, field in _mapping(raw).items():
+        details = _mapping(field)
+        if details.get("required") is True and details.get("hasDefaultValue") is not True:
+            required.append(_text(details.get("name")) or key)
+    return tuple(required)
+
+
+def _parse_transition(raw: Any) -> JiraTransition | None:
+    """Convert a raw transition; one without a valid id or destination name gives ``None``."""
+    entry = _mapping(raw)
+    transition_id = entry.get("id")
+    destination = _mapping(entry.get("to"))
+    to_name = _text(destination.get("name"))
+    if (
+        not isinstance(transition_id, str)
+        or not TRANSITION_ID_PATTERN.fullmatch(transition_id)
+        or not to_name
+    ):
+        return None
+    return JiraTransition(
+        transition_id=transition_id,
+        to_name=to_name,
+        to_category=_text(_mapping(destination.get("statusCategory")).get("key")),
+        required_fields=_parse_required_fields(entry.get("fields")),
+    )
 
 
 class JiraClient:
@@ -666,3 +717,34 @@ class JiraClient:
             ISSUE_PATH.format(issue_key=issue_key),
             json={"update": {"labels": [{operation: label}]}},
         )
+
+    def get_transitions(self, issue_key: str) -> tuple[JiraTransition, ...]:
+        """List the transitions an issue can take now (``GET .../transitions``).
+
+        It is a read, so it uses the normal retry. Transitions without a valid id or destination
+        name are left out.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+
+        Returns:
+            The transitions in the order Jira reports them; empty if there are none.
+
+        Raises:
+            ValueError: If ``issue_key`` is invalid (no request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        data = _json_body(self._request("GET", ISSUE_TRANSITIONS_PATH.format(issue_key=issue_key)))
+        try:
+            items = data["transitions"]
+        except (KeyError, TypeError) as error:
+            raise _unavailable(JIRA_MALFORMED_REASON) from error
+        if not isinstance(items, list):
+            raise _unavailable(JIRA_MALFORMED_REASON)
+        parsed = (_parse_transition(item) for item in items)
+        return tuple(transition for transition in parsed if transition is not None)
