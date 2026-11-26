@@ -376,13 +376,15 @@ def test_bad_request_without_usable_messages_has_a_generic_message(body: bytes):
     assert str(caught.value)
 
 
-def test_unexpected_client_status_raises_unavailable_without_retry():
+@pytest.mark.parametrize("status", [418, 422])
+def test_unexpected_client_status_raises_unavailable_without_retry(status: int):
     waits: list[float] = []
-    fake = FakeJira([httpx.Response(404)])
+    fake = FakeJira([httpx.Response(status)])
 
-    with pytest.raises(jira_client.JiraUnavailableError):
+    with pytest.raises(jira_client.JiraUnavailableError) as caught:
         make_client(fake, waits).search_issues(JQL)
 
+    assert not isinstance(caught.value, jira_client.JiraNotFoundError)
     assert len(fake.requests) == 1
     assert waits == []
 
