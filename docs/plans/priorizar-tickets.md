@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/priorizar-tickets` (ya creada desde `main`)
 **Fecha:** 2026-11-26
-**Estado:** 🟡 En curso
+**Estado:** ✋ Esperando usuario (prueba manual con Jira real)
 
 ## ¿Qué queremos lograr?
 
@@ -303,7 +303,7 @@ cerrado (`ok` o el tipo de error), sin excepciones hacia la web.
   documentación — aún no hay botón.
 
 ### Etapa 4 — Ruta `POST` y botón por fila en Incidencias
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 **Depende de:** etapas 1, 2 y 3.
 
@@ -417,3 +417,5 @@ mensajes en español para cada error.
 - Tanda 2 (E2, crítica) — base `1e7f715`. E2 APROBADA tras 1 rechazo (ronda 1: test-reviewer RECHAZADA 0.90 por la rama no reintentable de `_request` sin prueba; reviewer 0.88. Ronda 2: reviewer 0.90, test-reviewer 0.90). Cobertura global 99.84 %. Mutación 22/22. Menores: un 400 de `set_label` llega como `JiraQueryError` con texto de «query» (resolver en E4 si se muestra); patrón de clave repetido en el doble de pruebas; `mutmut` no está en las dependencias de desarrollo. Tiempos en el reporte.
   - SHA base de la tanda 3: `48c2fe0`.
 - Tanda 3 (E3, crítica) — base `48c2fe0`. E3 APROBADA (reviewer 0.87, test-reviewer 0.90). Cobertura global 99.84 %. Mutación 36/40. Desvíos aceptados: `set_priority(issue_key, prioritized, jira_filter)`; `not_in_view` y `view_error` en `PriorityErrorKind`; una vista servida como dato viejo permite escribir. Menores: desmarcar envía `remove` solo del texto exacto de la etiqueta, pero la caché quita todas las variantes normalizadas (corregir en E4: quitar en Jira cada variante presente); falta prueba «sin Jira con etiqueta definida» (guardas `client`/`jira_jql`); parche de snapshots no atómico frente a un refresco concurrente; fallo de la base tras un `PUT` exitoso se propaga (la E4 debe mostrarlo bien). Tiempos en el reporte.
+  - SHA base de la tanda 4: `d2a6eb3`.
+- Tanda 4 (E4, crítica) — base `d2a6eb3`. reviewer REVISIÓN MANUAL (0.85) por ser la primera escritura en Jira sin login en modo red; el usuario aprobó el riesgo expresamente (2026-11-26). test-reviewer APROBADA (0.93). E4 APROBADA. Incluye menores de E3 (variantes al desmarcar, guardas sin Jira, `cache_updated`). Cobertura global 99.84 %. Mutación 83/92. Menores: `detail` 4xx en español (unificar criterio con `messages.py`); README dice que sin JS se conserva la pestaña si se envió (nunca se envía); «cancela y viceversa» no es simétrico en AGENTS.md; botones sin la clave en el nombre accesible; 404 sin intercambio si el ticket sale de la vista; literal `'incidents-tab'` en `hx-include`. Pendiente del usuario: prueba manual con Jira real. Tiempos en el reporte.
