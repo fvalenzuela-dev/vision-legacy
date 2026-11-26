@@ -8,6 +8,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import delete, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from radar_equipo.config import LABEL_PATTERN, Settings
@@ -343,13 +344,15 @@ class PriorityOutcome:
 
     ``error_message`` holds only Jira's own explanations, and only for ``REJECTED``. For
     ``VIEW_ERROR``, ``view_error_kind`` and ``view_error_message`` describe why the incidents
-    view could not be built.
+    view could not be built. ``cache_updated`` is ``False`` when Jira accepted the change but the
+    local snapshots could not be patched, so the screen shows the old label until the cache expires.
     """
 
     error_kind: PriorityErrorKind | None = None
     error_message: str | None = None
     view_error_kind: IncidentErrorKind | None = None
     view_error_message: str | None = None
+    cache_updated: bool = True
 
     @property
     def ok(self) -> bool:
@@ -615,7 +618,8 @@ class IncidentService:
         payload version that holds the key gets the label added or removed, without touching
         ``fetched_at`` and without new searches: Jira's search is eventually consistent, so
         searching again right away could bring the old label back. A failure never changes the
-        cache.
+        cache. If the database fails after Jira accepted, the outcome is still ``ok`` but
+        ``cache_updated`` is ``False``.
 
         Args:
             issue_key: Key of the ticket.
@@ -644,7 +648,11 @@ class IncidentService:
                 self._client.set_label(issue_key, text, present=prioritized)
         except JiraError as error:
             return classify_priority_error(error)
-        self._patch_snapshots(issue_key, label, prioritized)
+        try:
+            self._patch_snapshots(issue_key, label, prioritized)
+        except SQLAlchemyError:
+            self._session.rollback()
+            return PriorityOutcome(cache_updated=False)
         return PriorityOutcome()
 
     def _patch_snapshots(self, issue_key: str, label: str, present: bool) -> None:
