@@ -230,7 +230,7 @@ lectura: no rompe la regla de escrituras. El doble `FakeJira` aprende a responde
   comportamiento visible.
 
 ### Etapa 2 — Cliente: comentar y transicionar, sin reintento
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** agregamos `add_comment` y `transition_issue` (decisión 1), el texto de la observación
@@ -640,3 +640,5 @@ con los textos en español de cada resultado. Todavía sin botones ni pop up.
 
 - Reporte de telemetría: `<dir>/vision-legacy/20261126_finalizar-desestimar.md`.
 - Tanda 1 (E1) — base `98815e4`. E1 APROBADA (reviewer 0.88, test-reviewer 0.95). Cobertura global 99.85 %. Menores: la lista de métodos de `JiraClient` en AGENTS.md («solo lectura salvo…») no nombra `get_transitions` (sumar en E2 al reescribir esa regla); el doble compartido cambió en el 🟢 (en las próximas etapas, en el 🔴); `TRANSITIONS_ROUTE` repite el patrón de clave; sin prueba de `required` no booleano. Tiempos en el reporte.
+  - SHA base de la tanda 2: `2994f46`.
+- Tanda 2 (E2, crítica) — base `2994f46`. E2 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.85 %. Mutación 58/59. Menores: la guarda de `ISSUE_KEY_PATTERN` está repetida en cuatro métodos y en la ruta de prioridad (extraer `_validate_issue_key` en una próxima etapa); «2000» y «1 to 10 digits» escritos a mano en `messages.py` (atar a las constantes y fijarlo con una prueba); el riesgo «Timeout, un reintento» de la arquitectura no aclara que comentar y transicionar no reintentan; README dice «la aplicación solo lee» (corregir en E6 con los permisos del token). Tiempos en el reporte.
