@@ -365,6 +365,25 @@ def test_a_current_snapshot_inserted_by_hand_is_patched(session: Session):
     assert labels_of(session, "other jql", "OPS-1") == [LABEL]
 
 
+def test_a_current_snapshot_without_the_key_is_not_rewritten(session: Session):
+    service = make_service(session, make_fake())
+    service.get_incidents(OPEN, None, None)
+    issues_json = json.dumps(
+        {
+            "version": incidents.PAYLOAD_VERSION,
+            "viewer_account_id": None,
+            "truncated": False,
+            "issues": [stored_issue("OPS-9")],
+        },
+        indent=2,
+    )
+    insert_snapshot(session, "other jql", issues_json)
+
+    service.set_priority("OPS-1", True, OPEN)
+
+    assert snapshots(session)["other jql"].issues_json == issues_json
+
+
 def test_without_jira_nothing_is_called_and_the_outcome_is_not_configured(session: Session):
     service = make_service(session, None, settings=jira_settings(configured=False))
 
