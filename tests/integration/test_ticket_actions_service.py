@@ -1,5 +1,6 @@
 """Integration tests of ``IncidentService.close_ticket`` on a temporary SQLite and ``FakeJira``."""
 
+import dataclasses
 import datetime as dt
 import json
 from typing import Any
@@ -339,7 +340,6 @@ def test_failed_snapshots_and_other_versions_are_left_untouched(
     session: Session, success: bool, version: int
 ):
     service = make_service(session, make_fake())
-    warm(service, OPEN)
     stored = {
         "version": version,
         "viewer_account_id": None,
@@ -358,7 +358,7 @@ def test_failed_snapshots_and_other_versions_are_left_untouched(
             }
         ],
     }
-    other = f"other {OPEN_FRAGMENT} jql"
+    other = "other jql"
     session.add(
         JiraSnapshot(
             cache_key="other-key",
@@ -372,11 +372,13 @@ def test_failed_snapshots_and_other_versions_are_left_untouched(
         )
     )
     session.commit()
+    warm(service, OPEN)
 
     service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
 
     row = snapshots(session)[other]
     assert json.loads(row.issues_json or "")["issues"][0]["status"] == EN_DEPLOY
+    assert stored_keys(session, OPEN_FRAGMENT) == ["OPS-2"]
 
 
 def test_dismissing_to_an_open_category_changes_the_status_in_the_open_snapshot(
@@ -802,3 +804,28 @@ def test_the_failure_classifier_maps_each_jira_error_to_its_kind():
 
     for error, kind in cases:
         assert incidents.jira_write_error_kind(error) == kind
+
+
+def test_an_outcome_without_a_result_has_every_optional_field_empty():
+    outcome = make_service_outcome()
+
+    assert outcome.error_kind == NOT_IN_VIEW
+    assert outcome.error_message is None
+    assert outcome.view_error_kind is None
+    assert outcome.view_error_message is None
+    assert outcome.failed_step is None
+    assert outcome.comment_added is False
+    assert outcome.target_status is None
+    assert outcome.required_fields == ()
+    assert outcome.cache_updated is True
+
+
+def make_service_outcome() -> incidents.TicketActionOutcome:
+    return incidents.TicketActionOutcome(error_kind=incidents.TicketActionErrorKind.NOT_IN_VIEW)
+
+
+def test_an_outcome_cannot_be_modified():
+    outcome = make_service_outcome()
+
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        outcome.comment_added = True  # type: ignore[misc]
