@@ -2,7 +2,7 @@
 
 import datetime as dt
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -16,6 +16,7 @@ from radar_equipo.domain import catalog
 from radar_equipo.domain.records import LOCAL_TIME_ZONE, Clock
 from radar_equipo.jira.client import (
     BLOCKS_LINK_TYPE,
+    DONE_CATEGORY_KEY,
     MAX_PAGES,
     OUTWARD_SIDE,
     PAGE_SIZE,
@@ -26,9 +27,12 @@ from radar_equipo.jira.client import (
     JiraIssue,
     JiraNotFoundError,
     JiraQueryError,
+    JiraTransition,
     LinkedIssue,
 )
+from radar_equipo.jira.comment_text import clean_comment_text
 from radar_equipo.jira.jql import (
+    OPEN_CLAUSE,
     JiraFilter,
     build_filter_clause,
     build_final_jql,
@@ -37,7 +41,14 @@ from radar_equipo.jira.jql import (
     cache_key,
     filter_label,
 )
-from radar_equipo.jira.ticket_actions import can_dismiss, can_finish
+from radar_equipo.jira.ticket_actions import (
+    TARGET_STATUS_NAMES,
+    TicketAction,
+    can_dismiss,
+    can_finish,
+    find_transition,
+    require_observation,
+)
 from radar_equipo.messages import JIRA_NOT_CONFIGURED_MESSAGE
 from radar_equipo.models import JiraSnapshot, utc_now
 from radar_equipo.web import ui_messages
@@ -364,24 +375,134 @@ class PriorityOutcome:
         return self.error_kind is None
 
 
-PRIORITY_ERROR_KINDS: tuple[tuple[type[JiraError], PriorityErrorKind], ...] = (
-    (JiraForbiddenError, PriorityErrorKind.FORBIDDEN),
-    (JiraAuthError, PriorityErrorKind.AUTH),
-    (JiraNotFoundError, PriorityErrorKind.NOT_FOUND),
-    (JiraQueryError, PriorityErrorKind.REJECTED),
+class WriteErrorKind(StrEnum):
+    """How a Jira write failed, shared by every action that writes to Jira."""
+
+    FORBIDDEN = "forbidden"
+    AUTH = "auth"
+    NOT_FOUND = "not_found"
+    REJECTED = "rejected"
+    UNAVAILABLE = "unavailable"
+
+
+WRITE_ERROR_KINDS: tuple[tuple[type[JiraError], WriteErrorKind], ...] = (
+    (JiraForbiddenError, WriteErrorKind.FORBIDDEN),
+    (JiraAuthError, WriteErrorKind.AUTH),
+    (JiraNotFoundError, WriteErrorKind.NOT_FOUND),
+    (JiraQueryError, WriteErrorKind.REJECTED),
 )
 
 
-def classify_priority_error(error: JiraError) -> PriorityOutcome:
-    """Turn a Jira failure of the label write into its closed outcome.
+def jira_write_error_kind(error: JiraError) -> WriteErrorKind:
+    """Classify a Jira failure of a write.
 
-    A rejected update (``400``) is its own kind, never the "query" kind of the reads.
+    A rejected update (``400``) is its own kind, never the "query" kind of the reads; the order
+    of ``WRITE_ERROR_KINDS`` matters because a ``403`` is also an auth error.
     """
-    message = error.details if isinstance(error, JiraQueryError) else None
-    for error_type, kind in PRIORITY_ERROR_KINDS:
+    for error_type, kind in WRITE_ERROR_KINDS:
         if isinstance(error, error_type):
-            return PriorityOutcome(error_kind=kind, error_message=message)
-    return PriorityOutcome(error_kind=PriorityErrorKind.UNAVAILABLE)
+            return kind
+    return WriteErrorKind.UNAVAILABLE
+
+
+def jira_write_error_details(error: JiraError) -> str | None:
+    """Return Jira's own explanation of a rejected write; ``None`` for any other failure."""
+    return error.details if isinstance(error, JiraQueryError) else None
+
+
+def classify_priority_error(error: JiraError) -> PriorityOutcome:
+    """Turn a Jira failure of the label write into its closed outcome."""
+    kind = PriorityErrorKind(jira_write_error_kind(error).value)
+    return PriorityOutcome(error_kind=kind, error_message=jira_write_error_details(error))
+
+
+class TicketActionErrorKind(StrEnum):
+    """Why ``IncidentService.close_ticket`` did not finish or dismiss the ticket."""
+
+    NOT_CONFIGURED = "not_configured"
+    NOT_IN_VIEW = "not_in_view"
+    VIEW_ERROR = "view_error"
+    NOT_ALLOWED = "not_allowed"
+    TRANSITION_UNAVAILABLE = "transition_unavailable"
+    NEEDS_FIELDS = "needs_fields"
+    AUTH = "auth"
+    FORBIDDEN = "forbidden"
+    NOT_FOUND = "not_found"
+    REJECTED = "rejected"
+    UNAVAILABLE = "unavailable"
+
+
+class ActionStep(StrEnum):
+    """Jira call of ``close_ticket`` that failed."""
+
+    TRANSITIONS = "transitions"
+    COMMENT = "comment"
+    TRANSITION = "transition"
+
+
+@dataclass(frozen=True)
+class TicketActionOutcome:
+    """Closed result of finishing or dismissing a ticket; ``error_kind`` is ``None`` on success.
+
+    ``error_message`` holds only Jira's own explanations, and only for ``REJECTED``.
+    ``failed_step`` names the Jira call that failed. ``comment_added`` is ``True`` when the
+    observation was already written, which can be so even if the transition failed.
+    ``target_status`` is the status the ticket moves to (known once the transitions were read or
+    searched), and ``required_fields`` the fields the transition screen asks for
+    (``NEEDS_FIELDS``). For ``VIEW_ERROR``, ``view_error_kind`` and ``view_error_message``
+    describe why the incidents view could not be built. ``cache_updated`` is ``False`` when Jira
+    accepted the change but the local snapshots could not be patched.
+    """
+
+    error_kind: TicketActionErrorKind | None = None
+    error_message: str | None = None
+    view_error_kind: IncidentErrorKind | None = None
+    view_error_message: str | None = None
+    failed_step: ActionStep | None = None
+    comment_added: bool = False
+    target_status: str | None = None
+    required_fields: tuple[str, ...] = ()
+    cache_updated: bool = True
+
+    @property
+    def ok(self) -> bool:
+        """Whether Jira moved the ticket."""
+        return self.error_kind is None
+
+
+def classify_action_error(
+    error: JiraError, step: ActionStep, comment_added: bool
+) -> TicketActionOutcome:
+    """Turn a Jira failure of one step of ``close_ticket`` into its closed outcome."""
+    kind = TicketActionErrorKind(jira_write_error_kind(error).value)
+    return TicketActionOutcome(
+        error_kind=kind,
+        error_message=jira_write_error_details(error),
+        failed_step=step,
+        comment_added=comment_added,
+    )
+
+
+def _find_in_view(view: IncidentsView, issue_key: str) -> IncidentTicket | None:
+    """Return the ticket of ``issue_key`` shown in the view, or ``None``."""
+    return next((item for item in all_tickets(view) if item.issue_key == issue_key), None)
+
+
+def _move_issue(
+    issues: list[JiraIssue], issue_key: str, target: JiraTransition, remove: bool
+) -> list[JiraIssue]:
+    """Return ``issues`` with ``issue_key`` removed or moved to the status of ``target``."""
+    patched: list[JiraIssue] = []
+    for issue in issues:
+        if issue.issue_key != issue_key:
+            patched.append(issue)
+        elif not remove:
+            patched.append(
+                issue.model_copy(
+                    update={"status": target.to_name, "status_category": target.to_category}
+                )
+            )
+    return patched
 
 
 def _relabel(issue: JiraIssue, label: str, present: bool) -> JiraIssue:
@@ -643,7 +764,7 @@ class IncidentService:
                 view_error_kind=view.error_kind,
                 view_error_message=view.error_message,
             )
-        ticket = next((item for item in all_tickets(view) if item.issue_key == issue_key), None)
+        ticket = _find_in_view(view, issue_key)
         if ticket is None:
             return PriorityOutcome(error_kind=PriorityErrorKind.NOT_IN_VIEW)
         to_write = [label] if prioritized else _label_variants(ticket.labels, label)
@@ -659,8 +780,118 @@ class IncidentService:
             return PriorityOutcome(cache_updated=False)
         return PriorityOutcome()
 
+    def close_ticket(
+        self, issue_key: str, action: TicketAction, observation: str, jira_filter: JiraFilter
+    ) -> TicketActionOutcome:
+        """Finish or dismiss a ticket in Jira: read transitions, comment, transition, patch cache.
+
+        The observation is validated first (``InvalidCommentError``, no request at all). Nothing
+        is written unless Jira and the base JQL are configured, the key is a ticket of the
+        incidents view of ``jira_filter`` (dismissed ones are not shown) and the ticket accepts the
+        action (``can_finish`` / ``can_dismiss``). The transitions are read before any write: if
+        none leads to the target status of the action, or the one that does asks for fields, the
+        outcome says so and Jira is not written. Then the observation (if any) is commented and the
+        transition taken, without retries; if the comment fails the transition is not attempted,
+        and if the transition fails the outcome says whether the comment was already written.
+        After Jira accepts, the snapshots are patched without new searches (see
+        ``_patch_closed_ticket``). A failure never changes the cache. If the database fails after
+        Jira accepted, the outcome is still ``ok`` but ``cache_updated`` is ``False``.
+
+        Args:
+            issue_key: Key of the ticket.
+            action: ``finish`` or ``dismiss``.
+            observation: Text as typed; optional for ``finish``, required for ``dismiss``.
+            jira_filter: Filter of the incidents view the ticket was chosen from.
+
+        Returns:
+            The outcome; ``error_kind`` is ``None`` when Jira moved the ticket.
+
+        Raises:
+            InvalidCommentError: If the observation is invalid or missing for ``dismiss``.
+        """
+        text = require_observation(action, clean_comment_text(observation))
+        client = self._client
+        if client is None or self._settings.jira_jql is None:
+            return TicketActionOutcome(error_kind=TicketActionErrorKind.NOT_CONFIGURED)
+        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
+        if view.status is IncidentsStatus.ERROR:
+            return TicketActionOutcome(
+                error_kind=TicketActionErrorKind.VIEW_ERROR,
+                view_error_kind=view.error_kind,
+                view_error_message=view.error_message,
+            )
+        ticket = _find_in_view(view, issue_key)
+        if ticket is None:
+            return TicketActionOutcome(error_kind=TicketActionErrorKind.NOT_IN_VIEW)
+        allowed = ticket.can_finish if action is TicketAction.FINISH else ticket.can_dismiss
+        if not allowed:
+            return TicketActionOutcome(error_kind=TicketActionErrorKind.NOT_ALLOWED)
+        target_status = TARGET_STATUS_NAMES[action]
+        try:
+            transitions = client.get_transitions(issue_key)
+        except JiraError as error:
+            return classify_action_error(error, ActionStep.TRANSITIONS, False)
+        transition = find_transition(transitions, action)
+        if transition is None:
+            return TicketActionOutcome(
+                error_kind=TicketActionErrorKind.TRANSITION_UNAVAILABLE,
+                target_status=target_status,
+            )
+        if transition.required_fields:
+            return TicketActionOutcome(
+                error_kind=TicketActionErrorKind.NEEDS_FIELDS,
+                target_status=target_status,
+                required_fields=transition.required_fields,
+            )
+        comment_added = False
+        step = ActionStep.COMMENT
+        try:
+            if text:
+                client.add_comment(issue_key, text)
+                comment_added = True
+            step = ActionStep.TRANSITION
+            client.transition_issue(issue_key, transition.transition_id)
+        except JiraError as error:
+            return classify_action_error(error, step, comment_added)
+        try:
+            self._patch_closed_ticket(issue_key, transition)
+        except SQLAlchemyError:
+            self._session.rollback()
+            return TicketActionOutcome(
+                comment_added=comment_added, target_status=transition.to_name, cache_updated=False
+            )
+        return TicketActionOutcome(comment_added=comment_added, target_status=transition.to_name)
+
     def _patch_snapshots(self, issue_key: str, label: str, present: bool) -> None:
         """Add or remove ``label`` on ``issue_key`` in every successful current snapshot."""
+        self._rewrite_snapshots(
+            lambda snapshot, issues: [
+                _relabel(issue, label, present) if issue.issue_key == issue_key else issue
+                for issue in issues
+            ]
+        )
+
+    def _patch_closed_ticket(self, issue_key: str, target: JiraTransition) -> None:
+        """Reflect a ticket that moved to ``target`` in every successful current snapshot.
+
+        A ticket that reached a ``done`` status leaves the snapshots of the open filter (their
+        JQL has ``OPEN_CLAUSE``); in any other snapshot it keeps its place with the new status and
+        status category.
+        """
+        leaves_open = target.to_category == DONE_CATEGORY_KEY
+        self._rewrite_snapshots(
+            lambda snapshot, issues: _move_issue(
+                issues, issue_key, target, leaves_open and OPEN_CLAUSE in snapshot.final_jql
+            )
+        )
+
+    def _rewrite_snapshots(
+        self, rewrite: Callable[[JiraSnapshot, list[JiraIssue]], list[JiraIssue]]
+    ) -> None:
+        """Rewrite the issues of every successful current-version snapshot and commit.
+
+        A snapshot whose issues do not change is not written, and ``fetched_at`` is never touched.
+        """
         snapshots = self._session.scalars(
             select(JiraSnapshot).where(JiraSnapshot.success.is_(True))
         ).all()
@@ -668,10 +899,7 @@ class IncidentService:
             payload = _load_payload(snapshot)
             if payload is None or payload.version != PAYLOAD_VERSION:
                 continue
-            patched = [
-                _relabel(issue, label, present) if issue.issue_key == issue_key else issue
-                for issue in payload.issues
-            ]
+            patched = rewrite(snapshot, payload.issues)
             if patched != payload.issues:
                 payload.issues = patched
                 snapshot.issues_json = payload.model_dump_json()

@@ -502,6 +502,19 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   transición (orden de Jira) cuyo `to_name` normalizado es el destino de la acción, nunca por el nombre de la transición, o `None`. `require_observation(action, cleaned)`
   exige texto con `dismiss` (`InvalidCommentError` con `CommentProblem.EMPTY`) y deja la observación opcional con `finish`. `IncidentTicket.can_finish` y `can_dismiss`
   los calcula `_ticket` desde el estado y su categoría; no se guardan (`PAYLOAD_VERSION` sigue en 7, así que un snapshot viejo también los trae).
+- `IncidentService.close_ticket(issue_key, action, observation, jira_filter)` finaliza o desestima un ticket y devuelve un `TicketActionOutcome` cerrado (`error_kind`
+  de `TicketActionErrorKind`, `error_message` solo de Jira y solo con `rejected`, `failed_step` de `ActionStep`: `transitions`, `comment` o `transition`; `comment_added`,
+  `target_status`, `required_fields`, `cache_updated`, `view_error_kind`/`view_error_message` y `ok`). Orden: (1) limpia y valida la observación (`clean_comment_text` y
+  `require_observation`; `InvalidCommentError`, sin ninguna petición); (2) `not_configured` sin Jira o sin `JIRA_JQL`; (3) la vista de `jira_filter` con `hide_dismissed=True`
+  (`view_error` si falla, `not_in_view` si la clave no está, buscada con `_find_in_view`, que también usa `set_priority`); (4) `not_allowed` si el ticket no acepta la acción
+  (`can_finish` / `can_dismiss`, validado en el servidor, sin pedir transiciones); (5) lee `get_transitions` **antes de escribir**: `transition_unavailable` si ninguna lleva al
+  destino y `needs_fields` (con `required_fields`) si la que lleva pide campos obligatorios, en ambos casos sin escribir nada; (6) comenta si hay observación y (7)
+  transiciona, ambas sin reintento. Si falla el comentario no se transiciona (`failed_step=comment`, `comment_added=False`); si falla la transición, `failed_step=transition` y
+  `comment_added` dice si el comentario ya quedó escrito. Los fallos de escritura los clasifica `jira_write_error_kind` (`WriteErrorKind`: `forbidden`, `auth`, `not_found`,
+  `rejected` para el `400`, `unavailable`), común con `classify_priority_error`. Con éxito parchea la caché (`_patch_closed_ticket`, sin búsquedas ni tocar `fetched_at`): en cada
+  snapshot exitoso de la versión actual que tenga la clave, si el destino es de categoría `done` y su JQL tiene `OPEN_CLAUSE` el ticket se quita; en cualquier otro caso se cambian
+  su estado y su categoría. Así Incidencias (filtro `open`) y Estadísticas (`tickets_open`, `stories_open`) dejan de mostrarlo sin consultar Jira, y los snapshots de período lo
+  muestran con el estado nuevo. Un fallo no cambia la caché; si la base falla tras escribir en Jira, `ok` con `cache_updated=False` (como la prioridad). Aún no hay ruta ni botón.
 - `IncidentService.get_stories(jira_filter, date_from, date_to)` es `get_incidents` sobre `JIRA_JQL_HISTORY` (comparten un método interno): mismos filtros, caché y TTL; con `open` comparte snapshot con `stories_open` del resumen. Sin `JIRA_JQL_HISTORY` devuelve `NOT_CONFIGURED` con `reason=NO_HISTORY_JQL` sin llamar a Jira (ni `/myself`). `IncidentsView.reason` (`SummaryReason`, por defecto `None`) vale `NO_JIRA` cuando no hay Jira. `PAYLOAD_VERSION` vale 7.
 - `IncidentService.get_summary_issues(date_from, date_to)` devuelve `SummaryIssues` con cuatro
   `SummarySection` (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`): los
