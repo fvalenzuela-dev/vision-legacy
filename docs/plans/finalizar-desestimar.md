@@ -647,3 +647,4 @@ con los textos en español de cada resultado. Todavía sin botones ni pop up.
   - SHA base de la tanda 4: `d910ff2`.
 - Tanda 4 (E4, crítica) — base `d910ff2`. E4 APROBADA (reviewer 0.90, test-reviewer 0.96). Incluye menores de E3. Cobertura global 99.86 %. Mutación 105/111 (6 equivalentes en anotaciones). Menores: docstrings sin `Args:`/`Returns:` en ayudantes privados; la decisión 4 del plan pone la validación de la observación después de la pertenencia, pero el código (y el caso «cero peticiones») la hace primero; `_find_in_view(view, issue_key)` difiere de la firma del plan; `make_service_outcome` definido después de su uso. Tiempos en el reporte.
 - **Pausa pedida por el usuario tras la tanda 4** (contexto de la sesión). Para seguir: retomar este plan desde la **tanda 5** (etapa 5, rutas `POST`), con SHA base el commit de aprobación de la etapa 4 (abajo).
+  - SHA base de la tanda 5: `f3ecc17`.
