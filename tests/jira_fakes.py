@@ -2,6 +2,7 @@
 
 import datetime as dt
 import json
+import re
 from typing import Any
 
 import httpx
@@ -16,6 +17,8 @@ NOW = dt.datetime(2026, 11, 20, 15, 0)
 SEARCH_PATH = "/rest/api/3/search/jql"
 MYSELF_PATH = "/rest/api/3/myself"
 JIRA_ROUTES = {SEARCH_PATH, MYSELF_PATH}
+ISSUE_PATH_PREFIX = "/rest/api/3/issue/"
+ISSUE_KEY_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}")
 LEAD_ACCOUNT = "acc-lead"
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
@@ -71,7 +74,7 @@ def issue_json(
 
 
 class FakeJira:
-    """HTTP double of the read endpoints; anything else fails the test.
+    """HTTP double of the read endpoints and the label ``PUT``; anything else fails the test.
 
     ``requests`` only holds the searches: ``GET /myself`` is answered apart and recorded in
     ``myself_requests``. ``search_by_jql`` maps a fragment of the JQL to the reply of the searches
@@ -92,8 +95,18 @@ class FakeJira:
         }
         self.search_pages: list[Any] = []
         self.search_by_jql: dict[str, Any] = {}
+        self.label_requests: list[httpx.Request] = []
+        self.label_status = 204
+        self.label_body: Any = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith(ISSUE_PATH_PREFIX):
+            assert request.method == "PUT", (request.method, request.url.path)
+            assert ISSUE_KEY_ROUTE.fullmatch(request.url.path), request.url.path
+            self.label_requests.append(request)
+            if self.label_body is None:
+                return httpx.Response(self.label_status)
+            return httpx.Response(self.label_status, json=self.label_body)
         assert request.url.path in JIRA_ROUTES, request.url.path
         if request.url.path == MYSELF_PATH:
             assert request.method == "GET"

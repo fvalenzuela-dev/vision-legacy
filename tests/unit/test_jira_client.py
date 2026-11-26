@@ -1,6 +1,7 @@
 import inspect
 import json
 import logging
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -8,6 +9,7 @@ import httpx
 import pytest
 
 import jira_fakes as shared_fakes
+from radar_equipo import config, messages
 from radar_equipo.config import Settings
 from radar_equipo.jira import client as jira_client
 from radar_equipo.jira.client import JiraClient
@@ -18,10 +20,35 @@ SEARCH_PATH = "/rest/api/3/search/jql"
 REMOVED_ROUTE = "/rest/api/3/jql/parse"
 USERS_PATH = "/rest/api/3/user/search"
 MYSELF_PATH = "/rest/api/3/myself"
+ISSUE_KEY = "OPS-12"
+ISSUE_PATH = f"/rest/api/3/issue/{ISSUE_KEY}"
+LONGEST_ISSUE_KEY = "ABCDEFGHIJ-9999999999"
+SHORTEST_ISSUE_KEY = "AB-1"
+LABEL = "LLT_Priorizado"
 ALLOWED = {
     ("POST", SEARCH_PATH),
     ("GET", MYSELF_PATH),
+    ("PUT", ISSUE_PATH),
+    ("PUT", f"/rest/api/3/issue/{LONGEST_ISSUE_KEY}"),
+    ("PUT", f"/rest/api/3/issue/{SHORTEST_ISSUE_KEY}"),
 }
+INVALID_ISSUE_KEYS = [
+    "ops-1",
+    "OPS-0",
+    "OPS-1/../x",
+    "OPS-1?x=1",
+    "",
+    "A-1",
+    "ABCDEFGHIJK-1",
+    "OPS-1 ",
+    "OPS-1\n",
+    "OPS 1",
+    "OPS-01",
+    "OPS-12345678901",
+]
+INVALID_LABELS = ["con espacio", "", "x" * 256, "a\tb"]
+LEAKY_BODY = "leaky-jira-body-detail"
+RETRY_AFTER_SECONDS = 5
 JQL = "(project = OPS) AND statusCategory != Done ORDER BY priority DESC, created DESC"
 EXPECTED_FIELDS = [
     "summary",
@@ -45,6 +72,7 @@ PUBLIC_METHODS = {
     "search_issues",
     "list_project_assignees",
     "current_account_id",
+    "set_label",
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
 PEOPLE_FIELDS = ["assignee"]
@@ -623,7 +651,7 @@ def test_token_does_not_leak_through_auth_and_query_errors(caplog: pytest.LogCap
     assert TOKEN_VALUE not in caplog.text
 
 
-def test_client_has_only_the_read_methods():
+def test_client_public_methods_are_the_reads_and_set_label():
     public = {
         name
         for name, member in inspect.getmembers(JiraClient)
@@ -1374,3 +1402,259 @@ def test_label_entries_that_are_not_non_empty_text_are_dropped():
     issue = parsed_issue(labels=[1, None, "", PRIORITY_LABEL])
 
     assert issue.labels == (PRIORITY_LABEL,)
+
+
+def label_body(operation: str) -> dict[str, Any]:
+    return {"update": {"labels": [{operation: LABEL}]}}
+
+
+def set_label(fake: FakeJira, waits: list[float] | None = None, **overrides: Any) -> None:
+    arguments: dict[str, Any] = {"issue_key": ISSUE_KEY, "label": LABEL, "present": True}
+    arguments.update(overrides)
+    make_client(fake, waits).set_label(**arguments)
+
+
+def test_set_label_add_sends_one_put_with_the_exact_add_body():
+    fake = FakeJira([httpx.Response(204)])
+
+    set_label(fake)
+
+    assert len(fake.requests) == 1
+    request = fake.requests[0]
+    assert request.method == "PUT"
+    assert request.url.path == ISSUE_PATH
+    assert request.url.query == b""
+    assert fake.body(0) == label_body("add")
+
+
+def test_set_label_remove_sends_the_exact_remove_body():
+    fake = FakeJira([httpx.Response(204)])
+
+    set_label(fake, present=False)
+
+    assert fake.requests[0].method == "PUT"
+    assert fake.body(0) == label_body("remove")
+
+
+def test_set_label_sends_basic_auth_to_the_configured_site():
+    fake = FakeJira([httpx.Response(204)])
+
+    set_label(fake)
+
+    request = fake.requests[0]
+    expected = httpx.BasicAuth("lead@acme.com", TOKEN_VALUE)
+    assert request.headers["Authorization"] == expected._auth_header
+    assert request.url.host == "acme.atlassian.net"
+    assert request.url.scheme == "https"
+
+
+def test_set_label_returns_none_on_no_content_without_other_requests():
+    fake = FakeJira([httpx.Response(204)])
+
+    result = make_client(fake).set_label(ISSUE_KEY, LABEL, present=True)
+
+    assert result is None
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.parametrize("issue_key", [SHORTEST_ISSUE_KEY, LONGEST_ISSUE_KEY])
+def test_set_label_accepts_the_edge_issue_keys(issue_key: str):
+    fake = FakeJira([httpx.Response(204)])
+
+    set_label(fake, issue_key=issue_key)
+
+    assert fake.requests[0].url.path == f"/rest/api/3/issue/{issue_key}"
+
+
+@pytest.mark.parametrize("issue_key", INVALID_ISSUE_KEYS)
+def test_set_label_rejects_an_invalid_issue_key_without_any_request(issue_key: str):
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError, match=re.escape(config.INVALID_ISSUE_KEY_MESSAGE)):
+        set_label(fake, issue_key=issue_key)
+
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("label", INVALID_LABELS)
+def test_set_label_rejects_an_invalid_label_without_any_request(label: str):
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError, match=re.escape(config.INVALID_PRIORITY_LABEL_MESSAGE)):
+        set_label(fake, label=label)
+
+    assert fake.requests == []
+
+
+def test_set_label_accepts_a_label_of_the_maximum_length():
+    fake = FakeJira([httpx.Response(204)])
+
+    set_label(fake, label="x" * 255)
+
+    assert fake.body(0) == {"update": {"labels": [{"add": "x" * 255}]}}
+
+
+def test_set_label_unauthorized_raises_auth_error_but_not_forbidden_without_retry():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(401)])
+
+    with pytest.raises(jira_client.JiraAuthError) as error:
+        set_label(fake, waits)
+
+    assert not isinstance(error.value, jira_client.JiraForbiddenError)
+    assert len(fake.requests) == 1
+    assert waits == []
+
+
+def test_set_label_forbidden_raises_forbidden_error_with_its_message():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(403, text=LEAKY_BODY)])
+
+    with pytest.raises(jira_client.JiraForbiddenError) as error:
+        set_label(fake, waits)
+
+    assert isinstance(error.value, jira_client.JiraAuthError)
+    assert str(error.value) == messages.JIRA_FORBIDDEN_MESSAGE
+    assert len(fake.requests) == 1
+    assert waits == []
+
+
+def test_set_label_not_found_raises_not_found_error_with_its_message():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(404, text=LEAKY_BODY)])
+
+    with pytest.raises(jira_client.JiraNotFoundError) as error:
+        set_label(fake, waits)
+
+    assert isinstance(error.value, jira_client.JiraUnavailableError)
+    assert str(error.value) == messages.JIRA_NOT_FOUND_MESSAGE
+    assert len(fake.requests) == 1
+    assert waits == []
+
+
+def test_set_label_bad_request_raises_query_error_with_jira_details():
+    fake = FakeJira(
+        [httpx.Response(400, json={"errorMessages": ["Label is bad"], "errors": {"labels": "no"}})]
+    )
+
+    with pytest.raises(jira_client.JiraQueryError) as error:
+        set_label(fake)
+
+    assert error.value.messages == ("Label is bad", "no")
+    assert len(fake.requests) == 1
+
+
+def test_set_label_two_network_errors_raise_unavailable_after_one_sleep():
+    waits: list[float] = []
+    fake = FakeJira([httpx.ConnectError("down"), httpx.ConnectError("down")])
+
+    with pytest.raises(jira_client.JiraUnavailableError) as error:
+        set_label(fake, waits)
+
+    assert messages.JIRA_NETWORK_REASON in str(error.value)
+    assert len(fake.requests) == 2
+    assert waits == [DEFAULT_WAIT]
+
+
+def test_set_label_server_error_then_success_retries_the_same_put():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(503), httpx.Response(204)])
+
+    set_label(fake, waits)
+
+    assert [request.method for request in fake.requests] == ["PUT", "PUT"]
+    assert fake.body(0) == fake.body(1) == label_body("add")
+    assert waits == [DEFAULT_WAIT]
+
+
+def test_set_label_rate_limit_waits_for_retry_after_then_succeeds():
+    waits: list[float] = []
+    fake = FakeJira(
+        [
+            httpx.Response(429, headers={"Retry-After": str(RETRY_AFTER_SECONDS)}),
+            httpx.Response(204),
+        ]
+    )
+
+    set_label(fake, waits)
+
+    assert waits == [RETRY_AFTER_SECONDS]
+    assert len(fake.requests) == 2
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [
+        [httpx.Response(401, text=LEAKY_BODY)],
+        [httpx.Response(403, text=LEAKY_BODY)],
+        [httpx.Response(404, text=LEAKY_BODY)],
+        [httpx.Response(400, text=LEAKY_BODY)],
+        [httpx.Response(503, text=LEAKY_BODY), httpx.Response(503, text=LEAKY_BODY)],
+        [httpx.ConnectError(TOKEN_VALUE), httpx.ConnectError(TOKEN_VALUE)],
+    ],
+)
+def test_set_label_errors_expose_neither_the_token_nor_the_response_body(replies: list[Reply]):
+    with pytest.raises(jira_client.JiraError) as error:
+        set_label(FakeJira(replies))
+
+    assert TOKEN_VALUE not in str(error.value)
+    assert LEAKY_BODY not in str(error.value)
+
+
+def test_read_forbidden_raises_an_auth_error_classified_as_forbidden():
+    fake = FakeJira([httpx.Response(403)])
+
+    with pytest.raises(jira_client.JiraAuthError) as error:
+        make_client(fake).search_issues(JQL)
+
+    assert isinstance(error.value, jira_client.JiraForbiddenError)
+
+
+def test_read_not_found_is_classified_as_not_found():
+    fake = FakeJira([httpx.Response(404)])
+
+    with pytest.raises(jira_client.JiraUnavailableError) as error:
+        make_client(fake).search_issues(JQL)
+
+    assert isinstance(error.value, jira_client.JiraNotFoundError)
+
+
+def test_the_fake_rejects_a_write_outside_the_issue_whitelist():
+    fake = FakeJira([httpx.Response(204)])
+
+    for method, path in (("PUT", "/rest/api/3/issue/OPS-99"), ("DELETE", ISSUE_PATH)):
+        with pytest.raises(AssertionError):
+            fake(httpx.Request(method, f"{BASE_URL}{path}"))
+
+
+def test_the_shared_fake_records_a_label_put_and_answers_with_its_configured_status():
+    fake = shared_fakes.FakeJira()
+    fake.label_status = 403
+    fake.label_body = {"errorMessages": ["no"]}
+
+    response = fake(httpx.Request("PUT", f"{BASE_URL}{ISSUE_PATH}", json=label_body("add")))
+
+    assert response.status_code == 403
+    assert response.json() == {"errorMessages": ["no"]}
+    assert [request.url.path for request in fake.label_requests] == [ISSUE_PATH]
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("PUT", "/rest/api/3/issue/OPS-12/comment"),
+        ("PUT", "/rest/api/3/issue/ops-12"),
+        ("PUT", "/rest/api/3/project/OPS"),
+        ("DELETE", ISSUE_PATH),
+        ("POST", ISSUE_PATH),
+        ("GET", ISSUE_PATH),
+    ],
+)
+def test_the_shared_fake_rejects_writes_outside_the_issue_label_whitelist(method: str, path: str):
+    fake = shared_fakes.FakeJira()
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request(method, f"{BASE_URL}{path}"))
+
+    assert fake.label_requests == []

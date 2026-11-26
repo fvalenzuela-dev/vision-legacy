@@ -361,3 +361,31 @@ def test_allowed_hosts_are_split_stripped_and_lowercased():
 def test_allowed_hosts_reject_scheme_port_path_and_odd_names(value: str):
     with pytest.raises(ValidationError, match="RADAR_ALLOWED_HOSTS must be"):
         config.Settings(_env_file=None, RADAR_ALLOWED_HOSTS=value)
+
+
+ISSUE_KEY_VALID = ["OPS-1", "AB-1", "ABCDEFGHIJ-9999999999", "A1_B-10", "OPS-1234567890"]
+ISSUE_KEY_INVALID = [
+    "ops-1",
+    "OPS-0",
+    "A-1",
+    "ABCDEFGHIJK-1",
+    "OPS-01",
+    "OPS-1/../x",
+    "OPS-1\n",
+    "",
+]
+
+
+def test_issue_key_constants_are_fixed():
+    assert config.ISSUE_KEY_PATTERN.pattern == r"[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}"
+    assert "issue key" in config.INVALID_ISSUE_KEY_MESSAGE
+
+
+@pytest.mark.parametrize("key", ISSUE_KEY_VALID)
+def test_issue_key_pattern_accepts_valid_keys(key: str):
+    assert config.ISSUE_KEY_PATTERN.fullmatch(key)
+
+
+@pytest.mark.parametrize("key", ISSUE_KEY_INVALID)
+def test_issue_key_pattern_rejects_invalid_keys(key: str):
+    assert config.ISSUE_KEY_PATTERN.fullmatch(key) is None
