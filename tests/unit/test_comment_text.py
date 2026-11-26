@@ -90,7 +90,7 @@ def test_clean_counts_the_length_after_trimming():
 
 
 def test_clean_counts_the_length_after_normalizing_line_endings():
-    raw = "\r\n".join(["x"] * (MAX_LENGTH // 2 + 1))
+    raw = "\r\n".join(["x"] * (MAX_LENGTH // 2))
 
     assert len(raw) > MAX_LENGTH
     assert len(raw.replace("\r\n", "\n")) <= MAX_LENGTH
