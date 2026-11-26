@@ -63,17 +63,21 @@ def issue_json(
     links: list[dict[str, Any]] | None = None,
     comment: dict[str, Any] | None = None,
     labels: list[str] | None = None,
+    status: str = "Open",
+    status_category: str | None = None,
 ) -> dict[str, Any]:
     assignee = None if account_id is None else {"accountId": account_id, "displayName": name}
     fields: dict[str, Any] = {
         "summary": f"Summary of {issue_key}",
-        "status": {"name": "Open"},
+        "status": {"name": status},
         "assignee": assignee,
         "priority": {"name": "High"},
         "created": "2026-11-01T10:00:00.000-0300",
         "updated": "2026-11-02T10:00:00.000-0300",
         "resolutiondate": None,
     }
+    if status_category is not None:
+        fields["status"]["statusCategory"] = {"key": status_category}
     if links is not None:
         fields["issuelinks"] = links
     if comment is not None:
@@ -1419,3 +1423,95 @@ def test_the_prioritized_flag_is_not_stored_in_the_snapshot(session: Session):
 
     assert "prioritized" not in stored_payload(session)["issues"][0]
     assert stored_payload(session)["version"] == incidents.PAYLOAD_VERSION
+
+
+def test_a_ticket_in_en_deploy_can_be_finished_and_dismissed(session: Session):
+    fake = FakeJira(
+        [ok(issue_json("OPS-1", None, status="En Deploy", status_category="indeterminate"))]
+    )
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    ticket = all_view_tickets(view)["OPS-1"]
+    assert ticket.can_finish is True
+    assert ticket.can_dismiss is True
+
+
+def test_a_ticket_in_en_curso_can_be_dismissed_but_not_finished(session: Session):
+    fake = FakeJira(
+        [ok(issue_json("OPS-1", None, status="En curso", status_category="indeterminate"))]
+    )
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    ticket = all_view_tickets(view)["OPS-1"]
+    assert ticket.can_finish is False
+    assert ticket.can_dismiss is True
+
+
+def test_a_ticket_without_status_category_counts_as_open_for_dismissing(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None))])
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    assert all_view_tickets(view)["OPS-1"].can_dismiss is True
+
+
+def test_a_finished_ticket_of_the_month_can_neither_be_finished_nor_dismissed(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None, status="Finalizado", status_category="done"))])
+
+    view = make_service(session, fake).get_incidents(JiraFilter.CURRENT_MONTH, None, None)
+
+    ticket = all_view_tickets(view)["OPS-1"]
+    assert ticket.can_finish is False
+    assert ticket.can_dismiss is False
+
+
+def test_the_action_flags_are_computed_for_tickets_outside_the_catalog(session: Session):
+    fake = FakeJira(
+        [
+            ok(
+                issue_json(
+                    "OPS-1", "acc-out", "Out", status="en deploy", status_category="indeterminate"
+                )
+            )
+        ]
+    )
+
+    view = make_service(session, fake).get_incidents(OPEN, None, None)
+
+    ticket = view.outside[0].tickets[0]
+    assert ticket.can_finish is True
+    assert ticket.can_dismiss is True
+
+
+def test_the_action_flags_are_not_stored_in_the_snapshot(session: Session):
+    fake = FakeJira(
+        [ok(issue_json("OPS-1", None, status="En Deploy", status_category="indeterminate"))]
+    )
+
+    make_service(session, fake).get_incidents(OPEN, None, None)
+
+    stored = stored_payload(session)["issues"][0]
+    assert "can_finish" not in stored
+    assert "can_dismiss" not in stored
+    assert stored_payload(session)["version"] == 7
+
+
+def test_the_flags_survive_a_stale_snapshot_served_when_jira_fails(session: Session):
+    fake = FakeJira(
+        [
+            ok(issue_json("OPS-1", None, status="En Deploy", status_category="indeterminate")),
+            httpx.Response(503),
+            httpx.Response(503),
+        ]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    clock.advance(TTL_MIN + 1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.stale is True
+    assert all_view_tickets(view)["OPS-1"].can_finish is True

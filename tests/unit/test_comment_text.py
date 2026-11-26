@@ -16,6 +16,7 @@ def test_problems_have_fixed_values():
     assert {problem.value for problem in comment_text.CommentProblem} == {
         "too_long",
         "control_character",
+        "empty",
     }
 
 
