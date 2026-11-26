@@ -655,7 +655,7 @@ def test_the_hidden_fields_carry_the_filter_of_the_response_and_the_desired_stat
     assert hidden_values(html, KEY_UNASSIGNED) == {"filter": MONTH_FILTER, "prioritized": ON}
 
 
-def test_a_prioritized_ticket_has_a_pressed_green_icon_only_button(
+def test_a_prioritized_ticket_has_a_pressed_orange_icon_only_button(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira, ana_labels=[LABEL])
