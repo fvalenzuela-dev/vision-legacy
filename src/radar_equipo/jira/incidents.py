@@ -37,6 +37,7 @@ from radar_equipo.jira.jql import (
     cache_key,
     filter_label,
 )
+from radar_equipo.jira.ticket_actions import can_dismiss, can_finish
 from radar_equipo.messages import JIRA_NOT_CONFIGURED_MESSAGE
 from radar_equipo.models import JiraSnapshot, utc_now
 from radar_equipo.web import ui_messages
@@ -160,7 +161,8 @@ class IncidentTicket(JiraIssue):
     lists the other linked issues, the open ones first.
     ``comment_unseen`` is true when the last comment is from an account other than the viewer's.
     ``prioritized`` is true when the issue has the configured priority label; it is computed, never
-    stored.
+    stored. ``can_finish`` and ``can_dismiss`` say which actions the ticket accepts; they are
+    computed from the status, never stored.
     """
 
     url: str
@@ -168,6 +170,8 @@ class IncidentTicket(JiraIssue):
     links: tuple[IncidentLink, ...] = ()
     comment_unseen: bool = False
     prioritized: bool = False
+    can_finish: bool = False
+    can_dismiss: bool = False
 
 
 class PersonIncidents(BaseModel):
@@ -911,6 +915,8 @@ class IncidentService:
             links=links,
             comment_unseen=comment_unseen,
             prioritized=prioritized,
+            can_finish=can_finish(issue.status),
+            can_dismiss=can_dismiss(issue.status_category),
         )
 
     def _distribute(

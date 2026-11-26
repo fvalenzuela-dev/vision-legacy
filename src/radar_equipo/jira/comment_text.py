@@ -8,7 +8,11 @@ import re
 from enum import StrEnum
 from typing import Any
 
-from radar_equipo.messages import COMMENT_CONTROL_CHARACTER_MESSAGE, COMMENT_TOO_LONG_MESSAGE
+from radar_equipo.messages import (
+    COMMENT_CONTROL_CHARACTER_MESSAGE,
+    COMMENT_EMPTY_MESSAGE,
+    COMMENT_TOO_LONG_MESSAGE,
+)
 
 MAX_COMMENT_LENGTH = 2000
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
@@ -25,16 +29,18 @@ class CommentProblem(StrEnum):
 
     TOO_LONG = "too_long"
     CONTROL_CHARACTER = "control_character"
+    EMPTY = "empty"
 
 
 COMMENT_PROBLEM_MESSAGES = {
     CommentProblem.TOO_LONG: COMMENT_TOO_LONG_MESSAGE,
     CommentProblem.CONTROL_CHARACTER: COMMENT_CONTROL_CHARACTER_MESSAGE,
+    CommentProblem.EMPTY: COMMENT_EMPTY_MESSAGE,
 }
 
 
 class InvalidCommentError(ValueError):
-    """The comment text is too long or holds control characters; the message never has the text."""
+    """The comment text is too long, empty or has control characters; the message has no text."""
 
     def __init__(self, reason: CommentProblem) -> None:
         """Create the error.

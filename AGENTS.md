@@ -495,6 +495,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   agregó `LastComment.text`, que se quitó después sin subir la versión: un snapshot v5 con `text`
   se lee igual y el campo se ignora; uno anterior a la 5 se pide de nuevo dentro del TTL y, servido
   como dato viejo, no trae orígenes).
+- Reglas de las acciones sobre un ticket (`jira/ticket_actions.py`, funciones puras sin Jira, no importa `incidents.py`): `TicketAction` (`StrEnum`: `finish`, `dismiss`) y
+  `TARGET_STATUS_NAMES` (`finish` → «Finalizado», `dismiss` → «Desestimado»; constantes, no variables de entorno). `can_finish(status)` es verdadero solo con «En Deploy»
+  (`EN_DEPLOY_STATUS_NAME`, tras `strip()` y `casefold()`; «Deploy» a secas no; `team_summary.DEPLOY_STATUS_NAMES` reutiliza la constante sin cambiar su contenido) y
+  `can_dismiss(status_category)` con cualquier categoría distinta de `done` (vacía cuenta como abierta). `find_transition(transitions, action)` devuelve la primera
+  transición (orden de Jira) cuyo `to_name` normalizado es el destino de la acción, nunca por el nombre de la transición, o `None`. `require_observation(action, cleaned)`
+  exige texto con `dismiss` (`InvalidCommentError` con `CommentProblem.EMPTY`) y deja la observación opcional con `finish`. `IncidentTicket.can_finish` y `can_dismiss`
+  los calcula `_ticket` desde el estado y su categoría; no se guardan (`PAYLOAD_VERSION` sigue en 7, así que un snapshot viejo también los trae).
 - `IncidentService.get_stories(jira_filter, date_from, date_to)` es `get_incidents` sobre `JIRA_JQL_HISTORY` (comparten un método interno): mismos filtros, caché y TTL; con `open` comparte snapshot con `stories_open` del resumen. Sin `JIRA_JQL_HISTORY` devuelve `NOT_CONFIGURED` con `reason=NO_HISTORY_JQL` sin llamar a Jira (ni `/myself`). `IncidentsView.reason` (`SummaryReason`, por defecto `None`) vale `NO_JIRA` cuando no hay Jira. `PAYLOAD_VERSION` vale 7.
 - `IncidentService.get_summary_issues(date_from, date_to)` devuelve `SummaryIssues` con cuatro
   `SummarySection` (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`): los

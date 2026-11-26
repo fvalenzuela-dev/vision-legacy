@@ -28,3 +28,4 @@ INVALID_TRANSITION_ID_MESSAGE = "The Jira transition id must be a number of 1 to
 INVALID_COMMENT_MESSAGE = "The comment must be a non-empty text without spaces at its edges"
 COMMENT_TOO_LONG_MESSAGE = "The comment must not be longer than 2000 characters"
 COMMENT_CONTROL_CHARACTER_MESSAGE = "The comment must not contain control characters"
+COMMENT_EMPTY_MESSAGE = "The observation must not be empty"

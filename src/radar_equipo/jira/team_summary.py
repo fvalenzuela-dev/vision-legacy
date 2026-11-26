@@ -25,9 +25,10 @@ from radar_equipo.jira.incidents import (
     has_label,
     is_dismissed_status,
 )
+from radar_equipo.jira.ticket_actions import EN_DEPLOY_STATUS_NAME
 from radar_equipo.web import ui_messages
 
-DEPLOY_STATUS_NAMES = frozenset({"en deploy", "deploy"})
+DEPLOY_STATUS_NAMES = frozenset({EN_DEPLOY_STATUS_NAME, "deploy"})
 BLOCKED_STATUS_NAMES = frozenset({"bloqueado", "bloqueada"})
 DEV_STATUS_NAMES = frozenset({"en desarrollo", "en curso"})
 QA_STATUS_NAMES = frozenset({"en qa", "qa"})
