@@ -21,6 +21,7 @@ ISSUE_PATH_PREFIX = "/rest/api/3/issue/"
 ISSUE_KEY_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}")
 TRANSITIONS_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}/transitions")
 TRANSITIONS_QUERY = b"expand=transitions.fields"
+COMMENT_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}/comment")
 LEAD_ACCOUNT = "acc-lead"
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
@@ -75,8 +76,18 @@ def issue_json(
     return {"key": issue_key, "fields": fields}
 
 
+def _reply(status: int, body: Any) -> httpx.Response:
+    """Build a response with a JSON body, or an empty one when ``body`` is ``None``."""
+    if body is None:
+        return httpx.Response(status)
+    return httpx.Response(status, json=body)
+
+
 class FakeJira:
-    """HTTP double of the read endpoints, the transitions ``GET`` and the label ``PUT``.
+    """HTTP double of the read endpoints, the label ``PUT`` and the two issue sub-resources.
+
+    The transitions route accepts the listing ``GET`` and the transition ``POST``; the comment
+    route accepts only the ``POST``. Every other method or path fails the test.
 
     Anything else fails the test.
 
@@ -105,13 +116,28 @@ class FakeJira:
         self.transition_list_requests: list[httpx.Request] = []
         self.transitions_status = 200
         self.transitions_body: Any = {"transitions": []}
+        self.transition_requests: list[httpx.Request] = []
+        self.transition_post_status = 204
+        self.transition_post_body: Any = None
+        self.comment_requests: list[httpx.Request] = []
+        self.comment_status = 201
+        self.comment_body: Any = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if TRANSITIONS_ROUTE.fullmatch(request.url.path):
-            assert request.method == "GET", (request.method, request.url.path)
+            assert request.method in {"GET", "POST"}, (request.method, request.url.path)
+            if request.method == "POST":
+                assert request.url.query == b"", request.url.query
+                self.transition_requests.append(request)
+                return _reply(self.transition_post_status, self.transition_post_body)
             assert request.url.query == TRANSITIONS_QUERY, request.url.query
             self.transition_list_requests.append(request)
             return httpx.Response(self.transitions_status, json=self.transitions_body)
+        if COMMENT_ROUTE.fullmatch(request.url.path):
+            assert request.method == "POST", (request.method, request.url.path)
+            assert request.url.query == b"", request.url.query
+            self.comment_requests.append(request)
+            return _reply(self.comment_status, self.comment_body)
         if request.url.path.startswith(ISSUE_PATH_PREFIX):
             assert request.method == "PUT", (request.method, request.url.path)
             assert ISSUE_KEY_ROUTE.fullmatch(request.url.path), request.url.path
