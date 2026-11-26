@@ -782,3 +782,20 @@ def test_the_ui_messages_hold_the_texts_of_the_priority_actions():
     assert ui_messages.PRIORITY_TICKET_NOT_IN_VIEW_TEXT == PRIORITY_TICKET_NOT_IN_VIEW_TEXT
     assert ui_messages.INVALID_ISSUE_KEY_TEXT == INVALID_ISSUE_KEY_TEXT
     assert ui_messages.INVALID_PRIORITY_STATE_TEXT == INVALID_PRIORITY_STATE_TEXT
+
+
+def test_the_page_after_a_change_still_hides_the_dismissed_tickets(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    fake_jira.search_body = {
+        "issues": [
+            issue_json(KEY_UNASSIGNED, account_id=None),
+            issue_json("OPS-4", account_id=None, status="Desestimado"),
+        ]
+    }
+
+    response = post_priority(new_jira_client(priority_label=LABEL))
+
+    assert response.status_code == OK_STATUS
+    assert "OPS-4" not in response.text
+    assert KEY_UNASSIGNED in response.text
