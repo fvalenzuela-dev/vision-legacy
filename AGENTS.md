@@ -597,19 +597,35 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   resueltos ensancha la ventana `RESOLVED_WINDOW_MARGIN` (un día) por lado y ordena por
   `resolutiondate`; la de abiertos con `JIRA_JQL` es idéntica a la del filtro `open` de Incidencias
   (misma clave de caché). `JIRA_PROJECT` sigue solo en `build_project_assignees_jql`.
-- `jira/client.py` es de solo lectura salvo `set_label`, su única escritura (decisión del usuario,
-  2026-11-26, para marcar tickets priorizados desde Incidencias): `JiraClient` expone `search_issues`,
-  `current_account_id` (lectura: `GET /rest/api/3/myself`), `list_project_assignees` (lectura,
-  `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación) y
-  `set_label(issue_key, label, *, present)`. Esta solo agrega o quita una etiqueta con
-  `PUT /rest/api/3/issue/{clave}` y el cuerpo `{"update": {"labels": [{"add"|"remove": label}]}}`,
-  sin `notifyUsers`; no se agregan otras escrituras. Valida la clave con `ISSUE_KEY_PATTERN`
-  (`config.py`) y la etiqueta con `LABEL_PATTERN` antes de armar la URL (`ValueError`, sin petición).
-  Usa `_request` (misma autenticación, timeout y único reintento: agregar o quitar una etiqueta es
-  idempotente, así que repetir no cambia el resultado). `403` lanza `JiraForbiddenError` (subclase de
+- `jira/client.py` es de solo lectura salvo tres escrituras acotadas: `set_label`, `add_comment` y
+  `transition_issue` (decisión del usuario, 2026-11-26: `set_label` para marcar tickets priorizados y
+  las otras dos para finalizar y desestimar desde Incidencias); no se agregan otras. `JiraClient` expone
+  `search_issues`, `current_account_id` (lectura: `GET /rest/api/3/myself`), `list_project_assignees` (lectura,
+  `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación),
+  `get_transitions` (lectura, abajo) y esas tres escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
+  (`config.py`) antes de armar la URL (`ValueError`, sin petición):
+  - `set_label(issue_key, label, *, present)` agrega o quita una etiqueta con `PUT /rest/api/3/issue/{clave}` y el
+    cuerpo `{"update": {"labels": [{"add"|"remove": label}]}}`, sin `notifyUsers`; valida la etiqueta con
+    `LABEL_PATTERN`. Usa el único reintento de `_request`: agregar o quitar una etiqueta es idempotente.
+  - `add_comment(issue_key, text)` hace `POST /rest/api/3/issue/{clave}/comment` (`ISSUE_COMMENT_PATH`) con
+    `{"body": plain_text_adf(text)}` y nada más (sin `visibility` ni `notifyUsers`). `jira/comment_text.py` (funciones
+    puras) arma el ADF de texto plano (un `paragraph` por línea, una línea vacía es un párrafo sin contenido, un solo
+    nodo `text` por línea sin `marks`: el texto nunca se interpreta como marcado) y limpia la observación:
+    `clean_comment_text` cambia `\r\n` y `\r` por `\n`, recorta los bordes y devuelve `""` si no queda nada;
+    lanza `InvalidCommentError` (`ValueError` con `reason` de `CommentProblem`: `too_long` si pasa de
+    `MAX_COMMENT_LENGTH` = 2000 caracteres ya limpio, `control_character` con C0 salvo `\n` y `\t`, `DEL` y C1, que se
+    buscan antes de recortar) y su mensaje nunca trae el texto. `add_comment` exige un texto no vacío y ya limpio
+    (`INVALID_COMMENT_MESSAGE` si no).
+  - `transition_issue(issue_key, transition_id)` hace `POST /rest/api/3/issue/{clave}/transitions`
+    (`ISSUE_TRANSITION_PATH`, sin query) con `{"transition": {"id": transition_id}}` y nada más (sin `fields` ni
+    `update`); valida el id con `TRANSITION_ID_PATTERN` (`INVALID_TRANSITION_ID_MESSAGE`).
+  - `add_comment` y `transition_issue` **no reintentan** (`_request(..., retry=False)`): un comentario repetido queda
+    duplicado y una transición repetida falla con un `400` engañoso; ante red, `429` o `5xx` no se sabe si Jira
+    aplicó el cambio, así que el fallo es definitivo (el aviso al usuario llega en etapas posteriores).
+  Misma autenticación y timeout para todas. `403` lanza `JiraForbiddenError` (subclase de
   `JiraAuthError`) y `404` `JiraNotFoundError` (subclase de `JiraUnavailableError`), también en las
-  lecturas; `401` sigue siendo `JiraAuthError`. Los mensajes (`messages.py`) no traen el token ni el
-  cuerpo de Jira.
+  lecturas; `401` sigue siendo `JiraAuthError`. Los mensajes (`messages.py`) no traen el token, el
+  cuerpo de Jira ni el texto del comentario.
 - `JiraClient.get_transitions(issue_key) -> tuple[JiraTransition, ...]` es una lectura: `GET
   /rest/api/3/issue/{clave}/transitions?expand=transitions.fields` (query fija en `ISSUE_TRANSITIONS_PATH`),
   con la clave validada por `ISSUE_KEY_PATTERN` (`ValueError`, sin petición) y el reintento normal.
