@@ -179,7 +179,7 @@ del token configurado.
 ## Etapas
 
 ### Etapa 1 — Cliente: leer las transiciones de un ticket
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos `JiraClient.get_transitions` y el modelo `JiraTransition` (decisión 1). Es una
@@ -637,3 +637,6 @@ con los textos en español de cada resultado. Todavía sin botones ni pop up.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+
+- Reporte de telemetría: `<dir>/vision-legacy/20261126_finalizar-desestimar.md`.
+- Tanda 1 (E1) — base `98815e4`. E1 APROBADA (reviewer 0.88, test-reviewer 0.95). Cobertura global 99.85 %. Menores: la lista de métodos de `JiraClient` en AGENTS.md («solo lectura salvo…») no nombra `get_transitions` (sumar en E2 al reescribir esa regla); el doble compartido cambió en el 🟢 (en las próximas etapas, en el 🔴); `TRANSITIONS_ROUTE` repite el patrón de clave; sin prueba de `required` no booleano. Tiempos en el reporte.
