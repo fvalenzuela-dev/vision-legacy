@@ -20,7 +20,7 @@ src/radar_equipo/
   messages.py       # backend message constants (R-06, R-07)
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
-  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira)
+  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira) · comment_text.py (texto y ADF de la observación) · ticket_actions.py (reglas de finalizar y desestimar)
   web/     routes_*.py (incl. `routes_history.py`, Historias) · csv_export.py · downloads.py (cabecera `Content-Disposition` de las descargas) · email_style.py (estilos en línea del correo) · email_view.py (rango de fechas y barras del correo, funciones puras) · static/htmx.min.js · app.css
            email_templates/ (plantilla del correo `stats_summary.html`, fuera de `templates/`: no la escanea Tailwind ni entra en el sello del CSS)
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
@@ -619,7 +619,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     puras) arma el ADF de texto plano (un `paragraph` por línea, una línea vacía es un párrafo sin contenido, un solo
     nodo `text` por línea sin `marks`: el texto nunca se interpreta como marcado) y limpia la observación:
     `clean_comment_text` cambia `\r\n` y `\r` por `\n`, recorta los bordes y devuelve `""` si no queda nada;
-    lanza `InvalidCommentError` (`ValueError` con `reason` de `CommentProblem`: `too_long` si pasa de
+    lanza `InvalidCommentError` (`ValueError` con `reason` de `CommentProblem`: `empty` (no lo lanza `clean_comment_text`: lo usa `require_observation` al desestimar sin texto), `too_long` si pasa de
     `MAX_COMMENT_LENGTH` = 2000 caracteres ya limpio, `control_character` con C0 salvo `\n` y `\t`, `DEL` y C1, que se
     buscan antes de recortar) y su mensaje nunca trae el texto. `add_comment` exige un texto no vacío y ya limpio
     (`INVALID_COMMENT_MESSAGE` si no).
