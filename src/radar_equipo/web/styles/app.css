@@ -897,7 +897,8 @@
   }
 
   .c-priority-toggle[aria-pressed="true"] {
-    border-color: var(--c-success);
+    border-color: var(--c-caution);
+    background-color: var(--c-caution-soft);
   }
 }
 

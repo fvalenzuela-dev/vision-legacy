@@ -338,9 +338,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   refresco, con `drop`, se descarta mientras el `POST` está en curso) con los campos ocultos `filter` (`selected_filter`) y `prioritized` (`on` si el
   ticket no está priorizado, `off` si lo está: el estado deseado, nunca «alternar») y un único `button.c-priority-toggle` de solo ícono `check`
   (`type="submit"`, `aria-pressed`, `aria-label` y `title` `ui.PRIORITIZE_BUTTON_LABEL` «Priorizar» o `ui.UNPRIORITIZE_BUTTON_LABEL` «Quitar prioridad»).
-  Priorizado lleva `aria-pressed="true"` y `text-success`; si no, `false` y `text-muted`; el color no es la única pista. `.c-priority-toggle` (bloque
+  Priorizado lleva `aria-pressed="true"` y `text-caution` (naranjo); si no, `false` y `text-muted`; el color no es la única pista. `.c-priority-toggle` (bloque
   «Incidents: the icon-only toggle» de `styles/app.css`, solo `var(--c-*)` y `rem`) fija forma de píldora, borde `--c-border`, `surface-alt` en `:hover`
-  y borde `--c-success` con `aria-pressed="true"`. Sin JavaScript el formulario envía igual (y, sin el radio marcado, la pestaña vuelve a la primera).
+  y borde `--c-caution` y fondo `--c-caution-soft` con `aria-pressed="true"`. Sin JavaScript el formulario envía igual (y, sin el radio marcado, la pestaña vuelve a la primera).
   Con la respuesta, `#incident-results` lleva antes de las pestañas `forms.alert("success")` (`notice`) y, si no se pudo parchear la caché,
   `forms.alert("warning")` (`caution`). La plantilla no compara etiquetas. Sin la etiqueta o sin Jira no hay columna, formulario ni botón. Historias no la tiene.
 - `POST /incidents/{issue_key}/priority` (`routes_incidents.set_ticket_priority`, `PRIORITY_PATH`; campos `prioritized` (`PriorityState`: `on`/`off`),

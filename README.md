@@ -209,7 +209,7 @@ personas muestran nombre y apellido (con 3 o más palabras, la primera y la pen�
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). Al filtrar se conserva la pestaña elegida: la URL
 lleva `incidents-tab` y, al recargar el navegador, se vuelve a esa pestaña; si ya no existe, se muestra la primera.
 Hacer clic en otra pestaña no cambia la URL. La pantalla se recarga sola cada minuto mientras la pestaña del navegador está visible, conservando el filtro y la pestaña elegidos; no cambia la caché (los datos de Jira cambian al vencer `JIRA_CACHE_TTL_MIN`) y, si la recarga falla, se queda lo que se veía. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
-estado, **Prioridad** (solo con `JIRA_PRIORITY_LABEL` definida: un botón con un check, verde en los tickets que tienen esa etiqueta; ver «Priorizar un ticket»), creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
+estado, **Prioridad** (solo con `JIRA_PRIORITY_LABEL` definida: un botón con un check, naranjo en los tickets que tienen esa etiqueta; ver «Priorizar un ticket»), creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
 **Comentario** muestra quién escribió el último comentario y **Último** cuando fue otra
 persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. No se guarda el texto de los comentarios ni qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
 entregó todos los comentarios y «—», que no hay. **Origen** es la solicitud de la que nace la
@@ -221,7 +221,7 @@ el mouse se ve el estado. Si no hay, muestra «—». Si la tabla no cabe, se de
 conserva un ancho mínimo) y la página no.
 
 **Priorizar un ticket.** Con `JIRA_PRIORITY_LABEL` definida, la columna **Prioridad** trae en cada fila un botón con
-un check: verde, con borde verde, si el ticket ya tiene la etiqueta («Quitar prioridad») y gris si no («Priorizar»);
+un check: naranjo, con borde y fondo naranjos, si el ticket ya tiene la etiqueta («Quitar prioridad») y gris si no («Priorizar»);
 un clic lo cambia. La app agrega o quita esa etiqueta en Jira y no guarda nada propia: el cambio queda **a nombre
 de la cuenta del token** (`JIRA_EMAIL`), Jira puede notificar a los observadores del ticket y el token necesita el permiso
 «Editar issues» sobre el ticket (sin él aparece «El usuario de Jira no tiene permiso para editar este ticket.»).
