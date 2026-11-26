@@ -109,7 +109,7 @@ salir de la app. La marca vive solo en Jira: la app agrega o quita esa etiqueta 
 ## Etapas
 
 ### Etapa 1 — Marca «Priorizado» en la grilla de Incidencias
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** movemos la comparación de etiquetas a una función pública compartida y la usamos para
@@ -410,3 +410,6 @@ mensajes en español para cada error.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+
+- Reporte de telemetría: `<dir>/vision-legacy/20261126_priorizar-tickets.md`.
+- Tanda 1 (E1) — base `6455189`. E1 APROBADA (reviewer 0.88, test-reviewer 0.95). Cobertura global 99.83 %. Implementada según los ajustes del usuario: columna «Prioridad» entre Estado y Creación (índice 3), solo un check (`icons.html` suma `check`) con `text-success` y texto accesible `PRIORITIZED_TEXT`; **no** hay insignia `c-badge--caution` ni `EMPTY_CELL_TEXT` en la celda (el cuerpo de la E1 y la decisión 6 quedan superados por los ajustes; E4 debe partir de esto). Menores: el `th` «Prioridad» sin `c-cell-center`; `team_summary._has_label` es un envoltorio de una línea. Tiempos en el reporte.
