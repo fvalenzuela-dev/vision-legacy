@@ -33,6 +33,7 @@ JIRA_JQL_VAR = "JIRA_JQL"
 JIRA_JQL_HISTORY_VAR = "JIRA_JQL_HISTORY"
 JIRA_PROJECT_VAR = "JIRA_PROJECT"
 PROJECT_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{1,9}")
+ISSUE_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}")
 JIRA_PRIORITY_LABEL_VAR = "JIRA_PRIORITY_LABEL"
 LABEL_PATTERN = re.compile(r"\S{1,255}")
 
@@ -45,6 +46,10 @@ INVALID_BASE_URL_MESSAGE = "JIRA_BASE_URL must start with https://"
 INVALID_PROJECT_KEY_MESSAGE = (
     "JIRA_PROJECT must be a Jira project key: an uppercase letter followed by 1 to 9 uppercase "
     "letters, digits or underscores"
+)
+INVALID_ISSUE_KEY_MESSAGE = (
+    "The Jira issue key must be a project key followed by a hyphen and a positive number, "
+    "such as OPS-12"
 )
 INVALID_PRIORITY_LABEL_MESSAGE = (
     "JIRA_PRIORITY_LABEL must be a Jira label: 1 to 255 characters without whitespace"

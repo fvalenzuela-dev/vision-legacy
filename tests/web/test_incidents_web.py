@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from css_rules import compiled_css, one_rule
 from html_tree import has_class, parse_elements, without_theme_form
 from jira_fakes import LEAD_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
@@ -1643,7 +1644,7 @@ def test_the_page_has_no_priority_nor_update_columns(
 
 def test_ui_messages_have_the_origin_status_heading_and_lost_the_removed_texts():
     assert ui_messages.ORIGIN_STATUS_HEADING == ORIGIN_STATUS_HEADING
-    for name in ("PRIORITY_HEADING", "UPDATED_HEADING", "ORIGIN_TEXT_SEPARATOR"):
+    for name in ("UPDATED_HEADING", "ORIGIN_TEXT_SEPARATOR"):
         assert not hasattr(ui_messages, name)
 
 
@@ -2368,3 +2369,177 @@ def test_incidents_refresh_requests_hit_jira_once_within_the_cache_ttl(
 
     assert first.status_code == second.status_code == OK_STATUS
     assert len(fake_jira.jqls()) == 1
+
+
+PRIORITY_LABEL = "LLT_Priorizado"
+PRIORITY_COLUMNS = 9
+PRIORITY_COLUMN = 3
+PRIORITY_ICON_CLASS = "text-caution"
+CHECK_ICON = "check"
+PRIORITY_HEADINGS = [
+    KEY_HEADING,
+    SUMMARY_HEADING,
+    STATE_HEADING,
+    PRIORITY_HEADING,
+    CREATED_HEADING,
+    ORIGIN_HEADING,
+    ORIGIN_STATUS_HEADING,
+    LINKED_HEADING,
+    COMMENT_HEADING,
+]
+PRIORITY_ACCOUNT_OUT = "acc-out"
+ANA_PANEL = 0
+UNASSIGNED_PANEL = 1
+OUTSIDE_PANEL = 2
+
+
+def serve_priority(fake_jira: FakeJira, ana: object = None, other: object = None) -> None:
+    """Serve one ticket per tab: Ana's with ``ana`` labels, unassigned, outside with ``other``."""
+    fake_jira.search_body = {
+        "issues": [
+            issue_json("OPS-1", labels=ana),
+            issue_json("OPS-2", account_id=None),
+            issue_json("OPS-3", PRIORITY_ACCOUNT_OUT, "Out", labels=other),
+        ]
+    }
+
+
+def pressed_states(panel_html: str) -> list[str | None]:
+    """Return ``aria-pressed`` of every priority toggle of a panel, in document order."""
+    return [
+        button["attrs"].get("aria-pressed")
+        for button in parse_elements(panel_html, "button")
+        if has_class(button["attrs"], "c-priority-toggle")
+    ]
+
+
+def test_the_ui_messages_have_the_priority_heading():
+    assert ui_messages.PRIORITY_HEADING == PRIORITY_HEADING
+
+
+def test_with_the_priority_label_every_table_has_nine_columns_with_priority_after_state(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    serve_priority(fake_jira, ana=[PRIORITY_LABEL])
+
+    html = new_jira_client(priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
+
+    tables = TABLE_PATTERN.findall(html)
+    assert len(tables) == EXPECTED_TAB_COUNT
+    for table in tables:
+        headings = [
+            re.sub(r"<[^>]+>", "", match).strip()
+            for match in re.findall(r"<th[^>]*>(.*?)</th>", table, re.DOTALL)
+        ]
+        assert headings == PRIORITY_HEADINGS
+    for index, heading in enumerate(parse_elements(html, "th")):
+        assert heading["attrs"]["scope"] == "col"
+        assert has_class(heading["attrs"], SUMMARY_CLASS) is (index % PRIORITY_COLUMNS == 1)
+
+
+def test_the_priority_mark_is_not_a_text_badge(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    serve_priority(fake_jira, ana=[PRIORITY_LABEL])
+
+    html = new_jira_client(priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
+
+    assert "c-badge--caution" not in html
+    assert not [b for b in parse_elements(html, "strong") if has_class(b["attrs"], "c-badge")]
+
+
+@pytest.mark.parametrize(
+    ("stored", "marked"),
+    [
+        ([" llt_priorizado "], True),
+        (["LLT_PRIORIZADO", "other"], True),
+        (["LLT_Priorizado_viejo"], False),
+        ([], False),
+    ],
+)
+def test_the_label_is_matched_without_case_or_edge_spaces_and_never_by_substring(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    session: Session,
+    stored: list[str],
+    marked: bool,
+):
+    create_ana(session)
+    serve_priority(fake_jira, ana=stored)
+
+    html = new_jira_client(priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
+
+    assert pressed_states(panels_of(html)[ANA_PANEL]) == [("true" if marked else "false")]
+
+
+def test_a_prioritized_ticket_in_the_outside_tab_has_a_pressed_toggle(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    serve_priority(fake_jira, other=[PRIORITY_LABEL])
+
+    html = new_jira_client(priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
+
+    assert pressed_states(panels_of(html)[OUTSIDE_PANEL]) == ["true"]
+    assert pressed_states(panels_of(html)[UNASSIGNED_PANEL]) == ["false"]
+
+
+def test_a_stale_snapshot_keeps_the_column_and_the_pressed_toggle_when_jira_fails(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    serve_priority(fake_jira, ana=[PRIORITY_LABEL])
+    new_jira_client(now=NOW, priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH)
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+
+    html = new_jira_client(now=LATER, priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
+
+    assert STALE_TEXT in html
+    assert len(parse_elements(html, "th")) == PRIORITY_COLUMNS * EXPECTED_TAB_COUNT
+    assert pressed_states(panels_of(html)[ANA_PANEL]) == ["true"]
+
+
+def test_without_the_priority_label_the_table_keeps_eight_columns_and_no_check(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_ana(session)
+    serve_priority(fake_jira, ana=[PRIORITY_LABEL])
+
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    assert len(parse_elements(html, "th")) == EXPECTED_COLUMNS * EXPECTED_TAB_COUNT
+    assert PRIORITY_HEADING not in html
+    assert f'data-icon="{CHECK_ICON}"' not in html
+    assert PRIORITY_ICON_CLASS not in html
+
+
+def test_without_jira_there_is_no_priority_column_even_with_the_label(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client(configured=False, priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
+
+    assert NOT_CONFIGURED_TEXT in html
+    assert parse_elements(html, "th") == []
+    assert PRIORITY_HEADING not in html
+    assert f'data-icon="{CHECK_ICON}"' not in html
+
+
+def test_the_priority_column_does_not_appear_with_an_invalid_filter(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client(priority_label=PRIORITY_LABEL).get(
+        INCIDENTS_PATH, params={"filter": "week"}
+    )
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert PRIORITY_HEADING not in response.text
+    assert f'data-icon="{CHECK_ICON}"' not in response.text
+
+
+def test_the_orange_check_color_is_the_caution_token_in_the_compiled_css():
+    body = one_rule(compiled_css(), f".{PRIORITY_ICON_CLASS}")
+
+    assert "color:var(--c-caution)" in body

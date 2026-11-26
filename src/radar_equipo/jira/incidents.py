@@ -2,14 +2,16 @@
 
 import datetime as dt
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import delete, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from radar_equipo.config import Settings
+from radar_equipo.config import LABEL_PATTERN, Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.records import LOCAL_TIME_ZONE, Clock
 from radar_equipo.jira.client import (
@@ -20,7 +22,9 @@ from radar_equipo.jira.client import (
     JiraAuthError,
     JiraClient,
     JiraError,
+    JiraForbiddenError,
     JiraIssue,
+    JiraNotFoundError,
     JiraQueryError,
     LinkedIssue,
 )
@@ -125,6 +129,23 @@ def link_state(link: LinkedIssue) -> LinkState:
     return LinkState.OTHER
 
 
+def has_label(labels: Iterable[str], label: str) -> bool:
+    """Tell whether one of ``labels`` equals ``label`` once both are normalized.
+
+    Both sides are compared after ``strip`` and ``casefold``, by exact equality (never as a
+    substring).
+
+    Args:
+        labels: Labels of a Jira issue.
+        label: Label to look for.
+
+    Returns:
+        ``True`` when one of the labels matches.
+    """
+    wanted = label.strip().casefold()
+    return any(candidate.strip().casefold() == wanted for candidate in labels)
+
+
 class IncidentLink(LinkedIssue):
     """Linked issue with its link to the Jira site and its state."""
 
@@ -138,12 +159,15 @@ class IncidentTicket(JiraIssue):
     ``origins`` are the issues this one blocks (the original requests), in Jira's order. ``links``
     lists the other linked issues, the open ones first.
     ``comment_unseen`` is true when the last comment is from an account other than the viewer's.
+    ``prioritized`` is true when the issue has the configured priority label; it is computed, never
+    stored.
     """
 
     url: str
     origins: tuple[IncidentLink, ...] = ()
     links: tuple[IncidentLink, ...] = ()
     comment_unseen: bool = False
+    prioritized: bool = False
 
 
 class PersonIncidents(BaseModel):
@@ -299,6 +323,84 @@ def ticket_total(view: IncidentsView) -> int | None:
     if view.status is not IncidentsStatus.OK:
         return None
     return len(all_tickets(view))
+
+
+class PriorityErrorKind(StrEnum):
+    """Why ``IncidentService.set_priority`` did not change the label."""
+
+    NOT_CONFIGURED = "not_configured"
+    NOT_IN_VIEW = "not_in_view"
+    VIEW_ERROR = "view_error"
+    AUTH = "auth"
+    FORBIDDEN = "forbidden"
+    NOT_FOUND = "not_found"
+    REJECTED = "rejected"
+    UNAVAILABLE = "unavailable"
+
+
+@dataclass(frozen=True)
+class PriorityOutcome:
+    """Closed result of marking or unmarking a ticket; ``error_kind`` is ``None`` on success.
+
+    ``error_message`` holds only Jira's own explanations, and only for ``REJECTED``. For
+    ``VIEW_ERROR``, ``view_error_kind`` and ``view_error_message`` describe why the incidents
+    view could not be built. ``cache_updated`` is ``False`` when Jira accepted the change but the
+    local snapshots could not be patched, so the screen shows the old label until the cache expires.
+    """
+
+    error_kind: PriorityErrorKind | None = None
+    error_message: str | None = None
+    view_error_kind: IncidentErrorKind | None = None
+    view_error_message: str | None = None
+    cache_updated: bool = True
+
+    @property
+    def ok(self) -> bool:
+        """Whether Jira accepted the change."""
+        return self.error_kind is None
+
+
+PRIORITY_ERROR_KINDS: tuple[tuple[type[JiraError], PriorityErrorKind], ...] = (
+    (JiraForbiddenError, PriorityErrorKind.FORBIDDEN),
+    (JiraAuthError, PriorityErrorKind.AUTH),
+    (JiraNotFoundError, PriorityErrorKind.NOT_FOUND),
+    (JiraQueryError, PriorityErrorKind.REJECTED),
+)
+
+
+def classify_priority_error(error: JiraError) -> PriorityOutcome:
+    """Turn a Jira failure of the label write into its closed outcome.
+
+    A rejected update (``400``) is its own kind, never the "query" kind of the reads.
+    """
+    message = error.details if isinstance(error, JiraQueryError) else None
+    for error_type, kind in PRIORITY_ERROR_KINDS:
+        if isinstance(error, error_type):
+            return PriorityOutcome(error_kind=kind, error_message=message)
+    return PriorityOutcome(error_kind=PriorityErrorKind.UNAVAILABLE)
+
+
+def _relabel(issue: JiraIssue, label: str, present: bool) -> JiraIssue:
+    """Return ``issue`` with ``label`` added (once) or with every variant of it removed."""
+    if present:
+        if has_label(issue.labels, label):
+            return issue
+        return issue.model_copy(update={"labels": (*issue.labels, label)})
+    kept = tuple(item for item in issue.labels if not has_label((item,), label))
+    return issue.model_copy(update={"labels": kept})
+
+
+def _label_variants(labels: Iterable[str], label: str) -> list[str]:
+    """Return the labels of an issue that count as ``label``, as Jira stores them.
+
+    Jira labels are case-sensitive, so removing the configured text would miss a variant such as
+    ``llt_priorizado``. Each variant appears once, in the order of the issue; one that Jira could
+    not hold (blank around or inside) is skipped. Without any, the configured label itself.
+    """
+    variants = dict.fromkeys(
+        item for item in labels if has_label((item,), label) and LABEL_PATTERN.fullmatch(item)
+    )
+    return list(variants) or [label]
 
 
 class _Payload(BaseModel):
@@ -503,6 +605,73 @@ class IncidentService:
             view.error_kind = cached.error_kind
             view.warnings.insert(0, _stale_text(cached.fetched_at))
         return view
+
+    def set_priority(
+        self, issue_key: str, prioritized: bool, jira_filter: JiraFilter
+    ) -> PriorityOutcome:
+        """Mark or unmark a ticket as prioritized in Jira and patch the cached snapshots.
+
+        Jira is written only when Jira and ``JIRA_PRIORITY_LABEL`` are configured and the key is
+        a ticket of the incidents view of ``jira_filter`` (dismissed ones are not shown).
+        Removing sends one ``remove`` per variant of the label the ticket has (see
+        ``_label_variants``). After Jira accepts, every successful snapshot of the current
+        payload version that holds the key gets the label added or removed, without touching
+        ``fetched_at`` and without new searches: Jira's search is eventually consistent, so
+        searching again right away could bring the old label back. A failure never changes the
+        cache. If the database fails after Jira accepted, the outcome is still ``ok`` but
+        ``cache_updated`` is ``False``.
+
+        Args:
+            issue_key: Key of the ticket.
+            prioritized: ``True`` to add the label, ``False`` to remove it.
+            jira_filter: Filter of the incidents view the ticket was chosen from.
+
+        Returns:
+            The outcome; ``error_kind`` is ``None`` when Jira accepted the change.
+        """
+        label = self._settings.jira_priority_label
+        if self._client is None or label is None or self._settings.jira_jql is None:
+            return PriorityOutcome(error_kind=PriorityErrorKind.NOT_CONFIGURED)
+        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
+        if view.status is IncidentsStatus.ERROR:
+            return PriorityOutcome(
+                error_kind=PriorityErrorKind.VIEW_ERROR,
+                view_error_kind=view.error_kind,
+                view_error_message=view.error_message,
+            )
+        ticket = next((item for item in all_tickets(view) if item.issue_key == issue_key), None)
+        if ticket is None:
+            return PriorityOutcome(error_kind=PriorityErrorKind.NOT_IN_VIEW)
+        to_write = [label] if prioritized else _label_variants(ticket.labels, label)
+        try:
+            for text in to_write:
+                self._client.set_label(issue_key, text, present=prioritized)
+        except JiraError as error:
+            return classify_priority_error(error)
+        try:
+            self._patch_snapshots(issue_key, label, prioritized)
+        except SQLAlchemyError:
+            self._session.rollback()
+            return PriorityOutcome(cache_updated=False)
+        return PriorityOutcome()
+
+    def _patch_snapshots(self, issue_key: str, label: str, present: bool) -> None:
+        """Add or remove ``label`` on ``issue_key`` in every successful current snapshot."""
+        snapshots = self._session.scalars(
+            select(JiraSnapshot).where(JiraSnapshot.success.is_(True))
+        ).all()
+        for snapshot in snapshots:
+            payload = _load_payload(snapshot)
+            if payload is None or payload.version != PAYLOAD_VERSION:
+                continue
+            patched = [
+                _relabel(issue, label, present) if issue.issue_key == issue_key else issue
+                for issue in payload.issues
+            ]
+            if patched != payload.issues:
+                payload.issues = patched
+                snapshot.issues_json = payload.model_dump_json()
+        self._session.commit()
 
     def get_summary_issues(self, date_from: dt.date, date_to: dt.date) -> SummaryIssues:
         """Return the issues of the period summary: resolved and open tickets and stories.
@@ -721,6 +890,8 @@ class IncidentService:
             and last_comment.author_account_id != viewer_account_id
         )
         base_url = self._settings.jira_base_url or ""
+        priority_label = self._settings.jira_priority_label
+        prioritized = priority_label is not None and has_label(issue.labels, priority_label)
         with_urls = [
             IncidentLink(
                 **link.model_dump(),
@@ -739,6 +910,7 @@ class IncidentService:
             origins=origins,
             links=links,
             comment_unseen=comment_unseen,
+            prioritized=prioritized,
         )
 
     def _distribute(

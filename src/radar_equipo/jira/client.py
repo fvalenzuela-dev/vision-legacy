@@ -1,8 +1,9 @@
-"""Read-only Jira Cloud client.
+"""Jira Cloud client: reads, plus one bounded write.
 
-The client exposes only reads: searches and the lookup of the account behind the API token.
-Nothing here writes to Jira, and the API token
-is never logged, shown in an error message or included in a ``repr``.
+The client reads (searches and the lookup of the account behind the API token) and has a single
+write, ``JiraClient.set_label``, which only adds or removes one validated label on one issue
+(decision of 2026-11-26). The API token is never logged, shown in an error message or included in
+a ``repr``.
 """
 
 import logging
@@ -13,13 +14,21 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from radar_equipo.config import Settings
+from radar_equipo.config import (
+    INVALID_ISSUE_KEY_MESSAGE,
+    INVALID_PRIORITY_LABEL_MESSAGE,
+    ISSUE_KEY_PATTERN,
+    LABEL_PATTERN,
+    Settings,
+)
 from radar_equipo.jira.jql import build_project_assignees_jql
 from radar_equipo.messages import (
     JIRA_AUTH_MESSAGE,
+    JIRA_FORBIDDEN_MESSAGE,
     JIRA_MALFORMED_REASON,
     JIRA_NETWORK_REASON,
     JIRA_NOT_CONFIGURED_MESSAGE,
+    JIRA_NOT_FOUND_MESSAGE,
     JIRA_QUERY_MESSAGE,
     JIRA_QUERY_UNKNOWN_MESSAGE,
     JIRA_STATUS_REASON,
@@ -31,6 +40,9 @@ logger = logging.getLogger(__name__)
 
 SEARCH_PATH = "/rest/api/3/search/jql"
 MYSELF_PATH = "/rest/api/3/myself"
+ISSUE_PATH = "/rest/api/3/issue/{issue_key}"
+LABEL_ADD_OPERATION = "add"
+LABEL_REMOVE_OPERATION = "remove"
 SEARCH_FIELDS = [
     "summary",
     "status",
@@ -62,7 +74,9 @@ RETRY_AFTER_HEADER = "Retry-After"
 RATE_LIMIT_STATUS = 429
 SERVER_ERROR_STATUS = 500
 BAD_REQUEST_STATUS = 400
-AUTH_STATUSES = frozenset({401, 403})
+UNAUTHORIZED_STATUS = 401
+FORBIDDEN_STATUS = 403
+NOT_FOUND_STATUS = 404
 RETRY_LOG_MESSAGE = "Jira request failed (%s); retrying once"
 
 type Sleep = Callable[[float], None]
@@ -73,7 +87,14 @@ class JiraError(Exception):
 
 
 class JiraAuthError(JiraError):
-    """Raised when Jira rejects the login (``401``/``403``)."""
+    """Raised when Jira rejects the login (``401``).
+
+    A ``403`` arrives as the subclass ``JiraForbiddenError``.
+    """
+
+
+class JiraForbiddenError(JiraAuthError):
+    """Raised when Jira denies permission (``403``) although the login itself works."""
 
 
 class JiraQueryError(JiraError):
@@ -99,6 +120,10 @@ class JiraQueryError(JiraError):
 
 class JiraUnavailableError(JiraError):
     """Raised when Jira cannot be reached, keeps failing or answers something unexpected."""
+
+
+class JiraNotFoundError(JiraUnavailableError):
+    """Raised when Jira answers ``404``: the resource does not exist or is not visible."""
 
 
 class LinkedIssue(BaseModel):
@@ -402,7 +427,7 @@ def _parse_assignee(raw: Any) -> JiraUser | None:
 
 
 class JiraClient:
-    """Read-only client of the Jira Cloud REST API v3."""
+    """Client of the Jira Cloud REST API v3: reads, plus one bounded write (the priority label)."""
 
     def __init__(
         self,
@@ -465,8 +490,10 @@ class JiraClient:
             The successful response.
 
         Raises:
-            JiraAuthError: On ``401``/``403``.
+            JiraAuthError: On ``401``.
+            JiraForbiddenError: On ``403``.
             JiraQueryError: On ``400``.
+            JiraNotFoundError: On ``404``.
             JiraUnavailableError: If the request keeps failing or the status is unexpected.
         """
         attempt = 0
@@ -481,8 +508,12 @@ class JiraClient:
             else:
                 if response.is_success:
                     return response
-                if response.status_code in AUTH_STATUSES:
+                if response.status_code == UNAUTHORIZED_STATUS:
                     raise JiraAuthError(JIRA_AUTH_MESSAGE)
+                if response.status_code == FORBIDDEN_STATUS:
+                    raise JiraForbiddenError(JIRA_FORBIDDEN_MESSAGE)
+                if response.status_code == NOT_FOUND_STATUS:
+                    raise JiraNotFoundError(JIRA_NOT_FOUND_MESSAGE)
                 if response.status_code == BAD_REQUEST_STATUS:
                     raise JiraQueryError(_error_messages(response))
                 reason = JIRA_STATUS_REASON.format(status=response.status_code)
@@ -603,3 +634,35 @@ class JiraClient:
             if user is not None:
                 users.setdefault(user.account_id, user)
         return ProjectUsers(users=list(users.values()), truncated=truncated)
+
+    def set_label(self, issue_key: str, label: str, *, present: bool) -> None:
+        """Add or remove one label on one issue (``PUT /rest/api/3/issue/{issue_key}``).
+
+        This is the only write of the client. Both values are validated before the URL is built,
+        and the body holds a single ``add`` or ``remove`` operation on ``labels``. Adding a label
+        that is already there or removing one that is not changes nothing, so the single retry of
+        ``_request`` cannot leave a state different from the requested one.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+            label: Label to add or remove; must match ``LABEL_PATTERN``.
+            present: ``True`` to add the label, ``False`` to remove it.
+
+        Raises:
+            ValueError: If ``issue_key`` or ``label`` is invalid (no request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission to edit the issue.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraQueryError: If Jira rejects the update.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected status.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        if not LABEL_PATTERN.fullmatch(label):
+            raise ValueError(INVALID_PRIORITY_LABEL_MESSAGE)
+        operation = LABEL_ADD_OPERATION if present else LABEL_REMOVE_OPERATION
+        self._request(
+            "PUT",
+            ISSUE_PATH.format(issue_key=issue_key),
+            json={"update": {"labels": [{operation: label}]}},
+        )

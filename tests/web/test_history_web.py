@@ -528,3 +528,21 @@ def test_history_has_no_refresh_element_nor_every_trigger(
     ]
     assert "incidents-refresh" not in ids
     assert not any("every" in trigger for trigger in triggers)
+
+
+def test_history_with_the_priority_label_has_no_priority_column_nor_check(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    make_person(session, "Ana Gómez", ANA_ACCOUNT)
+    serve_story(fake_jira, labels=["LLT_Priorizado"])
+
+    html = (
+        new_jira_client(history_jql=HISTORY_JQL, priority_label="LLT_Priorizado")
+        .get(HISTORY_PATH)
+        .text
+    )
+
+    headings = [plain(match) for match in HEADER_PATTERN.findall(html)]
+    assert headings[: len(EXPECTED_HEADERS)] == EXPECTED_HEADERS
+    assert "Prioridad" not in html
+    assert 'data-icon="check"' not in html

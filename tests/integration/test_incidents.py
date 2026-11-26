@@ -1308,3 +1308,114 @@ def test_a_version_seven_snapshot_keeps_the_labels_when_read_again(session: Sess
     assert len(fake.requests) == 1
     assert first_ticket(view).labels == ("LLT_Priorizado", "otra")
     assert stored_payload(session)["issues"][0]["labels"] == ["LLT_Priorizado", "otra"]
+
+
+PRIORITY_LABEL = "LLT_Priorizado"
+
+
+def priority_settings() -> Settings:
+    return make_settings(JIRA_PRIORITY_LABEL=PRIORITY_LABEL)
+
+
+def all_view_tickets(view: incidents.IncidentsView) -> dict[str, incidents.IncidentTicket]:
+    tickets = [*view.unassigned]
+    tickets += [ticket for person in view.people for ticket in person.tickets]
+    tickets += [ticket for group in view.outside for ticket in group.tickets]
+    return {ticket.issue_key: ticket for ticket in tickets}
+
+
+def test_a_ticket_with_the_priority_label_is_prioritized_and_one_without_is_not(session: Session):
+    fake = FakeJira(
+        [
+            ok(
+                issue_json("OPS-1", None, labels=[PRIORITY_LABEL]),
+                issue_json("OPS-2", None, labels=["other"]),
+                issue_json("OPS-3", None),
+            )
+        ]
+    )
+    service = make_service(session, fake, settings=priority_settings())
+
+    tickets = all_view_tickets(service.get_incidents(OPEN, None, None))
+
+    assert tickets["OPS-1"].prioritized is True
+    assert tickets["OPS-2"].prioritized is False
+    assert tickets["OPS-3"].prioritized is False
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        (" llt_priorizado ", True),
+        ("LLT_PRIORIZADO", True),
+        ("LLT_Priorizado_viejo", False),
+    ],
+)
+def test_the_priority_label_is_compared_after_strip_and_casefold_and_never_as_a_substring(
+    session: Session, stored: str, expected: bool
+):
+    fake = FakeJira([ok(issue_json("OPS-1", None, labels=[stored]))])
+    service = make_service(session, fake, settings=priority_settings())
+
+    tickets = all_view_tickets(service.get_incidents(OPEN, None, None))
+
+    assert tickets["OPS-1"].prioritized is expected
+
+
+def test_without_a_configured_priority_label_no_ticket_is_prioritized(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None, labels=[PRIORITY_LABEL]))])
+    service = make_service(session, fake)
+
+    tickets = all_view_tickets(service.get_incidents(OPEN, None, None))
+
+    assert tickets["OPS-1"].labels == (PRIORITY_LABEL,)
+    assert tickets["OPS-1"].prioritized is False
+
+
+def test_a_prioritized_ticket_assigned_outside_the_catalog_is_prioritized(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", "acc-out", "Out", labels=[PRIORITY_LABEL]))])
+    service = make_service(session, fake, settings=priority_settings())
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert [t.issue_key for group in view.outside for t in group.tickets] == ["OPS-1"]
+    assert view.outside[0].tickets[0].prioritized is True
+
+
+def test_a_prioritized_ticket_of_a_catalog_person_is_prioritized(session: Session):
+    person = catalog.create_person(session, "Ana Gómez")
+    set_account(session, person.id, "acc-1")
+    fake = FakeJira([ok(issue_json("OPS-1", "acc-1", labels=[PRIORITY_LABEL]))])
+    service = make_service(session, fake, settings=priority_settings())
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.people[0].tickets[0].prioritized is True
+
+
+def test_a_stale_snapshot_keeps_the_prioritized_flag_when_jira_fails(session: Session):
+    fake = FakeJira(
+        [
+            ok(issue_json("OPS-1", None, labels=[PRIORITY_LABEL])),
+            httpx.Response(503),
+            httpx.Response(503),
+        ]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock, settings=priority_settings())
+    service.get_incidents(OPEN, None, None)
+    clock.advance(TTL_MIN + 1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.stale is True
+    assert all_view_tickets(view)["OPS-1"].prioritized is True
+
+
+def test_the_prioritized_flag_is_not_stored_in_the_snapshot(session: Session):
+    fake = FakeJira([ok(issue_json("OPS-1", None, labels=[PRIORITY_LABEL]))])
+    service = make_service(session, fake, settings=priority_settings())
+    service.get_incidents(OPEN, None, None)
+
+    assert "prioritized" not in stored_payload(session)["issues"][0]
+    assert stored_payload(session)["version"] == incidents.PAYLOAD_VERSION
