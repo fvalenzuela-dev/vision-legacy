@@ -482,6 +482,22 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (aviso de dato viejo primero) y su error: si una falla, las demás se muestran igual. Sin
   `JIRA_JQL_HISTORY` las historias no consultan Jira; sin Jira no se busca nada. Una carga en frío
   hace hasta 4 búsquedas (3 si el filtro `open` está en caché) y con la caché caliente, ninguna.
+- `IncidentService.set_priority(issue_key, prioritized, jira_filter)` (`jira/incidents.py`) marca o desmarca un
+  ticket con `JiraClient.set_label` y `JIRA_PRIORITY_LABEL`, y devuelve un `PriorityOutcome` cerrado (no lanza
+  errores a la web): `error_kind` (`PriorityErrorKind`: `not_configured`, `not_in_view`, `view_error`, `auth`,
+  `forbidden`, `not_found`, `rejected`, `unavailable`; `None` si salió bien; `ok` lo resume), `error_message`
+  (solo los detalles de Jira, y solo con `rejected`: un `400` al escribir no es el error de «consulta» de las
+  lecturas) y, con `view_error`, `view_error_kind`/`view_error_message` de la vista. Solo escribe si hay Jira y
+  etiqueta (si no, `not_configured` sin llamar a Jira) y si la clave está en `all_tickets` de la vista de
+  Incidencias del filtro enviado (`get_incidents(..., hide_dismissed=True)`, normalmente de la caché; una clave
+  inválida o de otro proyecto es `not_in_view`, sin `PUT`; una vista caída sin dato previo es `view_error`).
+  Tras un `PUT` exitoso `_patch_snapshots` agrega la etiqueta (una sola vez, comparada con `has_label`) o quita
+  todas sus variantes normalizadas en cada `JiraIssue` con esa clave de todos los snapshots exitosos de
+  `PAYLOAD_VERSION` (también el de `tickets_open` del resumen de Estadísticas, que comparte la tabla), sin
+  tocar `fetched_at` ni hacer búsquedas; los demás snapshots, los fallidos y los de otra versión quedan
+  intactos y un fallo de Jira no toca la caché. No se invalida el snapshot porque la búsqueda de Jira tiene
+  consistencia eventual (volver a buscar podría traer la etiqueta vieja) y borrarlo perdería el respaldo de
+  dato viejo.
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante. `RecordPeriod` (`StrEnum`: `current_week`,
   `current_month`, `current_year`, `all`) y `period_bounds(period, today)` dan los extremos de un
