@@ -248,7 +248,7 @@ dos subclases de error. Actualizamos la regla de solo lectura en `AGENTS.md` y e
   con fecha y motivo; `README.md` sin cambios de documentación — aún no hay comportamiento visible.
 
 ### Etapa 3 — Servicio: marcar en Jira y parchear la caché
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** agregamos `IncidentService.set_priority(issue_key, prioritized) -> PriorityOutcome` que llama
@@ -415,3 +415,5 @@ mensajes en español para cada error.
 - Tanda 1 (E1) — base `6455189`. E1 APROBADA (reviewer 0.88, test-reviewer 0.95). Cobertura global 99.83 %. Implementada según los ajustes del usuario: columna «Prioridad» entre Estado y Creación (índice 3), solo un check (`icons.html` suma `check`) con `text-success` y texto accesible `PRIORITIZED_TEXT`; **no** hay insignia `c-badge--caution` ni `EMPTY_CELL_TEXT` en la celda (el cuerpo de la E1 y la decisión 6 quedan superados por los ajustes; E4 debe partir de esto). Menores: el `th` «Prioridad» sin `c-cell-center`; `team_summary._has_label` es un envoltorio de una línea. Tiempos en el reporte.
   - SHA base de la tanda 2: `1e7f715`.
 - Tanda 2 (E2, crítica) — base `1e7f715`. E2 APROBADA tras 1 rechazo (ronda 1: test-reviewer RECHAZADA 0.90 por la rama no reintentable de `_request` sin prueba; reviewer 0.88. Ronda 2: reviewer 0.90, test-reviewer 0.90). Cobertura global 99.84 %. Mutación 22/22. Menores: un 400 de `set_label` llega como `JiraQueryError` con texto de «query» (resolver en E4 si se muestra); patrón de clave repetido en el doble de pruebas; `mutmut` no está en las dependencias de desarrollo. Tiempos en el reporte.
+  - SHA base de la tanda 3: `48c2fe0`.
+- Tanda 3 (E3, crítica) — base `48c2fe0`. E3 APROBADA (reviewer 0.87, test-reviewer 0.90). Cobertura global 99.84 %. Mutación 36/40. Desvíos aceptados: `set_priority(issue_key, prioritized, jira_filter)`; `not_in_view` y `view_error` en `PriorityErrorKind`; una vista servida como dato viejo permite escribir. Menores: desmarcar envía `remove` solo del texto exacto de la etiqueta, pero la caché quita todas las variantes normalizadas (corregir en E4: quitar en Jira cada variante presente); falta prueba «sin Jira con etiqueta definida» (guardas `client`/`jira_jql`); parche de snapshots no atómico frente a un refresco concurrente; fallo de la base tras un `PUT` exitoso se propaga (la E4 debe mostrarlo bien). Tiempos en el reporte.
