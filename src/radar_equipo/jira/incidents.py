@@ -10,7 +10,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from radar_equipo.config import Settings
+from radar_equipo.config import LABEL_PATTERN, Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.records import LOCAL_TIME_ZONE, Clock
 from radar_equipo.jira.client import (
@@ -387,6 +387,19 @@ def _relabel(issue: JiraIssue, label: str, present: bool) -> JiraIssue:
     return issue.model_copy(update={"labels": kept})
 
 
+def _label_variants(labels: Iterable[str], label: str) -> list[str]:
+    """Return the labels of an issue that count as ``label``, as Jira stores them.
+
+    Jira labels are case-sensitive, so removing the configured text would miss a variant such as
+    ``llt_priorizado``. Each variant appears once, in the order of the issue; one that Jira could
+    not hold (blank around or inside) is skipped. Without any, the configured label itself.
+    """
+    variants = dict.fromkeys(
+        item for item in labels if has_label((item,), label) and LABEL_PATTERN.fullmatch(item)
+    )
+    return list(variants) or [label]
+
+
 class _Payload(BaseModel):
     """Content stored in ``JiraSnapshot.issues_json``."""
 
@@ -596,11 +609,13 @@ class IncidentService:
         """Mark or unmark a ticket as prioritized in Jira and patch the cached snapshots.
 
         Jira is written only when Jira and ``JIRA_PRIORITY_LABEL`` are configured and the key is
-        a ticket of the incidents view of ``jira_filter`` (dismissed ones are not shown). After
-        Jira accepts, every successful snapshot of the current payload version that holds the key
-        gets the label added or removed, without touching ``fetched_at`` and without new
-        searches: Jira's search is eventually consistent, so searching again right away could
-        bring the old label back. A failure never changes the cache.
+        a ticket of the incidents view of ``jira_filter`` (dismissed ones are not shown).
+        Removing sends one ``remove`` per variant of the label the ticket has (see
+        ``_label_variants``). After Jira accepts, every successful snapshot of the current
+        payload version that holds the key gets the label added or removed, without touching
+        ``fetched_at`` and without new searches: Jira's search is eventually consistent, so
+        searching again right away could bring the old label back. A failure never changes the
+        cache.
 
         Args:
             issue_key: Key of the ticket.
@@ -620,10 +635,13 @@ class IncidentService:
                 view_error_kind=view.error_kind,
                 view_error_message=view.error_message,
             )
-        if all(ticket.issue_key != issue_key for ticket in all_tickets(view)):
+        ticket = next((item for item in all_tickets(view) if item.issue_key == issue_key), None)
+        if ticket is None:
             return PriorityOutcome(error_kind=PriorityErrorKind.NOT_IN_VIEW)
+        to_write = [label] if prioritized else _label_variants(ticket.labels, label)
         try:
-            self._client.set_label(issue_key, label, present=prioritized)
+            for text in to_write:
+                self._client.set_label(issue_key, text, present=prioritized)
         except JiraError as error:
             return classify_priority_error(error)
         self._patch_snapshots(issue_key, label, prioritized)
