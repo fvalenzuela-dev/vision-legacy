@@ -527,3 +527,109 @@ def test_a_network_failure_returns_unavailable_and_leaves_the_cache_untouched(se
 
     assert outcome.error_kind == UNAVAILABLE
     assert cache_state(session) == before
+
+
+def put_bodies(fake: FakeJira) -> list[dict[str, Any]]:
+    return [json.loads(request.content) for request in fake.label_requests]
+
+
+def test_unmarking_removes_in_jira_the_variant_the_ticket_has(session: Session):
+    fake = make_fake(issue_json("OPS-1", labels=["llt_priorizado", OTHER_LABEL]))
+    service = make_service(session, fake)
+
+    outcome = service.set_priority("OPS-1", False, OPEN)
+
+    assert outcome.ok is True
+    assert put_bodies(fake) == [{"update": {"labels": [{"remove": "llt_priorizado"}]}}]
+    assert labels_of(session, "statusCategory", "OPS-1") == [OTHER_LABEL]
+
+
+def test_unmarking_removes_in_jira_every_variant_in_the_order_of_the_ticket(session: Session):
+    fake = make_fake(issue_json("OPS-1", labels=["llt_priorizado", OTHER_LABEL, LABEL.upper()]))
+    service = make_service(session, fake)
+
+    service.set_priority("OPS-1", False, OPEN)
+
+    assert put_bodies(fake) == [
+        {"update": {"labels": [{"remove": "llt_priorizado"}]}},
+        {"update": {"labels": [{"remove": LABEL.upper()}]}},
+    ]
+    assert labels_of(session, "statusCategory", "OPS-1") == [OTHER_LABEL]
+
+
+def test_unmarking_sends_each_repeated_variant_once(session: Session):
+    fake = make_fake(issue_json("OPS-1", labels=[LABEL, LABEL]))
+    service = make_service(session, fake)
+
+    service.set_priority("OPS-1", False, OPEN)
+
+    assert put_bodies(fake) == [{"update": {"labels": [{"remove": LABEL}]}}]
+
+
+def test_unmarking_a_ticket_without_the_label_still_removes_the_configured_one(session: Session):
+    fake = make_fake(issue_json("OPS-1", labels=[OTHER_LABEL]))
+    service = make_service(session, fake)
+
+    service.set_priority("OPS-1", False, OPEN)
+
+    assert put_bodies(fake) == [{"update": {"labels": [{"remove": LABEL}]}}]
+
+
+def test_unmarking_skips_a_variant_that_cannot_exist_in_jira_and_keeps_the_cache_coherent(
+    session: Session,
+):
+    fake = make_fake(issue_json("OPS-1", labels=[f" {LABEL.upper()} ", OTHER_LABEL]))
+    service = make_service(session, fake)
+
+    service.set_priority("OPS-1", False, OPEN)
+
+    assert put_bodies(fake) == [{"update": {"labels": [{"remove": LABEL}]}}]
+    assert labels_of(session, "statusCategory", "OPS-1") == [OTHER_LABEL]
+
+
+def test_a_failure_removing_the_second_variant_returns_its_kind_and_leaves_the_cache(
+    session: Session,
+):
+    fake = make_fake(issue_json("OPS-1", labels=["llt_priorizado", LABEL]))
+    service = make_service(session, fake)
+    service.get_incidents(OPEN, None, None)
+    before = cache_state(session)
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "PUT":
+            seen.append(request.content.decode())
+            return httpx.Response(200 if len(seen) == 1 else 403)
+        return fake(request)
+
+    failing = make_service(session, fake, transport=httpx.MockTransport(handler))
+
+    outcome = failing.set_priority("OPS-1", False, OPEN)
+
+    assert outcome.error_kind == FORBIDDEN
+    assert len(seen) == 2
+    assert cache_state(session) == before
+
+
+def test_without_jira_but_with_the_label_nothing_is_called(session: Session):
+    settings = jira_settings(configured=False, JIRA_PRIORITY_LABEL=LABEL)
+    service = make_service(session, None, settings=settings)
+
+    outcome = service.set_priority("OPS-1", True, OPEN)
+
+    assert outcome.error_kind == NOT_CONFIGURED
+
+
+def test_without_the_base_jql_the_outcome_is_not_configured_and_nothing_is_called(
+    session: Session,
+):
+    fake = make_fake()
+    settings = jira_settings(JIRA_PRIORITY_LABEL=LABEL)
+    service = make_service(session, fake, settings=settings)
+    object.__setattr__(service._settings, "jira_jql", None)
+
+    outcome = service.set_priority("OPS-1", True, OPEN)
+
+    assert outcome.error_kind == NOT_CONFIGURED
+    assert fake.label_requests == []
+    assert fake.requests == []
