@@ -2372,10 +2372,8 @@ def test_incidents_refresh_requests_hit_jira_once_within_the_cache_ttl(
 
 
 PRIORITY_LABEL = "LLT_Priorizado"
-PRIORITIZED_TEXT = "Priorizado"
 PRIORITY_COLUMNS = 9
 PRIORITY_COLUMN = 3
-PRIORITY_CELL_CLASS = "c-nowrap c-cell-center"
 PRIORITY_ICON_CLASS = "text-success"
 CHECK_ICON = "check"
 PRIORITY_HEADINGS = [
@@ -2406,21 +2404,17 @@ def serve_priority(fake_jira: FakeJira, ana: object = None, other: object = None
     }
 
 
-def priority_td(html: str, panel_index: int) -> dict:
-    """Return the Prioridad ``td`` of the only row of a tab panel."""
-    cells = parse_elements(panels_of(html)[panel_index], "td")
-    assert len(cells) == PRIORITY_COLUMNS
-    return cells[PRIORITY_COLUMN]
+def pressed_states(panel_html: str) -> list[str | None]:
+    """Return ``aria-pressed`` of every priority toggle of a panel, in document order."""
+    return [
+        button["attrs"].get("aria-pressed")
+        for button in parse_elements(panel_html, "button")
+        if has_class(button["attrs"], "c-priority-toggle")
+    ]
 
 
-def priority_cell_html(html: str, panel_index: int) -> str:
-    """Return the inner HTML of the Prioridad cell of the only row of a tab panel."""
-    return row_cells(panels_of(html)[panel_index])[0][PRIORITY_COLUMN]
-
-
-def test_the_ui_messages_have_the_priority_heading_and_the_accessible_text():
+def test_the_ui_messages_have_the_priority_heading():
     assert ui_messages.PRIORITY_HEADING == PRIORITY_HEADING
-    assert ui_messages.PRIORITIZED_TEXT == PRIORITIZED_TEXT
 
 
 def test_with_the_priority_label_every_table_has_nine_columns_with_priority_after_state(
@@ -2444,32 +2438,6 @@ def test_with_the_priority_label_every_table_has_nine_columns_with_priority_afte
         assert has_class(heading["attrs"], SUMMARY_CLASS) is (index % PRIORITY_COLUMNS == 1)
 
 
-def test_a_prioritized_row_draws_only_a_green_check_with_an_accessible_name(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    create_ana(session)
-    serve_priority(fake_jira, ana=[PRIORITY_LABEL])
-
-    html = new_jira_client(priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
-
-    cell = priority_td(html, ANA_PANEL)
-    assert cell["attrs"] == {"class": PRIORITY_CELL_CLASS}
-    spans = [
-        span
-        for span in parse_elements(panels_of(html)[ANA_PANEL], "span")
-        if has_class(span["attrs"], PRIORITY_ICON_CLASS)
-    ]
-    assert len(spans) == 1
-    assert spans[0]["attrs"]["aria-label"] == PRIORITIZED_TEXT
-    assert spans[0]["attrs"]["title"] == PRIORITIZED_TEXT
-    assert spans[0]["attrs"]["role"] == "img"
-    assert spans[0]["parent"][0] == "td"
-    icons = parse_elements(panels_of(html)[ANA_PANEL], "svg")
-    assert [icon["attrs"]["data-icon"] for icon in icons] == [CHECK_ICON]
-    assert icons[0]["parent"][0] == "span"
-    assert re.sub(r"<[^>]+>", "", priority_cell_html(html, ANA_PANEL)).strip() == ""
-
-
 def test_the_priority_mark_is_not_a_text_badge(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
@@ -2480,20 +2448,6 @@ def test_the_priority_mark_is_not_a_text_badge(
 
     assert "c-badge--caution" not in html
     assert not [b for b in parse_elements(html, "strong") if has_class(b["attrs"], "c-badge")]
-
-
-def test_a_row_without_the_label_has_an_empty_priority_cell(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
-):
-    create_ana(session)
-    serve_priority(fake_jira, ana=[PRIORITY_LABEL])
-
-    html = new_jira_client(priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
-
-    cell = priority_td(html, UNASSIGNED_PANEL)
-    assert cell["attrs"] == {"class": PRIORITY_CELL_CLASS}
-    assert priority_cell_html(html, UNASSIGNED_PANEL).strip() == ""
-    assert parse_elements(panels_of(html)[UNASSIGNED_PANEL], "svg") == []
 
 
 @pytest.mark.parametrize(
@@ -2517,11 +2471,10 @@ def test_the_label_is_matched_without_case_or_edge_spaces_and_never_by_substring
 
     html = new_jira_client(priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
 
-    icons = parse_elements(panels_of(html)[ANA_PANEL], "svg")
-    assert (len(icons) == 1) is marked
+    assert pressed_states(panels_of(html)[ANA_PANEL]) == [("true" if marked else "false")]
 
 
-def test_a_prioritized_ticket_in_the_outside_tab_shows_the_check(
+def test_a_prioritized_ticket_in_the_outside_tab_has_a_pressed_toggle(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_ana(session)
@@ -2529,12 +2482,11 @@ def test_a_prioritized_ticket_in_the_outside_tab_shows_the_check(
 
     html = new_jira_client(priority_label=PRIORITY_LABEL).get(INCIDENTS_PATH).text
 
-    icons = parse_elements(panels_of(html)[OUTSIDE_PANEL], "svg")
-    assert [icon["attrs"]["data-icon"] for icon in icons] == [CHECK_ICON]
-    assert priority_td(html, OUTSIDE_PANEL)["attrs"] == {"class": PRIORITY_CELL_CLASS}
+    assert pressed_states(panels_of(html)[OUTSIDE_PANEL]) == ["true"]
+    assert pressed_states(panels_of(html)[UNASSIGNED_PANEL]) == ["false"]
 
 
-def test_a_stale_snapshot_keeps_the_column_and_the_check_when_jira_fails(
+def test_a_stale_snapshot_keeps_the_column_and_the_pressed_toggle_when_jira_fails(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_ana(session)
@@ -2547,8 +2499,7 @@ def test_a_stale_snapshot_keeps_the_column_and_the_check_when_jira_fails(
 
     assert STALE_TEXT in html
     assert len(parse_elements(html, "th")) == PRIORITY_COLUMNS * EXPECTED_TAB_COUNT
-    icons = parse_elements(panels_of(html)[ANA_PANEL], "svg")
-    assert [icon["attrs"]["data-icon"] for icon in icons] == [CHECK_ICON]
+    assert pressed_states(panels_of(html)[ANA_PANEL]) == ["true"]
 
 
 def test_without_the_priority_label_the_table_keeps_eight_columns_and_no_check(
@@ -2561,7 +2512,6 @@ def test_without_the_priority_label_the_table_keeps_eight_columns_and_no_check(
 
     assert len(parse_elements(html, "th")) == EXPECTED_COLUMNS * EXPECTED_TAB_COUNT
     assert PRIORITY_HEADING not in html
-    assert PRIORITIZED_TEXT not in html
     assert f'data-icon="{CHECK_ICON}"' not in html
     assert PRIORITY_ICON_CLASS not in html
 
