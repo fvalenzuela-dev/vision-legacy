@@ -1660,3 +1660,15 @@ def test_the_shared_fake_rejects_writes_outside_the_issue_label_whitelist(method
         fake(httpx.Request(method, f"{BASE_URL}{path}"))
 
     assert fake.label_requests == []
+
+
+def test_forbidden_message_is_neutral_and_differs_from_auth_message():
+    assert "denied permission for this request" in messages.JIRA_FORBIDDEN_MESSAGE
+    assert "edit" not in messages.JIRA_FORBIDDEN_MESSAGE
+    assert messages.JIRA_FORBIDDEN_MESSAGE != messages.JIRA_AUTH_MESSAGE
+
+
+def test_not_found_message_is_neutral():
+    assert "requested Jira resource was not found" in messages.JIRA_NOT_FOUND_MESSAGE
+    assert "not visible to the token" in messages.JIRA_NOT_FOUND_MESSAGE
+    assert "issue" not in messages.JIRA_NOT_FOUND_MESSAGE
