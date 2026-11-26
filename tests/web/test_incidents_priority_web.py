@@ -1,5 +1,6 @@
 """POST /incidents/{key}/priority: marks or unmarks a ticket in Jira from the incidents grid."""
 
+import html as html_lib
 import json
 import re
 from collections.abc import Callable
@@ -119,7 +120,7 @@ def alerts(html: str) -> dict[str, list[str]]:
     """Return the text of each ``c-alert`` by kind."""
     found: dict[str, list[str]] = {}
     for match in re.finditer(r'<p class="c-alert c-alert--(\w+)" role="(\w+)">(.*?)</p>', html):
-        found.setdefault(match.group(1), []).append(match.group(3))
+        found.setdefault(match.group(1), []).append(html_lib.unescape(match.group(3)))
     return found
 
 
@@ -138,7 +139,7 @@ def button_of(html: str, issue_key: str) -> dict:
     buttons = [
         button
         for button in parse_elements(html, "button")
-        if button["ancestors"] and button["ancestors"][-1][1] is form["attrs"]
+        if button["ancestors"] and button["ancestors"][-1][1] == form["attrs"]
     ]
     assert len(buttons) == 1
     return buttons[0]
@@ -151,7 +152,7 @@ def hidden_values(html: str, issue_key: str) -> dict[str, str]:
         for element in parse_elements(html, "input")
         if element["attrs"].get("type") == "hidden"
         and element["ancestors"]
-        and element["ancestors"][-1][1] is form["attrs"]
+        and element["ancestors"][-1][1] == form["attrs"]
     }
 
 
@@ -243,7 +244,17 @@ def test_the_redirect_keeps_the_filter_that_was_sent(
     )
 
 
-@pytest.mark.parametrize("tab", [None, "", "person-999", "<script>", "outside"])
+def test_a_tab_of_the_view_stays_in_the_redirect(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+
+    response = post_priority(new_jira_client(priority_label=LABEL), htmx=False, tab="outside")
+
+    assert response.headers["location"] == "/incidents?filter=open&incidents-tab=outside"
+
+
+@pytest.mark.parametrize("tab", [None, "", "person-999", "<script>", "Outside"])
 def test_the_redirect_leaves_out_a_tab_that_is_not_one_of_the_view(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None, tab: str | None
 ):
@@ -751,8 +762,10 @@ def test_the_toggle_button_has_its_rules_in_the_compiled_css():
 
     body = one_rule(compiled_css(), f".{TOGGLE_CLASS}")
 
-    assert "var(--c-" in body
-    assert "#" not in body
+    assert "border:1px solid var(--c-border)" in body
+    assert "var(--c-surface-alt)" in one_rule(compiled_css(), f".{TOGGLE_CLASS}:hover")
+    pressed = one_rule(compiled_css(), f'.{TOGGLE_CLASS}[aria-pressed="true"]')
+    assert "var(--c-success)" in pressed
 
 
 def test_the_ui_messages_hold_the_texts_of_the_priority_actions():
