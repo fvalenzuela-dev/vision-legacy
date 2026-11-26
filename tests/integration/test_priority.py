@@ -4,7 +4,8 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from jira_fakes import NOW, FakeJira, issue_json, jira_settings
@@ -633,3 +634,49 @@ def test_without_the_base_jql_the_outcome_is_not_configured_and_nothing_is_calle
     assert outcome.error_kind == NOT_CONFIGURED
     assert fake.label_requests == []
     assert fake.requests == []
+
+
+def break_snapshot_updates(session: Session) -> None:
+    """Make every ``UPDATE`` of the snapshot table fail like a locked database would."""
+
+    def refuse(connection, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("UPDATE JIRA_SNAPSHOT"):
+            raise OperationalError(statement, parameters, Exception("database is locked"))
+
+    event.listen(session.get_bind(), "before_cursor_execute", refuse)
+
+
+def test_a_database_failure_after_jira_accepted_is_reported_as_a_stale_cache(session: Session):
+    fake = make_fake()
+    service = make_service(session, fake)
+    service.get_incidents(OPEN, None, None)
+    before = cache_state(session)
+    break_snapshot_updates(session)
+
+    outcome = service.set_priority("OPS-1", True, OPEN)
+
+    assert len(fake.label_requests) == 1
+    assert outcome.ok is True
+    assert outcome.cache_updated is False
+    assert cache_state(session) == before
+
+
+def test_the_session_stays_usable_after_a_failed_patch(session: Session):
+    fake = make_fake()
+    service = make_service(session, fake)
+    service.get_incidents(OPEN, None, None)
+    break_snapshot_updates(session)
+    service.set_priority("OPS-1", True, OPEN)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.status == "ok"
+
+
+def test_a_successful_patch_reports_the_cache_as_updated(session: Session):
+    fake = make_fake()
+    service = make_service(session, fake)
+
+    outcome = service.set_priority("OPS-1", True, OPEN)
+
+    assert outcome.cache_updated is True
