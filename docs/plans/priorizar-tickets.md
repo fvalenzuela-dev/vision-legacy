@@ -176,7 +176,7 @@ lectura: todavía no hay botón.
   describen la marca.
 
 ### Etapa 2 — Escritura acotada de la etiqueta en el cliente de Jira
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** agregamos `JiraClient.set_label` (decisiones 1 a 3), el patrón de clave de issue y las
@@ -413,3 +413,5 @@ mensajes en español para cada error.
 
 - Reporte de telemetría: `<dir>/vision-legacy/20261126_priorizar-tickets.md`.
 - Tanda 1 (E1) — base `6455189`. E1 APROBADA (reviewer 0.88, test-reviewer 0.95). Cobertura global 99.83 %. Implementada según los ajustes del usuario: columna «Prioridad» entre Estado y Creación (índice 3), solo un check (`icons.html` suma `check`) con `text-success` y texto accesible `PRIORITIZED_TEXT`; **no** hay insignia `c-badge--caution` ni `EMPTY_CELL_TEXT` en la celda (el cuerpo de la E1 y la decisión 6 quedan superados por los ajustes; E4 debe partir de esto). Menores: el `th` «Prioridad» sin `c-cell-center`; `team_summary._has_label` es un envoltorio de una línea. Tiempos en el reporte.
+  - SHA base de la tanda 2: `1e7f715`.
+- Tanda 2 (E2, crítica) — base `1e7f715`. E2 APROBADA tras 1 rechazo (ronda 1: test-reviewer RECHAZADA 0.90 por la rama no reintentable de `_request` sin prueba; reviewer 0.88. Ronda 2: reviewer 0.90, test-reviewer 0.90). Cobertura global 99.84 %. Mutación 22/22. Menores: un 400 de `set_label` llega como `JiraQueryError` con texto de «query» (resolver en E4 si se muestra); patrón de clave repetido en el doble de pruebas; `mutmut` no está en las dependencias de desarrollo. Tiempos en el reporte.
