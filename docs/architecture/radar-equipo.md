@@ -16,7 +16,7 @@ Ningún plan de vuelo sobrevive a una emergencia de pagos un viernes; por eso ha
 - **Usuario único:** solo el líder usa la app y carga los registros de cada miembro. Los miembros son un catálogo que mantiene el líder.
 - Datos mínimos por registro: tipo (reunión / emergencia / extraoficial), personas, fecha, duración, quién lo pidió u origen, impacto (texto libre, p. ej., qué trabajo bloqueó) y descripción; el vínculo a issues de Jira ya no se guarda.
 - Estadísticas **por miembro y del equipo**, todas visibles para el líder.
-- **Jira Cloud en modo solo lectura:**
+- **Jira Cloud en modo lectura, con una escritura acotada (etiqueta de prioridad):**
   - Por cada miembro, sus tickets asignados; además, los tickets sin asignar.
   - El usuario define en una JQL base configurable qué tickets son "incidencias". La app no asume proyecto ni tipo de issue.
   - Filtros en pantalla: solo abiertas, o todas las creadas en la última semana, mes, año o en un rango de fechas.
@@ -37,7 +37,7 @@ Ningún plan de vuelo sobrevive a una emergencia de pagos un viernes; por eso ha
 
 - **La web** (rutas, formularios y vistas).
 - **El núcleo de dominio** (registros y estadísticas por SQL).
-- **El adaptador de Jira** (cliente REST de solo lectura con caché).
+- **El adaptador de Jira** (cliente REST de lectura, con caché, y una escritura acotada: la etiqueta de prioridad).
 
 La web nunca accede directo a la base de datos ni a Jira. En la fase 2 se suma un **adaptador de IA** que consume el mismo núcleo, sin tocar lo existente (línea punteada en el diagrama).
 
@@ -50,7 +50,7 @@ flowchart LR
             WEB["Web: FastAPI + Jinja2 + HTMX<br/>registros, incidencias, estadísticas"]
             DOM["Dominio<br/>registros · personas · estadísticas (SQL)<br/>+ servicio de resumen del período"]
             JSVC["Servicio de incidencias<br/>JQL compuesta + caché por filtro"]
-            JCLI["Cliente Jira Cloud<br/>solo lectura"]
+            JCLI["Cliente Jira Cloud<br/>lectura y una escritura acotada"]
             REPO["Repositorio<br/>SQLAlchemy"]
             IASVC["Fase 2: servicio de informes<br/>(claude -p en segundo plano)"]
         end
@@ -63,7 +63,7 @@ flowchart LR
 
     NAV --> WEB
     WEB --> DOM --> REPO --> DB
-    WEB --> JSVC --> JCLI -- "HTTPS, lectura" --> JIRA
+    WEB --> JSVC --> JCLI -- "HTTPS, lectura y PUT de etiquetas" --> JIRA
     JSVC --> REPO
     ENV -. configura .-> JCLI
     IASVC -. "fase 2: lee resumen del período" .-> DOM
@@ -99,7 +99,7 @@ El núcleo de dominio expone una sola función, `resumen_periodo(desde, hasta, f
 
 En el MVP lo usan la pantalla de Estadísticas y un botón **"Exportar resumen (JSON)"**. En la fase 2, ese mismo objeto será la entrada del informe con IA. Así, agregar la IA no requiere tocar consultas ni pantallas: solo un adaptador nuevo que consume el resumen. **El MVP no incluye nada de IA ni depende de Claude Code.**
 
-### Integración con Jira Cloud (solo lectura)
+### Integración con Jira Cloud (lectura y una escritura acotada)
 
 **Configuración** (variables de entorno o `.env` local ignorado por git, con permisos `600`):
 
@@ -160,7 +160,9 @@ La JQL final es siempre:
 - Se muestra el último snapshot válido de esa clave con un aviso de antigüedad.
 - El registro de actividades y las estadísticas propias nunca dependen de Jira.
 
-**Solo lectura por diseño.** El cliente expone solo `buscar_tickets()` y `listar_asignados_del_proyecto()`; no hay código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de solo lectura la da el código, no el token (ver "Riesgos").
+**Lectura, con una única escritura acotada.** El cliente lee con `buscar_tickets()` y `listar_asignados_del_proyecto()` y tiene una sola operación de escritura, `set_label`, que solo agrega o quita la etiqueta de prioridad (`PUT /rest/api/3/issue/{clave}` con `update.labels`) tras validar la clave y la etiqueta; no hay otro código que escriba en Jira. Como el token personal hereda **todos** los permisos del líder, la garantía de que solo se hace eso la da el código, no el token (ver "Riesgos").
+
+> Nota (2026-11-26): antes el cliente era de solo lectura. El usuario aceptó esta única escritura para marcar y desmarcar tickets priorizados desde Incidencias; el cambio queda a nombre del token y con los avisos normales de Jira.
 
 ### Modelo de datos (MVP)
 
@@ -197,7 +199,7 @@ Decisiones del modelo:
 - Web local en `127.0.0.1` sin login, con verificación de `Host`/`Origin`.
 - Registros, catálogos, estadísticas por SQL (equipo y miembro) y exportación CSV.
 - Servicio `resumen_periodo` con exportación JSON, que será la base de la fase 2.
-- Jira Cloud solo lectura: JQL base configurable, filtros cerrados por fecha de creación, caché por filtro y modo degradado.
+- Jira Cloud en lectura (más la etiqueta de prioridad, única escritura): JQL base configurable, filtros cerrados por fecha de creación, caché por filtro y modo degradado.
 
 **Fase 2: informes con IA (`claude -p`)** — diseño en la sección siguiente.
 
@@ -308,7 +310,7 @@ El stack del MVP es Python puro, sin dependencias de IA. La fase 2 no lo cambia:
 
 ## Riesgos y mitigación
 
-- **El token personal de Jira tiene todos los permisos del líder** (incluida la escritura) → El código solo usa endpoints de lectura. El token nunca aparece en logs ni pantallas. Va en `.env` con permisos `600` y se revoca de inmediato ante sospecha. Si la organización ofrece tokens con alcance limitado, se usa uno de solo lectura.
+- **El token personal de Jira tiene todos los permisos del líder** (incluida la escritura) → El código solo usa endpoints de lectura y un `PUT` de etiquetas validado. El token nunca aparece en logs ni pantallas. Va en `.env` con permisos `600` y se revoca de inmediato ante sospecha. Si la organización ofrece tokens con alcance limitado, se usa uno con permiso mínimo (el permiso de editar etiquetas solo hace falta para marcar priorizados).
 - **JQL base mal escrita o demasiado amplia** → Rechazo de `ORDER BY` al arrancar, error de Jira visible al consultar y tope de páginas con aviso.
 - **Jira no responde, limita las peticiones o cambia su API** → Timeout, un reintento y último snapshot con aviso; el cliente está aislado en un módulo; el registro de actividades no depende de Jira.
 - **Sin respaldos (riesgo aceptado por el usuario)** → Exportación CSV y JSON; respaldos como ítem de "Después".

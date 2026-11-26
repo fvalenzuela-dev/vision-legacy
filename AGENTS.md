@@ -552,10 +552,19 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   resueltos ensancha la ventana `RESOLVED_WINDOW_MARGIN` (un día) por lado y ordena por
   `resolutiondate`; la de abiertos con `JIRA_JQL` es idéntica a la del filtro `open` de Incidencias
   (misma clave de caché). `JIRA_PROJECT` sigue solo en `build_project_assignees_jql`.
-- `jira/client.py` es de solo lectura por diseño: `JiraClient` expone únicamente `search_issues`,
-  `current_account_id` (lectura: `GET /rest/api/3/myself`) y `list_project_assignees` (lectura,
-  `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación). No
-  se agregan métodos que escriban en Jira.
+- `jira/client.py` es de solo lectura salvo `set_label`, su única escritura (decisión del usuario,
+  2026-11-26, para marcar tickets priorizados desde Incidencias): `JiraClient` expone `search_issues`,
+  `current_account_id` (lectura: `GET /rest/api/3/myself`), `list_project_assignees` (lectura,
+  `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación) y
+  `set_label(issue_key, label, *, present)`. Esta solo agrega o quita una etiqueta con
+  `PUT /rest/api/3/issue/{clave}` y el cuerpo `{"update": {"labels": [{"add"|"remove": label}]}}`,
+  sin `notifyUsers`; no se agregan otras escrituras. Valida la clave con `ISSUE_KEY_PATTERN`
+  (`config.py`) y la etiqueta con `LABEL_PATTERN` antes de armar la URL (`ValueError`, sin petición).
+  Usa `_request` (misma autenticación, timeout y único reintento: agregar o quitar una etiqueta es
+  idempotente, así que repetir no cambia el resultado). `403` lanza `JiraForbiddenError` (subclase de
+  `JiraAuthError`) y `404` `JiraNotFoundError` (subclase de `JiraUnavailableError`), también en las
+  lecturas; `401` sigue siendo `JiraAuthError`. Los mensajes (`messages.py`) no traen el token ni el
+  cuerpo de Jira.
 - La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
   cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
   (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado

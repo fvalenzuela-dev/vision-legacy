@@ -1,1 +1,1 @@
-"""Jira Cloud integration: JQL composition, read-only client and incident service."""
+"""Jira Cloud integration: JQL composition, client (one label write) and incident service."""
