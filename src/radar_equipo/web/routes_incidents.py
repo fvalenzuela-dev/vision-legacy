@@ -2,13 +2,15 @@
 
 import datetime as dt
 from collections.abc import Sequence
+from enum import StrEnum
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Query, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from radar_equipo.config import Settings
-from radar_equipo.jira.connection import error_text
+from radar_equipo.config import ISSUE_KEY_PATTERN, Settings
+from radar_equipo.jira.connection import error_text, priority_error_text
 from radar_equipo.jira.incidents import (
     IncidentLink,
     IncidentService,
@@ -17,16 +19,18 @@ from radar_equipo.jira.incidents import (
     IncidentTab,
     IncidentTabKind,
     LinkState,
+    PriorityErrorKind,
     incident_tabs,
     local_time_text,
 )
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.web import ui_messages
-from radar_equipo.web.deps import get_incident_service, get_settings
+from radar_equipo.web.deps import HTMX_REQUEST_HEADER, get_incident_service, get_settings
 from radar_equipo.web.names import short_person_name
 from radar_equipo.web.routes_settings import templates
 
 INCIDENTS_PATH = "/incidents"
+PRIORITY_PATH = "/incidents/{issue_key}/priority"
 INCIDENTS_TEMPLATE = "incidents.html"
 DEFAULT_FILTER = JiraFilter.OPEN.value
 MISSING_VALUE = ""
@@ -36,6 +40,7 @@ FIXED_TAB_NAMES = {
     IncidentTabKind.UNASSIGNED: ui_messages.UNASSIGNED_HEADING,
     IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
 }
+NOT_FOUND_PRIORITY_KINDS = (PriorityErrorKind.NOT_CONFIGURED, PriorityErrorKind.NOT_IN_VIEW)
 INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
 LINK_BADGE_CLASSES = {
     LinkState.DONE: "c-badge--success",
@@ -51,6 +56,13 @@ LINK_STATE_TEXTS = {
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+class PriorityState(StrEnum):
+    """Desired state of the priority label sent by the grid: explicit, never a toggle."""
+
+    ON = "on"
+    OFF = "off"
 
 
 class JiraRequestError(Exception):
@@ -173,6 +185,16 @@ def issues_status_code(view: IncidentsView | None) -> int:
     return status.HTTP_400_BAD_REQUEST if view is None else status.HTTP_200_OK
 
 
+def priority_path(issue_key: str) -> str:
+    """Return the path of the route that marks or unmarks a ticket."""
+    return PRIORITY_PATH.format(issue_key=issue_key)
+
+
+def _priority_enabled(settings: Settings) -> bool:
+    """Whether the grid can mark tickets: Jira and the priority label are configured."""
+    return settings.jira_configured and settings.jira_priority_label is not None
+
+
 def _render(
     request: Request,
     *,
@@ -181,23 +203,32 @@ def _render(
     raw_tab: str,
     priority_enabled: bool,
     error: str | None = None,
+    notice: str | None = None,
+    caution: str | None = None,
+    status_code: int | None = None,
 ) -> HTMLResponse:
-    """Render the screen with a view or with an error message."""
+    """Render the screen with a view or with an error message.
+
+    ``notice`` and ``caution`` are a success and a warning text drawn above the results;
+    ``status_code`` replaces the default one (400 without a view, otherwise 200).
+    """
     page_context = issues_page_context(view, raw_filter, error)
     context = {
         **page_context,
         "selected_tab": selected_tab_key(page_context["tab_items"], raw_tab),
         "tabs_name": TABS_NAME,
         "priority_enabled": priority_enabled,
+        "priority_path": priority_path,
+        "notice": notice,
+        "caution": caution,
         "refresh_seconds": INCIDENTS_REFRESH_SECONDS,
         "incidents_path": INCIDENTS_PATH,
         "link_badge_class": link_badge_class,
         "link_status_text": link_status_text,
         "link_aria_label": link_aria_label,
     }
-    return templates.TemplateResponse(
-        request, INCIDENTS_TEMPLATE, context, status_code=issues_status_code(view)
-    )
+    code = issues_status_code(view) if status_code is None else status_code
+    return templates.TemplateResponse(request, INCIDENTS_TEMPLATE, context, status_code=code)
 
 
 @router.get(INCIDENTS_PATH, response_class=HTMLResponse)
@@ -212,7 +243,7 @@ def show_incidents(
 
     The tab parameter only marks a tab of the response; an unknown one marks the first.
     """
-    priority_enabled = settings.jira_configured and settings.jira_priority_label is not None
+    priority_enabled = _priority_enabled(settings)
     try:
         jira_filter = parse_offered_filter(filter_, INCIDENT_FILTERS)
     except JiraRequestError as error:
@@ -227,4 +258,86 @@ def show_incidents(
     view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
     return _render(
         request, view=view, raw_filter=filter_, raw_tab=tab, priority_enabled=priority_enabled
+    )
+
+
+def _validated_priority_request(
+    issue_key: str, prioritized: str, raw_filter: str
+) -> tuple[PriorityState, JiraFilter]:
+    """Validate the key, the desired state and the filter of a priority change.
+
+    Raises:
+        HTTPException: With status 400 and a Spanish text if any value is not allowed.
+    """
+    if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=ui_messages.INVALID_ISSUE_KEY_TEXT)
+    try:
+        state = PriorityState(prioritized)
+    except ValueError as error:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail=ui_messages.INVALID_PRIORITY_STATE_TEXT
+        ) from error
+    try:
+        jira_filter = parse_offered_filter(raw_filter, INCIDENT_FILTERS)
+    except JiraRequestError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    return state, jira_filter
+
+
+def _redirect_after_priority(
+    view: IncidentsView, jira_filter: JiraFilter, raw_tab: str
+) -> RedirectResponse:
+    """Redirect to the screen with the filter and, if it is one of the view's tabs, the tab."""
+    params = {"filter": jira_filter.value}
+    if raw_tab in [item.key for item in incident_tabs(view)]:
+        params[TABS_NAME] = raw_tab
+    return RedirectResponse(
+        f"{INCIDENTS_PATH}?{urlencode(params)}", status_code=status.HTTP_303_SEE_OTHER
+    )
+
+
+@router.post(PRIORITY_PATH, response_class=HTMLResponse)
+def set_ticket_priority(
+    request: Request,
+    issue_key: str,
+    service: ServiceDep,
+    settings: SettingsDep,
+    prioritized: Annotated[str, Form()] = "",
+    filter_: Annotated[str, Form(alias="filter")] = "",
+    tab: Annotated[str, Form(alias=TABS_NAME)] = "",
+) -> Response:
+    """Mark or unmark a ticket of the incidents view as prioritized in Jira.
+
+    The route does not exist without Jira and ``JIRA_PRIORITY_LABEL`` (404). The key, the desired
+    state and the filter are validated first (400), and the ticket must be in the view of the
+    filter (404). A Jira failure gives the page with a danger alert. A success answers the page
+    with a success alert for HTMX and a 303 to the screen otherwise; if the local cache could not
+    be updated the page is always drawn, with a warning next to the success.
+    """
+    if not _priority_enabled(settings):
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, detail=ui_messages.PRIORITY_NOT_AVAILABLE_TEXT
+        )
+    state, jira_filter = _validated_priority_request(issue_key, prioritized, filter_)
+    outcome = service.set_priority(issue_key, state is PriorityState.ON, jira_filter)
+    if outcome.error_kind in NOT_FOUND_PRIORITY_KINDS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=priority_error_text(outcome))
+    page: dict[str, Any] = {"raw_filter": filter_, "raw_tab": tab, "priority_enabled": True}
+    if outcome.error_kind is PriorityErrorKind.VIEW_ERROR:
+        return _render(
+            request,
+            view=None,
+            error=priority_error_text(outcome),
+            status_code=status.HTTP_200_OK,
+            **page,
+        )
+    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    if not outcome.ok:
+        return _render(request, view=view, error=priority_error_text(outcome), **page)
+    is_htmx = HTMX_REQUEST_HEADER in request.headers
+    if outcome.cache_updated and not is_htmx:
+        return _redirect_after_priority(view, jira_filter, tab)
+    caution = None if outcome.cache_updated else ui_messages.PRIORITY_CACHE_STALE_TEXT
+    return _render(
+        request, view=view, notice=ui_messages.PRIORITY_SAVED_TEXT, caution=caution, **page
     )

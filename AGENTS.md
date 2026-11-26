@@ -331,9 +331,33 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   de columnas; la página no se desplaza. La tabla tiene 8 columnas: clave, resumen, estado, creación,
   Origen, Estado origen, Enlazados y Comentario (9 con la columna Prioridad, abajo); todas las celdas salvo el resumen llevan `c-nowrap`.
   Con Jira y `JIRA_PRIORITY_LABEL` (`priority_enabled`, que publica `routes_incidents` desde `Settings`: `jira_configured` y etiqueta definida), la columna
-  «Prioridad» (`ui.PRIORITY_HEADING`) va entre Estado y Creación: su `td` (`c-nowrap c-cell-center`) dibuja solo, si `ticket.prioritized`,
-  `span.text-success[role=img]` (color `success`; `aria-label` y `title` `ui.PRIORITIZED_TEXT`, «Priorizado») con el ícono `check`;
-  sin la marca la celda queda vacía y la plantilla no compara etiquetas. Sin la etiqueta o sin Jira no hay columna ni check. Historias no la tiene.
+  «Prioridad» (`ui.PRIORITY_HEADING`) va entre Estado y Creación: su `td` (`c-nowrap c-cell-center`) es el control. Lleva un
+  `form.c-inline-form` (`method="post"`, `action` y `hx-post` `routes_incidents.priority_path(clave)`, `hx-target` y `hx-select` `#incident-results`,
+  `hx-swap="outerHTML"`, `hx-push-url="false"`, `hx-include="#incident-results input[name='incidents-tab']:checked"` (solo el radio marcado: incluir
+  todo `#incident-results` arrastraría los campos de todas las filas) y `hx-sync="closest .c-card-stack:replace"`: cancela un refresco en vuelo y el
+  refresco, con `drop`, se descarta mientras el `POST` está en curso) con los campos ocultos `filter` (`selected_filter`) y `prioritized` (`on` si el
+  ticket no está priorizado, `off` si lo está: el estado deseado, nunca «alternar») y un único `button.c-priority-toggle` de solo ícono `check`
+  (`type="submit"`, `aria-pressed`, `aria-label` y `title` `ui.PRIORITIZE_BUTTON_LABEL` «Priorizar» o `ui.UNPRIORITIZE_BUTTON_LABEL` «Quitar prioridad»).
+  Priorizado lleva `aria-pressed="true"` y `text-success`; si no, `false` y `text-muted`; el color no es la única pista. `.c-priority-toggle` (bloque
+  «Incidents: the icon-only toggle» de `styles/app.css`, solo `var(--c-*)` y `rem`) fija forma de píldora, borde `--c-border`, `surface-alt` en `:hover`
+  y borde `--c-success` con `aria-pressed="true"`. Sin JavaScript el formulario envía igual (y, sin el radio marcado, la pestaña vuelve a la primera).
+  Con la respuesta, `#incident-results` lleva antes de las pestañas `forms.alert("success")` (`notice`) y, si no se pudo parchear la caché,
+  `forms.alert("warning")` (`caution`). La plantilla no compara etiquetas. Sin la etiqueta o sin Jira no hay columna, formulario ni botón. Historias no la tiene.
+- `POST /incidents/{issue_key}/priority` (`routes_incidents.set_ticket_priority`, `PRIORITY_PATH`; campos `prioritized` (`PriorityState`: `on`/`off`),
+  `filter` e `incidents-tab`) valida en este orden: sin Jira o sin `JIRA_PRIORITY_LABEL` → `404` sin llamar a Jira (la acción no existe en esa
+  configuración); clave fuera de `ISSUE_KEY_PATTERN`, `prioritized` o `filter` (solo `INCIDENT_FILTERS`) inválidos → `400`; clave que no está en la
+  vista del filtro (otro proyecto, fuera de `JIRA_JQL` o desestimada) → `404`. Un fallo de Jira da `200` con la página y un `forms.alert("danger")` en
+  español (`jira.connection.priority_error_text`, sin token ni cuerpo crudo: `403` sin permiso para editar, `404` el ticket no existe o no es visible,
+  `400` los detalles de Jira, `401` credenciales, red o `5xx` Jira no disponible; una vista caída sin dato previo, el error de Jira y sin `PUT`),
+  porque htmx no intercambia 4xx/5xx. Éxito: con `HX-Request` la página `200` con `forms.alert("success")`; sin HTMX, `303` a
+  `/incidents?filter=<filtro>&incidents-tab=<pestaña>` (la pestaña solo si es una clave de la vista). Si la base falla tras un `PUT` exitoso
+  (`PriorityOutcome.cache_updated` falso) siempre se dibuja la página, con el éxito y un aviso de que la tabla se actualizará al vencer la caché.
+  Convive con el refresco: el `POST` cancela un refresco en vuelo y viceversa, y la respuesta conserva filtro y pestaña. Los textos viven en `ui_messages.py`
+  (`PRIORITY_*`, `INVALID_ISSUE_KEY_TEXT`, `INVALID_PRIORITY_STATE_TEXT`).
+  Prueba manual pendiente del usuario (`uv run radar-equipo`, Jira real con un ticket de prueba y `JIRA_PRIORITY_LABEL`): (1) abrir `/incidents` y elegir la pestaña de una
+  persona; (2) pulsar el check de un ticket sin marca: se pinta verde, sale el aviso de éxito y la pestaña no cambia; (3) en Jira, el ticket tiene la etiqueta;
+  (4) pulsar de nuevo: la marca se va y Jira ya no tiene la etiqueta (ni sus variantes de mayúsculas); (5) esperar un refresco (~60 s): la marca sigue coherente;
+  (6) abrir `/stats`: la tarjeta «Tickets priorizados» refleja el cambio (o lo hará al vencer la caché si el ticket no estaba en ella); (7) con un token sin permiso de edición, el aviso dice que no hay permiso.
   La columna Comentario es la última y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
   `last_comment.author_name` (o `COMMENT_UNKNOWN_AUTHOR_TEXT`) y, antes, si `comment_unseen`, la insignia
   sólida `<strong class="c-badge">` "Último" (`primary` con `primary-foreground`; la plantilla no compara
@@ -394,6 +418,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 - `JIRA_PRIORITY_LABEL` (opcional, `Settings.jira_priority_label`, fuera del grupo de cuatro) es la etiqueta de
   Jira de los tickets priorizados; se valida tal como está escrita con `LABEL_PATTERN` (`\S{1,255}`, `fullmatch`;
   error `INVALID_PRIORITY_LABEL_MESSAGE`), nunca entra en la JQL y definida sin Jira no es un error ni se usa.
+  Sin ella (o sin Jira) Incidencias no dibuja la columna Prioridad ni su botón y `POST /incidents/{clave}/priority` responde `404`.
 - La dirección de escucha es `RADAR_HOST` (`Settings.host`, por defecto `127.0.0.1`, validada como IP);
   `main.run` la pasa a uvicorn. `RADAR_ALLOWED_HOSTS` (`Settings.allowed_hosts`, nombres o IPv4 sin
   esquema ni puerto, en minúsculas, validados con `HOST_NAME_PATTERN`) suma `Host` aceptados.
@@ -497,7 +522,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   tocar `fetched_at` ni hacer búsquedas; los demás snapshots, los fallidos y los de otra versión quedan
   intactos y un fallo de Jira no toca la caché. No se invalida el snapshot porque la búsqueda de Jira tiene
   consistencia eventual (volver a buscar podría traer la etiqueta vieja) y borrarlo perdería el respaldo de
-  dato viejo.
+  dato viejo. Al desmarcar se envía un `remove` por cada variante de la etiqueta que trae el ticket (`_label_variants`:
+  las que `has_label` reconoce, una vez cada una y en su orden, p. ej. `llt_priorizado`; Jira distingue mayúsculas;
+  sin ninguna, el texto de `JIRA_PRIORITY_LABEL`), así Jira y la caché quedan coherentes; si falla el segundo, no se
+  parchea la caché. Si la base falla al parchear tras el `PUT`, hace `rollback` y devuelve el resultado `ok` con
+  `cache_updated` falso (la pantalla avisa que la marca se verá al vencer la caché).
 - Un período (`domain/periods.py`) incluye ambos extremos y dura como máximo `MAX_RANGE_DAYS`
   (731) días; Estadísticas y Jira comparten esa constante. `RecordPeriod` (`StrEnum`: `current_week`,
   `current_month`, `current_year`, `all`) y `period_bounds(period, today)` dan los extremos de un
@@ -638,6 +667,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   recibe `400`; un `POST`/`PUT`/`PATCH`/`DELETE` cuyo
   `Origin` (o `Referer`, si falta `Origin`) no sea la propia app (con esos mismos nombres) recibe `403`. Las lecturas (`GET`)
   no exigen `Origin`.
+- `POST /incidents/{issue_key}/priority` es la única ruta que escribe en Jira (etiqueta de prioridad, a nombre del token): queda detrás de
+  `HostOriginMiddleware` (`Origin` ajeno o ausente → `403` sin escribir; `GET` → `405`), exige Jira y `JIRA_PRIORITY_LABEL` (si no, `404`),
+  valida la clave con `ISSUE_KEY_PATTERN` antes de usarla y solo escribe tickets de la vista de Incidencias del filtro enviado (otro ticket, aunque
+  la clave sea válida → `404`), así que no se puede etiquetar por URL un ticket fuera de `JIRA_JQL`. En modo red (sin login) cualquiera que alcance la
+  app puede marcar o desmarcar esos tickets.
 - `POST /theme` queda detrás de `HostOriginMiddleware`. `next` solo acepta rutas locales
   (`safe_return_path`: lista blanca; `//`, `\\`, esquemas, espacios, caracteres de control y
   `%2F`/`%5C` en la ruta van a `/`) y nunca se usa `Referer`. La cookie `theme` lleva `HttpOnly`,

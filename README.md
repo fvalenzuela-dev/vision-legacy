@@ -75,7 +75,7 @@ Abra `http://127.0.0.1:8000` (o el puerto configurado). Sin Docker, la aplicaci�
 
 **Importante:** la aplicación no tiene inicio de sesión. Cualquier persona de la red puede ver,
 registrar, editar y borrar, cambiar personas y sincronizar, y ve los datos de Jira que se consultan
-con **su** token. El tráfico va por `http`, sin cifrar.
+con **su** token. También puede marcar y quitar la prioridad de los tickets de Incidencias (cambia la etiqueta en Jira a nombre de ese token). El tráfico va por `http`, sin cifrar.
 
 Ver logs: `docker compose logs -f`. Detener: `docker compose down`.
 
@@ -209,7 +209,7 @@ personas muestran nombre y apellido (con 3 o más palabras, la primera y la pen�
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). Al filtrar se conserva la pestaña elegida: la URL
 lleva `incidents-tab` y, al recargar el navegador, se vuelve a esa pestaña; si ya no existe, se muestra la primera.
 Hacer clic en otra pestaña no cambia la URL. La pantalla se recarga sola cada minuto mientras la pestaña del navegador está visible, conservando el filtro y la pestaña elegidos; no cambia la caché (los datos de Jira cambian al vencer `JIRA_CACHE_TTL_MIN`) y, si la recarga falla, se queda lo que se veía. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
-estado, **Prioridad** (solo con `JIRA_PRIORITY_LABEL` definida: un check verde en los tickets que tienen esa etiqueta), creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
+estado, **Prioridad** (solo con `JIRA_PRIORITY_LABEL` definida: un botón con un check, verde en los tickets que tienen esa etiqueta; ver «Priorizar un ticket»), creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
 **Comentario** muestra quién escribió el último comentario y **Último** cuando fue otra
 persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. No se guarda el texto de los comentarios ni qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
 entregó todos los comentarios y «—», que no hay. **Origen** es la solicitud de la que nace la
@@ -218,7 +218,23 @@ incidencia: el ticket enlazado con el tipo de enlace `Blocks` en el que este tic
 pestaña) y **Estado origen**, su estado, uno por línea si hay varios, o «—». **Enlazados** muestra la clave de cada ticket enlazado (sin los orígenes) en una línea, como insignia que abre
 Jira en otra pestaña: verde si está finalizado, roja si está rechazado y azul en cualquier otro estado; al pasar
 el mouse se ve el estado. Si no hay, muestra «—». Si la tabla no cabe, se desplaza hacia el lado dentro de su recuadro (el resumen
-conserva un ancho mínimo) y la página no. Filtros
+conserva un ancho mínimo) y la página no.
+
+**Priorizar un ticket.** Con `JIRA_PRIORITY_LABEL` definida, la columna **Prioridad** trae en cada fila un botón con
+un check: verde, con borde verde, si el ticket ya tiene la etiqueta («Quitar prioridad») y gris si no («Priorizar»);
+un clic lo cambia. La app agrega o quita esa etiqueta en Jira y no guarda nada propia: el cambio queda **a nombre
+de la cuenta del token** (`JIRA_EMAIL`), Jira puede notificar a los observadores del ticket y el token necesita el permiso
+«Editar issues» sobre el ticket (sin él aparece «El usuario de Jira no tiene permiso para editar este ticket.»).
+Solo se pueden cambiar los tickets que usted ve en esa pantalla con el filtro elegido. Al quitar la prioridad se quita
+también cualquier variante de mayúsculas de la etiqueta que tenga el ticket. La tabla se actualiza en su lugar, con un aviso de éxito y
+conservando el filtro y la pestaña; sin JavaScript se vuelve a la pantalla con el filtro (y la pestaña, si se envió). Si Jira falla, un aviso rojo en
+español dice el motivo (permiso, ticket que no existe o no es visible, cambio rechazado con el detalle de Jira, credenciales o Jira
+sin respuesta) y la marca no cambia. Si Jira aceptó pero la base local falló, un aviso amarillo indica que la tabla lo mostrará al
+vencer la caché. Estadísticas (**Tickets priorizados**) refleja el cambio de inmediato si el ticket está en sus datos guardados, y si no,
+cuando venza `JIRA_CACHE_TTL_MIN`. Sin la variable, la columna y el botón no aparecen. Con la app abierta a la red (Docker) no hay inicio de sesión:
+cualquiera que alcance la app puede marcar y quitar prioridades.
+
+Filtros
 (`/incidents?filter=<valor>`):
 
 | Filtro | Tickets |

@@ -1,6 +1,6 @@
 """Spanish texts shown for Jira failures."""
 
-from radar_equipo.jira.incidents import IncidentErrorKind
+from radar_equipo.jira.incidents import IncidentErrorKind, PriorityErrorKind, PriorityOutcome
 from radar_equipo.web import ui_messages
 
 
@@ -20,3 +20,34 @@ def error_text(kind: IncidentErrorKind, message: str | None) -> str:
         details = message or ui_messages.JIRA_QUERY_UNKNOWN_TEXT
         return ui_messages.JIRA_STATE_INVALID_JQL.format(details=details)
     return ui_messages.JIRA_UNAVAILABLE_TEXT
+
+
+PRIORITY_ERROR_TEXTS = {
+    PriorityErrorKind.NOT_CONFIGURED: ui_messages.PRIORITY_NOT_AVAILABLE_TEXT,
+    PriorityErrorKind.NOT_IN_VIEW: ui_messages.PRIORITY_TICKET_NOT_IN_VIEW_TEXT,
+    PriorityErrorKind.AUTH: ui_messages.JIRA_AUTH_TEXT,
+    PriorityErrorKind.FORBIDDEN: ui_messages.PRIORITY_FORBIDDEN_TEXT,
+    PriorityErrorKind.NOT_FOUND: ui_messages.PRIORITY_NOT_FOUND_TEXT,
+    PriorityErrorKind.UNAVAILABLE: ui_messages.PRIORITY_UNAVAILABLE_TEXT,
+}
+
+
+def priority_error_text(outcome: PriorityOutcome) -> str:
+    """Return the Spanish text shown for a priority change that did not happen.
+
+    Args:
+        outcome: Outcome of ``IncidentService.set_priority``; it must hold an error.
+
+    Returns:
+        A text safe to show: it never includes the token or the raw body of Jira.
+    """
+    kind = outcome.error_kind
+    if kind is PriorityErrorKind.VIEW_ERROR and outcome.view_error_kind is not None:
+        return error_text(outcome.view_error_kind, outcome.view_error_message)
+    if kind is PriorityErrorKind.REJECTED:
+        if outcome.error_message:
+            return ui_messages.PRIORITY_REJECTED_TEXT.format(details=outcome.error_message)
+        return ui_messages.PRIORITY_REJECTED_UNKNOWN_TEXT
+    if kind is None:
+        return ui_messages.PRIORITY_UNAVAILABLE_TEXT
+    return PRIORITY_ERROR_TEXTS.get(kind, ui_messages.PRIORITY_UNAVAILABLE_TEXT)

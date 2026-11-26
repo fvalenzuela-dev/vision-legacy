@@ -22,7 +22,15 @@
       {{ jira_issues.key_cell(ticket) }}
       <td class="c-ticket-summary">{{ ticket.summary }}</td>
       <td class="c-nowrap">{{ ticket.status }}</td>
-      {% if priority_enabled %}<td class="c-nowrap c-cell-center">{% if ticket.prioritized %}<span class="text-success" role="img" aria-label="{{ ui.PRIORITIZED_TEXT }}" title="{{ ui.PRIORITIZED_TEXT }}">{{ icons.icon("check") }}</span>{% endif %}</td>{% endif %}
+      {% if priority_enabled %}<td class="c-nowrap c-cell-center">
+        {% set toggle_label = ui.UNPRIORITIZE_BUTTON_LABEL if ticket.prioritized else ui.PRIORITIZE_BUTTON_LABEL %}
+        <form method="post" action="{{ priority_path(ticket.issue_key) }}" class="c-inline-form"
+              hx-post="{{ priority_path(ticket.issue_key) }}" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
+              hx-push-url="false" hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
+          {{ forms.hidden_fields([("filter", selected_filter), ("prioritized", "off" if ticket.prioritized else "on")]) }}
+          <button type="submit" class="c-priority-toggle {{ 'text-success' if ticket.prioritized else 'text-muted' }}" aria-pressed="{{ 'true' if ticket.prioritized else 'false' }}" aria-label="{{ toggle_label }}" title="{{ toggle_label }}">{{ icons.icon("check") }}</button>
+        </form>
+      </td>{% endif %}
       <td class="c-nowrap">{{ format_date(ticket.created) }}</td>
       <td class="c-nowrap c-origin-cell">{% if ticket.origins %}<ul class="c-origin-list">
         {% for origin in ticket.origins %}
@@ -65,6 +73,8 @@
   <section class="c-card" aria-labelledby="incidents-tickets-heading">
     <h2 id="incidents-tickets-heading">{{ ui.JIRA_TICKETS_CARD_TITLE }}</h2>
     <div id="incident-results">
+    {% if notice %}{{ forms.alert("success", notice) }}{% endif %}
+    {% if caution %}{{ forms.alert("warning", caution) }}{% endif %}
     {% call(tickets) jira_issues.results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, ui.NO_TICKETS_TEXT, selected_tab) %}
     {{ ticket_rows(tickets) }}
     {% endcall %}
