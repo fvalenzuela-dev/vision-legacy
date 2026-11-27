@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/tickets-resueltos-agente` (rama activa, PR #23 abierto; base `faa7602`)
 **Fecha:** 2026-11-27
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -274,7 +274,7 @@ texto «· N con IA» junto a la cifra (decisión 4). Agregamos las reglas CSS y
   describen el tramo verde y el texto, con la prueba manual pendiente.
 
 ### Etapa 4 — Tramo verde y texto en el correo
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** la macro `bar_chart` del correo parte la barra en dos celdas (verde y azul) y suma
@@ -360,3 +360,5 @@ el texto verde junto a la cifra (decisión 5), con estilos fijos de `email_style
 - Tanda 1 (E1, E2) · base `c1238c2` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.87 % · tiempos en el reporte. Menores: E2 la doc de `BarRow` quedó en «Correo (ruta)» (en E3 la viñeta de pantalla debe remitir a ella); E2 `max(scaled, 1)` sobra en `_ai_width`; E1 `_agent_count_of` es O(personas × tickets).
 - SHA base de la tanda 2: `68a3ec9`.
 - Tanda 2 (E3) · base `68a3ec9` · E3 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 99.87 % · tiempos en el reporte. Menores: E3 `README.md:138` repite «(sin fila de encabezado)»; la pantalla no usa `rest_width` (solo el correo).
+- SHA base de la tanda 3: `0d45e67`.
+- Tanda 3 (E4) · base `0d45e67` · E4 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.87 % · tiempos en el reporte. Menores: E4 una prueba del 🔴 se corrigió en el 🟢 (forma de `CONTRAST_PAIRS`, sin debilitarla).
