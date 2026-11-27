@@ -16,7 +16,7 @@ from email_styles import discover_styles
 from jira_fakes import ANA_ACCOUNT, ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog, records
-from radar_equipo.web import email_style, email_view, stats_jira_view
+from radar_equipo.web import email_style, email_view
 from radar_equipo.web.stats_jira_view import CountRow
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -59,8 +59,7 @@ JIRA_SUMMARY_HEADING = "Resumen de Jira"
 SUCCESS_TONE = "success"
 JIRA_TONES = ["primary", "success", "neutral", "warning"]
 STORY_TONES = ["success", "qa", "development", "warning", "blocked"]
-PROGRESS_TONES = ["development", "qa", "blocked"]
-CARD_ROWS = 3
+CARD_ROWS = 2
 WEEK_COUNTS = [
     ("lun 09/11", 2),
     ("mar 10/11", 1),
@@ -988,7 +987,7 @@ def row_cells(markup: str) -> list[list[tuple[str, str]]]:
     ]
 
 
-def test_in_progress_shows_three_state_cards_instead_of_the_note(
+def test_in_progress_draws_no_state_cards_only_the_breakdown(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     client = story_client(new_jira_client, fake_jira)
@@ -996,18 +995,8 @@ def test_in_progress_shows_three_state_cards_instead_of_the_note(
     text = get_email(client, period="current_week").text
 
     block = progress_block(text)
-    cards = CARD_PATTERN.findall(block)
-    tones = stats_jira_view.CardTone
-    assert [box for box, _, _ in cards] == [
-        email_style.CARD_BOX_STYLES[tones.DEVELOPMENT],
-        email_style.CARD_BOX_STYLES[tones.QA],
-        email_style.CARD_BOX_STYLES[tones.BLOCKED],
-    ]
-    assert [text_lines(content) for _, _, content in cards] == [
-        ["1", "En desarrollo"],
-        ["2", "En QA"],
-        ["3", "Bloqueadas"],
-    ]
+    assert not CARD_PATTERN.findall(block)
+    assert "<table" in block
     assert PROGRESS_NOTE not in text_lines(text)
     assert "En desarrollo ·" not in text
 
@@ -1326,13 +1315,9 @@ def test_jira_summary_cards_use_the_style_of_their_tone(week_client: TestClient)
 def test_card_cells_have_a_common_height_and_a_fixed_row(week_client: TestClient):
     text = get_email(week_client, period="current_week").text
 
-    assert text.count(CARD_HEIGHT_ATTRIBUTE) == len(JIRA_TONES) + len(STORY_TONES) + len(
-        PROGRESS_TONES
-    )
+    assert text.count(CARD_HEIGHT_ATTRIBUTE) == len(JIRA_TONES) + len(STORY_TONES)
     assert text.count(f'style="{email_style.CARD_ROW}"') == CARD_ROWS
-    assert text.count(f'style="{email_style.CARD_CELL}"') == len(JIRA_TONES) + len(
-        STORY_TONES
-    ) + len(PROGRESS_TONES)
+    assert text.count(f'style="{email_style.CARD_CELL}"') == len(JIRA_TONES) + len(STORY_TONES)
 
 
 def test_the_card_macro_does_not_compute_widths():
