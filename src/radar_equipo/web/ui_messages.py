@@ -193,6 +193,12 @@ ACTION_UNAVAILABLE_TEXT = "Jira no está disponible."
 ACTION_TRANSITION_UNKNOWN_TEXT = (
     "Jira no respondió al cambiar el estado; revise el ticket antes de reintentar."
 )
+ACTION_ASSIGN_FORBIDDEN_TEXT = "El usuario de Jira no tiene permiso para asignarse este ticket."
+ACTION_ASSIGN_UNKNOWN_TEXT = (
+    "Jira no respondió al asignar el ticket; su estado no cambió. "
+    "Revise el ticket antes de reintentar."
+)
+ACTION_ASSIGNED_SUFFIX = " El ticket quedó asignado a la cuenta del token."
 ACTION_NOTHING_WRITTEN_SUFFIX = " No se hizo ningún cambio en Jira."
 FINISH_BUTTON = "Finalizar"
 DISMISS_BUTTON = "Desestimar"
