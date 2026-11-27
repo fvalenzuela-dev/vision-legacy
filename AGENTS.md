@@ -372,12 +372,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (6) abrir `/stats`: la tarjeta «Tickets priorizados» refleja el cambio (o lo hará al vencer la caché si el ticket no estaba en ella); (7) con un token sin permiso de edición, el aviso dice que no hay permiso.
   Columna **Acciones** (la última, tras Comentario; `actions_enabled`, que `_render` publica igual a `has_data`: solo con Jira y datos; `ui.ACTIONS_HEADING` en un encabezado `{"text", "class": "c-cell-center"}`
   y `td.c-nowrap.c-cell-center`): «Finalizar» (`c-btn c-btn--success-soft c-btn--sm`) si `ticket.can_finish` y «Desestimar» (`c-btn--danger-soft`) si `ticket.can_dismiss`; sin ninguna, `EMPTY_CELL_TEXT`;
-  la plantilla no compara estados. Cada uno es un enlace `<a>` (macro `action_link`) con `href` y `hx-get` iguales (`routes_incidents.action_href(clave, accion, filtro)`:
+  la plantilla no compara estados. Los enlaces van juntos en un `div.c-row-actions` (como en Registros; `.c-cell-center > .c-row-actions { justify-content: center }`) y cada uno es un enlace `<a>` (macro `action_link`) con `href` y `hx-get` iguales (`routes_incidents.action_href(clave, accion, filtro)`:
   `/incidents/<clave>/finish|dismiss?filter=<filtro>`), `hx-target` y `hx-select` `#incident-dialog`, `hx-swap="outerHTML"`, `hx-push-url="false"`,
   `hx-include` del radio marcado y `aria-label` «Finalizar OPS-1» (`FINISH_BUTTON_LABEL`/`DISMISS_BUTTON_LABEL`). Es la única excepción a «ninguna tabla lleva `hx-`». Historias no tiene la columna.
 - Pop up de confirmación (sin JavaScript propio): `GET /incidents/{clave}/finish` y `/dismiss` (`routes_incidents.open_finish_dialog`/`open_dismiss_dialog`, `_dialog_response`; parámetros `filter` e
   `incidents-tab`) devuelven la página completa de Incidencias con el pop up abierto en `div#incident-dialog` (dentro de `.c-card-stack`, fuera de `#incident-results`, así que el refresco de
-  cada minuto no lo cierra ni borra lo escrito; vacío, `.c-card-stack > :empty` no ocupa espacio). Validan como el `POST` pero nunca escriben ni piden transiciones: sin Jira (o sin `JIRA_JQL`) `404`, clave
+  cada minuto no lo cierra ni borra lo escrito; vacío, `.c-card-stack > :empty` (regla junto a `.c-card-stack`) no ocupa espacio). Validan como el `POST` pero nunca escriben ni piden transiciones: sin Jira (o sin `JIRA_JQL`) `404`, clave
   o filtro inválidos `400`, vista caída `200` con el error y sin pop up; ticket fuera de la vista `404` y ticket que no admite la acción `409` **sin HTMX**; **con `HX-Request`** ambos responden `200`
   con el pop up mostrando un `forms.alert("danger")` (`action_error_text`), sin formulario de envío (solo el botón «Cerrar» del formulario `method="dialog"`). El pop up (`ActionDialog`, macro `action_dialog`) es
   `<dialog open class="c-dialog" aria-labelledby="incident-dialog-heading">`, no modal (sin `aria-modal`: abrirlo modal pide `showModal()` en JS), con `h2` (`DialogSpec.title`), clave y resumen del ticket, el
@@ -386,7 +386,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `hx-push-url="false"`, `hx-include` del radio marcado, `hx-sync="closest .c-card-stack:replace"` y el campo oculto `filter`. Confirmar es `forms.button` `primary` (finalizar) o `danger` (desestimar); **Cancelar**
   es `forms.button` `secondary` con `form="incident-dialog-cancel"`, que envía el `<form method="dialog" id="incident-dialog-cancel">` vacío y sin `hx-*`: el navegador cierra el `<dialog>` sin JS. Sin
   JavaScript el enlace navega a la página con el pop up y confirmar hace el `POST` normal (`303` de vuelta con el filtro). El CSS es el bloque «Incidents: the action dialog» de `styles/app.css`
-  (`.c-dialog`: `position: fixed`, `z-index: 20` sobre el menú, `surface`, `border`, `--c-shadow`, solo `var(--c-*)` y `rem`, sin fondo oscurecido). Textos en `ui_messages.py` (`FINISH_*`, `DISMISS_*`,
+  (`.c-dialog`: `position: fixed`, `z-index: 20` sobre el menú, `max-height: calc(100vh - 7rem)` con `overflow-y: auto`, `surface`, `border`, `--c-shadow`, solo `var(--c-*)` y `rem`, sin fondo oscurecido). Textos en `ui_messages.py` (`FINISH_*`, `DISMISS_*`,
   `OBSERVATION_*`, `CONFIRM_*`, `CANCEL_BUTTON`, `CLOSE_BUTTON`). Una alerta del `POST` (ticket cambiado, fallo de Jira) se ve en `#incident-results` y el pop up se cierra.
   Prueba manual pendiente del usuario (`uv run radar-equipo`, Jira real con tickets de prueba de LLT, `JIRA_CACHE_TTL_MIN` corto): (1) abrir `/incidents` y elegir la pestaña de una persona: un ticket en
   «En Deploy» muestra «Finalizar» y «Desestimar»; uno en otro estado abierto, solo «Desestimar»; (2) pulsar «Finalizar»: se abre el pop up con el cursor en la observación; esperar más de un minuto

@@ -438,6 +438,10 @@
     gap: 0.75rem;
   }
 
+  .c-cell-center > .c-row-actions {
+    justify-content: center;
+  }
+
   .c-segmented,
   .c-chips {
     min-width: 0;
@@ -768,6 +772,10 @@
     margin-top: 1.5rem;
   }
 
+  .c-card-stack > :empty {
+    display: none;
+  }
+
   .c-card-grid {
     display: grid;
     grid-template-columns: 1fr;
@@ -913,6 +921,8 @@
     box-sizing: border-box;
     width: calc(100% - 2rem);
     max-width: 32rem;
+    max-height: calc(100vh - 7rem);
+    overflow-y: auto;
     margin-inline: auto;
     padding: 1.25rem;
     color: var(--c-text);
@@ -926,9 +936,6 @@
     margin-top: 0;
   }
 
-  .c-card-stack > :empty {
-    display: none;
-  }
 }
 
 /* Stats: figure cards and the layout of the results. Only --c-* tokens and rem, no media queries.

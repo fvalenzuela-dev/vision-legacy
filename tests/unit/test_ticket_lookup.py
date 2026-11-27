@@ -1,4 +1,4 @@
-"""``incidents.find_in_view`` and ``incidents.ticket_accepts``: the shared lookup and action rule."""
+"""``incidents.find_in_view`` and ``incidents.ticket_accepts``: shared lookup and action rule."""
 
 import pytest
 

@@ -1288,5 +1288,5 @@ def test_the_row_actions_of_a_centered_cell_are_centered():
 def test_the_action_dialog_scrolls_when_it_is_taller_than_the_window():
     body = one_rule(compiled_css(), ".c-dialog")
 
-    assert re.search(r"max-height:calc\(100vh-[\d.]+rem\)", body)
+    assert re.search(r"max-height:calc\(100vh - [\d.]+rem\)", body)
     assert "overflow-y:auto" in body
