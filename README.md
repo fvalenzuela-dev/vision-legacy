@@ -50,7 +50,7 @@ cuatro. `JIRA_JQL_HISTORY` es opcional, no forma parte de ese grupo de cuatro, s
 `JIRA_JQL` (ni en blanco ni con `ORDER BY`) y solo se usa si Jira está configurado.
 `JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
 ejemplo en minúsculas) impide el arranque.
-`JIRA_PRIORITY_LABEL` y `JIRA_AGENT_LABEL` son opcionales, no forman parte de ese grupo de cuatro, se validan tal como está escrita
+`JIRA_PRIORITY_LABEL` y `JIRA_AGENT_LABEL` son opcionales, no forman parte de ese grupo de cuatro, se validan tal como están escritas
 (sin espacios ni saltos de línea, de 1 a 255 caracteres; un valor inválido impide el arranque) y solo se
 usan si Jira está configurado.
 
