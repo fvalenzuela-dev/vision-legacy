@@ -6,6 +6,7 @@ from radar_equipo.domain.records import (
     IMPACT_MAX_LENGTH,
     RecordKind,
 )
+from radar_equipo.jira.comment_text import MAX_COMMENT_LENGTH
 from radar_equipo.models import MAX_DURATION_MIN, MIN_DURATION_MIN, REQUESTER_MAX_LENGTH
 from radar_equipo.web.routes_theme import ThemeChoice
 
@@ -202,7 +203,9 @@ ACTION_COMMENT_ADDED_PREFIX = "El comentario se agregó, pero el estado del tick
 ACTION_COMMENT_ADDED_UNKNOWN_PREFIX = "El comentario se agregó. "
 ACTION_NOTHING_WRITTEN_SUFFIX = " No se hizo ningún cambio en Jira."
 INVALID_OBSERVATION_EMPTY_TEXT = "La observación es obligatoria para desestimar."
-INVALID_OBSERVATION_TOO_LONG_TEXT = "La observación puede tener hasta 2000 caracteres."
+INVALID_OBSERVATION_TOO_LONG_TEXT = (
+    f"La observación puede tener hasta {MAX_COMMENT_LENGTH} caracteres."
+)
 INVALID_OBSERVATION_CONTROL_TEXT = "La observación contiene caracteres no permitidos."
 ORIGIN_HEADING = "Origen"
 ORIGIN_STATUS_HEADING = "Estado origen"
