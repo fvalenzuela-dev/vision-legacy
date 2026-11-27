@@ -675,34 +675,31 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   resueltos ensancha la ventana `RESOLVED_WINDOW_MARGIN` (un día) por lado y ordena por
   `resolutiondate`; la de abiertos con `JIRA_JQL` es idéntica a la del filtro `open` de Incidencias
   (misma clave de caché). `JIRA_PROJECT` sigue solo en `build_project_assignees_jql`.
-- `jira/client.py` es de solo lectura salvo tres escrituras acotadas: `set_label`, `add_comment` y
+- `jira/client.py` es de solo lectura salvo dos escrituras acotadas: `set_label` y
   `transition_issue` (decisión del usuario, 2026-11-26: `set_label` para marcar tickets priorizados y
-  las otras dos para finalizar y desestimar desde Incidencias); no se agregan otras. `JiraClient` expone
+  `transition_issue`, con el comentario dentro de la misma petición, para finalizar y desestimar desde Incidencias); no se agregan otras. `JiraClient` expone
   `search_issues`, `current_account_id` (lectura: `GET /rest/api/3/myself`), `list_project_assignees` (lectura,
   `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación),
-  `get_transitions` y `get_issue_fields` (lecturas, abajo) y esas tres escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
+  `get_transitions` y `get_issue_fields` (lecturas, abajo) y esas dos escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
   (`config.py`) antes de armar la URL (`ValueError`, sin petición):
   - `set_label(issue_key, label, *, present)` agrega o quita una etiqueta con `PUT /rest/api/3/issue/{clave}` y el
     cuerpo `{"update": {"labels": [{"add"|"remove": label}]}}`, sin `notifyUsers`; valida la etiqueta con
     `LABEL_PATTERN`. Usa el único reintento de `_request`: agregar o quitar una etiqueta es idempotente.
-  - `add_comment(issue_key, text)` hace `POST /rest/api/3/issue/{clave}/comment` (`ISSUE_COMMENT_PATH`) con
-    `{"body": plain_text_adf(text)}` y nada más (sin `visibility` ni `notifyUsers`). `jira/comment_text.py` (funciones
-    puras) arma el ADF de texto plano (un `paragraph` por línea, una línea vacía es un párrafo sin contenido, un solo
-    nodo `text` por línea sin `marks`: el texto nunca se interpreta como marcado) y limpia la observación:
-    `clean_comment_text` cambia `\r\n` y `\r` por `\n`, recorta los bordes y devuelve `""` si no queda nada;
-    lanza `InvalidCommentError` (`ValueError` con `reason` de `CommentProblem`: `empty` (no lo lanza `clean_comment_text`: lo usa `require_observation` al desestimar sin texto), `too_long` si pasa de
-    `MAX_COMMENT_LENGTH` = 2000 caracteres ya limpio, `control_character` con C0 salvo `\n` y `\t`, `DEL` y C1, que se
-    buscan antes de recortar) y su mensaje nunca trae el texto. `add_comment` exige un texto no vacío y ya limpio
-    (`INVALID_COMMENT_MESSAGE` si no).
   - `transition_issue(issue_key, transition_id, *, comment=None)` hace `POST /rest/api/3/issue/{clave}/transitions`
     (`ISSUE_TRANSITION_PATH`, sin query) con `{"transition": {"id": transition_id}}` y nada más (sin `fields`); con
     `comment` suma `"update": {"comment": [{"add": {"body": plain_text_adf(comment)}}]}`, así el comentario y el
     cambio de estado viajan en una sola petición (la transición «Desestimado» de LLT lo exige). Valida en este orden
     la clave, el id con `TRANSITION_ID_PATTERN` (`INVALID_TRANSITION_ID_MESSAGE`) y el comentario (no vacío y ya limpio
-    con `clean_comment_text`, `INVALID_COMMENT_MESSAGE`; ayudante compartido con `add_comment`), todo antes de la
-    petición. `close_ticket` lo usa con la observación como `comment`.
-  - `add_comment` y `transition_issue` **no reintentan** (`_request(..., retry=False)`): un comentario repetido queda
-    duplicado y una transición repetida falla con un `400` engañoso; ante red, `429` o `5xx` no se sabe si Jira
+    con `clean_comment_text`, `INVALID_COMMENT_MESSAGE`), todo antes de la
+    petición. `jira/comment_text.py` (funciones puras) arma el ADF de texto plano (un `paragraph` por línea, una línea
+    vacía es un párrafo sin contenido, un solo nodo `text` por línea sin `marks`: el texto nunca se interpreta como
+    marcado) y limpia la observación: `clean_comment_text` cambia `\r\n` y `\r` por `\n`, recorta los bordes y devuelve
+    `""` si no queda nada; lanza `InvalidCommentError` (`ValueError` con `reason` de `CommentProblem`: `empty` (no lo
+    lanza `clean_comment_text`: lo usa `require_observation` al desestimar sin texto), `too_long` si pasa de
+    `MAX_COMMENT_LENGTH` = 2000 caracteres ya limpio, `control_character` con C0 salvo `\n` y `\t`, `DEL` y C1, que se
+    buscan antes de recortar) y su mensaje nunca trae el texto. `close_ticket` lo usa con la observación como `comment`.
+  - `transition_issue` **no reintenta** (`_request(..., retry=False)`): una transición repetida falla con un `400`
+    engañoso (y un comentario repetido quedaría duplicado); ante red, `429` o `5xx` no se sabe si Jira
     aplicó el cambio, así que el fallo es definitivo (`close_ticket` lo informa con `action_error_text`: «No se hizo ningún cambio en Jira.» o «revise el ticket antes de reintentar»).
   Misma autenticación y timeout para todas. `403` lanza `JiraForbiddenError` (subclase de
   `JiraAuthError`) y `404` `JiraNotFoundError` (subclase de `JiraUnavailableError`), también en las

@@ -162,7 +162,7 @@ def cache_state(session: Session) -> dict[str, tuple[str | None, dt.datetime]]:
 
 
 def write_count(fake: FakeJira) -> int:
-    return len(fake.comment_requests) + len(fake.transition_requests)
+    return len(fake.transition_requests)
 
 
 def warm(service: IncidentService, *filters: JiraFilter) -> None:
@@ -216,7 +216,6 @@ def test_finishing_with_an_observation_reads_transitions_and_writes_once_in_that
         "transition": {"id": FINISH_ID},
         "update": {"comment": [{"add": {"body": adf_of(OBSERVATION)}}]},
     }
-    assert fake.comment_requests == []
     assert outcome.error_kind is None
     assert outcome.ok is True
     assert outcome.target_status == FINISHED_STATUS
@@ -231,7 +230,6 @@ def test_finishing_without_an_observation_sends_no_comment(session: Session):
 
     outcome = service.close_ticket(KEY, FINISH, "  \n ", OPEN)
 
-    assert fake.comment_requests == []
     assert [json.loads(r.content) for r in fake.transition_requests] == [
         {"transition": {"id": FINISH_ID}}
     ]
@@ -257,7 +255,6 @@ def test_dismissing_with_an_observation_sends_it_inside_the_single_transition(se
 
     outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
 
-    assert fake.comment_requests == []
     assert [json.loads(r.content) for r in fake.transition_requests] == [
         {
             "transition": {"id": DISMISS_ID},
@@ -666,7 +663,6 @@ def test_a_failed_transition_with_an_observation_writes_nothing_and_leaves_the_c
 
     assert outcome.error_kind == kind
     assert outcome.failed_step == STEP_TRANSITION
-    assert fake.comment_requests == []
     assert len(fake.transition_requests) == 1
     assert cache_state(session) == before
 
@@ -701,7 +697,6 @@ def test_a_network_failure_on_the_transition_does_not_retry(session: Session):
     assert outcome.error_kind == UNAVAILABLE
     assert outcome.failed_step == STEP_TRANSITION
     assert len(attempts) == 1
-    assert fake.comment_requests == []
 
 
 def break_snapshot_updates(session: Session) -> None:
@@ -943,5 +938,4 @@ def test_a_rejected_transition_with_an_observation_carries_jiras_details_and_wri
     assert outcome.error_kind == REJECTED
     assert outcome.error_message == JIRA_DETAILS
     assert outcome.failed_step == STEP_TRANSITION
-    assert fake.comment_requests == []
     assert comment_texts(fake) == [OBSERVATION]

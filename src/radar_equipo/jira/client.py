@@ -1,11 +1,11 @@
-"""Jira Cloud client: reads, plus three bounded writes.
+"""Jira Cloud client: reads, plus two bounded writes.
 
 The client reads (searches, the lookup of the account behind the API token and the transitions
-available for an issue) and has three writes (decision of 2026-11-26): ``JiraClient.set_label``
-adds or removes one validated label on one issue, ``JiraClient.add_comment`` adds one plain-text
-comment and ``JiraClient.transition_issue`` moves one issue through a transition. The last two
-are never retried. The API token is never logged, shown in an error message or included in a
-``repr``.
+available for an issue) and has two writes (decision of 2026-11-26): ``JiraClient.set_label``
+adds or removes one validated label on one issue and ``JiraClient.transition_issue`` moves one
+issue through a transition, optionally with a plain-text comment in the same request. The
+transition is never retried. The API token is never logged, shown in an error message or
+included in a ``repr``.
 """
 
 import logging
@@ -50,7 +50,6 @@ MYSELF_PATH = "/rest/api/3/myself"
 ISSUE_PATH = "/rest/api/3/issue/{issue_key}"
 ISSUE_TRANSITIONS_PATH = "/rest/api/3/issue/{issue_key}/transitions?expand=transitions.fields"
 ISSUE_FIELDS_PATH = "/rest/api/3/issue/{issue_key}?fields={fields}"
-ISSUE_COMMENT_PATH = "/rest/api/3/issue/{issue_key}/comment"
 ISSUE_TRANSITION_PATH = "/rest/api/3/issue/{issue_key}/transitions"
 TRANSITION_ID_PATTERN = re.compile(r"[0-9]{1,10}")
 FIELD_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
@@ -826,36 +825,6 @@ class JiraClient:
         if not isinstance(fields, dict):
             raise _unavailable(JIRA_MALFORMED_REASON)
         return {key: fields[key] for key in field_keys if key in fields}
-
-    def add_comment(self, issue_key: str, text: str) -> None:
-        """Add one plain-text comment to an issue (``POST /rest/api/3/issue/{issue_key}/comment``).
-
-        The body is an ADF document built by ``plain_text_adf``, so the text is never read as
-        markup. The request is not retried: a repeated comment would be duplicated, and after a
-        network error or a ``5xx`` it is unknown whether Jira applied it.
-
-        Args:
-            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
-            text: Comment text already cleaned with ``clean_comment_text`` and not empty.
-
-        Raises:
-            ValueError: If ``issue_key`` or ``text`` is invalid (no request is made); the message
-                never contains the text.
-            JiraAuthError: If Jira rejects the login.
-            JiraForbiddenError: If Jira denies permission to comment.
-            JiraNotFoundError: If the issue does not exist or is not visible.
-            JiraQueryError: If Jira rejects the comment.
-            JiraUnavailableError: If Jira is unavailable or answers an unexpected status.
-        """
-        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
-            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
-        _require_clean_comment(text)
-        self._request(
-            "POST",
-            ISSUE_COMMENT_PATH.format(issue_key=issue_key),
-            json={"body": plain_text_adf(text)},
-            retry=False,
-        )
 
     def transition_issue(
         self, issue_key: str, transition_id: str, *, comment: str | None = None

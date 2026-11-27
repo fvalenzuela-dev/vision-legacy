@@ -170,7 +170,7 @@ def listed_keys(html: str) -> list[str]:
 
 
 def writes(fake_jira: FakeJira) -> int:
-    return len(fake_jira.comment_requests) + len(fake_jira.transition_requests)
+    return len(fake_jira.transition_requests)
 
 
 def comment_text(request: httpx.Request) -> str:
@@ -193,7 +193,6 @@ def test_finishing_with_htmx_comments_transitions_and_returns_the_page_with_a_su
     response = post_action(new_jira_client())
 
     assert response.status_code == OK_STATUS
-    assert fake_jira.comment_requests == []
     assert [comment_text(r) for r in fake_jira.transition_requests] == [OBSERVATION]
     assert [json.loads(r.content)["transition"] for r in fake_jira.transition_requests] == [
         {"id": FINISH_ID}
@@ -265,7 +264,6 @@ def test_dismissing_sends_the_observation_inside_the_single_transition(
         {"id": DISMISS_ID}
     ]
     assert [comment_text(r) for r in fake_jira.transition_requests] == [OBSERVATION]
-    assert fake_jira.comment_requests == []
 
 
 @pytest.mark.parametrize("observation", [None, "", "  \n "])
@@ -280,7 +278,6 @@ def test_finishing_without_an_observation_sends_no_comment(
     response = post_action(new_jira_client(), observation=observation, htmx=False)
 
     assert response.status_code == SEE_OTHER_STATUS
-    assert fake_jira.comment_requests == []
     assert [json.loads(r.content) for r in fake_jira.transition_requests] == [
         {"transition": {"id": FINISH_ID}}
     ]
@@ -544,7 +541,6 @@ def test_a_transition_without_permission_shows_the_permission_text(
 
     assert response.status_code == OK_STATUS
     assert only_alert(response.text, "danger") == TRANSITION_FORBIDDEN_TEXT
-    assert fake_jira.comment_requests == []
     assert JIRA_TOKEN not in response.text
 
 
@@ -561,7 +557,6 @@ def test_a_rejected_dismissal_with_an_observation_quotes_jira_and_writes_nothing
     assert only_alert(response.text, "danger") == (
         f"Jira rechazó el cambio: {JIRA_DETAILS}" + NOTHING_WRITTEN
     )
-    assert fake_jira.comment_requests == []
     assert "success" not in alerts(response.text)
     assert COMMENT_ADDED_MARK not in response.text
     assert JIRA_TOKEN not in response.text
@@ -580,7 +575,6 @@ def test_a_rejected_transition_says_nothing_changed_and_quotes_jira(
     assert only_alert(response.text, "danger") == (
         f"Jira rechazó el cambio: {JIRA_DETAILS}" + NOTHING_WRITTEN
     )
-    assert fake_jira.comment_requests == []
     assert "success" not in alerts(response.text)
     assert JIRA_TOKEN not in response.text
 
@@ -596,7 +590,6 @@ def test_a_transition_without_answer_asks_to_check_the_ticket_before_retrying(
     assert response.status_code == OK_STATUS
     assert only_alert(response.text, "danger") == TRANSITION_UNKNOWN_TEXT
     assert len(fake_jira.transition_requests) == 1
-    assert fake_jira.comment_requests == []
     assert JIRA_TOKEN not in response.text
 
 
