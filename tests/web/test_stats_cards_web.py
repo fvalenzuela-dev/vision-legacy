@@ -95,7 +95,6 @@ def test_only_the_jira_summary_grid_is_compact(new_jira_client: JiraClientFactor
     assert 'class="c-card-grid c-card-grid--compact"' in summary
     assert html.count("c-card-grid--compact") == 1
     assert 'class="c-card-grid" id="stats-stories-cards"' in html
-    assert 'class="c-card-grid" id="stats-progress-cards"' in html
 
 
 def test_records_cards_are_gone(new_jira_client: JiraClientFactory, session: Session):

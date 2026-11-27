@@ -131,7 +131,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   radio `.625rem`) con `c-table` (celdas compactas con línea inferior `border`; encabezado sombreado en
   `surface-alt` con texto `muted` en mayúsculas pequeñas; filas pares con `table-stripe` y `tr:hover` con
   `table-hover`, declarado después para que gane; sin línea bajo la última fila), `c-card` (`surface`, `border`, `--c-shadow` y radio `.625rem`)
-  con `c-card-header` (fila `flex` con `justify-content: space-between`, `align-items: center` y `flex-wrap`; título a la izquierda y acción a la derecha) y `c-card-grid` (una columna bajo `sm`, varias desde `sm`) y `c-tabs`: las mismas reglas de pestañas sin JS
+  con `c-card-header` (fila `flex` con `justify-content: space-between`, `align-items: center` y `flex-wrap`; título a la izquierda y acción a la derecha) y `c-card-grid` (una columna bajo `sm`, varias desde `sm`) con su modificador `c-card-grid--compact` (desde `sm`, columnas de `minmax(9rem, 1fr)` en vez de `14rem`, para que las 6 tarjetas del Resumen de Jira queden en una fila en escritorio) y `c-tabs`: las mismas reglas de pestañas sin JS
   (`:checked + label + panel`, tabulación con contorno `:focus-visible`) pero con tokens (`selected`,
   `selected-foreground`, barra en `primary`, rótulo `muted`). `tests/web/test_density_css.py` ya no existe: sus
   pruebas viven en `tests/web/test_app_css.py`.
@@ -188,7 +188,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `border` ni `background`. `tests/web/test_app_css.py` lo vigila.
 - Resumen de Jira en `stats.html` (dentro de `#stats-results`, justo bajo la barra de exportar, con piezas existentes y sin CSS
   nuevo): `section[aria-labelledby=stats-jira-summary-heading]` con un `h2`, las alertas (`forms.alert`: error →
-  `danger`; avisos de dato viejo o truncado → `warning`, sin repetidos) y una `c-card-grid` de 4 a 6 `c-stat` (Tickets resueltos,
+  `danger`; avisos de dato viejo o truncado → `warning`, sin repetidos) y una `c-card-grid c-card-grid--compact` (solo esta; las de Historias no lleva el modificador) de 4 a 6 `c-stat` (Tickets resueltos,
   Historias finalizadas, Tickets desestimados y Tickets pendientes con la nota "N en deploy · … · N otros" y "foto del
   momento"; la quinta, Tickets priorizados (`TICKETS_PRIORITIZED_CARD_TITLE`), va al final, sin nota, solo con `JIRA_PRIORITY_LABEL` y muestra "—" si falla `tickets_open` o `tickets_resolved`; la arma `_cards` con `TeamSummary.prioritized_count` y tono `accent`; la sexta, Tickets resueltos por agentes (`TICKETS_AGENT_RESOLVED_CARD_TITLE`), va después, sin nota, solo con `JIRA_AGENT_LABEL`, con `TeamSummary.agent_resolved_count`, tono `primary` y "—" si falla `tickets_resolved`; `load_stats_page` pasa `agent_label`); una tarjeta sin datos muestra "—", y sin `JIRA_JQL_HISTORY` la de historias muestra
   `STORIES_NOT_CONFIGURED_TEXT` sin cifra. Sin Jira, el bloque es solo `JIRA_NOT_CONFIGURED_TEXT`. Siguen "Tickets resueltos por día"

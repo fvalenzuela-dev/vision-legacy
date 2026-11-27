@@ -80,7 +80,7 @@
       <p>{{ jira_summary.problem }}</p>
       {% else %}
       {% for kind, text in jira_summary.alerts %}{{ forms.alert(kind, text) }}{% endfor %}
-      <div class="c-card-grid">
+      <div class="c-card-grid c-card-grid--compact">
         {% for card in jira_summary.cards %}
         {{ stat_card(card) }}
         {% endfor %}

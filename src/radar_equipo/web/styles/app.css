@@ -813,6 +813,10 @@
     .c-card-grid {
       grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
     }
+
+    .c-card-grid--compact {
+      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    }
   }
 
   .c-tabs {
