@@ -136,9 +136,11 @@ def post_action(
     if tab is not None:
         data[TAB_FIELD] = tab
     headers = {**(HTMX if htmx else {}), **({} if origin is None else {"Origin": origin})}
-    return client.post(
+    response = client.post(
         path_of(issue_key, action), data=data, headers=headers, follow_redirects=False
     )
+    assert JIRA_TOKEN not in response.text
+    return response
 
 
 def alerts(html: str) -> dict[str, list[str]]:
@@ -314,7 +316,8 @@ def test_a_key_with_an_encoded_slash_never_reaches_jira(
 
     response = post_action(new_jira_client(), "OPS-1%2F..")
 
-    assert response.status_code in {BAD_REQUEST_STATUS, NOT_FOUND_STATUS}
+    assert response.status_code == NOT_FOUND_STATUS
+    assert fake_jira.requests == []
     assert writes(fake_jira) == 0
 
 
