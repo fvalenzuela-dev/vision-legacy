@@ -2,7 +2,7 @@ import pytest
 
 from radar_equipo import messages
 from radar_equipo.jira import comment_text, ticket_actions
-from radar_equipo.jira.client import JiraTransition
+from radar_equipo.jira.client import JiraRequiredField, JiraTransition
 
 FINISH = ticket_actions.TicketAction.FINISH
 DISMISS = ticket_actions.TicketAction.DISMISS
@@ -13,7 +13,7 @@ def transition(transition_id: str, to_name: str, *required: str) -> JiraTransiti
         transition_id=transition_id,
         to_name=to_name,
         to_category="indeterminate",
-        required_fields=required,
+        required_fields=tuple(JiraRequiredField(key=name, name=name) for name in required),
     )
 
 
@@ -115,7 +115,7 @@ def test_a_transition_with_required_fields_is_still_returned_for_the_caller_to_j
     found = ticket_actions.find_transition(transitions, FINISH)
 
     assert found is not None
-    assert found.required_fields == ("resolution",)
+    assert found.required_fields == (JiraRequiredField(key="resolution", name="resolution"),)
 
 
 @pytest.mark.parametrize("cleaned", ["", "   "])

@@ -81,6 +81,7 @@ PUBLIC_METHODS = {
     "current_account_id",
     "set_label",
     "get_transitions",
+    "get_issue_fields",
     "add_comment",
     "transition_issue",
 }
