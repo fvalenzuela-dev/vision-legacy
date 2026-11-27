@@ -39,6 +39,7 @@ Todas las variables son opcionales:
 | `JIRA_JQL_HISTORY` | JQL base de las historias (las usa la pantalla **Historias** y el resumen de Estadísticas), sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
 | `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
 | `JIRA_PRIORITY_LABEL` | Etiqueta de Jira que marca los tickets priorizados, tal como está en Jira (sin espacios, hasta 255 caracteres); opcional, fuera del grupo de cuatro. Si no está, la tarjeta de tickets priorizados no aparece ni la columna **Prioridad** de Incidencias Jira | sin definir |
+| `JIRA_AGENT_LABEL` | Etiqueta de Jira que marca los tickets resueltos por agentes, tal como está en Jira (sin espacios, hasta 255 caracteres); opcional, fuera del grupo de cuatro. Si no está, la tarjeta de tickets resueltos por agentes no aparece | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
 | `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
@@ -49,9 +50,9 @@ cuatro. `JIRA_JQL_HISTORY` es opcional, no forma parte de ese grupo de cuatro, s
 `JIRA_JQL` (ni en blanco ni con `ORDER BY`) y solo se usa si Jira está configurado.
 `JIRA_PROJECT` es opcional, no forma parte de ese grupo de cuatro y una clave inválida (por
 ejemplo en minúsculas) impide el arranque.
-`JIRA_PRIORITY_LABEL` es opcional, no forma parte de ese grupo de cuatro, se valida tal como está escrita
+`JIRA_PRIORITY_LABEL` y `JIRA_AGENT_LABEL` son opcionales, no forman parte de ese grupo de cuatro, se validan tal como están escritas
 (sin espacios ni saltos de línea, de 1 a 255 caracteres; un valor inválido impide el arranque) y solo se
-usa si Jira está configurado.
+usan si Jira está configurado.
 
 ## Uso
 
@@ -124,16 +125,17 @@ La pantalla abre con las tarjetas del Resumen de Jira (abajo) y termina con las 
 
 Las tarjetas de los dos resúmenes muestran la cifra grande arriba, centrada, y su rótulo debajo, con el color del correo (azul, verde, gris, ámbar, violeta, o amarillo, verde y rojo para En Desarrollo, En QA y Bloqueados), y los títulos de sección van en azul con una línea fina debajo, como en el correo; con el tema oscuro usan colores propios.
 
-Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido (cinco con `JIRA_PRIORITY_LABEL`):
+Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido (una más por cada etiqueta configurada, `JIRA_PRIORITY_LABEL` y `JIRA_AGENT_LABEL`):
 **Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su
 desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla
 reconoce). Los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; sin esta última, la
 tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto en el período con
 estado "Desestimado" o "Rechazado" no cuenta como resuelto: se cuenta en la tarjeta **Tickets desestimados**. Los pendientes son una foto del momento de la consulta, no del período, y no incluyen los tickets desestimados.
 Con `JIRA_PRIORITY_LABEL` definida se suma una quinta tarjeta, **Tickets priorizados**, al final: cuenta los tickets con esa etiqueta (sin distinguir mayúsculas) que están pendientes ahora más los resueltos en el período, sin los desestimados ni los rechazados, y cada ticket una sola vez. No lleva desglose y muestra "—" si falla la búsqueda de pendientes o la de resueltos; sin la variable no aparece, y sin Jira el bloque solo dice que no está configurado. La tarjeta viaja también en el correo de **Exportar resumen para correo**, pero no en `/stats/summary.json`.
+Con `JIRA_AGENT_LABEL` definida se suma una tarjeta, **Tickets resueltos por agentes**, al final (después de **Tickets priorizados** si existe): cuenta los tickets resueltos en el período con esa etiqueta (sin distinguir mayúsculas), sin los desestimados ni los rechazados, y cada ticket una sola vez. Muestra "—" si falla la búsqueda de resueltos; sin la variable no aparece, y sin Jira el bloque solo dice que no está configurado. También viaja en el correo, pero no en `/stats/summary.json`.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una barra por semana ISO) y **Tickets resueltos por persona**,
-ambos como barras horizontales azules con el rótulo a la izquierda y la cifra al lado (sin fila de encabezado),
+ambos como barras horizontales azules con el rótulo a la izquierda y la cifra al lado (sin fila de encabezado). Con `JIRA_AGENT_LABEL`, cada barra de **por persona** pinta en verde, desde su inicio, el tramo de los resueltos con IA (los que llevan esa etiqueta) y suma en verde el texto «8 · 3 con IA» junto a la cifra, así que el color no es la única pista; sin la variable, o sin tickets con IA, la barra no cambia,
 y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),
 **En QA**, **En Desarrollo** (estados "En desarrollo" y "En curso"; cuentan también las historias sin asignar, por lo que pueden superar la fila Total de **Historias en curso**), **Pendientes** (historias
 en estado "Por hacer" y sin persona asignada; es una foto del momento de la consulta) y **Bloqueados** (historias en estado
@@ -167,7 +169,7 @@ Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 El botón **Exportar resumen para correo** de Estadísticas (`/stats/summary.html?period=`, sigue el período elegido) descarga `resumen_<desde>_<hasta>.html`:
 ábralo en el navegador, seleccione todo (Ctrl+A o Cmd+A), copie y pegue en el correo. Usa las
 mismas reglas de período que Estadísticas y trae, en el orden de la pantalla, el Resumen de Jira,
-los tickets resueltos por día y por persona (barras horizontales con la cifra al lado), el Resumen de Historias, Historias en curso,
+los tickets resueltos por día y por persona (barras horizontales con la cifra al lado; con `JIRA_AGENT_LABEL`, las barras por persona muestran el tramo verde de los resueltos con IA y el texto «con IA» en verde), el Resumen de Historias, Historias en curso,
 Incidencias no planeadas con Warroom, Reunión y Tarea no oficial (cifra y tabla de registros, cada una como un aviso con borde de color: rojo, violeta y ámbar). La
 tabla de Historias finalizadas no va en el correo. El archivo es una tarjeta de 640 px de ancho que
 abre con una franja azul con la marca «LEGACY LEGEND TEAM · LLT», el título y el período con su

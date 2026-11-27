@@ -12,11 +12,19 @@ HALF_DIVISOR = 2
 
 
 class BarRow(NamedTuple):
-    """A resolved-count row with the pixel width of its bar."""
+    """A resolved-count row with the width of its bar and of the two parts of that bar.
+
+    ``width`` is the whole bar, ``ai_width`` its part for tickets resolved with AI and
+    ``rest_width`` the remainder (``ai_width + rest_width == width``). ``ai_text`` is the text
+    that explains the AI part, or ``None`` when the row has none.
+    """
 
     label: str
     amount: int
     width: int
+    rest_width: int
+    ai_width: int = 0
+    ai_text: str | None = None
 
 
 def _weekday(day: date) -> str:
@@ -75,18 +83,41 @@ def _bar_width(amount: int, maximum: int, max_width: int) -> int:
     return max(scaled, BAR_MIN_WIDTH)
 
 
+def _ai_width(row: CountRow, width: int, maximum: int, max_width: int) -> int:
+    """Return the width of the AI part of a bar, keeping both parts visible when mixed."""
+    ai_amount = row.ai_amount
+    if not ai_amount or width <= 0:
+        return 0
+    if ai_amount >= row.amount:
+        return width
+    scaled = _bar_width(ai_amount, maximum, max_width)
+    return min(max(scaled, 1), width - 1)
+
+
+def _bar_row(row: CountRow, maximum: int, max_width: int) -> BarRow:
+    """Build the bar row of one count row."""
+    width = _bar_width(row.amount, maximum, max_width)
+    ai_width = _ai_width(row, width, maximum, max_width)
+    ai_text = (
+        ui_messages.RESOLVED_WITH_AI_TEXT.format(count=row.ai_amount)
+        if row.ai_amount and row.amount > 0
+        else None
+    )
+    return BarRow(row.label, row.amount, width, width - ai_width, ai_width, ai_text)
+
+
 def bar_rows(rows: list[CountRow], max_width: int = BAR_MAX_WIDTH) -> list[BarRow]:
     """Convert count rows into bar rows scaled to the largest amount.
 
     Args:
-        rows: Label and amount pairs, in display order.
+        rows: Label, amount and optional AI amount triples, in display order.
         max_width: Width given to the largest amount.
 
     Returns:
         One ``BarRow`` per input row; a positive amount never gets less than
-        ``BAR_MIN_WIDTH`` and a zero amount (or a zero maximum) gets width 0.
+        ``BAR_MIN_WIDTH`` and a zero amount (or a zero maximum) gets width 0. A row with an AI
+        amount gets an AI part (at least 1 and at most ``width - 1`` unless every ticket is
+        AI, which fills the bar) and the text that names it.
     """
     maximum = max((row.amount for row in rows), default=0)
-    return [
-        BarRow(row.label, row.amount, _bar_width(row.amount, maximum, max_width)) for row in rows
-    ]
+    return [_bar_row(row, maximum, max_width) for row in rows]

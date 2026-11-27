@@ -1830,3 +1830,128 @@ def test_the_filters_heading_keeps_its_plain_style(new_jira_client: JiraClientFa
 
     assert FILTERS_HEADING in html
     assert FILTERS_HEADING not in html.split(RESULTS_MARKER, 1)[1]
+
+
+AI_LABEL = "llt_agente"
+AI_FILL_PATTERN = re.compile(r'<rect class="c-bar__fill-ai"([^>]*)>')
+AI_TEXT_PATTERN = re.compile(r'<span class="c-bar__ai">(.*?)</span>', re.DOTALL)
+ANA_TICKETS = 8
+ANA_AI_TICKETS = 3
+ZOE_TICKETS = 2
+AI_WIDTH_ATTRIBUTE = 'width="38%"'
+
+
+def ai_replies() -> dict[str, Any]:
+    """Return replies where Ana resolves 8 tickets (3 with the AI label) and Zoe resolves 2."""
+    issues = [
+        issue_json(
+            f"OPS-{index}",
+            status="Done",
+            status_category="done",
+            resolved=resolved_on(9),
+            labels=[AI_LABEL] if index <= ANA_AI_TICKETS else None,
+        )
+        for index in range(1, ANA_TICKETS + 1)
+    ] + [
+        issue_json(
+            f"OPS-{100 + index}",
+            ZOE_ACCOUNT,
+            "Zoe",
+            status="Done",
+            status_category="done",
+            resolved=resolved_on(10),
+        )
+        for index in range(ZOE_TICKETS)
+    ]
+    return summary_replies(**{TICKETS_RESOLVED: body(*issues)})
+
+
+def person_items(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    session: Session,
+    agent_label: str | None,
+) -> tuple[str, list[str]]:
+    """Return the person section and its bar items for the AI replies."""
+    create_catalog(session)
+    fake_jira.search_by_jql = ai_replies()
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=agent_label)
+    response = client.get(STATS_PATH, params=WEEK)
+    section = section_of(response.text, PERSON_ID)
+    return section, BAR_PATTERN.findall(section)
+
+
+def test_a_person_with_ai_tickets_draws_the_green_part_over_the_blue_bar_and_its_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
+
+    ana = items[0]
+    blue = BAR_FILL_PATTERN.search(ana)
+    green = AI_FILL_PATTERN.search(ana)
+    assert blue is not None
+    assert blue.group(1) == "100%"
+    assert green is not None
+    assert 'x="0"' in green.group(1)
+    assert AI_WIDTH_ATTRIBUTE in green.group(1)
+    assert BAR_VALUE_PATTERN.search(ana).group(1).strip() == str(ANA_TICKETS)
+    assert AI_TEXT_PATTERN.search(ana).group(1).strip() == "· 3 con IA"
+
+
+def test_the_green_rect_comes_after_the_blue_one_inside_the_track(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
+
+    ana = items[0]
+    assert 'class="c-bar__fill-ai"' in ana
+    assert ana.index('class="c-bar__fill"') < ana.index('class="c-bar__fill-ai"')
+    assert ana.index('class="c-bar__fill-ai"') < ana.index("</svg>")
+
+
+def test_a_person_without_ai_tickets_has_no_green_part_and_no_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
+
+    zoe = items[1]
+    assert "c-bar__fill-ai" not in zoe
+    assert "c-bar__ai" not in zoe
+    assert "con IA" not in zoe
+    assert "c-bar__figures" in zoe
+
+
+def test_without_the_agent_label_no_bar_has_a_green_part_or_the_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    section, items = person_items(new_jira_client, fake_jira, session, None)
+
+    assert len(items) == 2
+    assert "c-bar__fill-ai" not in section
+    assert "con IA" not in section
+
+
+def test_resolved_by_day_never_draws_the_ai_part_even_with_the_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = ai_replies()
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AI_LABEL)
+
+    response = client.get(STATS_PATH, params=WEEK)
+
+    section = section_of(response.text, DAY_ID)
+    assert BAR_PATTERN.findall(section)
+    assert "c-bar__fill-ai" not in section
+    assert "con IA" not in section
+
+
+def test_the_ai_bars_keep_the_track_hidden_and_use_no_inline_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    section, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
+
+    tracks = BAR_TRACK_PATTERN.findall(section)
+    assert len(tracks) == len(items)
+    assert all('aria-hidden="true"' in track for track in tracks)
+    assert "style=" not in section

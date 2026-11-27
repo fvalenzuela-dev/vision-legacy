@@ -813,6 +813,10 @@
     .c-card-grid {
       grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
     }
+
+    .c-card-grid--compact {
+      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    }
   }
 
   .c-tabs {
@@ -1230,9 +1234,22 @@
     fill: var(--c-report-primary);
   }
 
+  .c-bar__fill-ai {
+    fill: var(--c-report-success);
+  }
+
+  .c-bar__figures {
+    white-space: nowrap;
+  }
+
   .c-bar__value {
     color: var(--c-report-primary);
     font-weight: 700;
+  }
+
+  .c-bar__ai {
+    color: var(--c-report-success);
+    font-weight: 600;
   }
 
   .c-stats-results {

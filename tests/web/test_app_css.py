@@ -573,6 +573,16 @@ def test_card_grid_is_one_column_below_sm_and_several_from_sm():
     assert "repeat(" in desktop
 
 
+def test_compact_card_grid_fits_narrow_columns_from_sm_only():
+    css = compiled_css()
+    desktop = one_rule(at_rule_body(css, SM_MEDIA), ".c-card-grid--compact")
+    desktop_base = one_rule(at_rule_body(css, SM_MEDIA), ".c-card-grid")
+
+    assert "minmax(9rem" in desktop
+    assert "minmax(14rem" in desktop_base
+    assert ".c-card-grid--compact" not in strip_at_rule(css, SM_MEDIA)
+
+
 def test_card_has_roomy_padding_that_grows_from_sm():
     css = compiled_css()
     mobile = one_rule(strip_at_rule(css, SM_MEDIA), ".c-card")
@@ -1167,7 +1177,20 @@ BAR_LABEL = ".c-bar__label"
 BAR_TRACK = ".c-bar__track"
 BAR_FILL = ".c-bar__fill"
 BAR_VALUE = ".c-bar__value"
-BAR_SELECTORS = [BARS, BAR, BAR_LABEL, BAR_TRACK, BAR_FILL, BAR_VALUE]
+BAR_FILL_AI = ".c-bar__fill-ai"
+BAR_FIGURES = ".c-bar__figures"
+BAR_AI = ".c-bar__ai"
+BAR_SELECTORS = [
+    BARS,
+    BAR,
+    BAR_LABEL,
+    BAR_TRACK,
+    BAR_FILL,
+    BAR_VALUE,
+    BAR_FILL_AI,
+    BAR_FIGURES,
+    BAR_AI,
+]
 BAR_COLUMNS = re.compile(r"^minmax\(0,\s?\d+(\.\d+)?rem\) 1fr auto$")
 PIXEL_VALUE = re.compile(r"[\d.]px\b")
 
@@ -1212,6 +1235,21 @@ def test_bar_value_uses_the_report_primary_token():
 
 def test_bar_value_is_bold():
     assert declarations(one_rule(compiled_css(), BAR_VALUE))["font-weight"] == "700"
+
+
+def test_bar_ai_fill_uses_the_report_success_token():
+    assert declarations(one_rule(compiled_css(), BAR_FILL_AI))["fill"] == "var(--c-report-success)"
+
+
+def test_bar_ai_text_is_green_and_semibold():
+    properties = declarations(one_rule(compiled_css(), BAR_AI))
+
+    assert properties["color"] == "var(--c-report-success)"
+    assert properties["font-weight"] == "600"
+
+
+def test_bar_figures_never_wrap():
+    assert declarations(one_rule(compiled_css(), BAR_FIGURES))["white-space"] == "nowrap"
 
 
 def test_bar_label_never_wraps():

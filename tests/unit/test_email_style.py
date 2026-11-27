@@ -454,3 +454,26 @@ def test_the_notice_table_is_a_full_width_white_table():
 
 def test_the_plain_card_figure_constant_is_gone():
     assert not hasattr(email_style, "CARD_VALUE")
+
+
+def test_ai_bar_is_the_bar_in_the_success_green():
+    for prop in ("height", "font-size", "line-height", "border-radius"):
+        assert style_value(email_style.BAR_AI, prop) == style_value(email_style.BAR, prop)
+    assert style_value(email_style.BAR_AI, "background-color") == email_style.PALETTE["success"]
+    assert style_value(email_style.BAR, "background-color") == email_style.PALETTE["primary"]
+
+
+def test_bar_keeps_its_exact_style():
+    assert email_style.BAR == (
+        "height: 16px; font-size: 0; line-height: 16px; "
+        f"background-color: {email_style.PALETTE['primary']}; border-radius: 3px;"
+    )
+
+
+def test_ai_text_is_bold_success_green_and_has_a_contrast_pair():
+    style = email_style.BAR_AI_VALUE
+
+    assert style_value(style, "color") == email_style.PALETTE["success"]
+    assert style_value(style, "font-weight") == "600"
+    pairs = {(text, background) for text, background, _ in email_style.CONTRAST_PAIRS}
+    assert (email_style.PALETTE["success"], email_style.PALETTE["surface"]) in pairs

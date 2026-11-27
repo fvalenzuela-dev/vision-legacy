@@ -82,6 +82,7 @@ class CountRow(NamedTuple):
 
     label: str
     amount: int
+    ai_amount: int | None = None
 
 
 class StoryRowView(NamedTuple):
@@ -195,7 +196,7 @@ def _day_label(row: DayCount, weekly: bool) -> str:
 
 
 def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
-    """Build the cards: resolved, finished, dismissed and pending, plus prioritized if enabled."""
+    """Build the four base cards, then prioritized and agent-resolved if each is enabled."""
     stories_missing = issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL
     finished = (
         SummaryCard(
@@ -250,6 +251,14 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
                 ui_messages.TICKETS_PRIORITIZED_CARD_TITLE,
                 _figure(team.prioritized_count),
                 tone=CardTone.ACCENT,
+            )
+        )
+    if team.agent_resolved_enabled:
+        cards.append(
+            SummaryCard(
+                ui_messages.TICKETS_AGENT_RESOLVED_CARD_TITLE,
+                _figure(team.agent_resolved_count),
+                tone=CardTone.PRIMARY,
             )
         )
     return cards
@@ -400,7 +409,9 @@ def build_jira_summary(
         alerts=_alerts(issues),
         cards=_cards(issues, team),
         by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
-        by_person=[CountRow(item.name, item.count) for item in team.resolved_by_person],
+        by_person=[
+            CountRow(item.name, item.count, item.agent_count) for item in team.resolved_by_person
+        ],
         show_resolved=tickets_ok,
         stories=_build_stories(issues, team, base_url),
         story_cards=_story_cards(issues, team),

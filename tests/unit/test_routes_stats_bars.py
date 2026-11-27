@@ -25,11 +25,14 @@ def test_resolved_bars_with_the_email_width_match_the_email_rows():
     by_day, by_person = routes_stats._resolved_bars(view, email_view.BAR_MAX_WIDTH)
 
     assert by_day == [
-        email_view.BarRow("lun 09/11", 4, 300),
-        email_view.BarRow("mar 10/11", 2, 150),
-        email_view.BarRow("mié 11/11", 0, 0),
+        email_view.BarRow("lun 09/11", 4, 300, rest_width=300),
+        email_view.BarRow("mar 10/11", 2, 150, rest_width=150),
+        email_view.BarRow("mié 11/11", 0, 0, rest_width=0),
     ]
-    assert by_person == [email_view.BarRow("Ana", 3, 300), email_view.BarRow("Zoe", 1, 100)]
+    assert by_person == [
+        email_view.BarRow("Ana", 3, 300, rest_width=300),
+        email_view.BarRow("Zoe", 1, 100, rest_width=100),
+    ]
 
 
 def test_resolved_bars_scale_each_list_to_the_given_maximum():

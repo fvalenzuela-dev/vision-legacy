@@ -1720,3 +1720,231 @@ def test_without_jira_the_e_mail_has_no_prioritized_card(new_jira_client: JiraCl
 
     assert PRIORITIZED_TITLE not in text
     assert NOT_CONFIGURED_TEXT in text
+
+
+AGENT_LABEL = "LLT_Agent_Resolved"
+AGENT_TITLE = "Tickets resueltos por agentes"
+PRIMARY_TONE = "primary"
+JIRA_CARDS_WITH_BOTH_LABELS = 6
+
+
+def agent_replies(**overrides: Any) -> dict[str, Any]:
+    """Return replies with 2 resolved agent tickets, 1 unlabeled and 1 dismissed labeled."""
+    done = {"status": "Done", "status_category": "done"}
+    replies = summary_replies(
+        **{
+            TICKETS_RESOLVED: body(
+                issue_json("OPS-10", resolved=resolved_on(9), labels=[AGENT_LABEL], **done),
+                issue_json("OPS-12", resolved=resolved_on(10), labels=[AGENT_LABEL], **done),
+                issue_json("OPS-13", resolved=resolved_on(11), labels=["other"], **done),
+                issue_json(
+                    "OPS-11",
+                    status="Desestimado",
+                    status_category="done",
+                    resolved=resolved_on(12),
+                    labels=[AGENT_LABEL],
+                ),
+            ),
+        }
+    )
+    replies.update(overrides)
+    return replies
+
+
+def agent_block(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, replies: dict[str, Any], **options: Any
+) -> str:
+    """Return the Jira summary block of the e-mail with the agent variable defined."""
+    return labeled_jira_block(
+        new_jira_client, fake_jira, replies, agent_label=AGENT_LABEL, **options
+    )
+
+
+def test_with_both_labels_the_first_row_has_six_cells_and_the_last_is_the_agent_card(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_block(new_jira_client, fake_jira, agent_replies(), priority_label=PRIORITY_LABEL)
+
+    assert block.count(f'style="{email_style.CARD_CELL}"') == JIRA_CARDS_WITH_BOTH_LABELS
+    cards = parse_cards(block)
+    assert len(cards) == JIRA_CARDS_WITH_BOTH_LABELS
+    card = cards[-1]
+    assert card.box == email_style.CARD_BOX_STYLES[PRIMARY_TONE]
+    assert card.value == "2"
+    assert card.value_style == email_style.CARD_VALUE_STYLES[PRIMARY_TONE]
+    assert card.label == AGENT_TITLE
+    assert card.label_style == email_style.CARD_LABEL_STYLES[PRIMARY_TONE]
+    assert card.notes == []
+    assert cards[PRIORITIZED_POSITION].label == PRIORITIZED_TITLE
+
+
+def test_the_card_row_keeps_its_fixed_layout_with_six_cells():
+    assert "table-layout: fixed" in email_style.CARD_ROW
+
+
+def test_without_the_agent_variable_the_row_keeps_its_cells_and_has_no_agent_title(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_replies()
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, priority_label=PRIORITY_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    block = section_after(text, JIRA_SUMMARY_HEADING)
+    assert block.count(f'style="{email_style.CARD_CELL}"') == JIRA_CARDS_WITH_LABEL
+    assert AGENT_TITLE not in text
+
+
+def test_with_the_resolved_search_failing_the_agent_cell_shows_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    replies = agent_replies(**{TICKETS_RESOLVED: httpx.Response(SERVER_ERROR, json={})})
+
+    block = agent_block(new_jira_client, fake_jira, replies)
+
+    card = parse_cards(block)[-1]
+    assert card.label == AGENT_TITLE
+    assert card.value == EMPTY_CELL_TEXT
+
+
+AI_LABEL = "llt_agente"
+ANA_TICKETS = 8
+ANA_AI_TICKETS = 3
+ZOE_TICKETS = 4
+ANA_AI_WIDTH = "113"
+ANA_REST_WIDTH = "187"
+ZOE_WIDTH = "150"
+AI_TEXT = "· 3 con IA"
+AI_ROW_PATTERN = re.compile(
+    rf'<td style="{re.escape(email_style.BAR_ROW_LABEL)}">(.*?)</td>\s*'
+    rf'<td style="{re.escape(email_style.BAR_CELL)}">\s*<table[^>]*>\s*<tr>\s*'
+    r"(.*?)</tr>\s*</table>",
+    re.DOTALL,
+)
+BAR_CELLS_PATTERN = re.compile(
+    r'<td width="(\d+)" height="16" style="([^"]*)"></td>|'
+    rf'<td style="{re.escape(email_style.BAR_VALUE)}">(.*?)</td>',
+    re.DOTALL,
+)
+
+
+class BarCells(NamedTuple):
+    """The cells of one bar row: ``(width, style)`` per bar part and the figure markup."""
+
+    label: str
+    parts: list[tuple[str, str]]
+    figure: str
+
+
+def bar_cells(markup: str) -> list[BarCells]:
+    """Return the label, bar parts and figure cell of every bar row of a fragment."""
+    rows = []
+    for label, inner in AI_ROW_PATTERN.findall(markup):
+        parts = []
+        figure = ""
+        for width, style, value in BAR_CELLS_PATTERN.findall(inner):
+            if width:
+                parts.append((width, style))
+            else:
+                figure = value.strip()
+        rows.append(BarCells(html.unescape(label.strip()), parts, figure))
+    return rows
+
+
+def ai_issues(ana_total: int, ana_ai: int, zoe_total: int) -> list[dict[str, Any]]:
+    """Return resolved issues of Ana (``ana_ai`` of them with the AI label) and Zoe."""
+    done = {"status": "Done", "status_category": "done"}
+    ana = [
+        issue_json(
+            f"OPS-{index}",
+            resolved=resolved_on(9),
+            labels=[AI_LABEL] if index <= ana_ai else None,
+            **done,
+        )
+        for index in range(1, ana_total + 1)
+    ]
+    zoe = [
+        issue_json(f"OPS-{100 + index}", ZOE_ACCOUNT, "Zoe", resolved=resolved_on(10), **done)
+        for index in range(zoe_total)
+    ]
+    return ana + zoe
+
+
+def ai_person_rows(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    session: Session,
+    *,
+    agent_label: str | None = AI_LABEL,
+    ana_total: int = ANA_TICKETS,
+    ana_ai: int = ANA_AI_TICKETS,
+) -> tuple[str, list[BarCells]]:
+    """Return the e-mail text and the bar rows of the person section."""
+    ana = catalog.create_person(session, "Ana Pérez")
+    set_account(session, ana.id, ANA_ACCOUNT)
+    fake_jira.search_by_jql = summary_replies(
+        **{TICKETS_RESOLVED: body(*ai_issues(ana_total, ana_ai, ZOE_TICKETS))}
+    )
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=agent_label)
+    text = get_email(client, period="current_week").text
+    return text, bar_cells(section_after(text, PERSON_HEADING))
+
+
+def test_a_person_with_ai_tickets_has_a_green_cell_then_a_blue_one_and_the_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, rows = ai_person_rows(new_jira_client, fake_jira, session)
+
+    ana = rows[0]
+    assert ana.label == "Ana Pérez"
+    assert ana.parts == [
+        (ANA_AI_WIDTH, email_style.BAR_AI),
+        (ANA_REST_WIDTH, email_style.BAR),
+    ]
+    assert ana.figure == (
+        f'{ANA_TICKETS} <span style="{email_style.BAR_AI_VALUE}">{AI_TEXT}</span>'
+    )
+
+
+def test_a_person_without_ai_tickets_keeps_the_single_blue_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, rows = ai_person_rows(new_jira_client, fake_jira, session)
+
+    zoe = rows[1]
+    assert zoe.parts == [(ZOE_WIDTH, email_style.BAR)]
+    assert zoe.figure == str(ZOE_TICKETS)
+
+
+def test_a_person_with_all_tickets_resolved_with_ai_has_only_the_green_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, rows = ai_person_rows(
+        new_jira_client, fake_jira, session, ana_total=ANA_AI_TICKETS, ana_ai=ANA_AI_TICKETS
+    )
+
+    ana = next(row for row in rows if row.label == "Ana Pérez")
+    assert [style for _, style in ana.parts] == [email_style.BAR_AI]
+    assert "con IA" in ana.figure
+
+
+def test_without_the_agent_label_the_person_rows_have_no_green_part_or_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    text, rows = ai_person_rows(new_jira_client, fake_jira, session, agent_label=None)
+
+    assert [style for row in rows for _, style in row.parts] == [email_style.BAR] * len(rows)
+    assert [row.figure for row in rows] == [str(ANA_TICKETS), str(ZOE_TICKETS)]
+    assert email_style.BAR_AI not in text
+    assert "con IA" not in text
+
+
+def test_resolved_by_day_never_has_the_green_part_even_with_the_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    text, _ = ai_person_rows(new_jira_client, fake_jira, session)
+
+    day_block = section_after(text, DAY_HEADING)
+    assert bar_cells(day_block)
+    assert email_style.BAR_AI not in day_block
+    assert "con IA" not in day_block

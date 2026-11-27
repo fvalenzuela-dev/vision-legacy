@@ -389,3 +389,76 @@ def test_issue_key_pattern_accepts_valid_keys(key: str):
 @pytest.mark.parametrize("key", ISSUE_KEY_INVALID)
 def test_issue_key_pattern_rejects_invalid_keys(key: str):
     assert config.ISSUE_KEY_PATTERN.fullmatch(key) is None
+
+
+AGENT_LABEL = "LLT_Agent_Resolved"
+
+
+def test_agent_label_constants_are_fixed():
+    assert config.JIRA_AGENT_LABEL_VAR == "JIRA_AGENT_LABEL"
+    assert "JIRA_AGENT_LABEL" in config.INVALID_AGENT_LABEL_MESSAGE
+
+
+def test_agent_label_defaults_to_none():
+    settings = config.Settings(_env_file=None)
+
+    assert settings.jira_agent_label is None
+
+
+def test_agent_label_is_kept_without_changing_case():
+    settings = build(JIRA_AGENT_LABEL=AGENT_LABEL)
+
+    assert settings.jira_agent_label == AGENT_LABEL
+
+
+def test_agent_label_alone_is_valid_and_does_not_configure_jira():
+    settings = config.Settings(_env_file=None, JIRA_AGENT_LABEL=AGENT_LABEL)
+
+    assert settings.jira_configured is False
+    assert settings.jira_agent_label == AGENT_LABEL
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "LLT Agent",
+        "",
+        "   ",
+        "LLT\nAgent",
+        "x" * (MAX_LABEL_LENGTH + 1),
+    ],
+    ids=["inner-space", "empty", "blank", "newline", "too-long"],
+)
+def test_rejects_invalid_agent_labels(label: str):
+    with pytest.raises(ValidationError, match=re.escape(config.INVALID_AGENT_LABEL_MESSAGE)):
+        build(JIRA_AGENT_LABEL=label)
+
+
+@pytest.mark.parametrize("label", ["x", "x" * MAX_LABEL_LENGTH], ids=["one-char", "at-limit"])
+def test_accepts_agent_labels_at_the_length_bounds(label: str):
+    settings = build(JIRA_AGENT_LABEL=label)
+
+    assert settings.jira_agent_label == label
+
+
+def test_invalid_priority_label_keeps_its_own_message():
+    with pytest.raises(ValidationError) as error_info:
+        build(JIRA_PRIORITY_LABEL="bad label", JIRA_AGENT_LABEL=AGENT_LABEL)
+
+    assert config.INVALID_PRIORITY_LABEL_MESSAGE in str(error_info.value)
+    assert config.INVALID_AGENT_LABEL_MESSAGE not in str(error_info.value)
+
+
+def test_invalid_agent_label_does_not_use_the_priority_message():
+    with pytest.raises(ValidationError) as error_info:
+        build(JIRA_PRIORITY_LABEL=PRIORITY_LABEL, JIRA_AGENT_LABEL="bad label")
+
+    assert config.INVALID_AGENT_LABEL_MESSAGE in str(error_info.value)
+    assert config.INVALID_PRIORITY_LABEL_MESSAGE not in str(error_info.value)
+
+
+def test_both_labels_may_share_the_same_value():
+    settings = build(JIRA_PRIORITY_LABEL=AGENT_LABEL, JIRA_AGENT_LABEL=AGENT_LABEL)
+
+    assert settings.jira_priority_label == AGENT_LABEL
+    assert settings.jira_agent_label == AGENT_LABEL

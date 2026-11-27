@@ -62,6 +62,7 @@ class PersonCount(BaseModel):
 
     name: str
     count: int
+    agent_count: int | None = None
 
 
 class PendingCounts(BaseModel):
@@ -130,6 +131,8 @@ class TeamSummary(BaseModel):
     blocked_stories: int | None
     prioritized_enabled: bool = False
     prioritized_count: int | None = None
+    agent_resolved_enabled: bool = False
+    agent_resolved_count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -190,6 +193,21 @@ def _has_label(issue: JiraIssue, label: str) -> bool:
     return has_label(issue.labels, label)
 
 
+def _labeled_keys(issues: Iterable[JiraIssue], label: str) -> set[str]:
+    """Return the distinct keys of the issues that are not dismissed and carry the label.
+
+    Args:
+        issues: The issues to look at.
+        label: The configured Jira label.
+
+    Returns:
+        The set of matching issue keys.
+    """
+    return {
+        issue.issue_key for issue in issues if not _is_dismissed(issue) and _has_label(issue, label)
+    }
+
+
 def _prioritized_count(
     open_section: SummarySection, resolved: Iterable[_Resolved], label: str
 ) -> int:
@@ -207,12 +225,7 @@ def _prioritized_count(
         The number of distinct prioritized ticket keys.
     """
     candidates = (*open_section.issues, *(item.issue for item in resolved))
-    keys = {
-        issue.issue_key
-        for issue in candidates
-        if not _is_dismissed(issue) and _has_label(issue, label)
-    }
-    return len(keys)
+    return len(_labeled_keys(candidates, label))
 
 
 def _person_name(issue: JiraIssue, people: Mapping[str, str]) -> str:
@@ -246,11 +259,44 @@ def _blocked_stories_count(open_stories: SummarySection) -> int:
     return sum(1 for issue in open_stories.issues if _is_blocked_story(issue))
 
 
-def _by_person(resolved: Iterable[_Resolved], people: Mapping[str, str]) -> list[PersonCount]:
-    """Count resolved issues per person, most first and then by name."""
-    counts = Counter(_person_name(item.issue, people) for item in resolved)
+def _by_person(
+    resolved: Iterable[_Resolved],
+    people: Mapping[str, str],
+    *,
+    agent_label: str | None = None,
+) -> list[PersonCount]:
+    """Count resolved issues per person, most first and then by name.
+
+    Args:
+        resolved: The resolved issues that count (dismissed ones already left out).
+        people: Catalog names by Jira account id.
+        agent_label: Jira label that marks a ticket resolved by agents; ``None`` leaves
+            ``agent_count`` as ``None`` in every row.
+
+    Returns:
+        One row per person, ordered by count (never by ``agent_count``).
+    """
+    items = list(resolved)
+    counts = Counter(_person_name(item.issue, people) for item in items)
     ordered = sorted(counts.items(), key=lambda entry: (-entry[1], entry[0].casefold()))
-    return [PersonCount(name=name, count=count) for name, count in ordered]
+    return [
+        PersonCount(
+            name=name,
+            count=count,
+            agent_count=_agent_count_of(items, people, name, agent_label),
+        )
+        for name, count in ordered
+    ]
+
+
+def _agent_count_of(
+    items: Iterable[_Resolved], people: Mapping[str, str], name: str, label: str | None
+) -> int | None:
+    """Count the distinct labeled tickets of one person, or ``None`` without a label."""
+    if label is None:
+        return None
+    mine = (item.issue for item in items if _person_name(item.issue, people) == name)
+    return len(_labeled_keys(mine, label))
 
 
 def _daily_rows(
@@ -416,6 +462,7 @@ def build_team_summary(
     people: Mapping[str, str],
     *,
     priority_label: str | None = None,
+    agent_label: str | None = None,
 ) -> TeamSummary:
     """Classify the issues of the four sections and compute the summary figures.
 
@@ -426,7 +473,9 @@ def build_team_summary(
     always the sum of the rows. A section that is not usable leaves its figures as ``None`` and its
     lists empty, without affecting the others. With ``priority_label``,
     ``prioritized_count`` is the number of distinct tickets with that label that are pending or
-    resolved in the period (``None`` if either ticket section is unusable).
+    resolved in the period (``None`` if either ticket section is unusable). With ``agent_label``,
+    ``agent_resolved_count`` is the number of distinct tickets of the resolved count that carry
+    that label (``None`` if the resolved section is unusable).
 
     Args:
         issues: The four sections read from Jira.
@@ -435,6 +484,7 @@ def build_team_summary(
         today: Current day in Santiago.
         people: Names of the catalog people by Jira account id.
         priority_label: Jira label that marks a prioritized ticket; ``None`` disables the count.
+        agent_label: Jira label that marks a ticket resolved by agents; ``None`` disables the count.
 
     Returns:
         The classified summary.
@@ -464,7 +514,11 @@ def build_team_summary(
             if tickets_state.available
             else []
         ),
-        resolved_by_person=_by_person(counted_tickets, people) if tickets_state.available else [],
+        resolved_by_person=(
+            _by_person(counted_tickets, people, agent_label=agent_label)
+            if tickets_state.available
+            else []
+        ),
         dismissed=[item.issue for item in tickets if _is_dismissed(item.issue)]
         if tickets_state.available
         else [],
@@ -492,6 +546,12 @@ def build_team_summary(
         prioritized_count=(
             _prioritized_count(issues.tickets_open, tickets, priority_label)
             if priority_label is not None and prioritized_usable
+            else None
+        ),
+        agent_resolved_enabled=agent_label is not None,
+        agent_resolved_count=(
+            len(_labeled_keys((item.issue for item in counted_tickets), agent_label))
+            if agent_label is not None and tickets_state.available
             else None
         ),
     )

@@ -24,8 +24,8 @@
   {% for row in rows %}
   <li class="c-bar">
     <span class="c-bar__label">{{ row.label }}</span>
-    <svg class="c-bar__track" aria-hidden="true" focusable="false">{% if row.width %}<rect class="c-bar__fill" x="0" y="0" width="{{ row.width }}%" height="100%"></rect>{% endif %}</svg>
-    <strong class="c-bar__value">{{ row.amount }}</strong>
+    <svg class="c-bar__track" aria-hidden="true" focusable="false">{% if row.width %}<rect class="c-bar__fill" x="0" y="0" width="{{ row.width }}%" height="100%"></rect>{% endif %}{% if row.ai_width %}<rect class="c-bar__fill-ai" x="0" y="0" width="{{ row.ai_width }}%" height="100%"></rect>{% endif %}</svg>
+    <span class="c-bar__figures"><strong class="c-bar__value">{{ row.amount }}</strong>{% if row.ai_text %} <span class="c-bar__ai">{{ row.ai_text }}</span>{% endif %}</span>
   </li>
   {% endfor %}
 </ul>
@@ -80,7 +80,7 @@
       <p>{{ jira_summary.problem }}</p>
       {% else %}
       {% for kind, text in jira_summary.alerts %}{{ forms.alert(kind, text) }}{% endfor %}
-      <div class="c-card-grid">
+      <div class="c-card-grid c-card-grid--compact">
         {% for card in jira_summary.cards %}
         {{ stat_card(card) }}
         {% endfor %}
