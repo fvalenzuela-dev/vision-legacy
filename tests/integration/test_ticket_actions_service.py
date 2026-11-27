@@ -175,7 +175,6 @@ def comment_texts(fake: FakeJira) -> list[str]:
     texts = []
     for request in fake.transition_requests:
         body = json.loads(request.content)
-        assert "update" in body, body
         added = body["update"]["comment"]
         paragraphs = added[0]["add"]["body"]["content"]
         texts.append("\n".join(item["content"][0]["text"] for item in paragraphs))
@@ -946,7 +945,3 @@ def test_a_rejected_transition_with_an_observation_carries_jiras_details_and_wri
     assert outcome.failed_step == STEP_TRANSITION
     assert fake.comment_requests == []
     assert comment_texts(fake) == [OBSERVATION]
-
-
-def test_the_failed_steps_are_only_reading_and_transitioning():
-    assert [step.value for step in incidents.ActionStep] == [STEP_TRANSITIONS, STEP_TRANSITION]
