@@ -210,7 +210,7 @@ REPORT_TEXT_PAIRS = [
         for foreground in ("report-primary", "report-success", "report-notice-text")
     ],
 ]
-REPORT_NON_TEXT_PAIRS = [("report-primary", "surface")]
+REPORT_NON_TEXT_PAIRS = [("report-primary", "surface"), ("report-success", "surface")]
 GITATTRIBUTES_LINE = "src/radar_equipo/web/static/app.css -diff linguist-generated"
 
 
