@@ -1375,3 +1375,176 @@ def test_stories_do_not_add_to_the_count():
     )
 
     assert prioritized_count_of(issues).prioritized_count == 0
+
+
+AGENT_LABEL = "LLT_Agent_Resolved"
+DAY_AFTER_PERIOD_RESOLVED = "2026-11-16T15:00:00.000+0000"
+AGENTS = (AGENT_LABEL,)
+
+
+def agent_summary(
+    issues: SummaryIssues,
+    label: str | None = AGENT_LABEL,
+    priority_label: str | None = None,
+) -> team_summary.TeamSummary:
+    return team_summary.build_team_summary(
+        issues,
+        WEEK_FROM,
+        WEEK_TO,
+        FRIDAY,
+        PEOPLE,
+        priority_label=priority_label,
+        agent_label=label,
+    )
+
+
+def resolved_issues(*issues: JiraIssue) -> SummaryIssues:
+    return make_issues(tickets_resolved=section(*issues))
+
+
+def test_without_an_agent_label_the_agent_figure_is_disabled():
+    issues = resolved_issues(issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS))
+
+    summary = agent_summary(issues, None)
+
+    assert summary.agent_resolved_enabled is False
+    assert summary.agent_resolved_count is None
+
+
+def test_the_default_summary_has_the_agent_figure_disabled():
+    summary = week_summary(make_issues())
+
+    assert summary.agent_resolved_enabled is False
+    assert summary.agent_resolved_count is None
+
+
+def test_counts_the_resolved_tickets_that_carry_the_agent_label():
+    issues = resolved_issues(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("OPS-2", resolved=TUESDAY_RESOLVED, labels=AGENTS),
+        issue("OPS-3", resolved=TUESDAY_RESOLVED, labels=("other",)),
+    )
+
+    summary = agent_summary(issues)
+
+    assert summary.agent_resolved_enabled is True
+    assert summary.agent_resolved_count == 2
+
+
+def test_the_label_is_compared_normalized_and_exactly():
+    issues = resolved_issues(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, labels=(" llt_agent_resolved ",)),
+        issue("OPS-2", resolved=MONDAY_RESOLVED, labels=(f"{AGENT_LABEL}_Old",)),
+        issue("OPS-3", resolved=MONDAY_RESOLVED, labels=("Agent",)),
+    )
+
+    assert agent_summary(issues).agent_resolved_count == 1
+
+
+@pytest.mark.parametrize(
+    "resolved",
+    [DAY_BEFORE_PERIOD_RESOLVED, DAY_AFTER_PERIOD_RESOLVED, None],
+    ids=["before", "after", "no-date"],
+)
+def test_a_labeled_ticket_resolved_outside_the_period_does_not_count(resolved):
+    issues = resolved_issues(issue("OPS-1", resolved=resolved, labels=AGENTS))
+
+    assert agent_summary(issues).agent_resolved_count == 0
+
+
+@pytest.mark.parametrize("status", [DISMISSED_STATUS, REJECTED_STATUS])
+def test_a_dismissed_labeled_ticket_does_not_count(status):
+    issues = resolved_issues(issue("OPS-1", status=status, resolved=MONDAY_RESOLVED, labels=AGENTS))
+
+    assert agent_summary(issues).agent_resolved_count == 0
+
+
+def test_a_pending_labeled_ticket_does_not_count():
+    issues = make_issues(
+        tickets_open=section(issue("OPS-1", status="Open", category="new", labels=AGENTS))
+    )
+
+    assert agent_summary(issues).agent_resolved_count == 0
+
+
+def test_a_resolved_labeled_story_does_not_count():
+    issues = make_issues(
+        stories_resolved=section(issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS))
+    )
+
+    assert agent_summary(issues).agent_resolved_count == 0
+
+
+def test_the_same_key_twice_counts_once():
+    issues = resolved_issues(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("OPS-1", resolved=TUESDAY_RESOLVED, labels=AGENTS),
+    )
+
+    assert agent_summary(issues).agent_resolved_count == 1
+
+
+def test_no_labeled_ticket_gives_zero_not_none():
+    issues = resolved_issues(issue("OPS-1", resolved=MONDAY_RESOLVED))
+
+    assert agent_summary(issues).agent_resolved_count == 0
+
+
+@pytest.mark.parametrize(
+    "unusable",
+    [error_section(), skipped_section(SummaryReason.NO_JIRA)],
+    ids=["error", "no-jira"],
+)
+def test_an_unusable_resolved_section_gives_none_but_stays_enabled(unusable):
+    summary = agent_summary(make_issues(tickets_resolved=unusable))
+
+    assert summary.agent_resolved_enabled is True
+    assert summary.agent_resolved_count is None
+
+
+def test_a_failed_pending_section_does_not_affect_the_agent_figure():
+    issues = make_issues(
+        tickets_resolved=section(issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS)),
+        tickets_open=error_section(),
+    )
+
+    assert agent_summary(issues).agent_resolved_count == 1
+
+
+def test_a_truncated_resolved_section_counts_the_labeled_tickets_received():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS), truncated=True
+        )
+    )
+
+    assert agent_summary(issues).agent_resolved_count == 1
+
+
+def test_the_agent_figure_never_exceeds_the_resolved_count():
+    issues = resolved_issues(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("OPS-2", status=DISMISSED_STATUS, resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("OPS-3", resolved=TUESDAY_RESOLVED),
+    )
+
+    summary = agent_summary(issues)
+
+    assert summary.resolved_count is not None
+    assert summary.agent_resolved_count is not None
+    assert summary.agent_resolved_count <= summary.resolved_count
+
+
+def test_the_agent_label_does_not_change_the_prioritized_count():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved=MONDAY_RESOLVED, labels=(PRIORITY_LABEL, AGENT_LABEL)),
+            issue("OPS-2", resolved=MONDAY_RESOLVED, labels=AGENTS),
+        ),
+        tickets_open=section(issue("OPS-3", status="Open", category="new", labels=PRIORITIZED)),
+    )
+
+    with_agent = agent_summary(issues, AGENT_LABEL, PRIORITY_LABEL)
+    without_agent = agent_summary(issues, None, PRIORITY_LABEL)
+
+    assert with_agent.prioritized_count == without_agent.prioritized_count == 2
