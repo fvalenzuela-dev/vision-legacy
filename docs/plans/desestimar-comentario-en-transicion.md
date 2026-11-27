@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `fix/desestimar-comentario-en-transicion` (ya creada desde `main`, SHA `c94fd01`)
 **Fecha:** 2026-11-27
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 Hoy no se puede desestimar un ticket de LLT desde Incidencias: Jira rechaza el cambio de estado y queda
@@ -214,7 +214,7 @@ muestra el aviso de éxito; (2) finalizar un ticket en «En Deploy» con observa
 «Finalizado»; (3) finalizar sin observación: estado «Finalizado» y ningún comentario nuevo.
 
 ### Etapa 3 — Quitar `add_comment`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 **Depende de:** etapa 2 (hasta entonces `close_ticket` usa `add_comment`).
 
@@ -290,3 +290,4 @@ comportamiento de producción.
 - Dato verificado en Jira real (LLT): «Desestimado» (id 111) y «Finalizado Deploy» (id 181) tienen `hasScreen: true`; el riesgo de «Finalizado sin pantalla» queda descartado.
 - Tanda 1 (E1): base `e4d91e9` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Menores: `AGENTS.md` «Aún no la usa `close_ticket`» en `get_issue_fields` y «el aviso al usuario llega en etapas posteriores» son textos viejos, se limpian en E2/E3.
 - Tanda 2 (E2): base `ecbd8fb` · E2 APROBADA (reviewer 0.88, test-reviewer 0.93; mutación 47/48) · cobertura global 99,87 % · tiempos en el reporte. Menores: docstring de `_close_ticket_response` (`routes_incidents.py`) aún habla de «whether the comment stayed» (se corrige en E3); `test_the_failed_steps_are_only_reading_and_transitioning` repetida en unit e integración; `assert "update" in body` redundante en ayudantes de `test_ticket_actions_service.py`; mutante sobreviviente preexistente `values = {}` → `None` en `close_ticket`.
+- Tanda 3 (E3): base `2a02a66` · E3 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Incluye los menores de E2 (`ca645f4`, `93144f6`). Pendiente: prueba manual del usuario en Jira real (ver AGENTS.md).
