@@ -573,6 +573,16 @@ def test_card_grid_is_one_column_below_sm_and_several_from_sm():
     assert "repeat(" in desktop
 
 
+def test_compact_card_grid_fits_narrow_columns_from_sm_only():
+    css = compiled_css()
+    desktop = one_rule(at_rule_body(css, SM_MEDIA), ".c-card-grid--compact")
+    desktop_base = one_rule(at_rule_body(css, SM_MEDIA), ".c-card-grid")
+
+    assert "minmax(9rem" in desktop
+    assert "minmax(14rem" in desktop_base
+    assert ".c-card-grid--compact" not in strip_at_rule(css, SM_MEDIA)
+
+
 def test_card_has_roomy_padding_that_grows_from_sm():
     css = compiled_css()
     mobile = one_rule(strip_at_rule(css, SM_MEDIA), ".c-card")

@@ -87,6 +87,17 @@ def test_jira_cards_are_the_first_content_after_the_toolbar(new_jira_client: Jir
     assert after_toolbar.split(JIRA_SUMMARY_MARKER, 1)[0].count("<article") == 0
 
 
+def test_only_the_jira_summary_grid_is_compact(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
+
+    html = results_html(response.text)
+    summary = html.split(JIRA_SUMMARY_MARKER, 1)[1].split("<section", 1)[0]
+    assert 'class="c-card-grid c-card-grid--compact"' in summary
+    assert html.count("c-card-grid--compact") == 1
+    assert 'class="c-card-grid" id="stats-stories-cards"' in html
+    assert 'class="c-card-grid" id="stats-progress-cards"' in html
+
+
 def test_records_cards_are_gone(new_jira_client: JiraClientFactory, session: Session):
     create_totals_case(session)
 
