@@ -210,7 +210,7 @@ no los usan, así que nada cambia en pantalla.
 - Documentación al día: `AGENTS.md` describe los campos nuevos de `BarRow` en la viñeta de barras.
 
 ### Etapa 3 — Tramo verde y texto en `/stats`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** la macro `bar_chart` de `stats.html` dibuja el `rect` verde encima del azul y el
@@ -358,3 +358,5 @@ el texto verde junto a la cifra (decisión 5), con estilos fijos de `email_style
 - Reporte de telemetría: `<dir>/vision-legacy/20261127_resueltos-ia-por-persona.md`.
 - Decisiones pendientes resueltas por defecto (orquestador, sin objeción del usuario): sin leyenda; texto «con IA».
 - Tanda 1 (E1, E2) · base `c1238c2` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.87 % · tiempos en el reporte. Menores: E2 la doc de `BarRow` quedó en «Correo (ruta)» (en E3 la viñeta de pantalla debe remitir a ella); E2 `max(scaled, 1)` sobra en `_ai_width`; E1 `_agent_count_of` es O(personas × tickets).
+- SHA base de la tanda 2: `68a3ec9`.
+- Tanda 2 (E3) · base `68a3ec9` · E3 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 99.87 % · tiempos en el reporte. Menores: E3 `README.md:138` repite «(sin fila de encabezado)»; la pantalla no usa `rest_width` (solo el correo).
