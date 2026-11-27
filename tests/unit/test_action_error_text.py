@@ -17,6 +17,7 @@ KIND = TicketActionErrorKind
 STEP = ActionStep
 NOTHING_WRITTEN = " No se hizo ningún cambio en Jira."
 COMMENT_ADDED = "El comentario se agregó, pero el estado del ticket no cambió. "
+COMMENT_ADDED_UNKNOWN = "El comentario se agregó. "
 AUTH = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
 COMMENT_FORBIDDEN = "El usuario de Jira no tiene permiso para comentar en este ticket."
 TRANSITION_FORBIDDEN = "El usuario de Jira no tiene permiso para cambiar el estado de este ticket."
@@ -177,7 +178,7 @@ def outcome(
         pytest.param(
             outcome(KIND.UNAVAILABLE, STEP.TRANSITION, comment_added=True),
             FINISH,
-            COMMENT_ADDED + TRANSITION_UNKNOWN,
+            COMMENT_ADDED_UNKNOWN + TRANSITION_UNKNOWN,
             id="unavailable-transition-after-comment",
         ),
         pytest.param(
