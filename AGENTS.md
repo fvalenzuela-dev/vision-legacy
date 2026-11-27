@@ -712,10 +712,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     `{"accountId": account_id}` y nada más. Valida la clave con `ISSUE_KEY_PATTERN` y el id con `ACCOUNT_ID_PATTERN`
     (`[A-Za-z0-9:_-]{1,128}`, `fullmatch`; `INVALID_ACCOUNT_ID_MESSAGE`), en ese orden y antes de la petición. Usa el
     reintento normal (asignar la misma cuenta dos veces deja el mismo estado). El id sale siempre de `current_account_id()`
-    (`/myself`), nunca del navegador. Aún no la llama código de producción.
+    (`/myself`), nunca del navegador. La usa `close_ticket` al desestimar un ticket sin asignado (ver «Dominio»).
   - `transition_issue` **no reintenta** (`_request(..., retry=False)`): una transición repetida falla con un `400`
     engañoso (y un comentario repetido quedaría duplicado); ante red, `429` o `5xx` no se sabe si Jira
-    aplicó el cambio, así que el fallo es definitivo (`close_ticket` lo informa con `action_error_text`: «No se hizo ningún cambio en Jira.» o «revise el ticket antes de reintentar»).
+    aplicó el cambio, así que el fallo es definitivo (`close_ticket` lo informa con `action_error_text`: «No se hizo ningún cambio en Jira.», «revise el ticket antes de reintentar» o, si ya se asignó al usuario, la variante `ACTION_ASSIGNED_SUFFIX`; ver «Interfaz»).
   Misma autenticación y timeout para todas. `403` lanza `JiraForbiddenError` (subclase de
   `JiraAuthError`) y `404` `JiraNotFoundError` (subclase de `JiraUnavailableError`), también en las
   lecturas; `401` sigue siendo `JiraAuthError`. Los mensajes (`messages.py`) no traen el token, el
