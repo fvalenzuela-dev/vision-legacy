@@ -14,7 +14,7 @@ from radar_equipo.jira.incidents import (
     SummaryReason,
     SummarySection,
 )
-from radar_equipo.jira.team_summary import build_team_summary
+from radar_equipo.jira.team_summary import PersonCount, build_team_summary
 from radar_equipo.web import stats_jira_view, ui_messages
 
 DAY = dt.date(2026, 11, 13)
@@ -373,3 +373,34 @@ def test_without_the_agent_label_there_is_no_agent_card():
     view = build_agent_view(agent_enabled=False, agent_count=None)
 
     assert [card.label for card in view.cards] == BASE_CARD_TITLES
+
+
+def build_person_view(agent_count: int | None):
+    """Return the summary view with one person row carrying the given agent count."""
+    ok = SummarySection(status=IncidentsStatus.OK)
+    issues = SummaryIssues(
+        tickets_resolved=ok, tickets_open=ok, stories_resolved=ok, stories_open=ok
+    )
+    team = build_team_summary(issues, DAY, DAY, DAY, {}).model_copy(
+        update={"resolved_by_person": [PersonCount(name="Ana", count=3, agent_count=agent_count)]}
+    )
+    return stats_jira_view.build_jira_summary(issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, "")
+
+
+def test_by_person_carries_the_agent_count_as_ai_amount():
+    view = build_person_view(2)
+
+    assert view.by_person == [stats_jira_view.CountRow("Ana", 3, 2)]
+
+
+def test_by_person_without_an_agent_count_has_no_ai_amount():
+    view = build_person_view(None)
+
+    assert view.by_person[0].ai_amount is None
+
+
+def test_by_day_rows_never_carry_an_ai_amount():
+    view = build_agent_view()
+
+    assert view.by_day
+    assert all(row.ai_amount is None for row in view.by_day)
