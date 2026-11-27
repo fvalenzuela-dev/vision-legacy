@@ -118,7 +118,7 @@ aditivo: `close_ticket` todavía no lo usa.
 - Documentación al día: `AGENTS.md` («Jira») describe el `comment` opcional de `transition_issue`.
 
 ### Etapa 2 — `close_ticket` comenta dentro de la transición
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** `close_ticket` deja de llamar a `add_comment` y hace una sola escritura:
@@ -289,3 +289,4 @@ comportamiento de producción.
 - Reporte de telemetría: `<dir>/vision-legacy/20261127_desestimar-comentario-en-transicion.md`.
 - Dato verificado en Jira real (LLT): «Desestimado» (id 111) y «Finalizado Deploy» (id 181) tienen `hasScreen: true`; el riesgo de «Finalizado sin pantalla» queda descartado.
 - Tanda 1 (E1): base `e4d91e9` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Menores: `AGENTS.md` «Aún no la usa `close_ticket`» en `get_issue_fields` y «el aviso al usuario llega en etapas posteriores» son textos viejos, se limpian en E2/E3.
+- Tanda 2 (E2): base `ecbd8fb` · E2 APROBADA (reviewer 0.88, test-reviewer 0.93; mutación 47/48) · cobertura global 99,87 % · tiempos en el reporte. Menores: docstring de `_close_ticket_response` (`routes_incidents.py`) aún habla de «whether the comment stayed» (se corrige en E3); `test_the_failed_steps_are_only_reading_and_transitioning` repetida en unit e integración; `assert "update" in body` redundante en ayudantes de `test_ticket_actions_service.py`; mutante sobreviviente preexistente `values = {}` → `None` en `close_ticket`.
