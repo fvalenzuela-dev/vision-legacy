@@ -23,6 +23,7 @@ from radar_equipo.jira.client import (
     JiraUnavailableError,
 )
 from radar_equipo.jira.comment_text import CommentProblem, InvalidCommentError
+from radar_equipo.jira.connection import action_error_text
 from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
@@ -829,3 +830,149 @@ def test_an_outcome_cannot_be_modified():
 
     with pytest.raises(dataclasses.FrozenInstanceError):
         outcome.comment_added = True  # type: ignore[misc]
+
+
+SUMMARY_NAME = "Resumen"
+FIELDS_UNAVAILABLE_TEXT = "No se hizo ningún cambio en Jira."
+
+
+def required_transitions(**fields: str) -> dict[str, Any]:
+    """Transitions where finishing asks for ``fields`` (key to display name)."""
+    required = {key: {"required": True, "name": name} for key, name in fields.items()}
+    return {
+        "transitions": [
+            transition_json(FINISH_ID, FINISHED_STATUS, "done", fields=required),
+        ]
+    }
+
+
+def requested_fields(fake: FakeJira) -> list[str]:
+    return [request.url.params["fields"] for request in fake.issue_requests]
+
+
+def test_a_filled_required_field_does_not_block_finishing(session: Session):
+    fake = make_fake()
+    fake.transitions_body = required_transitions(summary=SUMMARY_NAME)
+    fake.issue_body = {"fields": {"summary": "Algo"}}
+    order: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        order.append((request.method, request.url.path))
+        return fake(request)
+
+    service = make_service(session, fake, transport=httpx.MockTransport(handler))
+    warm(service, OPEN)
+    order.clear()
+
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+
+    assert outcome.ok is True
+    assert outcome.required_fields == ()
+    assert [step for step in order if step[1].startswith("/rest/api/3/issue/")] == [
+        ("GET", "/rest/api/3/issue/OPS-1/transitions"),
+        ("GET", "/rest/api/3/issue/OPS-1"),
+        ("POST", "/rest/api/3/issue/OPS-1/comment"),
+        ("POST", "/rest/api/3/issue/OPS-1/transitions"),
+    ]
+    assert requested_fields(fake) == ["summary"]
+    assert comment_texts(fake) == [OBSERVATION]
+    assert outcome.cache_updated is True
+    assert KEY not in stored_keys(session, OPEN_FRAGMENT)
+
+
+def test_an_empty_required_field_blocks_and_nothing_is_written(session: Session):
+    fake = make_fake()
+    fake.transitions_body = required_transitions(resolution=REQUIRED_FIELD)
+    fake.issue_body = {"fields": {"resolution": None}}
+    service = make_service(session, fake)
+    warm(service, OPEN)
+    before = cache_state(session)
+
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == NEEDS_FIELDS
+    assert outcome.required_fields == (REQUIRED_FIELD,)
+    assert outcome.target_status == FINISHED_STATUS
+    assert write_count(fake) == 0
+    assert cache_state(session) == before
+
+
+def test_only_the_empty_fields_are_reported_after_one_read_of_all_of_them(session: Session):
+    fake = make_fake()
+    fake.transitions_body = required_transitions(summary=SUMMARY_NAME, resolution=REQUIRED_FIELD)
+    fake.issue_body = {"fields": {"summary": "Algo", "resolution": None}}
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == NEEDS_FIELDS
+    assert outcome.required_fields == (REQUIRED_FIELD,)
+    assert requested_fields(fake) == ["summary,resolution"]
+    assert write_count(fake) == 0
+
+
+def test_without_required_fields_the_ticket_fields_are_not_read(session: Session):
+    fake = make_fake()
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+
+    assert outcome.ok is True
+    assert fake.issue_requests == []
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "kind"),
+    [
+        pytest.param(503, None, UNAVAILABLE, id="unavailable"),
+        pytest.param(403, None, FORBIDDEN, id="forbidden"),
+        pytest.param(404, None, NOT_FOUND, id="not-found"),
+        pytest.param(200, {}, UNAVAILABLE, id="no-fields"),
+    ],
+)
+def test_a_failure_reading_the_ticket_fields_writes_nothing(
+    session: Session, status: int, body: Any, kind: str
+):
+    fake = make_fake()
+    fake.transitions_body = required_transitions(summary=SUMMARY_NAME)
+    fake.issue_status = status
+    fake.issue_body = body if body is not None else {"errorMessages": [JIRA_DETAILS]}
+    service = make_service(session, fake)
+    warm(service, OPEN)
+    before = cache_state(session)
+
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == kind
+    assert outcome.failed_step == STEP_TRANSITIONS
+    assert outcome.comment_added is False
+    assert write_count(fake) == 0
+    assert cache_state(session) == before
+    assert action_error_text(outcome, FINISH).endswith(FIELDS_UNAVAILABLE_TEXT)
+
+
+def test_an_unreadable_field_key_is_never_requested_and_blocks(session: Session):
+    fake = make_fake()
+    fake.transitions_body = required_transitions(summary=SUMMARY_NAME, **{"a b": "Raro"})
+    fake.issue_body = {"fields": {"summary": "Algo"}}
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == NEEDS_FIELDS
+    assert outcome.required_fields == ("Raro",)
+    assert requested_fields(fake) == ["summary"]
+    assert write_count(fake) == 0
+
+
+def test_when_no_required_key_is_readable_the_ticket_fields_are_not_read(session: Session):
+    fake = make_fake()
+    fake.transitions_body = required_transitions(**{"a b": "Raro"})
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == NEEDS_FIELDS
+    assert outcome.required_fields == ("Raro",)
+    assert fake.issue_requests == []
+    assert write_count(fake) == 0

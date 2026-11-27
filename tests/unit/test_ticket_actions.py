@@ -143,3 +143,93 @@ def test_finishing_without_an_observation_returns_the_empty_text():
 
 def test_finishing_with_an_observation_returns_it():
     assert ticket_actions.require_observation(FINISH, "done") == "done"
+
+
+def required(*pairs: tuple[str, str]) -> tuple[JiraRequiredField, ...]:
+    return tuple(JiraRequiredField(key=key, name=name) for key, name in pairs)
+
+
+SUMMARY_FIELD = ("summary", "Resumen")
+RESOLUTION_FIELD = ("resolution", "Resolución")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(None, id="none"),
+        pytest.param("", id="empty-text"),
+        pytest.param("   ", id="blank-text"),
+        pytest.param([], id="empty-list"),
+        pytest.param({}, id="empty-object"),
+    ],
+)
+def test_an_empty_value_is_empty(value):
+    assert ticket_actions.is_empty_field_value(value) is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("Algo", id="text"),
+        pytest.param({"id": "10000"}, id="object"),
+        pytest.param(["v1"], id="list"),
+        pytest.param(0, id="zero"),
+        pytest.param(False, id="false"),
+    ],
+)
+def test_a_filled_value_is_not_empty(value):
+    assert ticket_actions.is_empty_field_value(value) is False
+
+
+def test_only_the_empty_required_fields_are_missing():
+    fields = required(SUMMARY_FIELD, RESOLUTION_FIELD)
+
+    missing = ticket_actions.missing_required_fields(
+        fields, {"summary": "Algo", "resolution": None}
+    )
+
+    assert missing == ("Resolución",)
+
+
+def test_nothing_is_missing_when_every_required_field_is_filled():
+    fields = required(SUMMARY_FIELD, RESOLUTION_FIELD)
+
+    missing = ticket_actions.missing_required_fields(
+        fields, {"summary": "Algo", "resolution": {"id": "10000"}}
+    )
+
+    assert missing == ()
+
+
+def test_a_required_field_absent_from_the_values_is_missing():
+    missing = ticket_actions.missing_required_fields(required(SUMMARY_FIELD), {})
+
+    assert missing == ("Resumen",)
+
+
+def test_the_missing_fields_keep_the_order_of_jira():
+    fields = required(RESOLUTION_FIELD, SUMMARY_FIELD, ("labels", "Etiquetas"))
+
+    missing = ticket_actions.missing_required_fields(
+        fields, {"summary": "", "resolution": None, "labels": []}
+    )
+
+    assert missing == ("Resolución", "Resumen", "Etiquetas")
+
+
+def test_a_required_field_with_an_unreadable_key_is_always_missing():
+    fields = required(("a b", "Raro"))
+
+    missing = ticket_actions.missing_required_fields(fields, {"a b": "Algo"})
+
+    assert missing == ("Raro",)
+
+
+def test_unreadable_keys_are_left_out_of_the_readable_ones_keeping_the_order():
+    fields = required(("summary", "Resumen"), ("a b", "Raro"), ("resolution", "Resolución"))
+
+    assert ticket_actions.readable_field_keys(fields) == ("summary", "resolution")
+
+
+def test_no_required_fields_have_no_readable_keys():
+    assert ticket_actions.readable_field_keys(()) == ()
