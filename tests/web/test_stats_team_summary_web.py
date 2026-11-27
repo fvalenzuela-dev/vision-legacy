@@ -174,23 +174,6 @@ def day_replies(per_day: dict[int, int]) -> dict[str, Any]:
     return summary_replies(**{TICKETS_RESOLVED: body(*issues)})
 
 
-def progress_cards_grid(html: str) -> str:
-    """Return the markup of the grid with the three in-progress state cards."""
-    marker = f'id="{PROGRESS_CARDS_ID}"'
-    assert marker in html
-    return html.split(marker, 1)[1].split("</div>", 1)[0]
-
-
-def progress_cards(html: str) -> list[str]:
-    """Return the visible text of the in-progress state cards, in order."""
-    return [card_text(card) for card in ARTICLE_PATTERN.findall(progress_cards_grid(html))]
-
-
-def progress_card_tones(html: str) -> list[str]:
-    """Return the tone class of each in-progress state card, in order."""
-    return re.findall(r"c-stat c-stat--([a-z]+)\"", progress_cards_grid(html))
-
-
 def progress_cells(section: str) -> list[list[tuple[str, list[str]]]]:
     """Return, per body row, the (tag, classes) of every cell of the in-progress table."""
     return [
@@ -878,8 +861,7 @@ def test_in_progress_stories_show_the_three_state_cards_the_rows_and_the_total_r
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
 
     section = section_of(response.text, PROGRESS_ID)
-    assert progress_card_tones(response.text) == ["development", "qa", "blocked"]
-    assert progress_cards(response.text) == ["1|En desarrollo", "2|En QA", "3|Bloqueadas"]
+    assert PROGRESS_CARDS_ID not in response.text
     assert PROGRESS_NOTE not in TAG_PATTERN.sub("", section)
     assert table_rows(section) == [
         PROGRESS_HEADERS,
@@ -949,8 +931,7 @@ def test_cards_still_count_the_unassigned_in_progress_stories(
     assert cards[1] == "4|En QA"
     assert cards[2] == "2|En Desarrollo"
     assert cards[4] == "4|Bloqueados"
-    assert progress_card_tones(response.text) == ["development", "qa", "blocked"]
-    assert progress_cards(response.text) == ["2|En desarrollo", "4|En QA", "4|Bloqueadas"]
+    assert PROGRESS_CARDS_ID not in response.text
     assert table_rows(section_of(response.text, PROGRESS_ID))[-1] == [
         "Total",
         "1",
@@ -1072,8 +1053,7 @@ def test_in_progress_stories_without_blocked_ones_show_zeros_in_the_blocked_colu
 
     section = section_of(response.text, PROGRESS_ID)
     rows = table_rows(section)
-    assert progress_card_tones(response.text) == ["development", "qa", "blocked"]
-    assert progress_cards(response.text) == ["1|En desarrollo", "1|En QA", "0|Bloqueadas"]
+    assert PROGRESS_CARDS_ID not in response.text
     assert [row[BLOCKED_COLUMN] for row in rows[1:]] == ["0", "0", "0"]
 
 

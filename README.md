@@ -142,7 +142,7 @@ en estado "Por hacer" y sin persona asignada; es una foto del momento de la cons
 "Bloqueado" o "Bloqueada", de cualquier categoría). Sin `JIRA_JQL_HISTORY` las
 cinco lo dicen y no llevan cifra, con una sección caída solo las tarjetas que dependen de ella muestran "—", y sin Jira la
 fila no aparece. Siguen **Historias finalizadas** (clave con enlace, resumen, épica,
-asignado y fecha) e **Historias en curso** (tres tarjetas de color, en desarrollo, en QA y bloqueadas, y su desglose por
+asignado y fecha) e **Historias en curso** (el desglose por
 asignado con esas tres columnas, su total y las finalizadas del período, en una fila **Total**; la columna Total va en azul, Finalizadas en verde y la fila Total en negrita; las de otros estados y las sin persona asignada no se muestran ni suman en la tabla). Después va el título **Incidencias no planeadas** y, debajo, la tarjeta **Warroom**: las emergencias registradas en el período (cifra y, por emergencia, nombre de las personas que participaron, fecha, duración y descripción; hasta 50
 y "y N más"), que no dependen de Jira y se ven también sin él. Después de «Incidencias no planeadas» vienen las tarjetas **Reunión** y **Tarea no oficial**, con la misma forma que Warroom (cifra, tabla de registros del tipo y "y N más"), también sin Jira. Las tres tarjetas se ven como los avisos del correo: fondo claro, borde izquierdo de color (Warroom rojo, Reunión violeta y Tarea no oficial ámbar) y el título y la cifra de ese color. Sin Jira
 configurado el bloque lo dice, con Jira caído muestra el error y con datos viejos o cortados, un aviso.

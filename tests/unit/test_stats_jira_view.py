@@ -130,33 +130,9 @@ def story_issue(key: str, status: str, category: str) -> JiraIssue:
     )
 
 
-def test_progress_cards_show_the_in_progress_figures_by_state_in_order():
-    open_stories = SummarySection(
-        status=IncidentsStatus.OK,
-        issues=[
-            story_issue("H-1", "En desarrollo", "indeterminate"),
-            story_issue("H-2", "En desarrollo", "indeterminate"),
-            story_issue("H-3", "En QA", "indeterminate"),
-            story_issue("H-4", "Bloqueado", "indeterminate"),
-        ],
-    )
-
-    view = build_view(stories_open=open_stories)
-
-    tones = stats_jira_view.CardTone
-    assert view.stories.progress_cards == [
-        stats_jira_view.SummaryCard("En desarrollo", "2", tone=tones.DEVELOPMENT),
-        stats_jira_view.SummaryCard("En QA", "1", tone=tones.QA),
-        stats_jira_view.SummaryCard("Bloqueadas", "1", tone=tones.BLOCKED),
-    ]
-
-
-def test_progress_cards_are_empty_without_the_in_progress_section():
-    failed = SummarySection(status=IncidentsStatus.ERROR)
-
-    view = build_view(stories_open=failed)
-
-    assert view.stories.progress_cards == []
+def test_stories_view_no_longer_has_progress_cards():
+    assert "progress_cards" not in stats_jira_view.StoriesView._fields
+    assert not hasattr(stats_jira_view, "_progress_cards")
 
 
 @pytest.mark.parametrize(
