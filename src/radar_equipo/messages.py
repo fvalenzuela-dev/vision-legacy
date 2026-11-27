@@ -24,6 +24,9 @@ JIRA_UNAVAILABLE_MESSAGE = "Jira is unavailable: {reason}"
 JIRA_NETWORK_REASON = "network error"
 JIRA_STATUS_REASON = "unexpected status {status}"
 JIRA_MALFORMED_REASON = "unexpected response format"
+INVALID_ACCOUNT_ID_MESSAGE = (
+    "The Jira account id must be 1 to 128 letters, digits, colons, hyphens or underscores"
+)
 INVALID_TRANSITION_ID_MESSAGE = "The Jira transition id must be a number of 1 to 10 digits"
 INVALID_FIELD_KEY_MESSAGE = (
     "The Jira field keys must be a non-empty list of keys of letters, digits and underscores"

@@ -675,12 +675,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   resueltos ensancha la ventana `RESOLVED_WINDOW_MARGIN` (un día) por lado y ordena por
   `resolutiondate`; la de abiertos con `JIRA_JQL` es idéntica a la del filtro `open` de Incidencias
   (misma clave de caché). `JIRA_PROJECT` sigue solo en `build_project_assignees_jql`.
-- `jira/client.py` es de solo lectura salvo dos escrituras acotadas: `set_label` y
-  `transition_issue` (decisión del usuario, 2026-11-26: `set_label` para marcar tickets priorizados y
-  `transition_issue`, con el comentario dentro de la misma petición, para finalizar y desestimar desde Incidencias); no se agregan otras. `JiraClient` expone
+- `jira/client.py` es de solo lectura salvo tres escrituras acotadas: `set_label`,
+  `transition_issue` y `assign_issue` (decisión del usuario, 2026-11-26: `set_label` para marcar tickets priorizados y
+  `transition_issue`, con el comentario dentro de la misma petición, para finalizar y desestimar desde Incidencias; 2026-11-27: `assign_issue`, para asignar a la cuenta del token al desestimar un ticket sin asignado); no se agregan otras. `JiraClient` expone
   `search_issues`, `current_account_id` (lectura: `GET /rest/api/3/myself`), `list_project_assignees` (lectura,
   `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación),
-  `get_transitions` y `get_issue_fields` (lecturas, abajo) y esas dos escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
+  `get_transitions` y `get_issue_fields` (lecturas, abajo) y esas tres escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
   (`config.py`) antes de armar la URL (`ValueError`, sin petición):
   - `set_label(issue_key, label, *, present)` agrega o quita una etiqueta con `PUT /rest/api/3/issue/{clave}` y el
     cuerpo `{"update": {"labels": [{"add"|"remove": label}]}}`, sin `notifyUsers`; valida la etiqueta con
@@ -698,6 +698,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     lanza `clean_comment_text`: lo usa `require_observation` al desestimar sin texto), `too_long` si pasa de
     `MAX_COMMENT_LENGTH` = 2000 caracteres ya limpio, `control_character` con C0 salvo `\n` y `\t`, `DEL` y C1, que se
     buscan antes de recortar) y su mensaje nunca trae el texto. `close_ticket` lo usa con la observación como `comment`.
+  - `assign_issue(issue_key, account_id)` hace `PUT /rest/api/3/issue/{clave}/assignee` (`ISSUE_ASSIGNEE_PATH`, sin query) con
+    `{"accountId": account_id}` y nada más. Valida la clave con `ISSUE_KEY_PATTERN` y el id con `ACCOUNT_ID_PATTERN`
+    (`[A-Za-z0-9:_-]{1,128}`, `fullmatch`; `INVALID_ACCOUNT_ID_MESSAGE`), en ese orden y antes de la petición. Usa el
+    reintento normal (asignar la misma cuenta dos veces deja el mismo estado). El id sale siempre de `current_account_id()`
+    (`/myself`), nunca del navegador. Aún no la llama código de producción.
   - `transition_issue` **no reintenta** (`_request(..., retry=False)`): una transición repetida falla con un `400`
     engañoso (y un comentario repetido quedaría duplicado); ante red, `429` o `5xx` no se sabe si Jira
     aplicó el cambio, así que el fallo es definitivo (`close_ticket` lo informa con `action_error_text`: «No se hizo ningún cambio en Jira.» o «revise el ticket antes de reintentar»).
