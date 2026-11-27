@@ -1275,3 +1275,18 @@ def test_the_action_dialog_is_fixed_above_the_menu_and_uses_tokens_and_rem():
 
 def test_an_empty_container_of_the_card_stack_takes_no_space():
     assert "display:none" in one_rule(compiled_css(), ".c-card-stack>:empty")
+
+
+def test_the_row_actions_of_a_centered_cell_are_centered():
+    body = one_rule(compiled_css(), ".c-cell-center>.c-row-actions")
+
+    assert "justify-content:center" in body
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert "px" not in body
+
+
+def test_the_action_dialog_scrolls_when_it_is_taller_than_the_window():
+    body = one_rule(compiled_css(), ".c-dialog")
+
+    assert re.search(r"max-height:calc\(100vh-[\d.]+rem\)", body)
+    assert "overflow-y:auto" in body

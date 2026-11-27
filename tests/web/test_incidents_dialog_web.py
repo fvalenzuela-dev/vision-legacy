@@ -53,6 +53,7 @@ INVALID_FILTER_TEXT = "El filtro elegido no existe."
 JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
 NOT_AVAILABLE_TEXT = "Finalizar y desestimar tickets no está disponible con esta configuración."
 CANCEL_FORM_ID = "incident-dialog-cancel"
+EXPECTED_LINKS = 2
 BASE_COLUMNS = 9
 PRIORITY_COLUMNS = 10
 
@@ -166,7 +167,9 @@ def test_a_ticket_in_deploy_has_a_finish_and_a_dismiss_link_with_the_htmx_attrib
     serve(fake_jira)
     html = new_jira_client().get(INCIDENTS_PATH).text
 
-    finish, dismiss = action_links(html, KEY_ANA)
+    links = action_links(html, KEY_ANA)
+    assert len(links) == EXPECTED_LINKS
+    finish, dismiss = links
 
     assert finish["attrs"] == {
         "class": "c-btn c-btn--success-soft c-btn--sm",
@@ -582,3 +585,18 @@ def test_when_the_view_cannot_be_loaded_the_page_shows_the_error_without_a_dialo
     assert alerts(response.text) == {"danger": [JIRA_UNAVAILABLE_TEXT]}
     assert dialog_html(response.text).strip() == ""
     assert writes(fake_jira) == 0
+
+
+def test_the_two_links_share_one_row_actions_container_inside_the_centered_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    cell = actions_cell(html, KEY_ANA)
+    containers = parse_elements(cell, "div")
+    links = parse_elements(cell, "a")
+
+    assert [c["attrs"] for c in containers] == [{"class": "c-row-actions"}]
+    assert len(links) == EXPECTED_LINKS
+    assert all(link["parent"][1] == {"class": "c-row-actions"} for link in links)
