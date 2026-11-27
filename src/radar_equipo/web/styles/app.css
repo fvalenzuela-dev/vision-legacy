@@ -902,6 +902,35 @@
   }
 }
 
+/* Incidents: the action dialog. Only --c-* tokens and rem. It is a non-modal <dialog open> drawn
+   above the sticky menu (z-index 10), without a backdrop, so the page behind stays usable. */
+@layer components {
+  .c-dialog {
+    position: fixed;
+    inset-block-start: 5rem;
+    inset-inline: 0;
+    z-index: 20;
+    box-sizing: border-box;
+    width: calc(100% - 2rem);
+    max-width: 32rem;
+    margin-inline: auto;
+    padding: 1.25rem;
+    color: var(--c-text);
+    background-color: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: 0.625rem;
+    box-shadow: var(--c-shadow);
+  }
+
+  .c-dialog > :first-child {
+    margin-top: 0;
+  }
+
+  .c-card-stack > :empty {
+    display: none;
+  }
+}
+
 /* Stats: figure cards and the layout of the results. Only --c-* tokens and rem, no media queries.
    .c-stat adds nothing to .c-card, which owns its padding, border and background. */
 @layer components {

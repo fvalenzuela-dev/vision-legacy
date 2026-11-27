@@ -162,9 +162,7 @@ PRIORITY_NOT_FOUND_TEXT = "El ticket no existe o el usuario de Jira no puede ver
 PRIORITY_REJECTED_TEXT = "Jira rechazó el cambio: {details}"
 PRIORITY_REJECTED_UNKNOWN_TEXT = "Jira rechazó el cambio sin dar detalles."
 PRIORITY_UNAVAILABLE_TEXT = "Jira no está disponible; el cambio no se guardó."
-JIRA_CACHE_STALE_TEXT = (
-    "Jira guardó el cambio, pero esta tabla lo mostrará cuando venza la caché."
-)
+JIRA_CACHE_STALE_TEXT = "Jira guardó el cambio, pero esta tabla lo mostrará cuando venza la caché."
 PRIORITY_NOT_AVAILABLE_TEXT = (
     "Marcar tickets priorizados no está disponible con esta configuración."
 )
@@ -202,6 +200,21 @@ ACTION_TRANSITION_UNKNOWN_TEXT = (
 ACTION_COMMENT_ADDED_PREFIX = "El comentario se agregó, pero el estado del ticket no cambió. "
 ACTION_COMMENT_ADDED_UNKNOWN_PREFIX = "El comentario se agregó. "
 ACTION_NOTHING_WRITTEN_SUFFIX = " No se hizo ningún cambio en Jira."
+FINISH_BUTTON = "Finalizar"
+DISMISS_BUTTON = "Desestimar"
+FINISH_BUTTON_LABEL = "Finalizar {key}"
+DISMISS_BUTTON_LABEL = "Desestimar {key}"
+FINISH_DIALOG_TITLE = "Finalizar ticket"
+DISMISS_DIALOG_TITLE = "Desestimar ticket"
+OBSERVATION_OPTIONAL_LABEL = "Observación (opcional)"
+OBSERVATION_REQUIRED_LABEL = "Observación (obligatoria)"
+OBSERVATION_HINT = (
+    "La observación se agregará como comentario en Jira a nombre de la cuenta configurada."
+)
+CONFIRM_FINISH_BUTTON = "Confirmar finalización"
+CONFIRM_DISMISS_BUTTON = "Confirmar desestimación"
+CANCEL_BUTTON = "Cancelar"
+CLOSE_BUTTON = "Cerrar"
 INVALID_OBSERVATION_EMPTY_TEXT = "La observación es obligatoria para desestimar."
 INVALID_OBSERVATION_TOO_LONG_TEXT = (
     f"La observación puede tener hasta {MAX_COMMENT_LENGTH} caracteres."

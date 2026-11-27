@@ -328,8 +328,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `c-ticket-table` y sin `--c-table-background`), con los `th` en `scope="col"`; las celdas de resumen
   (`th` por el mapa `{"text", "class"}` y `td`) llevan `.c-ticket-summary` (`min-width` en `rem`), así
   que la tabla se desplaza dentro de su contenedor y no comprime el resumen, sin depender del número
-  de columnas; la página no se desplaza. La tabla tiene 8 columnas: clave, resumen, estado, creación,
-  Origen, Estado origen, Enlazados y Comentario (9 con la columna Prioridad, abajo); todas las celdas salvo el resumen llevan `c-nowrap`.
+  de columnas; la página no se desplaza. La tabla tiene 9 columnas: clave, resumen, estado, creación,
+  Origen, Estado origen, Enlazados, Comentario y Acciones (10 con la columna Prioridad, abajo); todas las celdas salvo el resumen llevan `c-nowrap`.
   Con Jira y `JIRA_PRIORITY_LABEL` (`priority_enabled`, que publica `routes_incidents` desde `Settings`: `jira_configured` y etiqueta definida), la columna
   «Prioridad» (`ui.PRIORITY_HEADING`) va entre Estado y Creación: su `td` (`c-nowrap c-cell-center`) es el control. Lleva un
   `form.c-inline-form` (`method="post"`, `action` y `hx-post` `routes_incidents.priority_path(clave)`, `hx-target` y `hx-select` `#incident-results`,
@@ -355,12 +355,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Convive con el refresco: el `POST` cancela un refresco en vuelo y viceversa, y la respuesta conserva filtro y pestaña. Los textos viven en `ui_messages.py`
   (`PRIORITY_*`, `INVALID_ISSUE_KEY_TEXT`, `INVALID_PRIORITY_STATE_TEXT`).
 - `POST /incidents/{issue_key}/finish` y `POST /incidents/{issue_key}/dismiss` (`routes_incidents.finish_ticket` y `dismiss_ticket`, `FINISH_PATH`/`DISMISS_PATH`,
-  `action_path(clave, accion)`; campos `observation`, `filter` e `incidents-tab`; aún sin botón ni pop up, llegan en la etapa 6) comparten `_close_ticket_response`
+  `action_path(clave, accion)`; campos `observation`, `filter` e `incidents-tab`; los abre el pop up de más abajo) comparten `_close_ticket_response`
   y validan en este orden: sin Jira (`_actions_enabled`) → `404` sin llamar a Jira (`ACTION_NOT_AVAILABLE_TEXT`); clave fuera de `ISSUE_KEY_PATTERN`, `filter` fuera de
   `INCIDENT_FILTERS` u observación inválida (vacía al desestimar, de más de 2000 caracteres o con caracteres de control; `_validated_observation`) → `400` sin ninguna petición a Jira.
   Después `IncidentService.close_ticket`: `not_in_view` → `404` y `not_allowed` → `409` **sin HTMX**; **con `HX-Request`** (htmx no intercambia 4xx) ambos responden `200` con
   la página y un `forms.alert("danger")` en `#incident-results` («El ticket ya no está disponible en esta vista», «El ticket ya no está en «En Deploy»…»), sin escribir en Jira
-  (la etapa 6 lo llevará al pop up). `view_error` → `200` con el error de Jira y sin tabla. Cualquier otro fallo de Jira → `200` con `forms.alert("danger")` de
+  (el `GET` del pop up sí lo dibuja dentro del pop up). `view_error` → `200` con el error de Jira y sin tabla. Cualquier otro fallo de Jira → `200` con `forms.alert("danger")` de
   `jira.connection.action_error_text(outcome, action)`: dice el paso que falló, «El comentario se agregó, pero el estado del ticket no cambió.» si `comment_added`, «No se hizo
   ningún cambio en Jira.» cuando nada se escribió y «revise el ticket antes de reintentar» si una escritura no tuvo respuesta; nunca trae el token, la observación ni el cuerpo crudo.
   Éxito: con HTMX `200` con `forms.alert("success")` (`TICKET_FINISHED_TEXT`/`TICKET_DISMISSED_TEXT` con la clave) y `div#incident-dialog` vacío (dentro de `.c-card-stack`, fuera de
@@ -370,7 +370,33 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   persona; (2) pulsar el check de un ticket sin marca: se pinta verde, sale el aviso de éxito y la pestaña no cambia; (3) en Jira, el ticket tiene la etiqueta;
   (4) pulsar de nuevo: la marca se va y Jira ya no tiene la etiqueta (ni sus variantes de mayúsculas); (5) esperar un refresco (~60 s): la marca sigue coherente;
   (6) abrir `/stats`: la tarjeta «Tickets priorizados» refleja el cambio (o lo hará al vencer la caché si el ticket no estaba en ella); (7) con un token sin permiso de edición, el aviso dice que no hay permiso.
-  La columna Comentario es la última y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
+  Columna **Acciones** (la última, tras Comentario; `actions_enabled`, que `_render` publica igual a `has_data`: solo con Jira y datos; `ui.ACTIONS_HEADING` en un encabezado `{"text", "class": "c-cell-center"}`
+  y `td.c-nowrap.c-cell-center`): «Finalizar» (`c-btn c-btn--success-soft c-btn--sm`) si `ticket.can_finish` y «Desestimar» (`c-btn--danger-soft`) si `ticket.can_dismiss`; sin ninguna, `EMPTY_CELL_TEXT`;
+  la plantilla no compara estados. Cada uno es un enlace `<a>` (macro `action_link`) con `href` y `hx-get` iguales (`routes_incidents.action_href(clave, accion, filtro)`:
+  `/incidents/<clave>/finish|dismiss?filter=<filtro>`), `hx-target` y `hx-select` `#incident-dialog`, `hx-swap="outerHTML"`, `hx-push-url="false"`,
+  `hx-include` del radio marcado y `aria-label` «Finalizar OPS-1» (`FINISH_BUTTON_LABEL`/`DISMISS_BUTTON_LABEL`). Es la única excepción a «ninguna tabla lleva `hx-`». Historias no tiene la columna.
+- Pop up de confirmación (sin JavaScript propio): `GET /incidents/{clave}/finish` y `/dismiss` (`routes_incidents.open_finish_dialog`/`open_dismiss_dialog`, `_dialog_response`; parámetros `filter` e
+  `incidents-tab`) devuelven la página completa de Incidencias con el pop up abierto en `div#incident-dialog` (dentro de `.c-card-stack`, fuera de `#incident-results`, así que el refresco de
+  cada minuto no lo cierra ni borra lo escrito; vacío, `.c-card-stack > :empty` no ocupa espacio). Validan como el `POST` pero nunca escriben ni piden transiciones: sin Jira (o sin `JIRA_JQL`) `404`, clave
+  o filtro inválidos `400`, vista caída `200` con el error y sin pop up; ticket fuera de la vista `404` y ticket que no admite la acción `409` **sin HTMX**; **con `HX-Request`** ambos responden `200`
+  con el pop up mostrando un `forms.alert("danger")` (`action_error_text`), sin formulario de envío (solo el botón «Cerrar» del formulario `method="dialog"`). El pop up (`ActionDialog`, macro `action_dialog`) es
+  `<dialog open class="c-dialog" aria-labelledby="incident-dialog-heading">`, no modal (sin `aria-modal`: abrirlo modal pide `showModal()` en JS), con `h2` (`DialogSpec.title`), clave y resumen del ticket, el
+  `textarea[name=observation]` (`forms.field`, `maxlength` `MAX_COMMENT_LENGTH`, `autofocus`, `required` solo al desestimar), `OBSERVATION_HINT` y el formulario `method="post"` con `action`/`hx-post`
+  a la ruta `POST`, `hx-target`/`hx-select` `#incident-results`, `hx-select-oob="#incident-dialog"` (la respuesta trae el contenedor vacío y el pop up se cierra), `hx-swap="outerHTML"`,
+  `hx-push-url="false"`, `hx-include` del radio marcado, `hx-sync="closest .c-card-stack:replace"` y el campo oculto `filter`. Confirmar es `forms.button` `primary` (finalizar) o `danger` (desestimar); **Cancelar**
+  es `forms.button` `secondary` con `form="incident-dialog-cancel"`, que envía el `<form method="dialog" id="incident-dialog-cancel">` vacío y sin `hx-*`: el navegador cierra el `<dialog>` sin JS. Sin
+  JavaScript el enlace navega a la página con el pop up y confirmar hace el `POST` normal (`303` de vuelta con el filtro). El CSS es el bloque «Incidents: the action dialog» de `styles/app.css`
+  (`.c-dialog`: `position: fixed`, `z-index: 20` sobre el menú, `surface`, `border`, `--c-shadow`, solo `var(--c-*)` y `rem`, sin fondo oscurecido). Textos en `ui_messages.py` (`FINISH_*`, `DISMISS_*`,
+  `OBSERVATION_*`, `CONFIRM_*`, `CANCEL_BUTTON`, `CLOSE_BUTTON`). Una alerta del `POST` (ticket cambiado, fallo de Jira) se ve en `#incident-results` y el pop up se cierra.
+  Prueba manual pendiente del usuario (`uv run radar-equipo`, Jira real con tickets de prueba de LLT, `JIRA_CACHE_TTL_MIN` corto): (1) abrir `/incidents` y elegir la pestaña de una persona: un ticket en
+  «En Deploy» muestra «Finalizar» y «Desestimar»; uno en otro estado abierto, solo «Desestimar»; (2) pulsar «Finalizar»: se abre el pop up con el cursor en la observación; esperar más de un minuto
+  escribiendo: el refresco no lo cierra ni borra el texto; (3) «Cancelar» lo cierra sin cambios en Jira; (4) finalizar con observación: aviso de éxito, el ticket sale de la tabla (filtro «Abiertos»), la
+  pestaña no cambia; en Jira, un comentario con el texto literal (probar `*negrita*` y un salto de línea) a nombre del token y el estado «Finalizado»; (5) finalizar sin observación: no aparece
+  comentario nuevo; (6) desestimar sin observación: el navegador no deja enviar; con observación: comentario y estado «Desestimado»; (7) si la transición pide «Resolución»: aviso de campos
+  obligatorios y sin comentario nuevo en Jira; (8) abrir `/stats`: «Tickets pendientes» ya bajó; resueltos y desestimados suben al vencer la caché; (9) con JavaScript desactivado: «Finalizar» abre la
+  página con el pop up y confirmar vuelve a `/incidents` con el filtro; (10) tema oscuro: el pop up se lee bien; (11) dejar el pop up abierto, cambiar el ticket en Jira (por ejemplo sacarlo de «En Deploy») y
+  abrir el pop up de nuevo: muestra el aviso dentro del pop up.
+  La columna Comentario va antes de Acciones y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
   `last_comment.author_name` (o `COMMENT_UNKNOWN_AUTHOR_TEXT`) y, antes, si `comment_unseen`, la insignia
   sólida `<strong class="c-badge">` "Último" (`primary` con `primary-foreground`; la plantilla no compara
   cuentas ni fechas); `comments_incomplete` muestra `COMMENT_UNKNOWN_TEXT` y sin comentario sale
@@ -728,7 +754,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   la clave sea válida → `404`), así que no se puede etiquetar por URL un ticket fuera de `JIRA_JQL`. En modo red (sin login) cualquiera que alcance la
   app puede marcar o desmarcar esos tickets.
 - `POST /incidents/{issue_key}/finish` y `POST /incidents/{issue_key}/dismiss` escriben en Jira (un comentario con la observación y el cambio de estado a «Finalizado» o
-  «Desestimado», a nombre del token): quedan detrás de `HostOriginMiddleware` (`Origin` ajeno o ausente → `403` sin escribir; `GET` → `405`), exigen Jira configurado (si no, `404`),
+  «Desestimado», a nombre del token): quedan detrás de `HostOriginMiddleware` (`Origin` ajeno o ausente → `403` sin escribir; su `GET` solo abre el pop up y nunca escribe), exigen Jira configurado (si no, `404`),
   validan la clave con `ISSUE_KEY_PATTERN`, el filtro y la observación antes de llamar a Jira, y solo escriben tickets de la vista de Incidencias del filtro enviado con la
   precondición cumplida en el servidor (`can_finish` / `can_dismiss`), así que no se puede finalizar ni desestimar por URL un ticket fuera de `JIRA_JQL` ni uno que no está «En Deploy».
   En modo red (sin login) cualquiera que alcance la app puede finalizar o desestimar los tickets de la vista.

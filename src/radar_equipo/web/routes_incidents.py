@@ -2,6 +2,7 @@
 
 import datetime as dt
 from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -10,7 +11,12 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Res
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from radar_equipo.config import ISSUE_KEY_PATTERN, Settings
-from radar_equipo.jira.comment_text import CommentProblem, InvalidCommentError, clean_comment_text
+from radar_equipo.jira.comment_text import (
+    MAX_COMMENT_LENGTH,
+    CommentProblem,
+    InvalidCommentError,
+    clean_comment_text,
+)
 from radar_equipo.jira.connection import action_error_text, error_text, priority_error_text
 from radar_equipo.jira.incidents import (
     IncidentLink,
@@ -19,9 +25,12 @@ from radar_equipo.jira.incidents import (
     IncidentsView,
     IncidentTab,
     IncidentTabKind,
+    IncidentTicket,
     LinkState,
     PriorityErrorKind,
     TicketActionErrorKind,
+    TicketActionOutcome,
+    all_tickets,
     incident_tabs,
     local_time_text,
 )
@@ -60,6 +69,37 @@ ACTION_DONE_TEXTS = {
     TicketAction.FINISH: ui_messages.TICKET_FINISHED_TEXT,
     TicketAction.DISMISS: ui_messages.TICKET_DISMISSED_TEXT,
 }
+DIALOG_HEADING_ID = "incident-dialog-heading"
+CANCEL_FORM_ID = "incident-dialog-cancel"
+
+
+@dataclass(frozen=True)
+class DialogSpec:
+    """Texts and button variant of the confirmation dialog of one action."""
+
+    title: str
+    confirm_text: str
+    confirm_variant: str
+    observation_label: str
+    observation_required: bool
+
+
+DIALOG_SPECS = {
+    TicketAction.FINISH: DialogSpec(
+        ui_messages.FINISH_DIALOG_TITLE,
+        ui_messages.CONFIRM_FINISH_BUTTON,
+        "primary",
+        ui_messages.OBSERVATION_OPTIONAL_LABEL,
+        False,
+    ),
+    TicketAction.DISMISS: DialogSpec(
+        ui_messages.DISMISS_DIALOG_TITLE,
+        ui_messages.CONFIRM_DISMISS_BUTTON,
+        "danger",
+        ui_messages.OBSERVATION_REQUIRED_LABEL,
+        True,
+    ),
+}
 INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
 LINK_BADGE_CLASSES = {
     LinkState.DONE: "c-badge--success",
@@ -82,6 +122,19 @@ class PriorityState(StrEnum):
 
     ON = "on"
     OFF = "off"
+
+
+@dataclass(frozen=True)
+class ActionDialog:
+    """What the page draws inside ``div#incident-dialog``.
+
+    With a ``ticket`` it is the confirmation form of ``action``; with an ``error`` (a Spanish
+    text) it is only that danger alert and a button to close the dialog.
+    """
+
+    action: TicketAction
+    ticket: IncidentTicket | None = None
+    error: str | None = None
 
 
 class JiraRequestError(Exception):
@@ -224,12 +277,14 @@ def _render(
     error: str | None = None,
     notice: str | None = None,
     caution: str | None = None,
+    dialog: ActionDialog | None = None,
     status_code: int | None = None,
 ) -> HTMLResponse:
     """Render the screen with a view or with an error message.
 
     ``notice`` and ``caution`` are a success and a warning text drawn above the results;
-    ``status_code`` replaces the default one (400 without a view, otherwise 200).
+    ``dialog`` is the open confirmation dialog, if any; ``status_code`` replaces the default
+    one (400 without a view, otherwise 200).
     """
     page_context = issues_page_context(view, raw_filter, error)
     context = {
@@ -240,6 +295,16 @@ def _render(
         "priority_path": priority_path,
         "notice": notice,
         "caution": caution,
+        "dialog": dialog,
+        "dialog_specs": DIALOG_SPECS,
+        "dialog_heading_id": DIALOG_HEADING_ID,
+        "cancel_form_id": CANCEL_FORM_ID,
+        "max_comment_length": MAX_COMMENT_LENGTH,
+        "actions_enabled": page_context["has_data"],
+        "action_href": action_href,
+        "finish_action": TicketAction.FINISH,
+        "dismiss_action": TicketAction.DISMISS,
+        "action_path": action_path,
         "refresh_seconds": INCIDENTS_REFRESH_SECONDS,
         "incidents_path": INCIDENTS_PATH,
         "link_badge_class": link_badge_class,
@@ -431,6 +496,11 @@ def action_path(issue_key: str, action: TicketAction) -> str:
     return ACTION_PATHS[action].format(issue_key=issue_key)
 
 
+def action_href(issue_key: str, action: TicketAction, raw_filter: str) -> str:
+    """Return the URL that opens the confirmation dialog of an action, keeping the filter."""
+    return f"{action_path(issue_key, action)}?{urlencode({'filter': raw_filter})}"
+
+
 def _actions_enabled(settings: Settings) -> bool:
     """Whether the grid can finish and dismiss tickets: Jira is configured."""
     return settings.jira_configured
@@ -493,6 +563,96 @@ def _close_ticket_response(
         notice=ACTION_DONE_TEXTS[action].format(key=issue_key),
         cache_updated=outcome.cache_updated,
         **page,
+    )
+
+
+def _ticket_accepts(ticket: IncidentTicket, action: TicketAction) -> bool:
+    """Whether the ticket, as the view shows it, accepts the action."""
+    return ticket.can_finish if action is TicketAction.FINISH else ticket.can_dismiss
+
+
+def _dialog_response(
+    request: Request,
+    issue_key: str,
+    action: TicketAction,
+    service: IncidentService,
+    settings: Settings,
+    *,
+    raw_filter: str,
+    raw_tab: str,
+) -> Response:
+    """Answer the page with the confirmation dialog of an action open, without writing to Jira.
+
+    It applies the checks of the ``POST``: no Jira is a 404, an invalid key or filter a 400, a
+    view that cannot be loaded the page with its error and no dialog. A ticket that left the view
+    (404) or no longer accepts the action (409) gives those codes without HTMX and, with HTMX,
+    the page with a danger alert inside the dialog, because htmx does not swap 4xx answers.
+    """
+    if not _actions_enabled(settings):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=ui_messages.ACTION_NOT_AVAILABLE_TEXT)
+    _validated_key(issue_key)
+    jira_filter = _validated_filter(raw_filter)
+    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    page: dict[str, Any] = {
+        "raw_filter": raw_filter,
+        "raw_tab": raw_tab,
+        "priority_enabled": _priority_enabled(settings),
+    }
+    if view.status is IncidentsStatus.ERROR:
+        return _render(request, view=view, **page)
+    ticket = next((item for item in all_tickets(view) if item.issue_key == issue_key), None)
+    kind = None
+    if ticket is None:
+        kind = TicketActionErrorKind.NOT_IN_VIEW
+    elif not _ticket_accepts(ticket, action):
+        kind = TicketActionErrorKind.NOT_ALLOWED
+    if kind is None:
+        return _render(request, view=view, dialog=ActionDialog(action, ticket), **page)
+    text = action_error_text(TicketActionOutcome(error_kind=kind), action)
+    if HTMX_REQUEST_HEADER not in request.headers:
+        raise HTTPException(CONFLICT_ACTION_KINDS[kind], detail=text)
+    return _render(request, view=view, dialog=ActionDialog(action, error=text), **page)
+
+
+@router.get(FINISH_PATH, response_class=HTMLResponse)
+def open_finish_dialog(
+    request: Request,
+    issue_key: str,
+    service: ServiceDep,
+    settings: SettingsDep,
+    filter_: Annotated[str, Query(alias="filter")] = "",
+    tab: Annotated[str, Query(alias=TABS_NAME)] = "",
+) -> Response:
+    """Show the incidents page with the dialog that confirms finishing a ticket."""
+    return _dialog_response(
+        request,
+        issue_key,
+        TicketAction.FINISH,
+        service,
+        settings,
+        raw_filter=filter_,
+        raw_tab=tab,
+    )
+
+
+@router.get(DISMISS_PATH, response_class=HTMLResponse)
+def open_dismiss_dialog(
+    request: Request,
+    issue_key: str,
+    service: ServiceDep,
+    settings: SettingsDep,
+    filter_: Annotated[str, Query(alias="filter")] = "",
+    tab: Annotated[str, Query(alias=TABS_NAME)] = "",
+) -> Response:
+    """Show the incidents page with the dialog that confirms dismissing a ticket."""
+    return _dialog_response(
+        request,
+        issue_key,
+        TicketAction.DISMISS,
+        service,
+        settings,
+        raw_filter=filter_,
+        raw_tab=tab,
     )
 
 
