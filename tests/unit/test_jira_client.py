@@ -2094,8 +2094,13 @@ def transition_issue(
     waits: list[float] | None = None,
     key: str = ISSUE_KEY,
     transition_id: str = "31",
+    comment: str | None = None,
 ) -> None:
-    make_client(fake, waits).transition_issue(key, transition_id)
+    client = make_client(fake, waits)
+    if comment is None:
+        client.transition_issue(key, transition_id)
+    else:
+        client.transition_issue(key, transition_id, comment=comment)
 
 
 def test_add_comment_sends_one_post_to_the_fixed_route_without_query():
@@ -2462,6 +2467,167 @@ def test_transition_issue_errors_expose_neither_the_token_nor_the_response_body(
 
     assert TOKEN_VALUE not in str(error.value)
     assert LEAKY_BODY not in str(error.value)
+
+
+def comment_body_of(text: str) -> dict[str, Any]:
+    return {"transition": {"id": "31"}, "update": {"comment": [{"add": {"body": adf_of(text)}}]}}
+
+
+def test_transition_issue_with_comment_sends_one_post_with_transition_and_comment_only():
+    fake = FakeJira([httpx.Response(204)])
+
+    transition_issue(fake, comment=COMMENT_TEXT)
+
+    assert len(fake.requests) == 1
+    assert fake.requests[0].method == "POST"
+    assert fake.requests[0].url.path == TRANSITIONS_PATH
+    assert fake.requests[0].url.query == b""
+    assert fake.body(0) == comment_body_of(COMMENT_TEXT)
+
+
+def test_transition_issue_with_a_none_comment_sends_only_the_transition():
+    fake = FakeJira([httpx.Response(204)])
+
+    make_client(fake).transition_issue(ISSUE_KEY, "31", comment=None)
+
+    assert fake.body(0) == {"transition": {"id": "31"}}
+
+
+def test_transition_issue_without_comment_sends_only_the_transition():
+    fake = FakeJira([httpx.Response(204)])
+
+    transition_issue(fake)
+
+    assert fake.body(0) == {"transition": {"id": "31"}}
+
+
+def test_transition_issue_comment_has_one_paragraph_per_line():
+    fake = FakeJira([httpx.Response(204)])
+
+    transition_issue(fake, comment="uno\n\ndos")
+
+    body = fake.body(0)["update"]["comment"][0]["add"]["body"]
+    assert body["content"] == [
+        {"type": "paragraph", "content": [{"type": "text", "text": "uno"}]},
+        {"type": "paragraph", "content": []},
+        {"type": "paragraph", "content": [{"type": "text", "text": "dos"}]},
+    ]
+
+
+def test_transition_issue_comment_never_interprets_markup_like_text():
+    literal = "*negrita* [x|http://a]"
+    fake = FakeJira([httpx.Response(204)])
+
+    transition_issue(fake, comment=literal)
+
+    assert fake.body(0) == comment_body_of(literal)
+
+
+def test_transition_issue_comment_accepts_the_maximum_length():
+    text = "x" * 2000
+    fake = FakeJira([httpx.Response(204)])
+
+    transition_issue(fake, comment=text)
+
+    assert fake.body(0) == comment_body_of(text)
+
+
+def test_transition_issue_rejects_an_empty_comment_with_the_invalid_comment_message():
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError) as error:
+        transition_issue(fake, comment="")
+
+    assert str(error.value) == messages.INVALID_COMMENT_MESSAGE
+    assert fake.requests == []
+
+
+def test_transition_issue_rejects_an_unclean_comment_with_the_invalid_comment_message():
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError) as error:
+        transition_issue(fake, comment=" x")
+
+    assert str(error.value) == messages.INVALID_COMMENT_MESSAGE
+    assert fake.requests == []
+
+
+def test_transition_issue_rejects_too_long_comment_with_the_too_long_error():
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError) as error:
+        transition_issue(fake, comment="x" * 2001)
+
+    assert str(error.value) == messages.COMMENT_TOO_LONG_MESSAGE
+    assert fake.requests == []
+
+
+def test_transition_issue_rejects_a_control_character_comment_with_its_error():
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError) as error:
+        transition_issue(fake, comment="a\x00b")
+
+    assert str(error.value) == messages.COMMENT_CONTROL_CHARACTER_MESSAGE
+    assert fake.requests == []
+
+
+def test_transition_issue_checks_the_key_before_an_invalid_comment():
+    with pytest.raises(ValueError) as error:
+        transition_issue(FakeJira([]), key="ops-1", comment="")
+
+    assert str(error.value) == config.INVALID_ISSUE_KEY_MESSAGE
+
+
+def test_transition_issue_checks_the_transition_id_before_an_invalid_comment():
+    with pytest.raises(ValueError) as error:
+        transition_issue(FakeJira([]), transition_id="x", comment="")
+
+    assert str(error.value) == messages.INVALID_TRANSITION_ID_MESSAGE
+
+
+@pytest.mark.parametrize("reply_factory", NO_RETRY_REPLIES)
+def test_transition_issue_with_comment_never_retries_and_never_sleeps(
+    reply_factory: Callable[[], list[Reply]],
+):
+    waits: list[float] = []
+    fake = FakeJira(reply_factory())
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        transition_issue(fake, waits, comment=COMMENT_TEXT)
+
+    assert len(fake.requests) == 1
+    assert waits == []
+
+
+def test_transition_issue_with_comment_bad_request_raises_query_error_with_jira_details():
+    fake = FakeJira([httpx.Response(400, json={"errorMessages": ["Comment is required"]})])
+
+    with pytest.raises(jira_client.JiraQueryError) as error:
+        transition_issue(fake, comment=COMMENT_TEXT)
+
+    assert error.value.messages == ("Comment is required",)
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(401, text=LEAKY_BODY),
+        httpx.Response(403, text=LEAKY_BODY),
+        httpx.Response(404, text=LEAKY_BODY),
+        httpx.Response(400, text=LEAKY_BODY),
+        httpx.Response(503, text=LEAKY_BODY),
+        httpx.ConnectError(TOKEN_VALUE),
+    ],
+)
+def test_transition_issue_with_comment_errors_expose_neither_token_body_nor_comment(reply: Reply):
+    with pytest.raises(jira_client.JiraError) as error:
+        transition_issue(FakeJira([reply]), comment=SECRET_COMMENT)
+
+    assert TOKEN_VALUE not in str(error.value)
+    assert LEAKY_BODY not in str(error.value)
+    assert SECRET_COMMENT not in str(error.value)
 
 
 def test_set_label_still_retries_once_on_server_error_after_the_retry_parameter():
