@@ -106,7 +106,7 @@ sola. La etapa 1 es chica y se revisa rápido.
 ## Etapas
 
 ### Etapa 1 — `JiraClient.assign_issue` y su ruta en el doble
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos la tercera escritura acotada del cliente, `assign_issue`, con su
@@ -298,7 +298,9 @@ quedó escrito. Seguimos las "Decisiones de diseño" de arriba.
 - Cambiar el asignado de un ticket que ya tiene uno.
 - Parchear el asignado en la caché (el desestimado no se muestra en ninguna tabla).
 - Elegir a quién asignar desde la pantalla: siempre es la cuenta del token.
-- Mencionar la asignación en el aviso de éxito (❓ decisión pendiente; sería una etapa 3).
+- Mencionar la asignación en el aviso de éxito (decisión por defecto del orquestador, 2026-11-27: no se menciona; el usuario puede pedirlo como etapa 3).
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261127_desestimar-asigna-al-usuario.md`.
+- Tanda 1 (E1): base `fad4db1` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Menores: docstring de `FakeJira` (`tests/jira_fakes.py`) aún nombra la ruta de comentarios y repite «Anything else fails the test.» (se corrige en E2); 7 pruebas del doble pasan en el 🔴 porque el doble nace en ese commit (aceptado).
