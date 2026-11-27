@@ -162,7 +162,7 @@ PRIORITY_NOT_FOUND_TEXT = "El ticket no existe o el usuario de Jira no puede ver
 PRIORITY_REJECTED_TEXT = "Jira rechazó el cambio: {details}"
 PRIORITY_REJECTED_UNKNOWN_TEXT = "Jira rechazó el cambio sin dar detalles."
 PRIORITY_UNAVAILABLE_TEXT = "Jira no está disponible; el cambio no se guardó."
-PRIORITY_CACHE_STALE_TEXT = (
+JIRA_CACHE_STALE_TEXT = (
     "Jira guardó el cambio, pero esta tabla lo mostrará cuando venza la caché."
 )
 PRIORITY_NOT_AVAILABLE_TEXT = (

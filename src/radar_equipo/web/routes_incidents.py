@@ -366,7 +366,7 @@ def _success_response(
     """
     if cache_updated and HTMX_REQUEST_HEADER not in request.headers:
         return _redirect_to_screen(view, jira_filter, raw_tab)
-    caution = None if cache_updated else ui_messages.PRIORITY_CACHE_STALE_TEXT
+    caution = None if cache_updated else ui_messages.JIRA_CACHE_STALE_TEXT
     return _render(
         request,
         view=view,
