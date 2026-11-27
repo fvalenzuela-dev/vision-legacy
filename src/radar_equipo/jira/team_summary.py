@@ -62,6 +62,7 @@ class PersonCount(BaseModel):
 
     name: str
     count: int
+    agent_count: int | None = None
 
 
 class PendingCounts(BaseModel):
@@ -258,11 +259,44 @@ def _blocked_stories_count(open_stories: SummarySection) -> int:
     return sum(1 for issue in open_stories.issues if _is_blocked_story(issue))
 
 
-def _by_person(resolved: Iterable[_Resolved], people: Mapping[str, str]) -> list[PersonCount]:
-    """Count resolved issues per person, most first and then by name."""
-    counts = Counter(_person_name(item.issue, people) for item in resolved)
+def _by_person(
+    resolved: Iterable[_Resolved],
+    people: Mapping[str, str],
+    *,
+    agent_label: str | None = None,
+) -> list[PersonCount]:
+    """Count resolved issues per person, most first and then by name.
+
+    Args:
+        resolved: The resolved issues that count (dismissed ones already left out).
+        people: Catalog names by Jira account id.
+        agent_label: Jira label that marks a ticket resolved by agents; ``None`` leaves
+            ``agent_count`` as ``None`` in every row.
+
+    Returns:
+        One row per person, ordered by count (never by ``agent_count``).
+    """
+    items = list(resolved)
+    counts = Counter(_person_name(item.issue, people) for item in items)
     ordered = sorted(counts.items(), key=lambda entry: (-entry[1], entry[0].casefold()))
-    return [PersonCount(name=name, count=count) for name, count in ordered]
+    return [
+        PersonCount(
+            name=name,
+            count=count,
+            agent_count=_agent_count_of(items, people, name, agent_label),
+        )
+        for name, count in ordered
+    ]
+
+
+def _agent_count_of(
+    items: Iterable[_Resolved], people: Mapping[str, str], name: str, label: str | None
+) -> int | None:
+    """Count the distinct labeled tickets of one person, or ``None`` without a label."""
+    if label is None:
+        return None
+    mine = (item.issue for item in items if _person_name(item.issue, people) == name)
+    return len(_labeled_keys(mine, label))
 
 
 def _daily_rows(
@@ -480,7 +514,11 @@ def build_team_summary(
             if tickets_state.available
             else []
         ),
-        resolved_by_person=_by_person(counted_tickets, people) if tickets_state.available else [],
+        resolved_by_person=(
+            _by_person(counted_tickets, people, agent_label=agent_label)
+            if tickets_state.available
+            else []
+        ),
         dismissed=[item.issue for item in tickets if _is_dismissed(item.issue)]
         if tickets_state.available
         else [],
