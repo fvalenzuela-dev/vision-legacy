@@ -35,6 +35,7 @@ JIRA_PROJECT_VAR = "JIRA_PROJECT"
 PROJECT_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{1,9}")
 ISSUE_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}")
 JIRA_PRIORITY_LABEL_VAR = "JIRA_PRIORITY_LABEL"
+JIRA_AGENT_LABEL_VAR = "JIRA_AGENT_LABEL"
 LABEL_PATTERN = re.compile(r"\S{1,255}")
 
 INVALID_HOST_MESSAGE = "RADAR_HOST must be an IP address, such as 127.0.0.1 or 0.0.0.0"
@@ -54,6 +55,13 @@ INVALID_ISSUE_KEY_MESSAGE = (
 INVALID_PRIORITY_LABEL_MESSAGE = (
     "JIRA_PRIORITY_LABEL must be a Jira label: 1 to 255 characters without whitespace"
 )
+INVALID_AGENT_LABEL_MESSAGE = (
+    "JIRA_AGENT_LABEL must be a Jira label: 1 to 255 characters without whitespace"
+)
+LABEL_MESSAGES = {
+    "jira_priority_label": INVALID_PRIORITY_LABEL_MESSAGE,
+    "jira_agent_label": INVALID_AGENT_LABEL_MESSAGE,
+}
 BLANK_JQL_MESSAGE = "{name} must not be blank"
 ORDER_BY_MESSAGE = "{name} must not contain ORDER BY; the application adds its own ordering"
 MISSING_JIRA_VARS_MESSAGE = "Incomplete Jira configuration, missing: {names}"
@@ -88,6 +96,7 @@ class Settings(BaseSettings):
     jira_jql_history: str | None = Field(default=None, validation_alias=JIRA_JQL_HISTORY_VAR)
     jira_project: str | None = Field(default=None, validation_alias=JIRA_PROJECT_VAR)
     jira_priority_label: str | None = Field(default=None, validation_alias=JIRA_PRIORITY_LABEL_VAR)
+    jira_agent_label: str | None = Field(default=None, validation_alias=JIRA_AGENT_LABEL_VAR)
     jira_date_field: JiraDateField = Field(default="created", validation_alias="JIRA_CAMPO_FECHA")
     jira_cache_ttl_min: Annotated[int, Field(gt=0)] = Field(
         default=DEFAULT_CACHE_TTL_MIN, validation_alias="JIRA_CACHE_TTL_MIN"
@@ -147,12 +156,15 @@ class Settings(BaseSettings):
             raise ValueError(INVALID_PROJECT_KEY_MESSAGE)
         return value
 
-    @field_validator("jira_priority_label")
+    @field_validator("jira_priority_label", "jira_agent_label")
     @classmethod
-    def _validate_priority_label(cls, value: str | None) -> str | None:
-        """Require a Jira label exactly as written: no whitespace, 1 to 255 characters."""
+    def _validate_label(cls, value: str | None, info: ValidationInfo) -> str | None:
+        """Require a Jira label exactly as written: no whitespace, 1 to 255 characters.
+
+        The error names the environment variable of the field being validated.
+        """
         if value is not None and not LABEL_PATTERN.fullmatch(value):
-            raise ValueError(INVALID_PRIORITY_LABEL_MESSAGE)
+            raise ValueError(LABEL_MESSAGES[info.field_name or ""])
         return value
 
     @model_validator(mode="after")

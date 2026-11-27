@@ -457,6 +457,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Jira de los tickets priorizados; se valida tal como está escrita con `LABEL_PATTERN` (`\S{1,255}`, `fullmatch`;
   error `INVALID_PRIORITY_LABEL_MESSAGE`), nunca entra en la JQL y definida sin Jira no es un error ni se usa.
   Sin ella (o sin Jira) Incidencias no dibuja la columna Prioridad ni su botón y `POST /incidents/{clave}/priority` responde `404`.
+- `JIRA_AGENT_LABEL` (opcional, `Settings.jira_agent_label`, fuera del grupo de cuatro) es la etiqueta de Jira de los tickets
+  resueltos por agentes; se valida con `LABEL_PATTERN` (`fullmatch`; error `INVALID_AGENT_LABEL_MESSAGE`, que nombra la variable),
+  con el mismo validador que `JIRA_PRIORITY_LABEL` (`_validate_label`, mensaje por campo en `LABEL_MESSAGES`), nunca entra en la
+  JQL y definida sin Jira no es un error ni se usa. Aún no la usa ninguna pantalla.
 - La dirección de escucha es `RADAR_HOST` (`Settings.host`, por defecto `127.0.0.1`, validada como IP);
   `main.run` la pasa a uvicorn. `RADAR_ALLOWED_HOSTS` (`Settings.allowed_hosts`, nombres o IPv4 sin
   esquema ni puerto, en minúsculas, validados con `HOST_NAME_PATTERN`) suma `Host` aceptados.
