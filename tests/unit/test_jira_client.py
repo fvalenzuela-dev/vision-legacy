@@ -2739,3 +2739,18 @@ def test_get_issue_fields_maps_client_errors_without_retry(status: int, expected
         get_issue_fields(fake)
 
     assert len(fake.requests) == 1
+
+
+def test_jira_required_field_is_frozen():
+    field = resolution_field()
+
+    with pytest.raises(ValueError):
+        field.name = "Other"
+
+
+def test_jira_transition_has_no_required_fields_by_default():
+    transition = jira_client.JiraTransition(
+        transition_id="31", to_name="Finalizado", to_category="done"
+    )
+
+    assert transition.required_fields == ()
