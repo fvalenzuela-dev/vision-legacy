@@ -1805,3 +1805,146 @@ def test_with_the_resolved_search_failing_the_agent_cell_shows_a_dash(
     card = parse_cards(block)[-1]
     assert card.label == AGENT_TITLE
     assert card.value == EMPTY_CELL_TEXT
+
+
+AI_LABEL = "llt_agente"
+ANA_TICKETS = 8
+ANA_AI_TICKETS = 3
+ZOE_TICKETS = 4
+ANA_AI_WIDTH = "113"
+ANA_REST_WIDTH = "187"
+ZOE_WIDTH = "150"
+AI_TEXT = "· 3 con IA"
+AI_ROW_PATTERN = re.compile(
+    rf'<td style="{re.escape(email_style.BAR_ROW_LABEL)}">(.*?)</td>\s*'
+    rf'<td style="{re.escape(email_style.BAR_CELL)}">\s*<table[^>]*>\s*<tr>\s*'
+    r"(.*?)</tr>\s*</table>",
+    re.DOTALL,
+)
+BAR_CELLS_PATTERN = re.compile(
+    r'<td width="(\d+)" height="16" style="([^"]*)"></td>|'
+    rf'<td style="{re.escape(email_style.BAR_VALUE)}">(.*?)</td>',
+    re.DOTALL,
+)
+
+
+class BarCells(NamedTuple):
+    """The cells of one bar row: ``(width, style)`` per bar part and the figure markup."""
+
+    label: str
+    parts: list[tuple[str, str]]
+    figure: str
+
+
+def bar_cells(markup: str) -> list[BarCells]:
+    """Return the label, bar parts and figure cell of every bar row of a fragment."""
+    rows = []
+    for label, inner in AI_ROW_PATTERN.findall(markup):
+        parts = []
+        figure = ""
+        for width, style, value in BAR_CELLS_PATTERN.findall(inner):
+            if width:
+                parts.append((width, style))
+            else:
+                figure = value.strip()
+        rows.append(BarCells(html.unescape(label.strip()), parts, figure))
+    return rows
+
+
+def ai_issues(ana_total: int, ana_ai: int, zoe_total: int) -> list[dict[str, Any]]:
+    """Return resolved issues of Ana (``ana_ai`` of them with the AI label) and Zoe."""
+    done = {"status": "Done", "status_category": "done"}
+    ana = [
+        issue_json(
+            f"OPS-{index}",
+            resolved=resolved_on(9),
+            labels=[AI_LABEL] if index <= ana_ai else None,
+            **done,
+        )
+        for index in range(1, ana_total + 1)
+    ]
+    zoe = [
+        issue_json(f"OPS-{100 + index}", ZOE_ACCOUNT, "Zoe", resolved=resolved_on(10), **done)
+        for index in range(zoe_total)
+    ]
+    return ana + zoe
+
+
+def ai_person_rows(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    session: Session,
+    *,
+    agent_label: str | None = AI_LABEL,
+    ana_total: int = ANA_TICKETS,
+    ana_ai: int = ANA_AI_TICKETS,
+) -> tuple[str, list[BarCells]]:
+    """Return the e-mail text and the bar rows of the person section."""
+    ana = catalog.create_person(session, "Ana Pérez")
+    set_account(session, ana.id, ANA_ACCOUNT)
+    fake_jira.search_by_jql = summary_replies(
+        **{TICKETS_RESOLVED: body(*ai_issues(ana_total, ana_ai, ZOE_TICKETS))}
+    )
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=agent_label)
+    text = get_email(client, period="current_week").text
+    return text, bar_cells(section_after(text, PERSON_HEADING))
+
+
+def test_a_person_with_ai_tickets_has_a_green_cell_then_a_blue_one_and_the_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, rows = ai_person_rows(new_jira_client, fake_jira, session)
+
+    ana = rows[0]
+    assert ana.label == "Ana Pérez"
+    assert ana.parts == [
+        (ANA_AI_WIDTH, email_style.BAR_AI),
+        (ANA_REST_WIDTH, email_style.BAR),
+    ]
+    assert ana.figure == (
+        f'{ANA_TICKETS} <span style="{email_style.BAR_AI_VALUE}">{AI_TEXT}</span>'
+    )
+
+
+def test_a_person_without_ai_tickets_keeps_the_single_blue_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, rows = ai_person_rows(new_jira_client, fake_jira, session)
+
+    zoe = rows[1]
+    assert zoe.parts == [(ZOE_WIDTH, email_style.BAR)]
+    assert zoe.figure == str(ZOE_TICKETS)
+
+
+def test_a_person_with_all_tickets_resolved_with_ai_has_only_the_green_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, rows = ai_person_rows(
+        new_jira_client, fake_jira, session, ana_total=ANA_AI_TICKETS, ana_ai=ANA_AI_TICKETS
+    )
+
+    ana = next(row for row in rows if row.label == "Ana Pérez")
+    assert [style for _, style in ana.parts] == [email_style.BAR_AI]
+    assert "con IA" in ana.figure
+
+
+def test_without_the_agent_label_the_person_rows_have_no_green_part_or_text(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    text, rows = ai_person_rows(new_jira_client, fake_jira, session, agent_label=None)
+
+    assert [style for row in rows for _, style in row.parts] == [email_style.BAR] * len(rows)
+    assert [row.figure for row in rows] == [str(ANA_TICKETS), str(ZOE_TICKETS)]
+    assert email_style.BAR_AI not in text
+    assert "con IA" not in text
+
+
+def test_resolved_by_day_never_has_the_green_part_even_with_the_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    text, _ = ai_person_rows(new_jira_client, fake_jira, session)
+
+    day_block = section_after(text, DAY_HEADING)
+    assert bar_cells(day_block)
+    assert email_style.BAR_AI not in day_block
+    assert "con IA" not in day_block
