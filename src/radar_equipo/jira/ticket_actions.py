@@ -4,10 +4,16 @@ Pure functions: they decide which tickets accept an action, which workflow trans
 whether the observation is required. They do not call Jira.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
+from typing import Any
 
-from radar_equipo.jira.client import DONE_CATEGORY_KEY, JiraTransition
+from radar_equipo.jira.client import (
+    DONE_CATEGORY_KEY,
+    FIELD_KEY_PATTERN,
+    JiraRequiredField,
+    JiraTransition,
+)
 from radar_equipo.jira.comment_text import CommentProblem, InvalidCommentError
 
 
@@ -92,3 +98,57 @@ def require_observation(action: TicketAction, cleaned: str) -> str:
     if action is TicketAction.DISMISS and not cleaned.strip():
         raise InvalidCommentError(CommentProblem.EMPTY)
     return cleaned
+
+
+def is_empty_field_value(value: Any) -> bool:
+    """Tell whether a field value counts as empty for Jira's required-field check.
+
+    Args:
+        value: Value of the field as Jira returned it, or ``None`` when it was absent.
+
+    Returns:
+        True for ``None``, text that is blank after ``strip``, an empty list and an empty
+        object. Anything else is filled, including ``0`` and ``False``.
+    """
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    if isinstance(value, list | dict):
+        return not value
+    return False
+
+
+def readable_field_keys(required: Sequence[JiraRequiredField]) -> tuple[str, ...]:
+    """Return the keys of the required fields that are safe to ask Jira for.
+
+    Args:
+        required: Required fields of a transition, in Jira's order.
+
+    Returns:
+        The keys that match ``FIELD_KEY_PATTERN``, in the same order.
+    """
+    return tuple(item.key for item in required if FIELD_KEY_PATTERN.fullmatch(item.key))
+
+
+def missing_required_fields(
+    required: Sequence[JiraRequiredField], values: Mapping[str, Any]
+) -> tuple[str, ...]:
+    """Name the required fields the ticket has empty.
+
+    A key that is not readable is never requested, so it is not in ``values`` and counts as
+    empty: it cannot be checked, so nothing is written.
+
+    Args:
+        required: Required fields of a transition, in Jira's order.
+        values: Values of the ticket fields that were read, by field key.
+
+    Returns:
+        The display names of the empty required fields, in Jira's order.
+    """
+    readable = frozenset(readable_field_keys(required))
+    return tuple(
+        item.name
+        for item in required
+        if item.key not in readable or is_empty_field_value(values.get(item.key))
+    )

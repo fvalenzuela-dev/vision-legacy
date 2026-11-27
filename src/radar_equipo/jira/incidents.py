@@ -5,6 +5,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import delete, select
@@ -47,6 +48,8 @@ from radar_equipo.jira.ticket_actions import (
     can_dismiss,
     can_finish,
     find_transition,
+    missing_required_fields,
+    readable_field_keys,
     require_observation,
 )
 from radar_equipo.messages import JIRA_NOT_CONFIGURED_MESSAGE
@@ -448,10 +451,10 @@ class TicketActionOutcome:
     ``failed_step`` names the Jira call that failed. ``comment_added`` is ``True`` when the
     observation was already written, which can be so even if the transition failed.
     ``target_status`` is the status the ticket moves to (known once the transitions were read or
-    searched), and ``required_fields`` the fields the transition screen asks for
-    (``NEEDS_FIELDS``). For ``VIEW_ERROR``, ``view_error_kind`` and ``view_error_message``
-    describe why the incidents view could not be built. ``cache_updated`` is ``False`` when Jira
-    accepted the change but the local snapshots could not be patched.
+    searched), and ``required_fields`` the names of the fields the transition screen requires
+    that the ticket has empty (``NEEDS_FIELDS``). For ``VIEW_ERROR``, ``view_error_kind`` and
+    ``view_error_message`` describe why the incidents view could not be built. ``cache_updated``
+    is ``False`` when Jira accepted the change but the local snapshots could not be patched.
     """
 
     error_kind: TicketActionErrorKind | None = None
@@ -794,10 +797,13 @@ class IncidentService:
         is written unless Jira and the base JQL are configured, the key is a ticket of the
         incidents view of ``jira_filter`` (dismissed ones are not shown) and the ticket accepts the
         action (``can_finish`` / ``can_dismiss``). The transitions are read before any write: if
-        none leads to the target status of the action, or the one that does asks for fields, the
-        outcome says so and Jira is not written. Then the observation (if any) is commented and the
-        transition taken, without retries; if the comment fails the transition is not attempted,
-        and if the transition fails the outcome says whether the comment was already written.
+        none leads to the target status of the action, or the one that does asks for fields the
+        ticket has empty (read once with ``get_issue_fields``; nothing is read when the
+        transition asks for no field), the outcome says so and Jira is not written. A failure
+        reading those values is reported as a failed ``transitions`` step, also without writing.
+        Then the observation (if any) is commented and the transition taken, without retries; if
+        the comment fails the transition is not attempted, and if the transition fails the
+        outcome says whether the comment was already written.
         After Jira accepts, the snapshots are patched without new searches (see
         ``_patch_closed_ticket``). A failure never changes the cache. If the database fails after
         Jira accepted, the outcome is still ``ok`` but ``cache_updated`` is ``False``.
@@ -842,11 +848,20 @@ class IncidentService:
                 target_status=target_status,
             )
         if transition.required_fields:
-            return TicketActionOutcome(
-                error_kind=TicketActionErrorKind.NEEDS_FIELDS,
-                target_status=target_status,
-                required_fields=tuple(field.name for field in transition.required_fields),
-            )
+            values: dict[str, Any] = {}
+            field_keys = readable_field_keys(transition.required_fields)
+            if field_keys:
+                try:
+                    values = client.get_issue_fields(issue_key, list(field_keys))
+                except JiraError as error:
+                    return classify_action_error(error, ActionStep.TRANSITIONS, False)
+            missing = missing_required_fields(transition.required_fields, values)
+            if missing:
+                return TicketActionOutcome(
+                    error_kind=TicketActionErrorKind.NEEDS_FIELDS,
+                    target_status=target_status,
+                    required_fields=missing,
+                )
         comment_added = False
         step = ActionStep.COMMENT
         try:

@@ -244,8 +244,8 @@ con la clave, el resumen y un campo **Observación**: opcional al finalizar y ob
 **Cancelar** lo cierra sin tocar Jira. Al confirmar, la app agrega la observación como **comentario en Jira, a nombre de la
 cuenta del token**, como texto literal (sin formato), y después cambia el estado a «Finalizado» o «Desestimado»; Jira puede notificar a los
 observadores del ticket. Sin observación (solo al finalizar) no se escribe ningún comentario. El token necesita permiso para
-comentar y para cambiar el estado. Si el flujo de Jira pide campos obligatorios en esa transición (por ejemplo «Resolución»), la app
-no puede enviarlos: avisa cuáles son y no cambia nada. Si falla a medias, un aviso rojo lo dice: si el comentario ya quedó escrito pero el
+comentar y para cambiar el estado. Si el flujo de Jira pide campos obligatorios en esa transición que el ticket tiene vacíos (por ejemplo «Resolución»), la app
+no puede enviarlos: avisa cuáles son y no cambia nada. Los campos que el ticket ya tiene completos (como el resumen) no bloquean. Si falla a medias, un aviso rojo lo dice: si el comentario ya quedó escrito pero el
 estado no cambió (o Jira no respondió y hay que revisar el ticket antes de reintentar), no se reintenta nada solo. Si el ticket cambió
 mientras el cuadro estaba abierto (ya no está en la vista o ya no admite la acción), el cuadro muestra un aviso en lugar del
 formulario. El ticket sale de la tabla de inmediato (en «Abiertos»; un desestimado desaparece también en los demás filtros) y

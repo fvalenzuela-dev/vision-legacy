@@ -392,8 +392,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   «En Deploy» muestra «Finalizar» y «Desestimar»; uno en otro estado abierto, solo «Desestimar»; (2) pulsar «Finalizar»: se abre el pop up con el cursor en la observación; esperar más de un minuto
   escribiendo: el refresco no lo cierra ni borra el texto; (3) «Cancelar» lo cierra sin cambios en Jira; (4) finalizar con observación: aviso de éxito, el ticket sale de la tabla (filtro «Abiertos»), la
   pestaña no cambia; en Jira, un comentario con el texto literal (probar `*negrita*` y un salto de línea) a nombre del token y el estado «Finalizado»; (5) finalizar sin observación: no aparece
-  comentario nuevo; (6) desestimar sin observación: el navegador no deja enviar; con observación: comentario y estado «Desestimado»; (7) si la transición pide «Resolución»: aviso de campos
-  obligatorios y sin comentario nuevo en Jira; (8) abrir `/stats`: «Tickets pendientes» ya bajó; resueltos y desestimados suben al vencer la caché; (9) con JavaScript desactivado: «Finalizar» abre la
+  comentario nuevo; (6) desestimar sin observación: el navegador no deja enviar; con observación: comentario y estado «Desestimado»; (7) si la transición pide «Resolución» y el ticket la tiene vacía: aviso que nombra solo ese campo y sin comentario nuevo en Jira; un campo obligatorio que el ticket ya tiene lleno (por
+  ejemplo «Resumen») no bloquea: se comenta y se finaliza (caso del ticket que falló antes); (8) abrir `/stats`: «Tickets pendientes» ya bajó; resueltos y desestimados suben al vencer la caché; (9) con JavaScript desactivado: «Finalizar» abre la
   página con el pop up y confirmar vuelve a `/incidents` con el filtro; (10) tema oscuro: el pop up se lee bien; (11) dejar el pop up abierto, cambiar el ticket en Jira (por ejemplo sacarlo de «En Deploy») y
   abrir el pop up de nuevo: muestra el aviso dentro del pop up.
   La columna Comentario va antes de Acciones y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
@@ -546,7 +546,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `require_observation`; `InvalidCommentError`, sin ninguna petición); (2) `not_configured` sin Jira o sin `JIRA_JQL`; (3) la vista de `jira_filter` con `hide_dismissed=True`
   (`view_error` si falla, `not_in_view` si la clave no está, buscada con `find_in_view`, pública, que también usan `set_priority` y el `GET` del pop up); (4) `not_allowed` si el ticket no acepta la acción (`ticket_accepts(ticket, action)`, pública, que también usa el `GET` del pop up)
   (`can_finish` / `can_dismiss`, validado en el servidor, sin pedir transiciones); (5) lee `get_transitions` **antes de escribir**: `transition_unavailable` si ninguna lleva al
-  destino y `needs_fields` (con `required_fields`) si la que lleva pide campos obligatorios, en ambos casos sin escribir nada; (6) comenta si hay observación y (7)
+  destino y `needs_fields` (con `required_fields`) solo si la que lleva pide campos obligatorios **que el ticket tiene vacíos**, en ambos casos sin escribir nada. Si la transición no pide campos no hay
+  lectura extra; si los pide, una sola `get_issue_fields` con sus claves legibles (`readable_field_keys`, por `FIELD_KEY_PATTERN`; una clave que no cumple nunca se pide y cuenta como vacía, y si ninguna es legible no se lee) y
+  `missing_required_fields` (`ticket_actions.py`) deja solo los nombres vacíos, en el orden de Jira: vacío (`is_empty_field_value`) es clave ausente, `None`, texto en blanco tras `strip()`, lista vacía u objeto `{}`; `0`, `False`
+  y cualquier objeto o lista con datos están llenos. Un fallo de esa lectura (`JiraError`) es `failed_step=transitions` (como un fallo de `get_transitions`) y no escribe nada; (6) comenta si hay observación y (7)
   transiciona, ambas sin reintento. Si falla el comentario no se transiciona (`failed_step=comment`, `comment_added=False`); si falla la transición, `failed_step=transition` y
   `comment_added` dice si el comentario ya quedó escrito. Los fallos de escritura los clasifica `jira_write_error_kind` (`WriteErrorKind`: `forbidden`, `auth`, `not_found`,
   `rejected` para el `400`, `unavailable`), común con `classify_priority_error`. Con éxito parchea la caché (`_patch_closed_ticket`, sin búsquedas ni tocar `fetched_at`): en cada
