@@ -129,12 +129,17 @@ def action_error_text(outcome: TicketActionOutcome, action: TicketAction) -> str
     ):
         return error_text(outcome.view_error_kind, outcome.view_error_message)
     body = _action_body_text(outcome, action)
-    if outcome.comment_added:
-        return ui_messages.ACTION_COMMENT_ADDED_PREFIX + body
     unknown_write = (
         outcome.error_kind is TicketActionErrorKind.UNAVAILABLE
         and outcome.failed_step in WRITE_STEPS
     )
+    if outcome.comment_added:
+        prefix = (
+            ui_messages.ACTION_COMMENT_ADDED_UNKNOWN_PREFIX
+            if unknown_write
+            else ui_messages.ACTION_COMMENT_ADDED_PREFIX
+        )
+        return prefix + body
     if outcome.failed_step is not None and not unknown_write:
         return body + ui_messages.ACTION_NOTHING_WRITTEN_SUFFIX
     if outcome.error_kind in NOTHING_WRITTEN_KINDS:

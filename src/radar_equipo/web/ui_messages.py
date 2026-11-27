@@ -199,6 +199,7 @@ ACTION_TRANSITION_UNKNOWN_TEXT = (
     "Jira no respondió al cambiar el estado; revise el ticket antes de reintentar."
 )
 ACTION_COMMENT_ADDED_PREFIX = "El comentario se agregó, pero el estado del ticket no cambió. "
+ACTION_COMMENT_ADDED_UNKNOWN_PREFIX = "El comentario se agregó. "
 ACTION_NOTHING_WRITTEN_SUFFIX = " No se hizo ningún cambio en Jira."
 INVALID_OBSERVATION_EMPTY_TEXT = "La observación es obligatoria para desestimar."
 INVALID_OBSERVATION_TOO_LONG_TEXT = "La observación puede tener hasta 2000 caracteres."
