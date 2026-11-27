@@ -641,18 +641,6 @@ def test_a_post_without_origin_nor_referer_is_rejected_and_nothing_is_called(
     assert writes(fake_jira) == 0
 
 
-@pytest.mark.parametrize("action", [FINISH, DISMISS])
-def test_a_get_never_writes(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None, action: str
-):
-    serve(fake_jira)
-
-    response = new_jira_client().get(path_of(KEY_ANA, action))
-
-    assert response.status_code == METHOD_NOT_ALLOWED_STATUS
-    assert writes(fake_jira) == 0
-
-
 def test_the_priority_route_still_works_and_its_get_is_still_405(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from css_rules import compiled_css, one_rule
-from html_tree import has_class, parse_elements, without_theme_form
+from html_tree import ElementTree, has_class, parse_elements, without_theme_form
 from jira_fakes import LEAD_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
@@ -48,7 +48,7 @@ RAW_SUMMARY = "<img src=x onerror=alert(1)>"
 ESCAPED_SUMMARY = "&lt;img src=x onerror=alert(1)&gt;"
 SERVICE_UNAVAILABLE = 503
 ENGLISH_REJECTION = "Jira rejected"
-EXPECTED_COLUMNS = 8
+EXPECTED_COLUMNS = 9
 CREATED_COLUMN_INDEX = 3
 SUMMARY_COLUMN = 1
 ORIGIN_COLUMN = 4
@@ -863,6 +863,7 @@ ORIGIN_STATUS_PATTERN = re.compile(
     r'<td[^>]*class="[^"]*\bc-origin-status-cell\b[^"]*"[^>]*>(.*?)</td>', re.DOTALL
 )
 COMMENT_HEADING = "Comentario"
+ACTIONS_HEADING = "Acciones"
 ORIGIN_HEADING = "Origen"
 LINKED_HEADING = "Enlazados"
 EMPTY_CELL = "—"
@@ -932,7 +933,7 @@ def linked_cells(html: str) -> list[str]:
     return [cells[LINKED_COLUMN] for cells in row_cells(html)]
 
 
-def test_incidents_headers_follow_the_final_order_with_the_last_comment_last(
+def test_incidents_headers_follow_the_final_order_with_acciones_last(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_ana(session)
@@ -962,6 +963,7 @@ def test_incidents_headers_follow_the_final_order_with_the_last_comment_last(
             ORIGIN_STATUS_HEADING,
             LINKED_HEADING,
             COMMENT_HEADING,
+            ACTIONS_HEADING,
         ]
 
 
@@ -1013,7 +1015,7 @@ def test_a_ticket_without_links_shows_a_dash_and_no_details(
     assert not linked_badges(html)
 
 
-def test_the_tables_add_no_script_handlers_or_htmx_attributes(
+def test_the_tables_add_no_script_handlers_and_only_the_action_links_carry_htmx_attributes(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     html = linked_ticket_html(new_jira_client, fake_jira, session)
@@ -1024,7 +1026,11 @@ def test_the_tables_add_no_script_handlers_or_htmx_attributes(
     for table in tables:
         assert "onclick" not in table
         assert "<script" not in table
-        assert "hx-" not in table
+        parser = ElementTree()
+        parser.feed(table)
+        carriers = [e for e in parser.elements if any(k.startswith("hx-") for k in e["attrs"])]
+        assert carriers
+        assert all(e["tag"] == "a" and has_class(e["attrs"], "c-btn") for e in carriers)
 
 
 def test_the_template_does_not_count_nor_use_safe():
@@ -1497,7 +1503,7 @@ def test_the_origin_columns_and_linked_issues_go_right_before_the_last_comment(
         LINKED_HEADING,
     ]
     assert text[COMMENT_COLUMN] == COMMENT_HEADING
-    assert text[COMMENT_COLUMN] == text[-1]
+    assert text[-1] == ACTIONS_HEADING
     assert len(ORIGIN_CELL_PATTERN.findall(html)) == 1
     row = re.search(r"<tr>\s*<td.*?</tr>", html, re.DOTALL)
     assert row
@@ -1721,7 +1727,7 @@ def test_the_second_card_holds_the_only_results_block_under_the_tickets_heading(
     assert html.index(TICKETS_HEADING_ID) < html.index(f'id="{RESULTS_ID}"')
 
 
-def test_every_table_is_a_c_table_with_eight_scoped_headers_and_one_summary_column(
+def test_every_table_is_a_c_table_with_nine_scoped_headers_and_one_summary_column(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_ana(session)
@@ -2372,7 +2378,7 @@ def test_incidents_refresh_requests_hit_jira_once_within_the_cache_ttl(
 
 
 PRIORITY_LABEL = "LLT_Priorizado"
-PRIORITY_COLUMNS = 9
+PRIORITY_COLUMNS = 10
 PRIORITY_COLUMN = 3
 PRIORITY_ICON_CLASS = "text-caution"
 CHECK_ICON = "check"
@@ -2386,6 +2392,7 @@ PRIORITY_HEADINGS = [
     ORIGIN_STATUS_HEADING,
     LINKED_HEADING,
     COMMENT_HEADING,
+    ACTIONS_HEADING,
 ]
 PRIORITY_ACCOUNT_OUT = "acc-out"
 ANA_PANEL = 0
@@ -2417,7 +2424,7 @@ def test_the_ui_messages_have_the_priority_heading():
     assert ui_messages.PRIORITY_HEADING == PRIORITY_HEADING
 
 
-def test_with_the_priority_label_every_table_has_nine_columns_with_priority_after_state(
+def test_with_the_priority_label_every_table_has_ten_columns_with_priority_after_state(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_ana(session)
@@ -2502,7 +2509,7 @@ def test_a_stale_snapshot_keeps_the_column_and_the_pressed_toggle_when_jira_fail
     assert pressed_states(panels_of(html)[ANA_PANEL]) == ["true"]
 
 
-def test_without_the_priority_label_the_table_keeps_eight_columns_and_no_check(
+def test_without_the_priority_label_the_table_keeps_nine_columns_and_no_check(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     create_ana(session)

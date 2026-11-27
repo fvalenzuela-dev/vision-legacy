@@ -1253,3 +1253,25 @@ def test_bar_rules_use_only_tokens_and_rem(selector):
 def test_bar_rules_are_not_inside_a_media_query(selector):
     assert rule_bodies(strip_at_rule(compiled_css(), ""), selector)
     assert not rule_bodies(at_rule_body(compiled_css(), ""), selector)
+
+
+MENU_Z_INDEX = 10
+DIALOG_BORDER_PATTERN = re.compile(r"border:1px solid var\(--c-border\)")
+
+
+def test_the_action_dialog_is_fixed_above_the_menu_and_uses_tokens_and_rem():
+    body = one_rule(compiled_css(), ".c-dialog")
+    z_index = re.search(r"z-index:(\d+)", body)
+
+    assert "position:fixed" in body
+    assert z_index is not None
+    assert int(z_index.group(1)) > MENU_Z_INDEX
+    assert "var(--c-surface)" in body
+    assert "var(--c-shadow)" in body
+    assert DIALOG_BORDER_PATTERN.search(body)
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert "px" not in body.replace("1px solid", "")
+
+
+def test_an_empty_container_of_the_card_stack_takes_no_space():
+    assert "display:none" in one_rule(compiled_css(), ".c-card-stack>:empty")
