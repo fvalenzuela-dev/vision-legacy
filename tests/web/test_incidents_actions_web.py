@@ -671,3 +671,34 @@ def test_the_priority_route_still_works_and_its_get_is_still_405(
 def test_action_path_builds_the_route_of_each_action():
     assert routes_incidents.action_path(KEY_ANA, TicketAction.FINISH) == "/incidents/OPS-1/finish"
     assert routes_incidents.action_path(KEY_ANA, TicketAction.DISMISS) == "/incidents/OPS-1/dismiss"
+
+
+@pytest.mark.parametrize("action", [FINISH, DISMISS])
+def test_a_post_without_filter_nor_tab_means_open_and_redirects_without_a_tab(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None, action: str
+):
+    serve(fake_jira)
+    client = new_jira_client()
+
+    response = client.post(
+        path_of(KEY_UNASSIGNED, action),
+        data={"observation": OBSERVATION},
+        headers={"Origin": APP_URL},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == SEE_OTHER_STATUS
+    assert response.headers["location"] == "/incidents?filter=open"
+
+
+def test_the_page_after_dismissing_hides_the_dismissed_ticket_of_a_period_filter(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+
+    response = post_action(new_jira_client(), action=DISMISS, filter_="current_month")
+
+    assert response.status_code == OK_STATUS
+    assert only_alert(response.text, "success") == DISMISSED_TEXT
+    assert KEY_UNASSIGNED not in listed_keys(response.text)
+    assert KEY_ANA in listed_keys(response.text)

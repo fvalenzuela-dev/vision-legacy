@@ -216,3 +216,9 @@ def test_a_view_error_uses_the_text_of_the_view_failure():
 
 def test_an_outcome_without_error_falls_back_to_the_unavailable_text():
     assert action_error_text(TicketActionOutcome(), FINISH) == "Jira no está disponible."
+
+
+def test_a_view_error_without_the_view_failure_kind_falls_back_to_the_unavailable_text():
+    result = outcome(KIND.VIEW_ERROR)
+
+    assert action_error_text(result, FINISH) == "Jira no está disponible."
