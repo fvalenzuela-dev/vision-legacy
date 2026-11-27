@@ -91,7 +91,7 @@ aparece. Copiamos el precedente de **Tickets priorizados** (`JIRA_PRIORITY_LABEL
 ## Etapas
 
 ### Etapa 1 — Variable `JIRA_AGENT_LABEL`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos la variable opcional `JIRA_AGENT_LABEL` a `Settings`, validada como
@@ -147,7 +147,7 @@ aparece. Copiamos el precedente de **Tickets priorizados** (`JIRA_PRIORITY_LABEL
   `JIRA_AGENT_LABEL`.
 
 ### Etapa 2 — Cifra de resueltos por agentes en `build_team_summary`
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** `build_team_summary` gana el parámetro keyword-only `agent_label` y `TeamSummary`
@@ -311,3 +311,5 @@ pasa `agent_label=settings.jira_agent_label`; `_cards` agrega la tarjeta al fina
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261127_tickets-resueltos-agente.md`.
+- Tanda 1 (E1, E2) · base `50c9a04` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99.87 % · tiempos en el reporte. Menores: E1 concordancia en `README.md:53` («tal como están escritas»); E2 `_labeled_keys` vuelve a filtrar desestimados (sin efecto).
