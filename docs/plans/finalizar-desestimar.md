@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/finalizar-desestimar` (ya creada desde `main`)
 **Fecha:** 2026-11-26
-**Estado:** 🟡 En curso
+**Estado:** 🟡 Implementado — falta la prueba manual del usuario (etapa 6)
 
 ## ¿Qué queremos lograr?
 
@@ -502,7 +502,7 @@ con los textos en español de cada resultado. Todavía sin botones ni pop up.
   cambios de documentación — aún no hay botón.
 
 ### Etapa 6 — Botones en la grilla y pop up de confirmación
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada (prueba manual pendiente del usuario)
 **Tanda:** 6
 **Depende de:** etapa 5.
 
@@ -649,3 +649,5 @@ con los textos en español de cada resultado. Todavía sin botones ni pop up.
 - **Pausa pedida por el usuario tras la tanda 4** (contexto de la sesión). Para seguir: retomar este plan desde la **tanda 5** (etapa 5, rutas `POST`), con SHA base el commit de aprobación de la etapa 4 (abajo).
   - SHA base de la tanda 5: `f3ecc17`.
 - Tanda 5 (E5, crítica) — base `f3ecc17`. E5 APROBADA (reviewer 0.88, test-reviewer 0.93). Cobertura global 99.86 %. Mutación 70/74 (2 falsos sobrevivientes por import roto, 2 equivalentes en el valor por defecto de `tab`). Con HTMX, `not_in_view` y `not_allowed` responden `200` con alerta (decisión del usuario). Menores: con `UNAVAILABLE` en la transición tras comentar, el prefijo «…pero el estado del ticket no cambió.» contradice el «no se sabe» (usar un prefijo neutro); `INVALID_OBSERVATION_TOO_LONG_TEXT` repite «2000» a mano; renombrar `PRIORITY_CACHE_STALE_TEXT` a un nombre neutro (lo usan tres rutas); la prueba de `%2F` acepta `400` o `404` y no comprueba `requests == []`; «sin token en la página» solo en 4 pruebas (centralizar en el ayudante). Tiempos en el reporte.
+  - SHA base de la tanda 6: `1a150a0`.
+- Tanda 6 (E6) — base `1a150a0`. E6 APROBADA tras 1 rechazo (ronda 1: reviewer RECHAZADA 0.85 por `R-10` —búsqueda del ticket y precondición repetidas en el `GET` del pop up— y botones pegados; test-reviewer APROBADA 0.93. Ronda 2: reviewer 0.90, test-reviewer 0.94). Incluye los menores de E5 y E2. Cobertura global 99.87 %. Menores: línea en blanco sobrante al cerrar el `@layer` del bloque del pop up; el comentario del bloque y `AGENTS.md` dicen «solo `var(--c-*)` y `rem`» pero `.c-dialog` usa `100vh` en `max-height` (nombrar la excepción); `.c-cell-center > .c-row-actions` también centra Editar/Eliminar en Registros (mirarlo en la prueba manual); con HTMX y la vista caída sin dato previo, pulsar Finalizar/Desestimar no muestra nada (se podría mostrar el error en el pop up); el regex de una prueba de CSS se corrigió en el 🟢. **Pendiente:** la prueba manual del usuario con Jira real (pasos en la etapa 6). Tiempos y retrospectiva en el reporte.
