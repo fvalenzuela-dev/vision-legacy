@@ -1,11 +1,12 @@
-"""Jira Cloud client: reads, plus two bounded writes.
+"""Jira Cloud client: reads, plus three bounded writes.
 
 The client reads (searches, the lookup of the account behind the API token and the transitions
-available for an issue) and has two writes (decision of 2026-11-26): ``JiraClient.set_label``
-adds or removes one validated label on one issue and ``JiraClient.transition_issue`` moves one
-issue through a transition, optionally with a plain-text comment in the same request. The
-transition is never retried. The API token is never logged, shown in an error message or
-included in a ``repr``.
+available for an issue) and has three writes (decisions of 2026-11-26 and 2026-11-27):
+``JiraClient.set_label`` adds or removes one validated label on one issue,
+``JiraClient.transition_issue`` moves one issue through a transition, optionally with a
+plain-text comment in the same request, and ``JiraClient.assign_issue`` assigns one issue to one
+account. The transition is never retried. The API token is never logged, shown in an error
+message or included in a ``repr``.
 """
 
 import logging
@@ -27,6 +28,7 @@ from radar_equipo.config import (
 from radar_equipo.jira.comment_text import clean_comment_text, plain_text_adf
 from radar_equipo.jira.jql import build_project_assignees_jql
 from radar_equipo.messages import (
+    INVALID_ACCOUNT_ID_MESSAGE,
     INVALID_COMMENT_MESSAGE,
     INVALID_FIELD_KEY_MESSAGE,
     INVALID_TRANSITION_ID_MESSAGE,
@@ -51,6 +53,8 @@ ISSUE_PATH = "/rest/api/3/issue/{issue_key}"
 ISSUE_TRANSITIONS_PATH = "/rest/api/3/issue/{issue_key}/transitions?expand=transitions.fields"
 ISSUE_FIELDS_PATH = "/rest/api/3/issue/{issue_key}?fields={fields}"
 ISSUE_TRANSITION_PATH = "/rest/api/3/issue/{issue_key}/transitions"
+ISSUE_ASSIGNEE_PATH = "/rest/api/3/issue/{issue_key}/assignee"
+ACCOUNT_ID_PATTERN = re.compile(r"[A-Za-z0-9:_-]{1,128}")
 TRANSITION_ID_PATTERN = re.compile(r"[0-9]{1,10}")
 FIELD_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 FIELD_KEYS_SEPARATOR = ","
@@ -865,4 +869,33 @@ class JiraClient:
             ISSUE_TRANSITION_PATH.format(issue_key=issue_key),
             json=body,
             retry=False,
+        )
+
+    def assign_issue(self, issue_key: str, account_id: str) -> None:
+        """Assign one issue to one account (``PUT /rest/api/3/issue/{issue_key}/assignee``).
+
+        Both values are validated before the URL is built and the body holds only the account id.
+        Assigning the same account twice leaves the same state, so the normal retry of
+        ``_request`` is safe.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+            account_id: Atlassian account id; must match ``ACCOUNT_ID_PATTERN``.
+
+        Raises:
+            ValueError: If ``issue_key`` or ``account_id`` is invalid (no request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission to assign the issue.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraQueryError: If Jira rejects the assignment (for example a non-assignable user).
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected status.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        if not ACCOUNT_ID_PATTERN.fullmatch(account_id):
+            raise ValueError(INVALID_ACCOUNT_ID_MESSAGE)
+        self._request(
+            "PUT",
+            ISSUE_ASSIGNEE_PATH.format(issue_key=issue_key),
+            json={"accountId": account_id},
         )
