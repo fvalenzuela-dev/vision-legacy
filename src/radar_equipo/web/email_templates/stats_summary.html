@@ -139,7 +139,6 @@
   {% elif stories.progress_alert %}
   <p style="{{ email_style.DANGER_ALERT }}">{{ stories.progress_alert }}</p>
   {% elif stories.progress_rows %}
-  {{ stat_cards(stories.progress_cards) }}
   <table style="{{ email_style.TABLE }}">
     <thead>
       <tr>
