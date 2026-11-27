@@ -89,12 +89,9 @@ class FakeJira:
     ``GET /issue/{key}`` is accepted only with the ``fields`` parameter (``issue_requests``,
     ``issue_status`` and ``issue_body``).
 
-    The transitions route accepts the listing ``GET`` and the transition ``POST``; the comment
-    route accepts only the ``POST``. The assignee route accepts only a ``PUT`` without query
-    (``assignee_requests``, answered with ``assignee_status``, ``204`` by default). Every other
-    method or path fails the test.
-
-    Anything else fails the test.
+    The transitions route accepts the listing ``GET`` and the transition ``POST``. The assignee
+    route accepts only a ``PUT`` without query (``assignee_requests``, answered with
+    ``assignee_status``, ``204`` by default). Every other method or path fails the test.
 
     ``requests`` only holds the searches: ``GET /myself`` is answered apart and recorded in
     ``myself_requests``. ``search_by_jql`` maps a fragment of the JQL to the reply of the searches
