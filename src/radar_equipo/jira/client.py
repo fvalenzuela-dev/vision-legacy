@@ -28,6 +28,7 @@ from radar_equipo.jira.comment_text import clean_comment_text, plain_text_adf
 from radar_equipo.jira.jql import build_project_assignees_jql
 from radar_equipo.messages import (
     INVALID_COMMENT_MESSAGE,
+    INVALID_FIELD_KEY_MESSAGE,
     INVALID_TRANSITION_ID_MESSAGE,
     JIRA_AUTH_MESSAGE,
     JIRA_FORBIDDEN_MESSAGE,
@@ -48,9 +49,12 @@ SEARCH_PATH = "/rest/api/3/search/jql"
 MYSELF_PATH = "/rest/api/3/myself"
 ISSUE_PATH = "/rest/api/3/issue/{issue_key}"
 ISSUE_TRANSITIONS_PATH = "/rest/api/3/issue/{issue_key}/transitions?expand=transitions.fields"
+ISSUE_FIELDS_PATH = "/rest/api/3/issue/{issue_key}?fields={fields}"
 ISSUE_COMMENT_PATH = "/rest/api/3/issue/{issue_key}/comment"
 ISSUE_TRANSITION_PATH = "/rest/api/3/issue/{issue_key}/transitions"
 TRANSITION_ID_PATTERN = re.compile(r"[0-9]{1,10}")
+FIELD_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
+FIELD_KEYS_SEPARATOR = ","
 LABEL_ADD_OPERATION = "add"
 LABEL_REMOVE_OPERATION = "remove"
 SEARCH_FIELDS = [
@@ -201,11 +205,24 @@ class JiraUser(BaseModel):
     email: str | None = None
 
 
+class JiraRequiredField(BaseModel):
+    """Field Jira requires on a transition screen.
+
+    ``key`` is the field key (``resolution``, ``customfield_10010``) and ``name`` its display
+    name, or the key when Jira gives no name.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    name: str
+
+
 class JiraTransition(BaseModel):
     """Workflow transition an issue can take now.
 
-    ``required_fields`` holds the names of the fields Jira requires on the transition screen and
-    for which it has no default value.
+    ``required_fields`` holds the fields Jira requires on the transition screen and for which it
+    has no default value, in Jira's order.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -213,7 +230,7 @@ class JiraTransition(BaseModel):
     transition_id: str
     to_name: str
     to_category: str
-    required_fields: tuple[str, ...] = ()
+    required_fields: tuple[JiraRequiredField, ...] = ()
 
 
 class ProjectUsers(BaseModel):
@@ -451,16 +468,16 @@ def _parse_assignee(raw: Any) -> JiraUser | None:
     return _parse_user(assignee)
 
 
-def _parse_required_fields(raw: Any) -> tuple[str, ...]:
-    """Return the names of the required fields without a default value, in Jira's order.
+def _parse_required_fields(raw: Any) -> tuple[JiraRequiredField, ...]:
+    """Return the required fields without a default value, in Jira's order.
 
-    A field without ``name`` is reported by its key. Anything that is not an object is ignored.
+    A field without ``name`` is named after its key. Anything that is not an object is ignored.
     """
-    required: list[str] = []
+    required: list[JiraRequiredField] = []
     for key, field in _mapping(raw).items():
         details = _mapping(field)
         if details.get("required") is True and details.get("hasDefaultValue") is not True:
-            required.append(_text(details.get("name")) or key)
+            required.append(JiraRequiredField(key=key, name=_text(details.get("name")) or key))
     return tuple(required)
 
 
@@ -758,6 +775,43 @@ class JiraClient:
             raise _unavailable(JIRA_MALFORMED_REASON)
         parsed = (_parse_transition(item) for item in items)
         return tuple(transition for transition in parsed if transition is not None)
+
+    def get_issue_fields(self, issue_key: str, field_keys: list[str]) -> dict[str, Any]:
+        """Read some fields of an issue (``GET /rest/api/3/issue/{issue_key}?fields=...``).
+
+        It is a read, so it uses the normal retry. Every key is validated before the URL is built.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+            field_keys: Keys of the fields to read; a non-empty list, each matching
+                ``FIELD_KEY_PATTERN``.
+
+        Returns:
+            The requested fields Jira returned; a requested field Jira omitted is absent.
+
+        Raises:
+            ValueError: If ``issue_key`` or any field key is invalid, or the list is empty (no
+                request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        if not field_keys or not all(FIELD_KEY_PATTERN.fullmatch(key) for key in field_keys):
+            raise ValueError(INVALID_FIELD_KEY_MESSAGE)
+        path = ISSUE_FIELDS_PATH.format(
+            issue_key=issue_key, fields=FIELD_KEYS_SEPARATOR.join(field_keys)
+        )
+        data = _json_body(self._request("GET", path))
+        try:
+            fields = data["fields"]
+        except (KeyError, TypeError) as error:
+            raise _unavailable(JIRA_MALFORMED_REASON) from error
+        if not isinstance(fields, dict):
+            raise _unavailable(JIRA_MALFORMED_REASON)
+        return {key: fields[key] for key in field_keys if key in fields}
 
     def add_comment(self, issue_key: str, text: str) -> None:
         """Add one plain-text comment to an issue (``POST /rest/api/3/issue/{issue_key}/comment``).

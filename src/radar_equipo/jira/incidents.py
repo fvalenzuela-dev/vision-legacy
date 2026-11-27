@@ -845,7 +845,7 @@ class IncidentService:
             return TicketActionOutcome(
                 error_kind=TicketActionErrorKind.NEEDS_FIELDS,
                 target_status=target_status,
-                required_fields=transition.required_fields,
+                required_fields=tuple(field.name for field in transition.required_fields),
             )
         comment_added = False
         step = ActionStep.COMMENT

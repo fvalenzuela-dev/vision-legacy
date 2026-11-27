@@ -660,7 +660,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   las otras dos para finalizar y desestimar desde Incidencias); no se agregan otras. `JiraClient` expone
   `search_issues`, `current_account_id` (lectura: `GET /rest/api/3/myself`), `list_project_assignees` (lectura,
   `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación),
-  `get_transitions` (lectura, abajo) y esas tres escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
+  `get_transitions` y `get_issue_fields` (lecturas, abajo) y esas tres escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
   (`config.py`) antes de armar la URL (`ValueError`, sin petición):
   - `set_label(issue_key, label, *, present)` agrega o quita una etiqueta con `PUT /rest/api/3/issue/{clave}` y el
     cuerpo `{"update": {"labels": [{"add"|"remove": label}]}}`, sin `notifyUsers`; valida la etiqueta con
@@ -688,9 +688,15 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   /rest/api/3/issue/{clave}/transitions?expand=transitions.fields` (query fija en `ISSUE_TRANSITIONS_PATH`),
   con la clave validada por `ISSUE_KEY_PATTERN` (`ValueError`, sin petición) y el reintento normal.
   `JiraTransition` trae `transition_id` (`TRANSITION_ID_PATTERN`, `[0-9]{1,10}`), `to_name`, `to_category` y
-  `required_fields` (nombres de los campos `required: true` sin `hasDefaultValue`; sin nombre, la clave del
-  campo). Una transición sin id válido o sin `to.name` se omite; `transitions` ausente o que no es lista →
+  `required_fields`: tupla de `JiraRequiredField` (`key` y `name`, frozen) de los campos `required: true` sin `hasDefaultValue`, en el
+  orden de Jira; sin nombre, `name` es la clave. Una transición sin id válido o sin `to.name` se omite; `transitions` ausente o que no es lista →
   `JiraUnavailableError`.
+- `JiraClient.get_issue_fields(issue_key, field_keys) -> dict[str, Any]` es una lectura: `GET
+  /rest/api/3/issue/{clave}?fields=<k1>,<k2>` (ruta fija en `ISSUE_FIELDS_PATH`, sin cuerpo), con el reintento normal. Valida la clave
+  con `ISSUE_KEY_PATTERN` y cada clave de campo con `FIELD_KEY_PATTERN` (`[A-Za-z][A-Za-z0-9_]{0,63}`, `fullmatch`) antes de armar la
+  URL; una lista vacía o una clave inválida lanza `ValueError` (`INVALID_FIELD_KEY_MESSAGE`) sin petición. Devuelve solo las claves
+  pedidas que vengan en `fields` (las ausentes quedan ausentes); `fields` ausente o que no es objeto → `JiraUnavailableError`. Las
+  claves salen de la respuesta de transiciones de Jira, nunca del navegador. Aún no la usa `close_ticket`.
 - La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
   cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
   (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado

@@ -25,6 +25,9 @@ JIRA_NETWORK_REASON = "network error"
 JIRA_STATUS_REASON = "unexpected status {status}"
 JIRA_MALFORMED_REASON = "unexpected response format"
 INVALID_TRANSITION_ID_MESSAGE = "The Jira transition id must be a number of 1 to 10 digits"
+INVALID_FIELD_KEY_MESSAGE = (
+    "The Jira field keys must be a non-empty list of keys of letters, digits and underscores"
+)
 INVALID_COMMENT_MESSAGE = "The comment must be a non-empty text without spaces at its edges"
 COMMENT_TOO_LONG_MESSAGE = "The comment must not be longer than 2000 characters"
 COMMENT_CONTROL_CHARACTER_MESSAGE = "The comment must not contain control characters"
