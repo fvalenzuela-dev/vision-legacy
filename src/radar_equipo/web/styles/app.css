@@ -314,6 +314,14 @@
     opacity: 1;
   }
 
+  .c-btn--icon {
+    width: 2rem;
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0;
+    font-size: 1.1rem;
+  }
+
   .c-btn--sm {
     padding: 0.2rem 0.75rem;
     font-size: 0.8667rem;
@@ -440,6 +448,21 @@
 
   .c-cell-center > .c-row-actions {
     justify-content: center;
+  }
+
+  .c-icon-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 2rem);
+    justify-content: center;
+    gap: 0.75rem;
+  }
+
+  .c-icon-actions > .c-action-slot-1 {
+    grid-column: 1;
+  }
+
+  .c-icon-actions > .c-action-slot-2 {
+    grid-column: 2;
   }
 
   .c-segmented,

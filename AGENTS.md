@@ -112,7 +112,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `danger`, `success-soft`, `danger-soft`, `info-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
   los atributos extra pasan por `attrs`.
 - `web/templates/components/icons.html` define `icon(name)` (`{% import "components/icons.html" as icons %}`):
-  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear`, `radar`, `book` y `check`; un nombre desconocido no dibuja nada. Dibuja un SVG con
+  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear`, `radar`, `book`, `check`, `check-circle` y `x-circle`; un nombre desconocido no dibuja nada. Dibuja un SVG con
   `class="c-icon"`, `data-icon`, `viewBox="0 0 24 24"`, `width`/`height` de `1em`, `fill="none"` y
   `stroke="currentColor"` (toma el color del botón, también en `:hover`), `aria-hidden="true"` y
   `focusable="false"`; sin colores fijos, sin `|safe` y sin CSS propio (el `gap` de `.c-btn` lo
@@ -371,8 +371,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (4) pulsar de nuevo: la marca se va y Jira ya no tiene la etiqueta (ni sus variantes de mayúsculas); (5) esperar un refresco (~60 s): la marca sigue coherente;
   (6) abrir `/stats`: la tarjeta «Tickets priorizados» refleja el cambio (o lo hará al vencer la caché si el ticket no estaba en ella); (7) con un token sin permiso de edición, el aviso dice que no hay permiso.
   Columna **Acciones** (la última, tras Comentario; `actions_enabled`, que `_render` publica igual a `has_data`: solo con Jira y datos; `ui.ACTIONS_HEADING` en un encabezado `{"text", "class": "c-cell-center"}`
-  y `td.c-nowrap.c-cell-center`): «Finalizar» (`c-btn c-btn--success-soft c-btn--sm`) si `ticket.can_finish` y «Desestimar» (`c-btn--danger-soft`) si `ticket.can_dismiss`; sin ninguna, `EMPTY_CELL_TEXT`;
-  la plantilla no compara estados. Los enlaces van juntos en un `div.c-row-actions` (como en Registros; `.c-cell-center > .c-row-actions { justify-content: center }`) y cada uno es un enlace `<a>` (macro `action_link`) con `href` y `hx-get` iguales (`routes_incidents.action_href(clave, accion, filtro)`:
+  y `td.c-nowrap.c-cell-center`): «Finalizar» (`c-btn c-btn--success-soft`) si `ticket.can_finish` y «Desestimar» (`c-btn--danger-soft`) si `ticket.can_dismiss`; sin ninguna, `EMPTY_CELL_TEXT`;
+  la plantilla no compara estados. Los enlaces son solo ícono (`c-btn--icon`: cuadrado de `2rem`, sin el `min-width` de `7rem` de las variantes `soft`; `check-circle` verde para Finalizar y `x-circle` rojo para Desestimar, con `aria-label` y `title` «Finalizar OPS-1» / «Desestimar OPS-1», sin texto) y van en un `div.c-icon-actions` (grilla de dos columnas fijas de `2rem`, centrada; Registros sigue con `.c-row-actions`): Finalizar lleva `c-action-slot-1` y Desestimar `c-action-slot-2`, así que con un solo botón Desestimar queda en el segundo lugar y las filas se alinean. Cada uno es un enlace `<a>` (macro `action_link`, que recibe el nombre del ícono) con `href` y `hx-get` iguales (`routes_incidents.action_href(clave, accion, filtro)`:
   `/incidents/<clave>/finish|dismiss?filter=<filtro>`), `hx-target` y `hx-select` `#incident-dialog`, `hx-swap="outerHTML"`, `hx-push-url="false"`,
   `hx-include` del radio marcado y `aria-label` «Finalizar OPS-1» (`FINISH_BUTTON_LABEL`/`DISMISS_BUTTON_LABEL`). Es la única excepción a «ninguna tabla lleva `hx-`». Historias no tiene la columna.
 - Pop up de confirmación (sin JavaScript propio): `GET /incidents/{clave}/finish` y `/dismiss` (`routes_incidents.open_finish_dialog`/`open_dismiss_dialog`, `_dialog_response`; parámetros `filter` e

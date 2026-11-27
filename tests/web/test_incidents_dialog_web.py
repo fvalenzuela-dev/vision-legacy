@@ -206,7 +206,7 @@ def test_the_links_are_icon_only_and_follow_the_selected_filter(
     cell = actions_cell(html, KEY_ANA)
 
     assert [
-        re.sub(r"<svg.*?</svg>", "", item, flags=re.DOTALL).strip()
+        re.sub(r"<[^>]+>", "", re.sub(r"<svg.*?</svg>", "", item, flags=re.DOTALL)).strip()
         for item in re.findall(r"<a .*?</a>", cell, re.DOTALL)
     ] == ["", ""]
     assert [svg["attrs"]["data-icon"] for svg in parse_elements(cell, "svg")] == [
