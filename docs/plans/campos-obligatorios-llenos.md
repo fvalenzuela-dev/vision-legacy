@@ -3,7 +3,7 @@
 **Rama sugerida:** `feature/finalizar-desestimar` (ya activa, con PR abierto; se sigue en ella por decisión del orquestador. Si se
 separara, sería `fix/campos-obligatorios-llenos`).
 **Fecha:** 2026-11-27
-**Estado:** 🟡 Implementado — falta la prueba manual del usuario (etapa 2)
+**Estado:** ✅ Completado (prueba manual del usuario OK, 2026-11-27)
 
 ## ¿Qué queremos lograr?
 Hoy, al pulsar Finalizar sobre un ticket en «En Deploy», la app responde «Jira pide completar campos para pasar este ticket a
@@ -137,7 +137,7 @@ agregamos la lectura `get_issue_fields`. `close_ticket` solo se adapta para segu
   `FIELD_KEY_PATTERN`; `README.md` sin cambios — nada visible cambia.
 
 ### Etapa 2 — Bloquear solo por los campos obligatorios vacíos
-**Estado:** ✅ Aprobada (prueba manual pendiente del usuario)
+**Estado:** ✅ Aprobada (prueba manual del usuario OK)
 **Tanda:** 2
 
 **Qué vamos a hacer:** agregamos las reglas puras de «vacío» y de «qué campos faltan» en `ticket_actions.py`, y
@@ -236,3 +236,4 @@ prueba de regresión (`T-05`). Commits con tipo `fix(campos-obligatorios-llenos-
 - Tanda 1 (E1, crítica) — base `22ad838`. E1 APROBADA (reviewer 0.90, test-reviewer 0.93). Cobertura global 99.87 %. Mutación: 0 sobrevivientes en lo nuevo. Menores: el bloque que extrae `data["fields"]` repite el patrón de `get_transitions` (`R-10`; unificar si aparece un tercer caso); `get_issue_fields` debe llamarse siempre con una lista. Tiempos en el reporte.
   - SHA base de la tanda 2: `2f26f09`.
 - Tanda 2 (E2, crítica) — base `2f26f09`. E2 APROBADA (reviewer 0.90, test-reviewer 0.95). Cobertura global 99.87 %. Mutación 100 % sobre lo nuevo (un equivalente). Menores: falta un caso de texto lleno con espacios alrededor en `test_a_filled_value_is_not_empty`; `FIELDS_UNAVAILABLE_TEXT` y `required_transitions` declarados a mitad del archivo de integración; `readable_field_keys` se calcula dos veces (costo mínimo). **Pendiente:** la prueba manual del usuario (repetir Finalizar sobre el ticket que falló). Tiempos y retrospectiva en el reporte.
+- Prueba manual del usuario (2026-11-27): Finalizar sobre el ticket que antes fallaba por «Resumen» ahora funciona; el ticket quedó «Finalizado».
