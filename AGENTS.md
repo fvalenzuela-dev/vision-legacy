@@ -186,9 +186,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`c-notice--` con los tonos de `KIND_CARD_TONES`, `c-stat--` con `CardTone`) y que cada `prefijo + valor` exista en el CSS compilado; un prefijo no listado hace fallar la prueba.
   `tests/web/test_app_css.py` exige que las clases `c-notice--*` del compilado sean exactamente esos tonos. `c-stat` es solo una marca sobre `c-card`: no redefine `padding`,
   `border` ni `background`. `tests/web/test_app_css.py` lo vigila.
-- Resumen de Jira en `stats.html` (dentro de `#stats-results`, justo bajo la barra de exportar, con piezas existentes y sin CSS
-  nuevo): `section[aria-labelledby=stats-jira-summary-heading]` con un `h2`, las alertas (`forms.alert`: error →
-  `danger`; avisos de dato viejo o truncado → `warning`, sin repetidos) y una `c-card-grid c-card-grid--compact` (solo esta; las de Historias no lleva el modificador) de 4 a 6 `c-stat` (Tickets resueltos,
+- Resumen de Jira en `stats.html` (dentro de `#stats-results`, justo bajo la barra de exportar, con piezas existentes; su único CSS
+  propio es el modificador `c-card-grid--compact`): `section[aria-labelledby=stats-jira-summary-heading]` con un `h2`, las alertas (`forms.alert`: error →
+  `danger`; avisos de dato viejo o truncado → `warning`, sin repetidos) y una `c-card-grid c-card-grid--compact` (solo esta; las de Historias no llevan el modificador) de 4 a 6 `c-stat` (Tickets resueltos,
   Historias finalizadas, Tickets desestimados y Tickets pendientes con la nota "N en deploy · … · N otros" y "foto del
   momento"; la quinta, Tickets priorizados (`TICKETS_PRIORITIZED_CARD_TITLE`), va al final, sin nota, solo con `JIRA_PRIORITY_LABEL` y muestra "—" si falla `tickets_open` o `tickets_resolved`; la arma `_cards` con `TeamSummary.prioritized_count` y tono `accent`; la sexta, Tickets resueltos por agentes (`TICKETS_AGENT_RESOLVED_CARD_TITLE`), va después, sin nota, solo con `JIRA_AGENT_LABEL`, con `TeamSummary.agent_resolved_count`, tono `primary` y "—" si falla `tickets_resolved`; `load_stats_page` pasa `agent_label`); una tarjeta sin datos muestra "—", y sin `JIRA_JQL_HISTORY` la de historias muestra
   `STORIES_NOT_CONFIGURED_TEXT` sin cifra. Sin Jira, el bloque es solo `JIRA_NOT_CONFIGURED_TEXT`. Siguen "Tickets resueltos por día"
