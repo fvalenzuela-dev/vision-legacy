@@ -640,6 +640,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     recibido. Vale `None` si `tickets_open` o `tickets_resolved` no están disponibles (error, sin Jira);
     sin etiqueta, `prioritized_enabled` es `False` y `prioritized_count` `None`. El filtro es de Python:
     la etiqueta no entra en la JQL.
+  - Tickets resueltos por agentes (`agent_resolved_count`, solo con `agent_label` keyword-only, que viene de `JIRA_AGENT_LABEL`):
+    claves distintas de los tickets resueltos en el período sin desestimados (la misma base de «Tickets resueltos», así que nunca la
+    supera) con la etiqueta en `JiraIssue.labels`, comparada con `has_label` (`strip()` y `casefold()`, igualdad exacta). Las
+    historias y los pendientes no aportan y una sección truncada cuenta lo recibido. Vale `None` si `tickets_resolved` no está disponible
+    (error, sin Jira); sin etiqueta, `agent_resolved_enabled` es `False` y la cifra `None`. El filtro es de Python (la etiqueta no entra en la
+    JQL) y comparte con priorizados el ayudante `_labeled_keys`.
   - Resueltos por día: un período de hasta 7 días muestra lunes a viernes completos; hasta 31 días, los
     días hábiles hasta hoy; más largo, una fila por semana ISO (su lunes) hasta la de hoy. En todos se
     suman los fines de semana (o días futuros) que tengan resueltos, así el total es la suma de las filas.
