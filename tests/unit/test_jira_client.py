@@ -25,6 +25,10 @@ ISSUE_PATH = f"/rest/api/3/issue/{ISSUE_KEY}"
 TRANSITIONS_PATH = f"{ISSUE_PATH}/transitions"
 TRANSITIONS_QUERY = b"expand=transitions.fields"
 COMMENT_PATH = f"{ISSUE_PATH}/comment"
+ASSIGNEE_PATH = f"{ISSUE_PATH}/assignee"
+CLASSIC_ACCOUNT_ID = "5b10ac8d82e05b22cc7d4ef5"
+ATLASSIAN_ACCOUNT_ID = "557058:abc-123"
+MAX_ACCOUNT_ID_LENGTH = 128
 LONGEST_ISSUE_KEY = "ABCDEFGHIJ-9999999999"
 SHORTEST_ISSUE_KEY = "AB-1"
 LABEL = "LLT_Priorizado"
@@ -32,6 +36,7 @@ ALLOWED = {
     ("POST", SEARCH_PATH),
     ("GET", MYSELF_PATH),
     ("PUT", ISSUE_PATH),
+    ("PUT", ASSIGNEE_PATH),
     ("GET", ISSUE_PATH),
     ("GET", TRANSITIONS_PATH),
     ("POST", TRANSITIONS_PATH),
@@ -82,6 +87,7 @@ PUBLIC_METHODS = {
     "get_transitions",
     "get_issue_fields",
     "transition_issue",
+    "assign_issue",
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
 PEOPLE_FIELDS = ["assignee"]
@@ -2670,3 +2676,170 @@ def test_jira_transition_has_no_required_fields_by_default():
     )
 
     assert transition.required_fields == ()
+
+
+def assign_issue(fake: FakeJira, waits: list[float] | None = None, **overrides: Any) -> None:
+    arguments: dict[str, Any] = {"issue_key": ISSUE_KEY, "account_id": ATLASSIAN_ACCOUNT_ID}
+    arguments.update(overrides)
+    make_client(fake, waits).assign_issue(**arguments)
+
+
+def test_assign_issue_sends_one_put_with_the_exact_account_body():
+    fake = FakeJira([httpx.Response(204)])
+
+    assign_issue(fake)
+
+    assert len(fake.requests) == 1
+    request = fake.requests[0]
+    assert request.method == "PUT"
+    assert request.url.path == ASSIGNEE_PATH
+    assert request.url.query == b""
+    assert fake.body(0) == {"accountId": ATLASSIAN_ACCOUNT_ID}
+
+
+@pytest.mark.parametrize(
+    "account_id",
+    [CLASSIC_ACCOUNT_ID, ATLASSIAN_ACCOUNT_ID, "x" * MAX_ACCOUNT_ID_LENGTH],
+)
+def test_assign_issue_accepts_valid_account_ids(account_id: str):
+    fake = FakeJira([httpx.Response(204)])
+
+    assign_issue(fake, account_id=account_id)
+
+    assert fake.body(0) == {"accountId": account_id}
+
+
+@pytest.mark.parametrize("issue_key", ["ops-1", "OPS-1/../x"])
+def test_assign_issue_rejects_an_invalid_issue_key_without_any_request(issue_key: str):
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError, match=re.escape(config.INVALID_ISSUE_KEY_MESSAGE)):
+        assign_issue(fake, issue_key=issue_key)
+
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    "account_id",
+    ["", "a b", "abc/def", "abc?x=1", "x" * (MAX_ACCOUNT_ID_LENGTH + 1)],
+)
+def test_assign_issue_rejects_an_invalid_account_id_without_any_request(account_id: str):
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError, match=re.escape(messages.INVALID_ACCOUNT_ID_MESSAGE)):
+        assign_issue(fake, account_id=account_id)
+
+    assert fake.requests == []
+
+
+def test_assign_issue_checks_the_issue_key_before_the_account_id():
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError, match=re.escape(config.INVALID_ISSUE_KEY_MESSAGE)):
+        assign_issue(fake, issue_key="ops-1", account_id="")
+
+    assert fake.requests == []
+
+
+def test_assign_issue_unauthorized_raises_auth_error_but_not_forbidden():
+    fake = FakeJira([httpx.Response(401)])
+
+    with pytest.raises(jira_client.JiraAuthError) as error:
+        assign_issue(fake)
+
+    assert not isinstance(error.value, jira_client.JiraForbiddenError)
+
+
+def test_assign_issue_forbidden_raises_forbidden_error():
+    fake = FakeJira([httpx.Response(403, text=LEAKY_BODY)])
+
+    with pytest.raises(jira_client.JiraForbiddenError):
+        assign_issue(fake)
+
+
+def test_assign_issue_not_found_raises_not_found_error():
+    fake = FakeJira([httpx.Response(404, text=LEAKY_BODY)])
+
+    with pytest.raises(jira_client.JiraNotFoundError):
+        assign_issue(fake)
+
+
+def test_assign_issue_bad_request_raises_query_error_with_jira_details():
+    fake = FakeJira([httpx.Response(400, json={"errorMessages": ["User is not assignable"]})])
+
+    with pytest.raises(jira_client.JiraQueryError) as error:
+        assign_issue(fake)
+
+    assert error.value.messages == ("User is not assignable",)
+
+
+def test_assign_issue_server_error_then_success_retries_the_same_put():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(503), httpx.Response(204)])
+
+    assign_issue(fake, waits)
+
+    assert [request.method for request in fake.requests] == ["PUT", "PUT"]
+    assert fake.body(0) == fake.body(1) == {"accountId": ATLASSIAN_ACCOUNT_ID}
+    assert waits == [DEFAULT_WAIT]
+
+
+def test_assign_issue_two_server_errors_raise_unavailable_after_two_attempts():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(503), httpx.Response(503)])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        assign_issue(fake, waits)
+
+    assert len(fake.requests) == 2
+    assert waits == [DEFAULT_WAIT]
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [
+        [httpx.Response(401, text=LEAKY_BODY)],
+        [httpx.Response(403, text=LEAKY_BODY)],
+        [httpx.Response(404, text=LEAKY_BODY)],
+        [httpx.Response(400, text=LEAKY_BODY)],
+        [httpx.Response(503, text=LEAKY_BODY), httpx.Response(503, text=LEAKY_BODY)],
+        [httpx.ConnectError(TOKEN_VALUE), httpx.ConnectError(TOKEN_VALUE)],
+    ],
+)
+def test_assign_issue_errors_expose_neither_the_token_nor_the_response_body(replies: list[Reply]):
+    with pytest.raises(jira_client.JiraError) as error:
+        assign_issue(FakeJira(replies))
+
+    assert TOKEN_VALUE not in str(error.value)
+    assert LEAKY_BODY not in str(error.value)
+
+
+def test_the_shared_fake_records_an_assignee_put_and_answers_with_its_configured_status():
+    fake = shared_fakes.FakeJira()
+    fake.assignee_status = 403
+
+    response = fake(httpx.Request("PUT", f"{BASE_URL}{ASSIGNEE_PATH}", json={"accountId": "a"}))
+
+    assert response.status_code == 403
+    assert [request.url.path for request in fake.assignee_requests] == [ASSIGNEE_PATH]
+    assert fake.label_requests == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", ASSIGNEE_PATH),
+        ("POST", ASSIGNEE_PATH),
+        ("DELETE", ASSIGNEE_PATH),
+        ("PUT", "/rest/api/3/issue/ops-12/assignee"),
+        ("PUT", "/rest/api/3/issue/OPS-12/assignee/extra"),
+        ("PUT", f"{ASSIGNEE_PATH}?x=1"),
+    ],
+)
+def test_the_shared_fake_rejects_anything_but_a_plain_assignee_put(method: str, path: str):
+    fake = shared_fakes.FakeJira()
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request(method, f"{BASE_URL}{path}"))
+
+    assert fake.assignee_requests == []
