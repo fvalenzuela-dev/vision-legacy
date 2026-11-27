@@ -354,6 +354,18 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   (`PriorityOutcome.cache_updated` falso) siempre se dibuja la página, con el éxito y un aviso de que la tabla se actualizará al vencer la caché.
   Convive con el refresco: el `POST` cancela un refresco en vuelo y viceversa, y la respuesta conserva filtro y pestaña. Los textos viven en `ui_messages.py`
   (`PRIORITY_*`, `INVALID_ISSUE_KEY_TEXT`, `INVALID_PRIORITY_STATE_TEXT`).
+- `POST /incidents/{issue_key}/finish` y `POST /incidents/{issue_key}/dismiss` (`routes_incidents.finish_ticket` y `dismiss_ticket`, `FINISH_PATH`/`DISMISS_PATH`,
+  `action_path(clave, accion)`; campos `observation`, `filter` e `incidents-tab`; aún sin botón ni pop up, llegan en la etapa 6) comparten `_close_ticket_response`
+  y validan en este orden: sin Jira (`_actions_enabled`) → `404` sin llamar a Jira (`ACTION_NOT_AVAILABLE_TEXT`); clave fuera de `ISSUE_KEY_PATTERN`, `filter` fuera de
+  `INCIDENT_FILTERS` u observación inválida (vacía al desestimar, de más de 2000 caracteres o con caracteres de control; `_validated_observation`) → `400` sin ninguna petición a Jira.
+  Después `IncidentService.close_ticket`: `not_in_view` → `404` y `not_allowed` → `409` **sin HTMX**; **con `HX-Request`** (htmx no intercambia 4xx) ambos responden `200` con
+  la página y un `forms.alert("danger")` en `#incident-results` («El ticket ya no está disponible en esta vista», «El ticket ya no está en «En Deploy»…»), sin escribir en Jira
+  (la etapa 6 lo llevará al pop up). `view_error` → `200` con el error de Jira y sin tabla. Cualquier otro fallo de Jira → `200` con `forms.alert("danger")` de
+  `jira.connection.action_error_text(outcome, action)`: dice el paso que falló, «El comentario se agregó, pero el estado del ticket no cambió.» si `comment_added`, «No se hizo
+  ningún cambio en Jira.» cuando nada se escribió y «revise el ticket antes de reintentar» si una escritura no tuvo respuesta; nunca trae el token, la observación ni el cuerpo crudo.
+  Éxito: con HTMX `200` con `forms.alert("success")` (`TICKET_FINISHED_TEXT`/`TICKET_DISMISSED_TEXT` con la clave) y `div#incident-dialog` vacío (dentro de `.c-card-stack`, fuera de
+  `#incident-results`); sin HTMX `303` a `/incidents?filter=<filtro>&incidents-tab=<pestaña>` (la pestaña solo si es clave de la vista). Si la base falla tras escribir en Jira
+  (`cache_updated` falso) siempre se dibuja la página, con el éxito y `forms.alert("warning")`. El éxito de las tres rutas de escritura lo arma `_success_response`.
   Prueba manual pendiente del usuario (`uv run radar-equipo`, Jira real con un ticket de prueba y `JIRA_PRIORITY_LABEL`): (1) abrir `/incidents` y elegir la pestaña de una
   persona; (2) pulsar el check de un ticket sin marca: se pinta verde, sale el aviso de éxito y la pestaña no cambia; (3) en Jira, el ticket tiene la etiqueta;
   (4) pulsar de nuevo: la marca se va y Jira ya no tiene la etiqueta (ni sus variantes de mayúsculas); (5) esperar un refresco (~60 s): la marca sigue coherente;
@@ -514,7 +526,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `rejected` para el `400`, `unavailable`), común con `classify_priority_error`. Con éxito parchea la caché (`_patch_closed_ticket`, sin búsquedas ni tocar `fetched_at`): en cada
   snapshot exitoso de la versión actual que tenga la clave, si el destino es de categoría `done` y su JQL tiene `OPEN_CLAUSE` el ticket se quita; en cualquier otro caso se cambian
   su estado y su categoría. Así Incidencias (filtro `open`) y Estadísticas (`tickets_open`, `stories_open`) dejan de mostrarlo sin consultar Jira, y los snapshots de período lo
-  muestran con el estado nuevo. Un fallo no cambia la caché; si la base falla tras escribir en Jira, `ok` con `cache_updated=False` (como la prioridad). Aún no hay ruta ni botón.
+  muestran con el estado nuevo. Un fallo no cambia la caché; si la base falla tras escribir en Jira, `ok` con `cache_updated=False` (como la prioridad). Las rutas `POST` ya existen (ver «Interfaz»); aún no hay botón.
 - `IncidentService.get_stories(jira_filter, date_from, date_to)` es `get_incidents` sobre `JIRA_JQL_HISTORY` (comparten un método interno): mismos filtros, caché y TTL; con `open` comparte snapshot con `stories_open` del resumen. Sin `JIRA_JQL_HISTORY` devuelve `NOT_CONFIGURED` con `reason=NO_HISTORY_JQL` sin llamar a Jira (ni `/myself`). `IncidentsView.reason` (`SummaryReason`, por defecto `None`) vale `NO_JIRA` cuando no hay Jira. `PAYLOAD_VERSION` vale 7.
 - `IncidentService.get_summary_issues(date_from, date_to)` devuelve `SummaryIssues` con cuatro
   `SummarySection` (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`): los
@@ -715,6 +727,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   valida la clave con `ISSUE_KEY_PATTERN` antes de usarla y solo escribe tickets de la vista de Incidencias del filtro enviado (otro ticket, aunque
   la clave sea válida → `404`), así que no se puede etiquetar por URL un ticket fuera de `JIRA_JQL`. En modo red (sin login) cualquiera que alcance la
   app puede marcar o desmarcar esos tickets.
+- `POST /incidents/{issue_key}/finish` y `POST /incidents/{issue_key}/dismiss` escriben en Jira (un comentario con la observación y el cambio de estado a «Finalizado» o
+  «Desestimado», a nombre del token): quedan detrás de `HostOriginMiddleware` (`Origin` ajeno o ausente → `403` sin escribir; `GET` → `405`), exigen Jira configurado (si no, `404`),
+  validan la clave con `ISSUE_KEY_PATTERN`, el filtro y la observación antes de llamar a Jira, y solo escriben tickets de la vista de Incidencias del filtro enviado con la
+  precondición cumplida en el servidor (`can_finish` / `can_dismiss`), así que no se puede finalizar ni desestimar por URL un ticket fuera de `JIRA_JQL` ni uno que no está «En Deploy».
+  En modo red (sin login) cualquiera que alcance la app puede finalizar o desestimar los tickets de la vista.
 - `POST /theme` queda detrás de `HostOriginMiddleware`. `next` solo acepta rutas locales
   (`safe_return_path`: lista blanca; `//`, `\\`, esquemas, espacios, caracteres de control y
   `%2F`/`%5C` en la ruta van a `/`) y nunca se usa `Referer`. La cookie `theme` lleva `HttpOnly`,

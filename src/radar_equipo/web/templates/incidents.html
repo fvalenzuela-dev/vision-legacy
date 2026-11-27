@@ -58,6 +58,7 @@
        hx-trigger="every {{ refresh_seconds }}s [document.visibilityState === 'visible']"
        hx-include="#incidents-filter-form, #incident-results" hx-target="#incident-results" hx-select="#incident-results"
        hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .c-card-stack:drop"></div>
+  <div id="incident-dialog"></div>
   <section class="c-card" aria-labelledby="incidents-filters-heading">
     <h2 id="incidents-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
     <form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar" id="incidents-filter-form"
