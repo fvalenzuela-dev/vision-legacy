@@ -131,10 +131,26 @@ BAR_ROW_LABEL = (
     f"width: {BAR_LABEL_WIDTH}; padding: 4px 10px 4px 0; font-size: 13px; white-space: nowrap; "
     f"color: {PALETTE['text']}; border-bottom: {BORDER_WIDTH} solid {PALETTE['row-border']};"
 )
-BAR = (
-    f"height: {BAR_HEIGHT}; font-size: 0; line-height: {BAR_HEIGHT}; "
-    f"background-color: {PALETTE['primary']}; border-radius: {BAR_RADIUS};"
-)
+
+
+def _bar_style(color: str) -> str:
+    """Return the style of one part of a horizontal bar.
+
+    Args:
+        color: Background color of the part.
+
+    Returns:
+        The inline ``style`` value.
+    """
+    return (
+        f"height: {BAR_HEIGHT}; font-size: 0; line-height: {BAR_HEIGHT}; "
+        f"background-color: {color}; border-radius: {BAR_RADIUS};"
+    )
+
+
+BAR = _bar_style(PALETTE["primary"])
+BAR_AI = _bar_style(PALETTE["success"])
+BAR_AI_VALUE = f"font-weight: 600; color: {PALETTE['success']};"
 BAR_VALUE = (
     f"padding-left: 8px; font-size: 13px; font-weight: 700; color: {PALETTE['primary']}; "
     f"white-space: nowrap;"

@@ -475,6 +475,5 @@ def test_ai_text_is_bold_success_green_and_has_a_contrast_pair():
 
     assert style_value(style, "color") == email_style.PALETTE["success"]
     assert style_value(style, "font-weight") == "600"
-    assert (email_style.PALETTE["success"], email_style.PALETTE["surface"]) in (
-        email_style.CONTRAST_PAIRS
-    )
+    pairs = {(text, background) for text, background, _ in email_style.CONTRAST_PAIRS}
+    assert (email_style.PALETTE["success"], email_style.PALETTE["surface"]) in pairs

@@ -31,8 +31,9 @@
     <td style="{{ email_style.BAR_CELL }}">
       <table cellpadding="0" cellspacing="0" role="presentation">
         <tr>
-          {% if row.width %}<td width="{{ row.width }}" height="16" style="{{ email_style.BAR }}"></td>{% endif %}
-          <td style="{{ email_style.BAR_VALUE }}">{{ row.amount }}</td>
+          {% if row.ai_width %}<td width="{{ row.ai_width }}" height="16" style="{{ email_style.BAR_AI }}"></td>{% endif %}
+          {% if row.rest_width %}<td width="{{ row.rest_width }}" height="16" style="{{ email_style.BAR }}"></td>{% endif %}
+          <td style="{{ email_style.BAR_VALUE }}">{{ row.amount }}{% if row.ai_text %} <span style="{{ email_style.BAR_AI_VALUE }}">{{ row.ai_text }}</span>{% endif %}</td>
         </tr>
       </table>
     </td>
