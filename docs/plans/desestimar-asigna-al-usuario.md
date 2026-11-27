@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/desestimar-asigna-al-usuario` (ya creada encima de `fix/desestimar-comentario-en-transicion`, PR #24 abierto; base `a33132d`)
 **Fecha:** 2026-11-27
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 Cuando alguien desestima un ticket desde Incidencias y el ticket no tiene a nadie asignado, la app
@@ -164,7 +164,7 @@ validación previa, y enseñamos a `FakeJira` a responder `PUT .../assignee`. Na
   descrito (hoy dice «dos escrituras acotadas», `AGENTS.md:678`); `README.md` sin cambios (motivo declarado).
 
 ### Etapa 2 — Desestimar asigna el ticket sin asignar
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** en `close_ticket`, al desestimar, leemos el asignado fresco junto con los
@@ -304,3 +304,4 @@ quedó escrito. Seguimos las "Decisiones de diseño" de arriba.
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261127_desestimar-asigna-al-usuario.md`.
 - Tanda 1 (E1): base `fad4db1` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Menores: docstring de `FakeJira` (`tests/jira_fakes.py`) aún nombra la ruta de comentarios y repite «Anything else fails the test.» (se corrige en E2); 7 pruebas del doble pasan en el 🔴 porque el doble nace en ese commit (aceptado).
+- Tanda 2 (E2): base `4997097` · E2 APROBADA tras 1 rechazo (reviewer RECHAZADA 0.88 por `R-09` en `AGENTS.md`, luego APROBADA 0.93; test-reviewer 0.95; mutación 62/63) · cobertura global 99,87 % · tiempos en el reporte. Menores anotados: `ValueError` si `/myself` devolviera un accountId fuera de `ACCOUNT_ID_PATTERN` (sin riesgo práctico); si «Desestimado» exigiera `assignee` responde `needs_fields`; `test_finishing_never_assigns_the_ticket` pasa en el 🔴 como caracterización; mutante equivalente `values = {}` → `None`. Pendiente: prueba manual del usuario en Jira real (ver AGENTS.md).
