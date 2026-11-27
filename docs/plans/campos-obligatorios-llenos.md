@@ -69,7 +69,7 @@ bloquee solo por los que están vacíos. Si todos están llenos, comenta y trans
 ## Etapas
 
 ### Etapa 1 — Conservar la clave de los campos y leer sus valores del ticket
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** `get_transitions` conserva clave y nombre de cada campo obligatorio (`JiraRequiredField`) y
@@ -233,3 +233,4 @@ prueba de regresión (`T-05`). Commits con tipo `fix(campos-obligatorios-llenos-
 <!-- Se completa a medida que se aprueban etapas -->
 
 - Reporte de telemetría: `<dir>/vision-legacy/20261127_campos-obligatorios-llenos.md`.
+- Tanda 1 (E1, crítica) — base `22ad838`. E1 APROBADA (reviewer 0.90, test-reviewer 0.93). Cobertura global 99.87 %. Mutación: 0 sobrevivientes en lo nuevo. Menores: el bloque que extrae `data["fields"]` repite el patrón de `get_transitions` (`R-10`; unificar si aparece un tercer caso); `get_issue_fields` debe llamarse siempre con una lista. Tiempos en el reporte.
