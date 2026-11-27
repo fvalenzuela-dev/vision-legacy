@@ -86,6 +86,9 @@ def _reply(status: int, body: Any) -> httpx.Response:
 class FakeJira:
     """HTTP double of the read endpoints, the label ``PUT`` and the two issue sub-resources.
 
+    ``GET /issue/{key}`` is accepted only with the ``fields`` parameter (``issue_requests``,
+    ``issue_status`` and ``issue_body``).
+
     The transitions route accepts the listing ``GET`` and the transition ``POST``; the comment
     route accepts only the ``POST``. Every other method or path fails the test.
 
@@ -112,6 +115,9 @@ class FakeJira:
         self.search_by_jql: dict[str, Any] = {}
         self.label_requests: list[httpx.Request] = []
         self.label_status = 204
+        self.issue_requests: list[httpx.Request] = []
+        self.issue_status = 200
+        self.issue_body: Any = {"fields": {}}
         self.label_body: Any = None
         self.transition_list_requests: list[httpx.Request] = []
         self.transitions_status = 200
@@ -139,8 +145,13 @@ class FakeJira:
             self.comment_requests.append(request)
             return _reply(self.comment_status, self.comment_body)
         if request.url.path.startswith(ISSUE_PATH_PREFIX):
-            assert request.method == "PUT", (request.method, request.url.path)
+            assert request.method in {"GET", "PUT"}, (request.method, request.url.path)
             assert ISSUE_KEY_ROUTE.fullmatch(request.url.path), request.url.path
+            if request.method == "GET":
+                assert list(request.url.params.keys()) == ["fields"], request.url.query
+                assert request.content == b"", request.content
+                self.issue_requests.append(request)
+                return httpx.Response(self.issue_status, json=self.issue_body)
             self.label_requests.append(request)
             if self.label_body is None:
                 return httpx.Response(self.label_status)
