@@ -1234,9 +1234,22 @@
     fill: var(--c-report-primary);
   }
 
+  .c-bar__fill-ai {
+    fill: var(--c-report-success);
+  }
+
+  .c-bar__figures {
+    white-space: nowrap;
+  }
+
   .c-bar__value {
     color: var(--c-report-primary);
     font-weight: 700;
+  }
+
+  .c-bar__ai {
+    color: var(--c-report-success);
+    font-weight: 600;
   }
 
   .c-stats-results {
