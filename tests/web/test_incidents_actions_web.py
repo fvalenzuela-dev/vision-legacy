@@ -68,6 +68,12 @@ NEEDS_FIELDS_TEXT = (
 TRANSITION_FORBIDDEN_TEXT = (
     "El usuario de Jira no tiene permiso para cambiar el estado de este ticket." + NOTHING_WRITTEN
 )
+ASSIGN_FORBIDDEN_TEXT = (
+    "El usuario de Jira no tiene permiso para asignarse este ticket." + NOTHING_WRITTEN
+)
+ASSIGNED_SUFFIX = " El ticket quedó asignado a la cuenta del token."
+ASSIGN_STEP = "assign"
+TRANSITION_STEP = "transition"
 COMMENT_ADDED_MARK = "El comentario se agregó"
 TRANSITION_UNKNOWN_TEXT = (
     "Jira no respondió al cambiar el estado; revise el ticket antes de reintentar."
@@ -173,6 +179,27 @@ def writes(fake_jira: FakeJira) -> int:
     return len(fake_jira.transition_requests)
 
 
+class TaggedRequests(list[httpx.Request]):
+    """List of requests that also tells a shared journal which kind of write arrived."""
+
+    def __init__(self, journal: list[str], tag: str) -> None:
+        super().__init__()
+        self._journal = journal
+        self._tag = tag
+
+    def append(self, request: httpx.Request) -> None:
+        self._journal.append(self._tag)
+        super().append(request)
+
+
+def journal_writes(fake_jira: FakeJira) -> list[str]:
+    """Make ``fake_jira`` note the order of its assignments and transitions."""
+    journal: list[str] = []
+    fake_jira.assignee_requests = TaggedRequests(journal, ASSIGN_STEP)
+    fake_jira.transition_requests = TaggedRequests(journal, TRANSITION_STEP)
+    return journal
+
+
 def comment_text(request: httpx.Request) -> str:
     """Return the observation a transition request carries in ``update.comment``."""
     body = json.loads(request.content)
@@ -264,6 +291,49 @@ def test_dismissing_sends_the_observation_inside_the_single_transition(
         {"id": DISMISS_ID}
     ]
     assert [comment_text(r) for r in fake_jira.transition_requests] == [OBSERVATION]
+
+
+def test_dismissing_an_unassigned_ticket_assigns_it_and_then_transitions(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+    journal = journal_writes(fake_jira)
+
+    response = post_action(new_jira_client(), KEY_UNASSIGNED, DISMISS)
+
+    assert response.status_code == OK_STATUS
+    assert only_alert(response.text, "success") == DISMISSED_TEXT
+    assert journal == [ASSIGN_STEP, TRANSITION_STEP]
+    assert [json.loads(r.content) for r in fake_jira.assignee_requests] == [
+        {"accountId": "acc-lead"}
+    ]
+
+
+def test_a_dismissal_that_cannot_assign_says_so_and_does_not_transition(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+    fake_jira.assignee_status = FORBIDDEN_STATUS
+
+    response = post_action(new_jira_client(), KEY_UNASSIGNED, DISMISS)
+
+    assert response.status_code == OK_STATUS
+    assert only_alert(response.text, "danger") == ASSIGN_FORBIDDEN_TEXT
+    assert "success" not in alerts(response.text)
+    assert writes(fake_jira) == 0
+    assert JIRA_TOKEN not in response.text
+
+
+def test_finishing_never_assigns_the_ticket(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+
+    response = post_action(new_jira_client())
+
+    assert response.status_code == OK_STATUS
+    assert fake_jira.assignee_requests == []
+    assert fake_jira.issue_requests == []
 
 
 @pytest.mark.parametrize("observation", [None, "", "  \n "])
@@ -544,7 +614,7 @@ def test_a_transition_without_permission_shows_the_permission_text(
     assert JIRA_TOKEN not in response.text
 
 
-def test_a_rejected_dismissal_with_an_observation_quotes_jira_and_writes_nothing(
+def test_a_rejected_dismissal_after_assigning_quotes_jira_and_says_it_was_assigned(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
@@ -555,7 +625,7 @@ def test_a_rejected_dismissal_with_an_observation_quotes_jira_and_writes_nothing
 
     assert response.status_code == OK_STATUS
     assert only_alert(response.text, "danger") == (
-        f"Jira rechazó el cambio: {JIRA_DETAILS}" + NOTHING_WRITTEN
+        f"Jira rechazó el cambio: {JIRA_DETAILS}" + ASSIGNED_SUFFIX
     )
     assert "success" not in alerts(response.text)
     assert COMMENT_ADDED_MARK not in response.text
