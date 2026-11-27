@@ -570,6 +570,8 @@ ICON_NAMES = [
     "radar",
     "book",
     "check",
+    "check-circle",
+    "x-circle",
 ]
 UNKNOWN_ICON_NAMES = [
     "refresh",

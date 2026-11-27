@@ -42,8 +42,8 @@ HX_INCLUDE = "#incident-results input[name='incidents-tab']:checked"
 HX_SYNC = "closest .c-card-stack:replace"
 EMPTY_CELL = "—"
 ACTIONS_HEADING = "Acciones"
-FINISH_TEXT = "Finalizar"
-DISMISS_TEXT = "Desestimar"
+FINISH_ICON = "check-circle"
+DISMISS_ICON = "x-circle"
 CANCEL_TEXT = "Cancelar"
 NOT_IN_VIEW_TEXT = "El ticket ya no está disponible en esta vista."
 FINISH_NOT_ALLOWED_TEXT = "El ticket ya no está en «En Deploy»; no se puede finalizar."
@@ -172,7 +172,7 @@ def test_a_ticket_in_deploy_has_a_finish_and_a_dismiss_link_with_the_htmx_attrib
     finish, dismiss = links
 
     assert finish["attrs"] == {
-        "class": "c-btn c-btn--success-soft c-btn--sm",
+        "class": "c-btn c-btn--success-soft c-btn--icon c-action-slot-1",
         "href": "/incidents/OPS-1/finish?filter=open",
         "hx-get": "/incidents/OPS-1/finish?filter=open",
         "hx-target": "#incident-dialog",
@@ -181,9 +181,10 @@ def test_a_ticket_in_deploy_has_a_finish_and_a_dismiss_link_with_the_htmx_attrib
         "hx-push-url": "false",
         "hx-include": HX_INCLUDE,
         "aria-label": "Finalizar OPS-1",
+        "title": "Finalizar OPS-1",
     }
     assert dismiss["attrs"] == {
-        "class": "c-btn c-btn--danger-soft c-btn--sm",
+        "class": "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2",
         "href": "/incidents/OPS-1/dismiss?filter=open",
         "hx-get": "/incidents/OPS-1/dismiss?filter=open",
         "hx-target": "#incident-dialog",
@@ -192,10 +193,11 @@ def test_a_ticket_in_deploy_has_a_finish_and_a_dismiss_link_with_the_htmx_attrib
         "hx-push-url": "false",
         "hx-include": HX_INCLUDE,
         "aria-label": "Desestimar OPS-1",
+        "title": "Desestimar OPS-1",
     }
 
 
-def test_the_links_show_their_text_and_follow_the_selected_filter(
+def test_the_links_are_icon_only_and_follow_the_selected_filter(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
@@ -204,10 +206,12 @@ def test_the_links_show_their_text_and_follow_the_selected_filter(
     cell = actions_cell(html, KEY_ANA)
 
     assert [
-        re.sub(r"<[^>]+>", "", item).strip() for item in re.findall(r"<a .*?</a>", cell, re.DOTALL)
-    ] == [
-        FINISH_TEXT,
-        DISMISS_TEXT,
+        re.sub(r"<svg.*?</svg>", "", item, flags=re.DOTALL).strip()
+        for item in re.findall(r"<a .*?</a>", cell, re.DOTALL)
+    ] == ["", ""]
+    assert [svg["attrs"]["data-icon"] for svg in parse_elements(cell, "svg")] == [
+        FINISH_ICON,
+        DISMISS_ICON,
     ]
     assert [link["attrs"]["href"] for link in action_links(html, KEY_ANA)] == [
         action_url(KEY_ANA, FINISH, MONTH_FILTER),
@@ -224,6 +228,7 @@ def test_a_ticket_in_progress_only_offers_dismiss(
     links = action_links(html, KEY_BUSY)
 
     assert [link["attrs"]["href"] for link in links] == [action_url(KEY_BUSY, DISMISS)]
+    assert links[0]["attrs"]["class"].split()[-1] == "c-action-slot-2"
 
 
 def test_a_finished_ticket_shows_the_empty_text_instead_of_buttons(
@@ -597,6 +602,6 @@ def test_the_two_links_share_one_row_actions_container_inside_the_centered_cell(
     containers = parse_elements(cell, "div")
     links = parse_elements(cell, "a")
 
-    assert [c["attrs"] for c in containers] == [{"class": "c-row-actions"}]
+    assert [c["attrs"] for c in containers] == [{"class": "c-icon-actions"}]
     assert len(links) == EXPECTED_LINKS
-    assert all(link["parent"][1] == {"class": "c-row-actions"} for link in links)
+    assert all(link["parent"][1] == {"class": "c-icon-actions"} for link in links)

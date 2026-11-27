@@ -1290,3 +1290,26 @@ def test_the_action_dialog_scrolls_when_it_is_taller_than_the_window():
 
     assert re.search(r"max-height:calc\(100vh - [\d.]+rem\)", body)
     assert "overflow-y:auto" in body
+
+
+def test_icon_button_is_a_fixed_size_square_without_the_soft_minimum_width():
+    css = compiled_css()
+    body = declarations(one_rule(css, ".c-btn--icon"))
+
+    assert re.fullmatch(r"[\d.]+rem", body["width"])
+    assert body["width"] == body["height"]
+    assert body["min-width"] == body["width"]
+    assert body["padding"] == "0"
+    assert not FIXED_COLOR_PATTERN.search(one_rule(css, ".c-btn--icon"))
+
+
+def test_icon_actions_reserve_two_equal_fixed_slots_and_place_each_action_in_its_own():
+    css = compiled_css()
+    grid = declarations(one_rule(css, ".c-icon-actions"))
+
+    assert grid["display"] == "grid"
+    assert re.fullmatch(r"repeat\(2, ?[\d.]+rem\)", grid["grid-template-columns"])
+    assert grid["justify-content"] == "center"
+    assert "grid-column:1" in one_rule(css, ".c-icon-actions>.c-action-slot-1")
+    assert "grid-column:2" in one_rule(css, ".c-icon-actions>.c-action-slot-2")
+    assert "px" not in one_rule(css, ".c-icon-actions")
