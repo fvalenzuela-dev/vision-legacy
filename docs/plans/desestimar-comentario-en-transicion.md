@@ -57,7 +57,7 @@ crítica y refactor puro). Las tres etapas son chicas y la 1 y la 3 se revisan r
 ## Etapas
 
 ### Etapa 1 — `transition_issue` acepta la observación
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos a `JiraClient.transition_issue` un parámetro keyword-only
@@ -286,3 +286,6 @@ comportamiento de producción.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261127_desestimar-comentario-en-transicion.md`.
+- Dato verificado en Jira real (LLT): «Desestimado» (id 111) y «Finalizado Deploy» (id 181) tienen `hasScreen: true`; el riesgo de «Finalizado sin pantalla» queda descartado.
+- Tanda 1 (E1): base `e4d91e9` · E1 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Menores: `AGENTS.md` «Aún no la usa `close_ticket`» en `get_issue_fields` y «el aviso al usuario llega en etapas posteriores» son textos viejos, se limpian en E2/E3.
