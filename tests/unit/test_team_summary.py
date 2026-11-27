@@ -1548,3 +1548,114 @@ def test_the_agent_label_does_not_change_the_prioritized_count():
     without_agent = agent_summary(issues, None, PRIORITY_LABEL)
 
     assert with_agent.prioritized_count == without_agent.prioritized_count == 2
+
+
+def person_rows(
+    summary: team_summary.TeamSummary,
+) -> dict[str, tuple[int, int | None]]:
+    return {row.name: (row.count, row.agent_count) for row in summary.resolved_by_person}
+
+
+def test_each_person_row_carries_its_agent_count():
+    issues = resolved_issues(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT, labels=AGENTS),
+        issue("OPS-2", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT, labels=AGENTS),
+        issue("OPS-3", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT),
+        issue("OPS-4", resolved=MONDAY_RESOLVED, account="acc-z", name="Zoe"),
+    )
+
+    summary = agent_summary(issues)
+
+    assert person_rows(summary) == {"Ana Gómez": (3, 2), "Zoe": (1, 0)}
+
+
+def test_without_an_agent_label_every_person_agent_count_is_none():
+    issues = resolved_issues(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT, labels=AGENTS),
+        issue("OPS-2", resolved=MONDAY_RESOLVED, account="acc-z", name="Zoe"),
+    )
+
+    summary = agent_summary(issues, None)
+
+    assert person_rows(summary) == {"Ana Gómez": (1, None), "Zoe": (1, None)}
+
+
+def test_person_agent_count_normalizes_the_label_but_not_substrings():
+    issues = resolved_issues(
+        issue(
+            "OPS-1",
+            resolved=MONDAY_RESOLVED,
+            account=ANA_ACCOUNT,
+            labels=(" llt_agent_resolved ",),
+        ),
+        issue(
+            "OPS-2",
+            resolved=MONDAY_RESOLVED,
+            account=ANA_ACCOUNT,
+            labels=("LLT_Agent_Resolved_old",),
+        ),
+    )
+
+    summary = agent_summary(issues)
+
+    assert person_rows(summary) == {"Ana Gómez": (2, 1)}
+
+
+def test_person_agent_count_skips_dismissed_and_out_of_period_tickets():
+    issues = resolved_issues(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT, labels=AGENTS),
+        issue(
+            "OPS-2",
+            status=DISMISSED_STATUS,
+            resolved=MONDAY_RESOLVED,
+            account=ANA_ACCOUNT,
+            labels=AGENTS,
+        ),
+        issue("OPS-3", resolved=DAY_AFTER_PERIOD_RESOLVED, account=ANA_ACCOUNT, labels=AGENTS),
+    )
+
+    summary = agent_summary(issues)
+
+    assert person_rows(summary) == {"Ana Gómez": (1, 1)}
+
+
+def test_an_unassigned_labeled_ticket_counts_in_the_unassigned_row():
+    issues = resolved_issues(issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS))
+
+    summary = agent_summary(issues)
+
+    assert person_rows(summary) == {UNASSIGNED_NAME: (1, 1)}
+
+
+def test_the_person_agent_counts_add_up_to_the_agent_resolved_count():
+    issues = resolved_issues(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT, labels=AGENTS),
+        issue("OPS-2", resolved=MONDAY_RESOLVED, account=BRUNO_ACCOUNT, labels=AGENTS),
+        issue("OPS-3", resolved=MONDAY_RESOLVED, account=BRUNO_ACCOUNT, labels=AGENTS),
+        issue("OPS-4", resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("OPS-5", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT),
+    )
+
+    summary = agent_summary(issues)
+
+    total = sum(row.agent_count or 0 for row in summary.resolved_by_person)
+    assert total == summary.agent_resolved_count == 4
+
+
+def test_the_person_order_does_not_depend_on_the_agent_label():
+    issues = resolved_issues(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT),
+        issue("OPS-2", resolved=MONDAY_RESOLVED, account=ANA_ACCOUNT),
+        issue("OPS-3", resolved=MONDAY_RESOLVED, account=BRUNO_ACCOUNT, labels=AGENTS),
+    )
+
+    with_label = [row.name for row in agent_summary(issues).resolved_by_person]
+    without_label = [row.name for row in agent_summary(issues, None).resolved_by_person]
+
+    assert with_label == without_label == ["Ana Gómez", "Bruno Díaz"]
+
+
+def test_a_failed_resolved_section_leaves_no_person_rows_with_the_agent_label():
+    summary = agent_summary(make_issues(tickets_resolved=error_section()))
+
+    assert summary.resolved_by_person == []
