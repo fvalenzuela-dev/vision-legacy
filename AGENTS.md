@@ -544,7 +544,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   de `TicketActionErrorKind`, `error_message` solo de Jira y solo con `rejected`, `failed_step` de `ActionStep`: `transitions`, `comment` o `transition`; `comment_added`,
   `target_status`, `required_fields`, `cache_updated`, `view_error_kind`/`view_error_message` y `ok`). Orden: (1) limpia y valida la observación (`clean_comment_text` y
   `require_observation`; `InvalidCommentError`, sin ninguna petición); (2) `not_configured` sin Jira o sin `JIRA_JQL`; (3) la vista de `jira_filter` con `hide_dismissed=True`
-  (`view_error` si falla, `not_in_view` si la clave no está, buscada con `_find_in_view`, que también usa `set_priority`); (4) `not_allowed` si el ticket no acepta la acción
+  (`view_error` si falla, `not_in_view` si la clave no está, buscada con `find_in_view`, pública, que también usan `set_priority` y el `GET` del pop up); (4) `not_allowed` si el ticket no acepta la acción (`ticket_accepts(ticket, action)`, pública, que también usa el `GET` del pop up)
   (`can_finish` / `can_dismiss`, validado en el servidor, sin pedir transiciones); (5) lee `get_transitions` **antes de escribir**: `transition_unavailable` si ninguna lleva al
   destino y `needs_fields` (con `required_fields`) si la que lleva pide campos obligatorios, en ambos casos sin escribir nada; (6) comenta si hay observación y (7)
   transiciona, ambas sin reintento. Si falla el comentario no se transiciona (`failed_step=comment`, `comment_added=False`); si falla la transición, `failed_step=transition` y

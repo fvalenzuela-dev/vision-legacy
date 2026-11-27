@@ -483,9 +483,14 @@ def classify_action_error(
     )
 
 
-def _find_in_view(view: IncidentsView, issue_key: str) -> IncidentTicket | None:
+def find_in_view(view: IncidentsView, issue_key: str) -> IncidentTicket | None:
     """Return the ticket of ``issue_key`` shown in the view, or ``None``."""
     return next((item for item in all_tickets(view) if item.issue_key == issue_key), None)
+
+
+def ticket_accepts(ticket: IncidentTicket, action: TicketAction) -> bool:
+    """Whether the ticket, as the view shows it, accepts finishing or dismissing it."""
+    return ticket.can_finish if action is TicketAction.FINISH else ticket.can_dismiss
 
 
 def _move_issue(
@@ -764,7 +769,7 @@ class IncidentService:
                 view_error_kind=view.error_kind,
                 view_error_message=view.error_message,
             )
-        ticket = _find_in_view(view, issue_key)
+        ticket = find_in_view(view, issue_key)
         if ticket is None:
             return PriorityOutcome(error_kind=PriorityErrorKind.NOT_IN_VIEW)
         to_write = [label] if prioritized else _label_variants(ticket.labels, label)
@@ -820,11 +825,10 @@ class IncidentService:
                 view_error_kind=view.error_kind,
                 view_error_message=view.error_message,
             )
-        ticket = _find_in_view(view, issue_key)
+        ticket = find_in_view(view, issue_key)
         if ticket is None:
             return TicketActionOutcome(error_kind=TicketActionErrorKind.NOT_IN_VIEW)
-        allowed = ticket.can_finish if action is TicketAction.FINISH else ticket.can_dismiss
-        if not allowed:
+        if not ticket_accepts(ticket, action):
             return TicketActionOutcome(error_kind=TicketActionErrorKind.NOT_ALLOWED)
         target_status = TARGET_STATUS_NAMES[action]
         try:

@@ -30,9 +30,10 @@ from radar_equipo.jira.incidents import (
     PriorityErrorKind,
     TicketActionErrorKind,
     TicketActionOutcome,
-    all_tickets,
+    find_in_view,
     incident_tabs,
     local_time_text,
+    ticket_accepts,
 )
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.jira.ticket_actions import TicketAction, require_observation
@@ -566,11 +567,6 @@ def _close_ticket_response(
     )
 
 
-def _ticket_accepts(ticket: IncidentTicket, action: TicketAction) -> bool:
-    """Whether the ticket, as the view shows it, accepts the action."""
-    return ticket.can_finish if action is TicketAction.FINISH else ticket.can_dismiss
-
-
 def _dialog_response(
     request: Request,
     issue_key: str,
@@ -600,11 +596,11 @@ def _dialog_response(
     }
     if view.status is IncidentsStatus.ERROR:
         return _render(request, view=view, **page)
-    ticket = next((item for item in all_tickets(view) if item.issue_key == issue_key), None)
+    ticket = find_in_view(view, issue_key)
     kind = None
     if ticket is None:
         kind = TicketActionErrorKind.NOT_IN_VIEW
-    elif not _ticket_accepts(ticket, action):
+    elif not ticket_accepts(ticket, action):
         kind = TicketActionErrorKind.NOT_ALLOWED
     if kind is None:
         return _render(request, view=view, dialog=ActionDialog(action, ticket), **page)
