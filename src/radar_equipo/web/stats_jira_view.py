@@ -195,7 +195,7 @@ def _day_label(row: DayCount, weekly: bool) -> str:
 
 
 def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
-    """Build the cards: resolved, finished, dismissed and pending, plus prioritized if enabled."""
+    """Build the four base cards, then prioritized and agent-resolved if each is enabled."""
     stories_missing = issues.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL
     finished = (
         SummaryCard(
@@ -250,6 +250,14 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
                 ui_messages.TICKETS_PRIORITIZED_CARD_TITLE,
                 _figure(team.prioritized_count),
                 tone=CardTone.ACCENT,
+            )
+        )
+    if team.agent_resolved_enabled:
+        cards.append(
+            SummaryCard(
+                ui_messages.TICKETS_AGENT_RESOLVED_CARD_TITLE,
+                _figure(team.agent_resolved_count),
+                tone=CardTone.PRIMARY,
             )
         )
     return cards

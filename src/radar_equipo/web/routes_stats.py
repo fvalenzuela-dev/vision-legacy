@@ -202,6 +202,7 @@ def load_stats_page(
             if person.jira_account_id
         },
         priority_label=settings.jira_priority_label,
+        agent_label=settings.jira_agent_label,
     )
     return StatsPage(
         report=report,

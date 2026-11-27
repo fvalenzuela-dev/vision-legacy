@@ -125,13 +125,14 @@ La pantalla abre con las tarjetas del Resumen de Jira (abajo) y termina con las 
 
 Las tarjetas de los dos resúmenes muestran la cifra grande arriba, centrada, y su rótulo debajo, con el color del correo (azul, verde, gris, ámbar, violeta, o amarillo, verde y rojo para En Desarrollo, En QA y Bloqueados), y los títulos de sección van en azul con una línea fina debajo, como en el correo; con el tema oscuro usan colores propios.
 
-Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido (cinco con `JIRA_PRIORITY_LABEL`):
+Al abrir, **Resumen de Jira** muestra cuatro tarjetas del período elegido (una más por cada etiqueta configurada, `JIRA_PRIORITY_LABEL` y `JIRA_AGENT_LABEL`):
 **Tickets resueltos**, **Historias finalizadas**, **Tickets desestimados** y **Tickets pendientes** (con su
 desglose en deploy, en curso, por hacer, bloqueados y **otros**, que es lo que ninguna regla
 reconoce). Los tickets salen de `JIRA_JQL` y las historias de `JIRA_JQL_HISTORY`; sin esta última, la
 tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto en el período con
 estado "Desestimado" o "Rechazado" no cuenta como resuelto: se cuenta en la tarjeta **Tickets desestimados**. Los pendientes son una foto del momento de la consulta, no del período, y no incluyen los tickets desestimados.
 Con `JIRA_PRIORITY_LABEL` definida se suma una quinta tarjeta, **Tickets priorizados**, al final: cuenta los tickets con esa etiqueta (sin distinguir mayúsculas) que están pendientes ahora más los resueltos en el período, sin los desestimados ni los rechazados, y cada ticket una sola vez. No lleva desglose y muestra "—" si falla la búsqueda de pendientes o la de resueltos; sin la variable no aparece, y sin Jira el bloque solo dice que no está configurado. La tarjeta viaja también en el correo de **Exportar resumen para correo**, pero no en `/stats/summary.json`.
+Con `JIRA_AGENT_LABEL` definida se suma una tarjeta, **Tickets resueltos por agentes**, al final (después de **Tickets priorizados** si existe): cuenta los tickets resueltos en el período con esa etiqueta (sin distinguir mayúsculas), sin los desestimados ni los rechazados, y cada ticket una sola vez. Muestra "—" si falla la búsqueda de resueltos; sin la variable no aparece, y sin Jira el bloque solo dice que no está configurado. También viaja en el correo, pero no en `/stats/summary.json`.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una barra por semana ISO) y **Tickets resueltos por persona**,
 ambos como barras horizontales azules con el rótulo a la izquierda y la cifra al lado (sin fila de encabezado),
