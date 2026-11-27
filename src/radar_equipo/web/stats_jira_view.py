@@ -82,6 +82,7 @@ class CountRow(NamedTuple):
 
     label: str
     amount: int
+    ai_amount: int | None = None
 
 
 class StoryRowView(NamedTuple):
@@ -408,7 +409,9 @@ def build_jira_summary(
         alerts=_alerts(issues),
         cards=_cards(issues, team),
         by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
-        by_person=[CountRow(item.name, item.count) for item in team.resolved_by_person],
+        by_person=[
+            CountRow(item.name, item.count, item.agent_count) for item in team.resolved_by_person
+        ],
         show_resolved=tickets_ok,
         stories=_build_stories(issues, team, base_url),
         story_cards=_story_cards(issues, team),
