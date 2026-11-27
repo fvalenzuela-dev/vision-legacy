@@ -66,7 +66,7 @@ PRIORITY_NOT_FOUND_TEXT = "El ticket no existe o el usuario de Jira no puede ver
 PRIORITY_UNAVAILABLE_TEXT = "Jira no está disponible; el cambio no se guardó."
 PRIORITY_REJECTED_TEXT = "Jira rechazó el cambio: {details}"
 PRIORITY_REJECTED_UNKNOWN_TEXT = "Jira rechazó el cambio sin dar detalles."
-PRIORITY_CACHE_STALE_TEXT = (
+JIRA_CACHE_STALE_TEXT = (
     "Jira guardó el cambio, pero esta tabla lo mostrará cuando venza la caché."
 )
 PRIORITY_NOT_AVAILABLE_TEXT = (
@@ -548,7 +548,7 @@ def test_a_database_failure_after_jira_accepted_shows_a_warning_next_to_the_succ
     assert response.status_code == OK_STATUS
     assert len(fake_jira.label_requests) == 1
     assert only_alert(response.text, "success") == PRIORITY_SAVED_TEXT
-    assert only_alert(response.text, "warning") == PRIORITY_CACHE_STALE_TEXT
+    assert only_alert(response.text, "warning") == JIRA_CACHE_STALE_TEXT
 
 
 # --- security -------------------------------------------------------------------------------
@@ -795,7 +795,7 @@ def test_the_ui_messages_hold_the_texts_of_the_priority_actions():
     assert ui_messages.PRIORITY_UNAVAILABLE_TEXT == PRIORITY_UNAVAILABLE_TEXT
     assert ui_messages.PRIORITY_REJECTED_TEXT == PRIORITY_REJECTED_TEXT
     assert ui_messages.PRIORITY_REJECTED_UNKNOWN_TEXT == PRIORITY_REJECTED_UNKNOWN_TEXT
-    assert ui_messages.PRIORITY_CACHE_STALE_TEXT == PRIORITY_CACHE_STALE_TEXT
+    assert ui_messages.JIRA_CACHE_STALE_TEXT == JIRA_CACHE_STALE_TEXT
     assert ui_messages.PRIORITY_NOT_AVAILABLE_TEXT == PRIORITY_NOT_AVAILABLE_TEXT
     assert ui_messages.PRIORITY_TICKET_NOT_IN_VIEW_TEXT == PRIORITY_TICKET_NOT_IN_VIEW_TEXT
     assert ui_messages.INVALID_ISSUE_KEY_TEXT == INVALID_ISSUE_KEY_TEXT
