@@ -691,9 +691,13 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     `MAX_COMMENT_LENGTH` = 2000 caracteres ya limpio, `control_character` con C0 salvo `\n` y `\t`, `DEL` y C1, que se
     buscan antes de recortar) y su mensaje nunca trae el texto. `add_comment` exige un texto no vacío y ya limpio
     (`INVALID_COMMENT_MESSAGE` si no).
-  - `transition_issue(issue_key, transition_id)` hace `POST /rest/api/3/issue/{clave}/transitions`
-    (`ISSUE_TRANSITION_PATH`, sin query) con `{"transition": {"id": transition_id}}` y nada más (sin `fields` ni
-    `update`); valida el id con `TRANSITION_ID_PATTERN` (`INVALID_TRANSITION_ID_MESSAGE`).
+  - `transition_issue(issue_key, transition_id, *, comment=None)` hace `POST /rest/api/3/issue/{clave}/transitions`
+    (`ISSUE_TRANSITION_PATH`, sin query) con `{"transition": {"id": transition_id}}` y nada más (sin `fields`); con
+    `comment` suma `"update": {"comment": [{"add": {"body": plain_text_adf(comment)}}]}`, así el comentario y el
+    cambio de estado viajan en una sola petición (la transición «Desestimado» de LLT lo exige). Valida en este orden
+    la clave, el id con `TRANSITION_ID_PATTERN` (`INVALID_TRANSITION_ID_MESSAGE`) y el comentario (no vacío y ya limpio
+    con `clean_comment_text`, `INVALID_COMMENT_MESSAGE`; ayudante compartido con `add_comment`), todo antes de la
+    petición. `close_ticket` aún no lo usa.
   - `add_comment` y `transition_issue` **no reintentan** (`_request(..., retry=False)`): un comentario repetido queda
     duplicado y una transición repetida falla con un `400` engañoso; ante red, `429` o `5xx` no se sabe si Jira
     aplicó el cambio, así que el fallo es definitivo (el aviso al usuario llega en etapas posteriores).

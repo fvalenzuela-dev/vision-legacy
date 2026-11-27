@@ -252,6 +252,20 @@ def _unavailable(reason: str) -> JiraUnavailableError:
     return JiraUnavailableError(JIRA_UNAVAILABLE_MESSAGE.format(reason=reason))
 
 
+def _require_clean_comment(text: str) -> None:
+    """Check that a comment is not empty and already cleaned by ``clean_comment_text``.
+
+    Args:
+        text: Comment text to check.
+
+    Raises:
+        ValueError: If ``text`` is empty or changes when cleaned; the message never contains
+            the text.
+    """
+    if not text or clean_comment_text(text) != text:
+        raise ValueError(INVALID_COMMENT_MESSAGE)
+
+
 def _json_body(response: httpx.Response) -> Any:
     """Decode a JSON body, raising ``JiraUnavailableError`` when it is not valid JSON."""
     try:
@@ -835,8 +849,7 @@ class JiraClient:
         """
         if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
             raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
-        if not text or clean_comment_text(text) != text:
-            raise ValueError(INVALID_COMMENT_MESSAGE)
+        _require_clean_comment(text)
         self._request(
             "POST",
             ISSUE_COMMENT_PATH.format(issue_key=issue_key),
@@ -844,19 +857,26 @@ class JiraClient:
             retry=False,
         )
 
-    def transition_issue(self, issue_key: str, transition_id: str) -> None:
+    def transition_issue(
+        self, issue_key: str, transition_id: str, *, comment: str | None = None
+    ) -> None:
         """Move an issue through one transition (``POST .../transitions``).
 
-        The body only names the transition. The request is not retried: repeating an applied
-        transition fails with a misleading ``400``, and after a network error or a ``5xx`` it is
-        unknown whether Jira applied it.
+        The body names the transition and, when ``comment`` is given, adds it under
+        ``update.comment`` as an ADF document built by ``plain_text_adf`` (never read as markup),
+        so the comment and the status change travel in one request. The request is not retried:
+        repeating an applied transition fails with a misleading ``400``, and after a network
+        error or a ``5xx`` it is unknown whether Jira applied it.
 
         Args:
             issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
             transition_id: Id of the transition; must match ``TRANSITION_ID_PATTERN``.
+            comment: Optional comment text already cleaned with ``clean_comment_text`` and not
+                empty; ``None`` sends the transition alone.
 
         Raises:
-            ValueError: If ``issue_key`` or ``transition_id`` is invalid (no request is made).
+            ValueError: If ``issue_key``, ``transition_id`` or ``comment`` is invalid, checked in
+                that order (no request is made); the message never contains the comment.
             JiraAuthError: If Jira rejects the login.
             JiraForbiddenError: If Jira denies permission to transition the issue.
             JiraNotFoundError: If the issue does not exist or is not visible.
@@ -867,9 +887,13 @@ class JiraClient:
             raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
         if not TRANSITION_ID_PATTERN.fullmatch(transition_id):
             raise ValueError(INVALID_TRANSITION_ID_MESSAGE)
+        body: dict[str, Any] = {"transition": {"id": transition_id}}
+        if comment is not None:
+            _require_clean_comment(comment)
+            body["update"] = {"comment": [{"add": {"body": plain_text_adf(comment)}}]}
         self._request(
             "POST",
             ISSUE_TRANSITION_PATH.format(issue_key=issue_key),
-            json={"transition": {"id": transition_id}},
+            json=body,
             retry=False,
         )
