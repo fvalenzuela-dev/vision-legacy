@@ -107,7 +107,7 @@ texto de `RESOLVED_WITH_AI_TEXT` o el título de la tarjeta, sin tocar el diseñ
 ## Etapas
 
 ### Etapa 1 — Cifra «con IA» por persona en el resumen
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos `agent_count` a `PersonCount` y lo calculamos en `_by_person` con la
@@ -154,7 +154,7 @@ filtro.
 - Documentación al día: `AGENTS.md` («Dominio», `build_team_summary`) describe `agent_count`.
 
 ### Etapa 2 — Tramo verde y texto en las filas de barras
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** llevamos la cifra a la vista (`CountRow.ai_amount`) y calculamos en `bar_rows` el
@@ -355,3 +355,6 @@ el texto verde junto a la cifra (decisión 5), con estilos fijos de `email_style
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261127_resueltos-ia-por-persona.md`.
+- Decisiones pendientes resueltas por defecto (orquestador, sin objeción del usuario): sin leyenda; texto «con IA».
+- Tanda 1 (E1, E2) · base `c1238c2` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.87 % · tiempos en el reporte. Menores: E2 la doc de `BarRow` quedó en «Correo (ruta)» (en E3 la viñeta de pantalla debe remitir a ella); E2 `max(scaled, 1)` sobra en `_ai_width`; E1 `_agent_count_of` es O(personas × tickets).
