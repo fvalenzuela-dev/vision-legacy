@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/tickets-resueltos-agente` (ya creada, base `1ff3646`)
 **Fecha:** 2026-11-27
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -205,7 +205,7 @@ un ayudante. Nada lo llama todavía con la etiqueta, así que la pantalla no cam
   cambios — no hay efecto visible aún.
 
 ### Etapa 3 — Tarjeta en `/stats` y en el correo
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 **Depende de:** etapas 1 y 2.
 
@@ -313,3 +313,5 @@ pasa `agent_label=settings.jira_agent_label`; `_cards` agrega la tarjeta al fina
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261127_tickets-resueltos-agente.md`.
 - Tanda 1 (E1, E2) · base `50c9a04` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99.87 % · tiempos en el reporte. Menores: E1 concordancia en `README.md:53` («tal como están escritas»); E2 `_labeled_keys` vuelve a filtrar desestimados (sin efecto).
+- SHA base de la tanda 2: `8ddcbca`.
+- Tanda 2 (E3) · base `8ddcbca` · E3 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99.87 % · tiempos en el reporte. Menores: E3 la prueba manual quedó en el punto de Incidencias de `AGENTS.md` y no en «Correo (ruta)»; las pruebas de vista fuerzan la cifra con `model_copy`; la prueba de `summary.json` solo compara claves de `jira`.
