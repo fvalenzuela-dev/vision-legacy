@@ -17,6 +17,8 @@ from html_tree import has_class, parse_elements
 from jira_fakes import JIRA_TOKEN, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
+from radar_equipo.jira.ticket_actions import TicketAction
+from radar_equipo.web import routes_incidents
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -664,3 +666,8 @@ def test_the_priority_route_still_works_and_its_get_is_still_405(
     assert posted.status_code == OK_STATUS
     assert len(fake_jira.label_requests) == 1
     assert got.status_code == METHOD_NOT_ALLOWED_STATUS
+
+
+def test_action_path_builds_the_route_of_each_action():
+    assert routes_incidents.action_path(KEY_ANA, TicketAction.FINISH) == "/incidents/OPS-1/finish"
+    assert routes_incidents.action_path(KEY_ANA, TicketAction.DISMISS) == "/incidents/OPS-1/dismiss"
