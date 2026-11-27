@@ -439,7 +439,6 @@ class ActionStep(StrEnum):
     """Jira call of ``close_ticket`` that failed."""
 
     TRANSITIONS = "transitions"
-    COMMENT = "comment"
     TRANSITION = "transition"
 
 
@@ -448,11 +447,11 @@ class TicketActionOutcome:
     """Closed result of finishing or dismissing a ticket; ``error_kind`` is ``None`` on success.
 
     ``error_message`` holds only Jira's own explanations, and only for ``REJECTED``.
-    ``failed_step`` names the Jira call that failed. ``comment_added`` is ``True`` when the
-    observation was already written, which can be so even if the transition failed.
-    ``target_status`` is the status the ticket moves to (known once the transitions were read or
-    searched), and ``required_fields`` the names of the fields the transition screen requires
-    that the ticket has empty (``NEEDS_FIELDS``). For ``VIEW_ERROR``, ``view_error_kind`` and
+    ``failed_step`` names the Jira call that failed (the observation travels inside the
+    transition, so a failed transition leaves no comment behind). ``target_status`` is the
+    status the ticket moves to (known once the transitions were read or searched), and
+    ``required_fields`` the names of the fields the transition screen requires that the ticket
+    has empty (``NEEDS_FIELDS``). For ``VIEW_ERROR``, ``view_error_kind`` and
     ``view_error_message`` describe why the incidents view could not be built. ``cache_updated``
     is ``False`` when Jira accepted the change but the local snapshots could not be patched.
     """
@@ -462,7 +461,6 @@ class TicketActionOutcome:
     view_error_kind: IncidentErrorKind | None = None
     view_error_message: str | None = None
     failed_step: ActionStep | None = None
-    comment_added: bool = False
     target_status: str | None = None
     required_fields: tuple[str, ...] = ()
     cache_updated: bool = True
@@ -473,16 +471,13 @@ class TicketActionOutcome:
         return self.error_kind is None
 
 
-def classify_action_error(
-    error: JiraError, step: ActionStep, comment_added: bool
-) -> TicketActionOutcome:
+def classify_action_error(error: JiraError, step: ActionStep) -> TicketActionOutcome:
     """Turn a Jira failure of one step of ``close_ticket`` into its closed outcome."""
     kind = TicketActionErrorKind(jira_write_error_kind(error).value)
     return TicketActionOutcome(
         error_kind=kind,
         error_message=jira_write_error_details(error),
         failed_step=step,
-        comment_added=comment_added,
     )
 
 
@@ -791,7 +786,7 @@ class IncidentService:
     def close_ticket(
         self, issue_key: str, action: TicketAction, observation: str, jira_filter: JiraFilter
     ) -> TicketActionOutcome:
-        """Finish or dismiss a ticket in Jira: read transitions, comment, transition, patch cache.
+        """Finish or dismiss a ticket in Jira: read transitions, transition, patch cache.
 
         The observation is validated first (``InvalidCommentError``, no request at all). Nothing
         is written unless Jira and the base JQL are configured, the key is a ticket of the
@@ -801,9 +796,9 @@ class IncidentService:
         ticket has empty (read once with ``get_issue_fields``; nothing is read when the
         transition asks for no field), the outcome says so and Jira is not written. A failure
         reading those values is reported as a failed ``transitions`` step, also without writing.
-        Then the observation (if any) is commented and the transition taken, without retries; if
-        the comment fails the transition is not attempted, and if the transition fails the
-        outcome says whether the comment was already written.
+        Then the transition is taken in a single request that carries the observation (if any) as
+        its comment, without retries: either both the comment and the new status are saved or
+        neither is.
         After Jira accepts, the snapshots are patched without new searches (see
         ``_patch_closed_ticket``). A failure never changes the cache. If the database fails after
         Jira accepted, the outcome is still ``ok`` but ``cache_updated`` is ``False``.
@@ -840,7 +835,7 @@ class IncidentService:
         try:
             transitions = client.get_transitions(issue_key)
         except JiraError as error:
-            return classify_action_error(error, ActionStep.TRANSITIONS, False)
+            return classify_action_error(error, ActionStep.TRANSITIONS)
         transition = find_transition(transitions, action)
         if transition is None:
             return TicketActionOutcome(
@@ -854,7 +849,7 @@ class IncidentService:
                 try:
                     values = client.get_issue_fields(issue_key, list(field_keys))
                 except JiraError as error:
-                    return classify_action_error(error, ActionStep.TRANSITIONS, False)
+                    return classify_action_error(error, ActionStep.TRANSITIONS)
             missing = missing_required_fields(transition.required_fields, values)
             if missing:
                 return TicketActionOutcome(
@@ -862,24 +857,16 @@ class IncidentService:
                     target_status=target_status,
                     required_fields=missing,
                 )
-        comment_added = False
-        step = ActionStep.COMMENT
         try:
-            if text:
-                client.add_comment(issue_key, text)
-                comment_added = True
-            step = ActionStep.TRANSITION
-            client.transition_issue(issue_key, transition.transition_id)
+            client.transition_issue(issue_key, transition.transition_id, comment=text or None)
         except JiraError as error:
-            return classify_action_error(error, step, comment_added)
+            return classify_action_error(error, ActionStep.TRANSITION)
         try:
             self._patch_closed_ticket(issue_key, transition)
         except SQLAlchemyError:
             self._session.rollback()
-            return TicketActionOutcome(
-                comment_added=comment_added, target_status=transition.to_name, cache_updated=False
-            )
-        return TicketActionOutcome(comment_added=comment_added, target_status=transition.to_name)
+            return TicketActionOutcome(target_status=transition.to_name, cache_updated=False)
+        return TicketActionOutcome(target_status=transition.to_name)
 
     def _patch_snapshots(self, issue_key: str, label: str, present: bool) -> None:
         """Add or remove ``label`` on ``issue_key`` in every successful current snapshot."""

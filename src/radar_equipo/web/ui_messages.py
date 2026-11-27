@@ -183,7 +183,6 @@ ACTION_NEEDS_FIELDS_TEXT = (
     "y la aplicación no puede enviarlos."
 )
 ACTION_FIELDS_SEPARATOR = ", "
-ACTION_COMMENT_FORBIDDEN_TEXT = "El usuario de Jira no tiene permiso para comentar en este ticket."
 ACTION_TRANSITION_FORBIDDEN_TEXT = (
     "El usuario de Jira no tiene permiso para cambiar el estado de este ticket."
 )
@@ -191,14 +190,9 @@ ACTION_NOT_FOUND_TEXT = PRIORITY_NOT_FOUND_TEXT
 ACTION_REJECTED_TEXT = PRIORITY_REJECTED_TEXT
 ACTION_REJECTED_UNKNOWN_TEXT = PRIORITY_REJECTED_UNKNOWN_TEXT
 ACTION_UNAVAILABLE_TEXT = "Jira no está disponible."
-ACTION_COMMENT_UNKNOWN_TEXT = (
-    "Jira no respondió al agregar el comentario; revise el ticket antes de reintentar."
-)
 ACTION_TRANSITION_UNKNOWN_TEXT = (
     "Jira no respondió al cambiar el estado; revise el ticket antes de reintentar."
 )
-ACTION_COMMENT_ADDED_PREFIX = "El comentario se agregó, pero el estado del ticket no cambió. "
-ACTION_COMMENT_ADDED_UNKNOWN_PREFIX = "El comentario se agregó. "
 ACTION_NOTHING_WRITTEN_SUFFIX = " No se hizo ningún cambio en Jira."
 FINISH_BUTTON = "Finalizar"
 DISMISS_BUTTON = "Desestimar"
