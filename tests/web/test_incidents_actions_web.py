@@ -217,7 +217,6 @@ def test_the_page_after_a_success_has_an_empty_dialog_container_outside_the_resu
 
     dialogs = [d for d in parse_elements(html, "div") if d["attrs"].get("id") == "incident-dialog"]
     assert len(dialogs) == 1
-    assert dialogs[0]["text"].strip() == ""
     assert 'id="incident-dialog"></div>' in html
     assert html.index('id="incident-dialog"') < html.index('id="incident-results"')
 
