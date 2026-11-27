@@ -372,3 +372,96 @@ def test_without_the_variable_the_four_jira_cards_have_no_accent_tone(
 
     assert jira_summary_tones(response.text) == UNLABELED_TONES
     assert "c-stat--accent" not in response.text
+
+
+AGENT_LABEL = "LLT_Agent_Resolved"
+AGENT_TITLE = "Tickets resueltos por agentes"
+AGENT_TONE = "primary"
+JIRA_CARD_COUNT_WITH_AGENT = 5
+
+
+def agent_replies() -> dict[str, object]:
+    """Replies with 2 resolved agent tickets (one in caps), 1 unlabeled and 1 dismissed labeled."""
+    resolved = {
+        "status": "Done",
+        "status_category": "done",
+    }
+    return {
+        OPS_OPEN: {"issues": [issue_json("OPS-20", labels=[AGENT_LABEL])]},
+        OPS_RESOLVED: {
+            "issues": [
+                issue_json("OPS-10", resolved=resolved_on(10), labels=[AGENT_LABEL], **resolved),
+                issue_json(
+                    "OPS-12", resolved=resolved_on(12), labels=[AGENT_LABEL.upper()], **resolved
+                ),
+                issue_json("OPS-13", resolved=resolved_on(13), labels=["other"], **resolved),
+                issue_json(
+                    "OPS-11",
+                    resolved=resolved_on(11),
+                    labels=[AGENT_LABEL],
+                    status="Desestimado",
+                    status_category="done",
+                ),
+            ]
+        },
+    }
+
+
+def agent_article(response_text: str) -> str:
+    """Return the last card of the Jira summary, after checking that there are five."""
+    cards = jira_summary_cards(response_text)
+    assert len(cards) == JIRA_CARD_COUNT_WITH_AGENT
+    return cards[-1]
+
+
+def test_with_the_agent_variable_the_last_card_counts_resolved_labeled_tickets(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_replies()
+
+    response = new_jira_client(agent_label=AGENT_LABEL).get(STATS_PATH, params=PERIOD)
+
+    assert response.status_code == OK_STATUS
+    article = agent_article(response.text)
+    assert LABEL_PATTERN.findall(article)[0].strip() == AGENT_TITLE
+    assert PRIORITIZED_VALUE_PATTERN.findall(article)[0].strip() == "2"
+    section = results_html(response.text).split(JIRA_SUMMARY_MARKER, 1)[1]
+    tones = TONE_PATTERN.findall(section.split(JIRA_SUMMARY_END, 1)[0])
+    assert tones[-1] == AGENT_TONE
+    assert NOTE_MARKUP not in article
+
+
+def test_without_the_agent_variable_the_agent_text_does_not_appear(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_replies()
+
+    response = new_jira_client().get(STATS_PATH, params=PERIOD)
+
+    assert AGENT_TITLE not in response.text
+
+
+def test_with_the_resolved_search_failing_the_agent_card_shows_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = {
+        **agent_replies(),
+        OPS_RESOLVED: httpx.Response(SERVER_ERROR, json={}),
+    }
+
+    response = new_jira_client(agent_label=AGENT_LABEL).get(STATS_PATH, params=PERIOD)
+
+    article = agent_article(response.text)
+    assert LABEL_PATTERN.findall(article)[0].strip() == AGENT_TITLE
+    assert PRIORITIZED_VALUE_PATTERN.findall(article)[0].strip() == "—"
+
+
+def test_without_jira_there_is_no_agent_card_even_with_the_variable(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client(configured=False, agent_label=AGENT_LABEL).get(
+        STATS_PATH, params=PERIOD
+    )
+
+    assert NOT_CONFIGURED_TEXT in response.text
+    assert AGENT_TITLE not in response.text

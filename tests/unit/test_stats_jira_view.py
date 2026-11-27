@@ -312,3 +312,64 @@ def test_the_resolved_table_header_texts_are_gone(name: str):
 
 def test_the_jira_summary_view_has_no_day_header_field():
     assert "by_day_header" not in stats_jira_view.JiraSummaryView._fields
+
+
+AGENT_TITLE = "Tickets resueltos por agentes"
+AGENT_FIGURE = 2
+FOUR_CARDS = 4
+SIX_CARDS = 6
+PRIORITIZED_INDEX = 4
+AGENT_INDEX_WITH_BOTH = 5
+
+
+def build_agent_view(
+    *, agent_count: int | None = AGENT_FIGURE, agent_enabled: bool = True, priority: bool = False
+):
+    """Return the summary view with the agent figure forced on the team summary."""
+    ok = SummarySection(status=IncidentsStatus.OK)
+    issues = SummaryIssues(
+        tickets_resolved=ok, tickets_open=ok, stories_resolved=ok, stories_open=ok
+    )
+    team = build_team_summary(
+        issues, DAY, DAY, DAY, {}, priority_label="p" if priority else None
+    ).model_copy(
+        update={"agent_resolved_enabled": agent_enabled, "agent_resolved_count": agent_count}
+    )
+    return stats_jira_view.build_jira_summary(issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, "")
+
+
+def test_the_agent_title_is_the_agreed_text():
+    assert ui_messages.TICKETS_AGENT_RESOLVED_CARD_TITLE == AGENT_TITLE
+
+
+def test_the_last_card_is_the_agent_card_with_the_count_tone_and_no_notes():
+    view = build_agent_view()
+
+    assert len(view.cards) == FOUR_CARDS + 1
+    card = view.cards[-1]
+    assert card.label == AGENT_TITLE
+    assert card.value == str(AGENT_FIGURE)
+    assert not card.note
+    assert not card.footnote
+    assert card.tone is stats_jira_view.CardTone.PRIMARY
+
+
+def test_with_both_labels_prioritized_is_fifth_and_agents_sixth():
+    view = build_agent_view(priority=True)
+
+    assert len(view.cards) == SIX_CARDS
+    assert view.cards[PRIORITIZED_INDEX].label == PRIORITIZED_TITLE
+    assert view.cards[AGENT_INDEX_WITH_BOTH].label == AGENT_TITLE
+
+
+def test_without_the_figure_the_agent_card_shows_the_empty_text():
+    view = build_agent_view(agent_count=None)
+
+    assert view.cards[-1].label == AGENT_TITLE
+    assert view.cards[-1].value == ui_messages.EMPTY_CELL_TEXT
+
+
+def test_without_the_agent_label_there_is_no_agent_card():
+    view = build_agent_view(agent_enabled=False, agent_count=None)
+
+    assert [card.label for card in view.cards] == BASE_CARD_TITLES

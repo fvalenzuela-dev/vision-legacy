@@ -324,3 +324,21 @@ def test_summary_json_tickets_keep_their_keys_with_a_priority_label(
     assert len(tickets) == 1
     assert set(tickets[0]) == set(summary.SummaryTicket.model_fields)
     assert LABELS_KEY not in tickets[0]
+
+
+AGENT_LABEL = "LLT_Agent_Resolved"
+AGENT_TITLE = "Tickets resueltos por agentes"
+
+
+def test_summary_json_does_not_expose_the_agent_figure(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_body = {"issues": [issue_json("OPS-1", labels=[AGENT_LABEL])]}
+
+    with_label = new_jira_client(agent_label=AGENT_LABEL).get(SUMMARY_PATH, params=PERIOD)
+    without = new_jira_client().get(SUMMARY_PATH, params=PERIOD)
+
+    assert with_label.status_code == OK_STATUS
+    assert with_label.json().keys() == without.json().keys()
+    assert with_label.json()["jira"].keys() == without.json()["jira"].keys()
+    assert AGENT_TITLE not in with_label.text

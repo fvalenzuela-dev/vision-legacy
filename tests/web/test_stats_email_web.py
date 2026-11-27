@@ -1720,3 +1720,88 @@ def test_without_jira_the_e_mail_has_no_prioritized_card(new_jira_client: JiraCl
 
     assert PRIORITIZED_TITLE not in text
     assert NOT_CONFIGURED_TEXT in text
+
+
+AGENT_LABEL = "LLT_Agent_Resolved"
+AGENT_TITLE = "Tickets resueltos por agentes"
+PRIMARY_TONE = "primary"
+JIRA_CARDS_WITH_BOTH_LABELS = 6
+
+
+def agent_replies(**overrides: Any) -> dict[str, Any]:
+    """Return replies with 2 resolved agent tickets, 1 unlabeled and 1 dismissed labeled."""
+    done = {"status": "Done", "status_category": "done"}
+    replies = summary_replies(
+        **{
+            TICKETS_RESOLVED: body(
+                issue_json("OPS-10", resolved=resolved_on(9), labels=[AGENT_LABEL], **done),
+                issue_json("OPS-12", resolved=resolved_on(10), labels=[AGENT_LABEL], **done),
+                issue_json("OPS-13", resolved=resolved_on(11), labels=["other"], **done),
+                issue_json(
+                    "OPS-11",
+                    status="Desestimado",
+                    status_category="done",
+                    resolved=resolved_on(12),
+                    labels=[AGENT_LABEL],
+                ),
+            ),
+        }
+    )
+    replies.update(overrides)
+    return replies
+
+
+def agent_block(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, replies: dict[str, Any], **options: Any
+) -> str:
+    """Return the Jira summary block of the e-mail with the agent variable defined."""
+    return labeled_jira_block(
+        new_jira_client, fake_jira, replies, agent_label=AGENT_LABEL, **options
+    )
+
+
+def test_with_both_labels_the_first_row_has_six_cells_and_the_last_is_the_agent_card(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_block(new_jira_client, fake_jira, agent_replies(), priority_label=PRIORITY_LABEL)
+
+    assert block.count(f'style="{email_style.CARD_CELL}"') == JIRA_CARDS_WITH_BOTH_LABELS
+    cards = parse_cards(block)
+    assert len(cards) == JIRA_CARDS_WITH_BOTH_LABELS
+    card = cards[-1]
+    assert card.box == email_style.CARD_BOX_STYLES[PRIMARY_TONE]
+    assert card.value == "2"
+    assert card.value_style == email_style.CARD_VALUE_STYLES[PRIMARY_TONE]
+    assert card.label == AGENT_TITLE
+    assert card.label_style == email_style.CARD_LABEL_STYLES[PRIMARY_TONE]
+    assert card.notes == []
+    assert cards[PRIORITIZED_POSITION].label == PRIORITIZED_TITLE
+
+
+def test_the_card_row_keeps_its_fixed_layout_with_six_cells():
+    assert "table-layout: fixed" in email_style.CARD_ROW
+
+
+def test_without_the_agent_variable_the_row_keeps_its_cells_and_has_no_agent_title(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_replies()
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, priority_label=PRIORITY_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    block = section_after(text, JIRA_SUMMARY_HEADING)
+    assert block.count(f'style="{email_style.CARD_CELL}"') == JIRA_CARDS_WITH_LABEL
+    assert AGENT_TITLE not in text
+
+
+def test_with_the_resolved_search_failing_the_agent_cell_shows_a_dash(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    replies = agent_replies(**{TICKETS_RESOLVED: httpx.Response(SERVER_ERROR, json={})})
+
+    block = agent_block(new_jira_client, fake_jira, replies)
+
+    card = parse_cards(block)[-1]
+    assert card.label == AGENT_TITLE
+    assert card.value == EMPTY_CELL_TEXT
