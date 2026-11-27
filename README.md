@@ -75,7 +75,7 @@ Abra `http://127.0.0.1:8000` (o el puerto configurado). Sin Docker, la aplicaci�
 
 **Importante:** la aplicación no tiene inicio de sesión. Cualquier persona de la red puede ver,
 registrar, editar y borrar, cambiar personas y sincronizar, y ve los datos de Jira que se consultan
-con **su** token. También puede marcar y quitar la prioridad de los tickets de Incidencias (cambia la etiqueta en Jira a nombre de ese token). El tráfico va por `http`, sin cifrar.
+con **su** token. También puede marcar y quitar la prioridad de los tickets de Incidencias (cambia la etiqueta en Jira a nombre de ese token) y **finalizar o desestimar tickets**, lo que escribe un comentario y cambia el estado en Jira a nombre de ese token. El tráfico va por `http`, sin cifrar.
 
 Ver logs: `docker compose logs -f`. Detener: `docker compose down`.
 
@@ -185,7 +185,10 @@ necesita internet). Todas las pantallas usan ese archivo.
 Jira es opcional. Para activarlo:
 
 1. En Jira Cloud, cree un **API token** personal (Cuenta de Atlassian → Seguridad → *Create API
-   token*; si su organización lo permite, use uno de alcance limitado: la aplicación solo lee).
+   token*; si su organización lo permite, use uno de alcance limitado). La aplicación lee tickets y
+   solo escribe en Jira cuando usted lo pide desde Incidencias: el token necesita permiso para editar
+   etiquetas («Editar issues»), agregar comentarios y cambiar el estado (transicionar) de esos tickets;
+   sin ellos esas acciones fallan con un aviso y la lectura sigue funcionando.
 2. Copie el archivo de ejemplo (`.env.example`) a su archivo de configuración privado (con
    `chmod 600`, como se explica en Configuración) y defina `JIRA_BASE_URL`, `JIRA_EMAIL`,
    `JIRA_API_TOKEN` y `JIRA_JQL`. El token nunca se muestra en pantalla ni se registra.
@@ -209,7 +212,7 @@ personas muestran nombre y apellido (con 3 o más palabras, la primera y la pen�
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). Al filtrar se conserva la pestaña elegida: la URL
 lleva `incidents-tab` y, al recargar el navegador, se vuelve a esa pestaña; si ya no existe, se muestra la primera.
 Hacer clic en otra pestaña no cambia la URL. La pantalla se recarga sola cada minuto mientras la pestaña del navegador está visible, conservando el filtro y la pestaña elegidos; no cambia la caché (los datos de Jira cambian al vencer `JIRA_CACHE_TTL_MIN`) y, si la recarga falla, se queda lo que se veía. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
-estado, **Prioridad** (solo con `JIRA_PRIORITY_LABEL` definida: un botón con un check, naranjo en los tickets que tienen esa etiqueta; ver «Priorizar un ticket»), creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados** y **Comentario**.
+estado, **Prioridad** (solo con `JIRA_PRIORITY_LABEL` definida: un botón con un check, naranjo en los tickets que tienen esa etiqueta; ver «Priorizar un ticket»), creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados**, **Comentario** y **Acciones** (solo con Jira configurado; ver «Finalizar o desestimar un ticket»).
 **Comentario** muestra quién escribió el último comentario y **Último** cuando fue otra
 persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. No se guarda el texto de los comentarios ni qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
 entregó todos los comentarios y «—», que no hay. **Origen** es la solicitud de la que nace la
@@ -233,6 +236,22 @@ sin respuesta) y la marca no cambia. Si Jira aceptó pero la base local falló, 
 vencer la caché. Estadísticas (**Tickets priorizados**) refleja el cambio de inmediato si el ticket está en sus datos guardados, y si no,
 cuando venza `JIRA_CACHE_TTL_MIN`. Sin la variable, la columna y el botón no aparecen. Con la app abierta a la red (Docker) no hay inicio de sesión:
 cualquiera que alcance la app puede marcar y quitar prioridades.
+
+**Finalizar o desestimar un ticket.** La columna **Acciones** (la última) ofrece **Finalizar** (ícono de check en círculo, verde) solo en los tickets en estado
+«En Deploy» y **Desestimar** (ícono de equis en círculo, rojo) en cualquier ticket que no esté finalizado; en uno ya cerrado muestra «—». Los botones son solo ícono (el nombre aparece al pasar el cursor) y cada uno tiene su lugar fijo, así que las filas quedan alineadas aunque falte uno. Al pulsar un botón se abre un
+cuadro de confirmación sobre la tabla (no oculta la página ni se cierra con la recarga automática, así que puede escribir con calma)
+con la clave, el resumen y un campo **Observación**: opcional al finalizar y obligatoria al desestimar (hasta 2000 caracteres).
+**Cancelar** lo cierra sin tocar Jira. Al confirmar, la app agrega la observación como **comentario en Jira, a nombre de la
+cuenta del token**, como texto literal (sin formato), y después cambia el estado a «Finalizado» o «Desestimado»; Jira puede notificar a los
+observadores del ticket. Sin observación (solo al finalizar) no se escribe ningún comentario. El token necesita permiso para
+comentar y para cambiar el estado. Si el flujo de Jira pide campos obligatorios en esa transición que el ticket tiene vacíos (por ejemplo «Resolución»), la app
+no puede enviarlos: avisa cuáles son y no cambia nada. Los campos que el ticket ya tiene completos (como el resumen) no bloquean. Si falla a medias, un aviso rojo lo dice: si el comentario ya quedó escrito pero el
+estado no cambió (o Jira no respondió y hay que revisar el ticket antes de reintentar), no se reintenta nada solo. Si el ticket cambió
+mientras el cuadro estaba abierto (ya no está en la vista o ya no admite la acción), el cuadro muestra un aviso en lugar del
+formulario. El ticket sale de la tabla de inmediato (en «Abiertos»; un desestimado desaparece también en los demás filtros) y
+**Tickets pendientes** de Estadísticas baja al instante; **Tickets resueltos** y **Tickets desestimados** suben cuando vence
+`JIRA_CACHE_TTL_MIN`. Con la app abierta a la red (Docker) no hay inicio de sesión: cualquiera que la alcance puede finalizar o
+desestimar tickets y comentar a nombre del token.
 
 Filtros
 (`/incidents?filter=<valor>`):

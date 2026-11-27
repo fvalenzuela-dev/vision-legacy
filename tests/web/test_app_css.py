@@ -1253,3 +1253,63 @@ def test_bar_rules_use_only_tokens_and_rem(selector):
 def test_bar_rules_are_not_inside_a_media_query(selector):
     assert rule_bodies(strip_at_rule(compiled_css(), ""), selector)
     assert not rule_bodies(at_rule_body(compiled_css(), ""), selector)
+
+
+MENU_Z_INDEX = 10
+DIALOG_BORDER_PATTERN = re.compile(r"border:1px solid var\(--c-border\)")
+
+
+def test_the_action_dialog_is_fixed_above_the_menu_and_uses_tokens_and_rem():
+    body = one_rule(compiled_css(), ".c-dialog")
+    z_index = re.search(r"z-index:(\d+)", body)
+
+    assert "position:fixed" in body
+    assert z_index is not None
+    assert int(z_index.group(1)) > MENU_Z_INDEX
+    assert "var(--c-surface)" in body
+    assert "var(--c-shadow)" in body
+    assert DIALOG_BORDER_PATTERN.search(body)
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert "px" not in body.replace("1px solid", "")
+
+
+def test_an_empty_container_of_the_card_stack_takes_no_space():
+    assert "display:none" in one_rule(compiled_css(), ".c-card-stack>:empty")
+
+
+def test_the_row_actions_of_a_centered_cell_are_centered():
+    body = one_rule(compiled_css(), ".c-cell-center>.c-row-actions")
+
+    assert "justify-content:center" in body
+    assert not FIXED_COLOR_PATTERN.search(body)
+    assert "px" not in body
+
+
+def test_the_action_dialog_scrolls_when_it_is_taller_than_the_window():
+    body = one_rule(compiled_css(), ".c-dialog")
+
+    assert re.search(r"max-height:calc\(100vh - [\d.]+rem\)", body)
+    assert "overflow-y:auto" in body
+
+
+def test_icon_button_is_a_fixed_size_square_without_the_soft_minimum_width():
+    css = compiled_css()
+    body = declarations(one_rule(css, ".c-btn--icon"))
+
+    assert re.fullmatch(r"[\d.]+rem", body["width"])
+    assert body["width"] == body["height"]
+    assert body["min-width"] == body["width"]
+    assert body["padding"] == "0"
+    assert not FIXED_COLOR_PATTERN.search(one_rule(css, ".c-btn--icon"))
+
+
+def test_icon_actions_reserve_two_equal_fixed_slots_and_place_each_action_in_its_own():
+    css = compiled_css()
+    grid = declarations(one_rule(css, ".c-icon-actions"))
+
+    assert grid["display"] == "grid"
+    assert re.fullmatch(r"repeat\(2, ?[\d.]+rem\)", grid["grid-template-columns"])
+    assert grid["justify-content"] == "center"
+    assert "grid-column:1" in one_rule(css, ".c-icon-actions>.c-action-slot-1")
+    assert "grid-column:2" in one_rule(css, ".c-icon-actions>.c-action-slot-2")
+    assert "px" not in one_rule(css, ".c-icon-actions")

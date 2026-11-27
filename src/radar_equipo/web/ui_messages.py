@@ -6,6 +6,7 @@ from radar_equipo.domain.records import (
     IMPACT_MAX_LENGTH,
     RecordKind,
 )
+from radar_equipo.jira.comment_text import MAX_COMMENT_LENGTH
 from radar_equipo.models import MAX_DURATION_MIN, MIN_DURATION_MIN, REQUESTER_MAX_LENGTH
 from radar_equipo.web.routes_theme import ThemeChoice
 
@@ -161,15 +162,64 @@ PRIORITY_NOT_FOUND_TEXT = "El ticket no existe o el usuario de Jira no puede ver
 PRIORITY_REJECTED_TEXT = "Jira rechazó el cambio: {details}"
 PRIORITY_REJECTED_UNKNOWN_TEXT = "Jira rechazó el cambio sin dar detalles."
 PRIORITY_UNAVAILABLE_TEXT = "Jira no está disponible; el cambio no se guardó."
-PRIORITY_CACHE_STALE_TEXT = (
-    "Jira guardó el cambio, pero esta tabla lo mostrará cuando venza la caché."
-)
+JIRA_CACHE_STALE_TEXT = "Jira guardó el cambio, pero esta tabla lo mostrará cuando venza la caché."
 PRIORITY_NOT_AVAILABLE_TEXT = (
     "Marcar tickets priorizados no está disponible con esta configuración."
 )
 PRIORITY_TICKET_NOT_IN_VIEW_TEXT = "El ticket no está en esta vista."
 INVALID_ISSUE_KEY_TEXT = "La clave del ticket no es válida."
 INVALID_PRIORITY_STATE_TEXT = "El estado de prioridad elegido no existe."
+TICKET_FINISHED_TEXT = "El ticket {key} se finalizó en Jira."
+TICKET_DISMISSED_TEXT = "El ticket {key} se desestimó en Jira."
+ACTION_NOT_AVAILABLE_TEXT = (
+    "Finalizar y desestimar tickets no está disponible con esta configuración."
+)
+ACTION_TICKET_NOT_IN_VIEW_TEXT = "El ticket ya no está disponible en esta vista."
+ACTION_FINISH_NOT_ALLOWED_TEXT = "El ticket ya no está en «En Deploy»; no se puede finalizar."
+ACTION_DISMISS_NOT_ALLOWED_TEXT = "El ticket ya está cerrado; no se puede desestimar."
+ACTION_TRANSITION_UNAVAILABLE_TEXT = "Jira no ofrece pasar este ticket a «{status}»."
+ACTION_NEEDS_FIELDS_TEXT = (
+    "Jira pide completar campos para pasar este ticket a «{status}» ({fields}), "
+    "y la aplicación no puede enviarlos."
+)
+ACTION_FIELDS_SEPARATOR = ", "
+ACTION_COMMENT_FORBIDDEN_TEXT = "El usuario de Jira no tiene permiso para comentar en este ticket."
+ACTION_TRANSITION_FORBIDDEN_TEXT = (
+    "El usuario de Jira no tiene permiso para cambiar el estado de este ticket."
+)
+ACTION_NOT_FOUND_TEXT = PRIORITY_NOT_FOUND_TEXT
+ACTION_REJECTED_TEXT = PRIORITY_REJECTED_TEXT
+ACTION_REJECTED_UNKNOWN_TEXT = PRIORITY_REJECTED_UNKNOWN_TEXT
+ACTION_UNAVAILABLE_TEXT = "Jira no está disponible."
+ACTION_COMMENT_UNKNOWN_TEXT = (
+    "Jira no respondió al agregar el comentario; revise el ticket antes de reintentar."
+)
+ACTION_TRANSITION_UNKNOWN_TEXT = (
+    "Jira no respondió al cambiar el estado; revise el ticket antes de reintentar."
+)
+ACTION_COMMENT_ADDED_PREFIX = "El comentario se agregó, pero el estado del ticket no cambió. "
+ACTION_COMMENT_ADDED_UNKNOWN_PREFIX = "El comentario se agregó. "
+ACTION_NOTHING_WRITTEN_SUFFIX = " No se hizo ningún cambio en Jira."
+FINISH_BUTTON = "Finalizar"
+DISMISS_BUTTON = "Desestimar"
+FINISH_BUTTON_LABEL = "Finalizar {key}"
+DISMISS_BUTTON_LABEL = "Desestimar {key}"
+FINISH_DIALOG_TITLE = "Finalizar ticket"
+DISMISS_DIALOG_TITLE = "Desestimar ticket"
+OBSERVATION_OPTIONAL_LABEL = "Observación (opcional)"
+OBSERVATION_REQUIRED_LABEL = "Observación (obligatoria)"
+OBSERVATION_HINT = (
+    "La observación se agregará como comentario en Jira a nombre de la cuenta configurada."
+)
+CONFIRM_FINISH_BUTTON = "Confirmar finalización"
+CONFIRM_DISMISS_BUTTON = "Confirmar desestimación"
+CANCEL_BUTTON = "Cancelar"
+CLOSE_BUTTON = "Cerrar"
+INVALID_OBSERVATION_EMPTY_TEXT = "La observación es obligatoria para desestimar."
+INVALID_OBSERVATION_TOO_LONG_TEXT = (
+    f"La observación puede tener hasta {MAX_COMMENT_LENGTH} caracteres."
+)
+INVALID_OBSERVATION_CONTROL_TEXT = "La observación contiene caracteres no permitidos."
 ORIGIN_HEADING = "Origen"
 ORIGIN_STATUS_HEADING = "Estado origen"
 LINKED_HEADING = "Enlazados"

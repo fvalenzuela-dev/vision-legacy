@@ -1,12 +1,15 @@
-"""Jira Cloud client: reads, plus one bounded write.
+"""Jira Cloud client: reads, plus three bounded writes.
 
-The client reads (searches and the lookup of the account behind the API token) and has a single
-write, ``JiraClient.set_label``, which only adds or removes one validated label on one issue
-(decision of 2026-11-26). The API token is never logged, shown in an error message or included in
-a ``repr``.
+The client reads (searches, the lookup of the account behind the API token and the transitions
+available for an issue) and has three writes (decision of 2026-11-26): ``JiraClient.set_label``
+adds or removes one validated label on one issue, ``JiraClient.add_comment`` adds one plain-text
+comment and ``JiraClient.transition_issue`` moves one issue through a transition. The last two
+are never retried. The API token is never logged, shown in an error message or included in a
+``repr``.
 """
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -21,8 +24,12 @@ from radar_equipo.config import (
     LABEL_PATTERN,
     Settings,
 )
+from radar_equipo.jira.comment_text import clean_comment_text, plain_text_adf
 from radar_equipo.jira.jql import build_project_assignees_jql
 from radar_equipo.messages import (
+    INVALID_COMMENT_MESSAGE,
+    INVALID_FIELD_KEY_MESSAGE,
+    INVALID_TRANSITION_ID_MESSAGE,
     JIRA_AUTH_MESSAGE,
     JIRA_FORBIDDEN_MESSAGE,
     JIRA_MALFORMED_REASON,
@@ -41,6 +48,13 @@ logger = logging.getLogger(__name__)
 SEARCH_PATH = "/rest/api/3/search/jql"
 MYSELF_PATH = "/rest/api/3/myself"
 ISSUE_PATH = "/rest/api/3/issue/{issue_key}"
+ISSUE_TRANSITIONS_PATH = "/rest/api/3/issue/{issue_key}/transitions?expand=transitions.fields"
+ISSUE_FIELDS_PATH = "/rest/api/3/issue/{issue_key}?fields={fields}"
+ISSUE_COMMENT_PATH = "/rest/api/3/issue/{issue_key}/comment"
+ISSUE_TRANSITION_PATH = "/rest/api/3/issue/{issue_key}/transitions"
+TRANSITION_ID_PATTERN = re.compile(r"[0-9]{1,10}")
+FIELD_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
+FIELD_KEYS_SEPARATOR = ","
 LABEL_ADD_OPERATION = "add"
 LABEL_REMOVE_OPERATION = "remove"
 SEARCH_FIELDS = [
@@ -189,6 +203,34 @@ class JiraUser(BaseModel):
     account_id: str
     display_name: str
     email: str | None = None
+
+
+class JiraRequiredField(BaseModel):
+    """Field Jira requires on a transition screen.
+
+    ``key`` is the field key (``resolution``, ``customfield_10010``) and ``name`` its display
+    name, or the key when Jira gives no name.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    name: str
+
+
+class JiraTransition(BaseModel):
+    """Workflow transition an issue can take now.
+
+    ``required_fields`` holds the fields Jira requires on the transition screen and for which it
+    has no default value, in Jira's order.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    transition_id: str
+    to_name: str
+    to_category: str
+    required_fields: tuple[JiraRequiredField, ...] = ()
 
 
 class ProjectUsers(BaseModel):
@@ -426,8 +468,41 @@ def _parse_assignee(raw: Any) -> JiraUser | None:
     return _parse_user(assignee)
 
 
+def _parse_required_fields(raw: Any) -> tuple[JiraRequiredField, ...]:
+    """Return the required fields without a default value, in Jira's order.
+
+    A field without ``name`` is named after its key. Anything that is not an object is ignored.
+    """
+    required: list[JiraRequiredField] = []
+    for key, field in _mapping(raw).items():
+        details = _mapping(field)
+        if details.get("required") is True and details.get("hasDefaultValue") is not True:
+            required.append(JiraRequiredField(key=key, name=_text(details.get("name")) or key))
+    return tuple(required)
+
+
+def _parse_transition(raw: Any) -> JiraTransition | None:
+    """Convert a raw transition; one without a valid id or destination name gives ``None``."""
+    entry = _mapping(raw)
+    transition_id = entry.get("id")
+    destination = _mapping(entry.get("to"))
+    to_name = _text(destination.get("name"))
+    if (
+        not isinstance(transition_id, str)
+        or not TRANSITION_ID_PATTERN.fullmatch(transition_id)
+        or not to_name
+    ):
+        return None
+    return JiraTransition(
+        transition_id=transition_id,
+        to_name=to_name,
+        to_category=_text(_mapping(destination.get("statusCategory")).get("key")),
+        required_fields=_parse_required_fields(entry.get("fields")),
+    )
+
+
 class JiraClient:
-    """Client of the Jira Cloud REST API v3: reads, plus one bounded write (the priority label)."""
+    """Client of the Jira Cloud REST API v3: reads, plus three bounded writes."""
 
     def __init__(
         self,
@@ -478,13 +553,15 @@ class JiraClient:
         path: str,
         *,
         json: dict[str, Any] | None = None,
+        retry: bool = True,
     ) -> httpx.Response:
-        """Send a request with at most one retry on network errors, ``5xx`` and ``429``.
+        """Send a request, retrying once by default on network errors, ``5xx`` and ``429``.
 
         Args:
             method: HTTP method.
             path: Path below the Jira site.
             json: JSON body.
+            retry: ``False`` for writes that are not idempotent: the first failure is final.
 
         Returns:
             The successful response.
@@ -496,6 +573,7 @@ class JiraClient:
             JiraNotFoundError: On ``404``.
             JiraUnavailableError: If the request keeps failing or the status is unexpected.
         """
+        max_attempts = MAX_ATTEMPTS if retry else 1
         attempt = 0
         while True:
             attempt += 1
@@ -524,7 +602,7 @@ class JiraClient:
                 )
                 if not retryable:
                     raise cause
-            if attempt >= MAX_ATTEMPTS:
+            if attempt >= max_attempts:
                 raise _unavailable(reason) from cause
             logger.warning(RETRY_LOG_MESSAGE, reason)
             self._sleep(_retry_wait(response))
@@ -638,7 +716,7 @@ class JiraClient:
     def set_label(self, issue_key: str, label: str, *, present: bool) -> None:
         """Add or remove one label on one issue (``PUT /rest/api/3/issue/{issue_key}``).
 
-        This is the only write of the client. Both values are validated before the URL is built,
+        Both values are validated before the URL is built,
         and the body holds a single ``add`` or ``remove`` operation on ``labels``. Adding a label
         that is already there or removing one that is not changes nothing, so the single retry of
         ``_request`` cannot leave a state different from the requested one.
@@ -665,4 +743,133 @@ class JiraClient:
             "PUT",
             ISSUE_PATH.format(issue_key=issue_key),
             json={"update": {"labels": [{operation: label}]}},
+        )
+
+    def get_transitions(self, issue_key: str) -> tuple[JiraTransition, ...]:
+        """List the transitions an issue can take now (``GET .../transitions``).
+
+        It is a read, so it uses the normal retry. Transitions without a valid id or destination
+        name are left out.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+
+        Returns:
+            The transitions in the order Jira reports them; empty if there are none.
+
+        Raises:
+            ValueError: If ``issue_key`` is invalid (no request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        data = _json_body(self._request("GET", ISSUE_TRANSITIONS_PATH.format(issue_key=issue_key)))
+        try:
+            items = data["transitions"]
+        except (KeyError, TypeError) as error:
+            raise _unavailable(JIRA_MALFORMED_REASON) from error
+        if not isinstance(items, list):
+            raise _unavailable(JIRA_MALFORMED_REASON)
+        parsed = (_parse_transition(item) for item in items)
+        return tuple(transition for transition in parsed if transition is not None)
+
+    def get_issue_fields(self, issue_key: str, field_keys: list[str]) -> dict[str, Any]:
+        """Read some fields of an issue (``GET /rest/api/3/issue/{issue_key}?fields=...``).
+
+        It is a read, so it uses the normal retry. Every key is validated before the URL is built.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+            field_keys: Keys of the fields to read; a non-empty list, each matching
+                ``FIELD_KEY_PATTERN``.
+
+        Returns:
+            The requested fields Jira returned; a requested field Jira omitted is absent.
+
+        Raises:
+            ValueError: If ``issue_key`` or any field key is invalid, or the list is empty (no
+                request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        if not field_keys or not all(FIELD_KEY_PATTERN.fullmatch(key) for key in field_keys):
+            raise ValueError(INVALID_FIELD_KEY_MESSAGE)
+        path = ISSUE_FIELDS_PATH.format(
+            issue_key=issue_key, fields=FIELD_KEYS_SEPARATOR.join(field_keys)
+        )
+        data = _json_body(self._request("GET", path))
+        try:
+            fields = data["fields"]
+        except (KeyError, TypeError) as error:
+            raise _unavailable(JIRA_MALFORMED_REASON) from error
+        if not isinstance(fields, dict):
+            raise _unavailable(JIRA_MALFORMED_REASON)
+        return {key: fields[key] for key in field_keys if key in fields}
+
+    def add_comment(self, issue_key: str, text: str) -> None:
+        """Add one plain-text comment to an issue (``POST /rest/api/3/issue/{issue_key}/comment``).
+
+        The body is an ADF document built by ``plain_text_adf``, so the text is never read as
+        markup. The request is not retried: a repeated comment would be duplicated, and after a
+        network error or a ``5xx`` it is unknown whether Jira applied it.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+            text: Comment text already cleaned with ``clean_comment_text`` and not empty.
+
+        Raises:
+            ValueError: If ``issue_key`` or ``text`` is invalid (no request is made); the message
+                never contains the text.
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission to comment.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraQueryError: If Jira rejects the comment.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected status.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        if not text or clean_comment_text(text) != text:
+            raise ValueError(INVALID_COMMENT_MESSAGE)
+        self._request(
+            "POST",
+            ISSUE_COMMENT_PATH.format(issue_key=issue_key),
+            json={"body": plain_text_adf(text)},
+            retry=False,
+        )
+
+    def transition_issue(self, issue_key: str, transition_id: str) -> None:
+        """Move an issue through one transition (``POST .../transitions``).
+
+        The body only names the transition. The request is not retried: repeating an applied
+        transition fails with a misleading ``400``, and after a network error or a ``5xx`` it is
+        unknown whether Jira applied it.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+            transition_id: Id of the transition; must match ``TRANSITION_ID_PATTERN``.
+
+        Raises:
+            ValueError: If ``issue_key`` or ``transition_id`` is invalid (no request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission to transition the issue.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraQueryError: If Jira rejects the transition (for example, a required field).
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected status.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        if not TRANSITION_ID_PATTERN.fullmatch(transition_id):
+            raise ValueError(INVALID_TRANSITION_ID_MESSAGE)
+        self._request(
+            "POST",
+            ISSUE_TRANSITION_PATH.format(issue_key=issue_key),
+            json={"transition": {"id": transition_id}},
+            retry=False,
         )

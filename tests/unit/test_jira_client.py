@@ -22,6 +22,9 @@ USERS_PATH = "/rest/api/3/user/search"
 MYSELF_PATH = "/rest/api/3/myself"
 ISSUE_KEY = "OPS-12"
 ISSUE_PATH = f"/rest/api/3/issue/{ISSUE_KEY}"
+TRANSITIONS_PATH = f"{ISSUE_PATH}/transitions"
+TRANSITIONS_QUERY = b"expand=transitions.fields"
+COMMENT_PATH = f"{ISSUE_PATH}/comment"
 LONGEST_ISSUE_KEY = "ABCDEFGHIJ-9999999999"
 SHORTEST_ISSUE_KEY = "AB-1"
 LABEL = "LLT_Priorizado"
@@ -29,6 +32,10 @@ ALLOWED = {
     ("POST", SEARCH_PATH),
     ("GET", MYSELF_PATH),
     ("PUT", ISSUE_PATH),
+    ("GET", ISSUE_PATH),
+    ("GET", TRANSITIONS_PATH),
+    ("POST", TRANSITIONS_PATH),
+    ("POST", COMMENT_PATH),
     ("PUT", f"/rest/api/3/issue/{LONGEST_ISSUE_KEY}"),
     ("PUT", f"/rest/api/3/issue/{SHORTEST_ISSUE_KEY}"),
 }
@@ -73,6 +80,10 @@ PUBLIC_METHODS = {
     "list_project_assignees",
     "current_account_id",
     "set_label",
+    "get_transitions",
+    "get_issue_fields",
+    "add_comment",
+    "transition_issue",
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
 PEOPLE_FIELDS = ["assignee"]
@@ -653,7 +664,7 @@ def test_token_does_not_leak_through_auth_and_query_errors(caplog: pytest.LogCap
     assert TOKEN_VALUE not in caplog.text
 
 
-def test_client_public_methods_are_the_reads_and_set_label():
+def test_client_public_methods_are_the_reads_and_the_three_bounded_writes():
     public = {
         name
         for name, member in inspect.getmembers(JiraClient)
@@ -1672,3 +1683,1074 @@ def test_not_found_message_is_neutral():
     assert "requested Jira resource was not found" in messages.JIRA_NOT_FOUND_MESSAGE
     assert "not visible to the token" in messages.JIRA_NOT_FOUND_MESSAGE
     assert "issue" not in messages.JIRA_NOT_FOUND_MESSAGE
+
+
+def resolution_field() -> Any:
+    return jira_client.JiraRequiredField(key="resolution", name="Resolución")
+
+
+def transition_json(
+    transition_id: Any = "31",
+    to_name: Any = "Finalizado",
+    category: str | None = "done",
+    fields: Any = None,
+) -> dict[str, Any]:
+    destination: dict[str, Any] = {}
+    if to_name is not None:
+        destination["name"] = to_name
+    if category is not None:
+        destination["statusCategory"] = {"key": category}
+    raw: dict[str, Any] = {"to": destination}
+    if transition_id is not None:
+        raw["id"] = transition_id
+    if fields is not None:
+        raw["fields"] = fields
+    return raw
+
+
+def transitions_reply(*items: dict[str, Any]) -> httpx.Response:
+    return httpx.Response(200, json={"transitions": list(items)})
+
+
+def get_transitions(fake: FakeJira, waits: list[float] | None = None, key: str = ISSUE_KEY):
+    return make_client(fake, waits).get_transitions(key)
+
+
+def test_get_transitions_sends_one_get_to_the_fixed_route_with_the_expand_query():
+    fake = FakeJira([transitions_reply()])
+
+    get_transitions(fake)
+
+    assert len(fake.requests) == 1
+    assert fake.requests[0].method == "GET"
+    assert fake.requests[0].url.path == TRANSITIONS_PATH
+    assert fake.requests[0].url.query == TRANSITIONS_QUERY
+    assert fake.requests[0].content == b""
+
+
+def test_get_transitions_sends_basic_auth_to_the_configured_site():
+    fake = FakeJira([transitions_reply()])
+
+    get_transitions(fake)
+
+    probe = httpx.Request("GET", BASE_URL)
+    next(httpx.BasicAuth("lead@acme.com", TOKEN_VALUE).auth_flow(probe))
+    assert fake.requests[0].headers["authorization"] == probe.headers["authorization"]
+    assert str(fake.requests[0].url).startswith(BASE_URL)
+
+
+def test_get_transitions_returns_each_transition_in_the_order_of_jira():
+    fake = FakeJira(
+        [
+            transitions_reply(
+                transition_json("31", "Finalizado", "done"),
+                transition_json("41", "Desestimado", "done"),
+                transition_json("11", "En curso", "indeterminate"),
+            )
+        ]
+    )
+
+    result = get_transitions(fake)
+
+    assert [item.transition_id for item in result] == ["31", "41", "11"]
+    assert [item.to_name for item in result] == ["Finalizado", "Desestimado", "En curso"]
+    assert [item.to_category for item in result] == ["done", "done", "indeterminate"]
+
+
+def test_get_transitions_returns_a_tuple_of_frozen_transitions():
+    fake = FakeJira([transitions_reply(transition_json())])
+
+    result = get_transitions(fake)
+
+    assert isinstance(result, tuple)
+    with pytest.raises(ValueError):
+        result[0].to_name = "Other"
+
+
+def test_get_transitions_without_status_category_gives_an_empty_category():
+    fake = FakeJira([transitions_reply(transition_json(category=None))])
+
+    result = get_transitions(fake)
+
+    assert result[0].to_category == ""
+
+
+def test_get_transitions_with_an_empty_list_returns_an_empty_tuple():
+    result = get_transitions(FakeJira([transitions_reply()]))
+
+    assert result == ()
+
+
+def test_get_transitions_required_field_without_default_is_reported_by_name():
+    fields = {"resolution": {"required": True, "hasDefaultValue": False, "name": "Resolución"}}
+    fake = FakeJira([transitions_reply(transition_json(fields=fields))])
+
+    result = get_transitions(fake)
+
+    assert result[0].required_fields == (resolution_field(),)
+
+
+def test_get_transitions_required_field_with_default_is_not_reported():
+    fields = {"resolution": {"required": True, "hasDefaultValue": True, "name": "Resolución"}}
+    fake = FakeJira([transitions_reply(transition_json(fields=fields))])
+
+    result = get_transitions(fake)
+
+    assert result[0].required_fields == ()
+
+
+def test_get_transitions_required_field_without_default_flag_is_reported():
+    fields = {"resolution": {"required": True, "name": "Resolución"}}
+    fake = FakeJira([transitions_reply(transition_json(fields=fields))])
+
+    result = get_transitions(fake)
+
+    assert result[0].required_fields == (resolution_field(),)
+
+
+def test_get_transitions_optional_field_is_not_reported():
+    fields = {"comment": {"required": False, "hasDefaultValue": False, "name": "Comentario"}}
+    fake = FakeJira([transitions_reply(transition_json(fields=fields))])
+
+    result = get_transitions(fake)
+
+    assert result[0].required_fields == ()
+
+
+def test_get_transitions_without_fields_has_no_required_fields():
+    fake = FakeJira([transitions_reply(transition_json(fields=None))])
+
+    result = get_transitions(fake)
+
+    assert result[0].required_fields == ()
+
+
+def test_get_transitions_keeps_only_the_required_fields_in_the_order_of_jira():
+    fields = {
+        "resolution": {"required": True, "hasDefaultValue": False, "name": "Resolución"},
+        "comment": {"required": False, "name": "Comentario"},
+        "customfield_1": {"required": True, "hasDefaultValue": False, "name": "Responsable"},
+        "customfield_2": {"required": True, "hasDefaultValue": True, "name": "Prioridad"},
+    }
+    fake = FakeJira([transitions_reply(transition_json(fields=fields))])
+
+    result = get_transitions(fake)
+
+    assert result[0].required_fields == (
+        resolution_field(),
+        jira_client.JiraRequiredField(key="customfield_1", name="Responsable"),
+    )
+
+
+def test_get_transitions_required_field_without_a_name_is_reported_by_its_key():
+    fields = {"customfield_9": {"required": True, "hasDefaultValue": False}}
+    fake = FakeJira([transitions_reply(transition_json(fields=fields))])
+
+    result = get_transitions(fake)
+
+    assert result[0].required_fields == (
+        jira_client.JiraRequiredField(key="customfield_9", name="customfield_9"),
+    )
+
+
+@pytest.mark.parametrize("fields", [[], "text", 7, {"resolution": "text"}, {"resolution": None}])
+def test_get_transitions_ignores_unusable_fields_without_error(fields: Any):
+    fake = FakeJira([transitions_reply(transition_json(fields=fields))])
+
+    result = get_transitions(fake)
+
+    assert result[0].required_fields == ()
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        transition_json(transition_id=None),
+        transition_json(transition_id="31a"),
+        transition_json(transition_id=""),
+        transition_json(transition_id=31),
+        transition_json(transition_id="12345678901"),
+        transition_json(to_name=None),
+        transition_json(to_name=""),
+        transition_json(to_name=5),
+        {"id": "31"},
+        {"id": "31", "to": None},
+        "text",
+        None,
+    ],
+    ids=[
+        "no-id",
+        "non-numeric-id",
+        "empty-id",
+        "integer-id",
+        "id-too-long",
+        "no-to-name",
+        "empty-to-name",
+        "non-text-to-name",
+        "no-to",
+        "null-to",
+        "entry-text",
+        "entry-null",
+    ],
+)
+def test_get_transitions_omits_an_unusable_transition_and_keeps_the_valid_one(item: Any):
+    fake = FakeJira(
+        [httpx.Response(200, json={"transitions": [item, transition_json("51", "En QA")]})]
+    )
+
+    result = get_transitions(fake)
+
+    assert [entry.transition_id for entry in result] == ["51"]
+
+
+def test_get_transitions_accepts_the_longest_numeric_id():
+    fake = FakeJira([transitions_reply(transition_json(transition_id="1234567890"))])
+
+    result = get_transitions(fake)
+
+    assert [entry.transition_id for entry in result] == ["1234567890"]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(200, json={"transitions": "none"}),
+        httpx.Response(200, json={"transitions": {"id": "31"}}),
+        httpx.Response(200, json={"transitions": None}),
+        httpx.Response(200, json={}),
+        httpx.Response(200, json=[]),
+        httpx.Response(200, content=b"not json"),
+    ],
+    ids=["text", "object", "null", "missing", "top-level-list", "not-json"],
+)
+def test_get_transitions_unexpected_shape_raises_unavailable_with_the_malformed_reason(
+    reply: httpx.Response,
+):
+    with pytest.raises(jira_client.JiraUnavailableError) as error:
+        get_transitions(FakeJira([reply]))
+
+    assert messages.JIRA_MALFORMED_REASON in str(error.value)
+
+
+@pytest.mark.parametrize("issue_key", ["ops-1", "OPS-1/../x", "OPS-1?x=1", "", *INVALID_ISSUE_KEYS])
+def test_get_transitions_rejects_an_invalid_issue_key_without_any_request(issue_key: str):
+    fake = FakeJira([transitions_reply()])
+
+    with pytest.raises(ValueError, match=re.escape(config.INVALID_ISSUE_KEY_MESSAGE)):
+        get_transitions(fake, key=issue_key)
+
+    assert fake.requests == []
+
+
+def test_get_transitions_server_error_then_success_retries_the_same_get():
+    fake = FakeJira([httpx.Response(503), transitions_reply(transition_json())])
+    waits: list[float] = []
+
+    result = get_transitions(fake, waits)
+
+    assert [entry.transition_id for entry in result] == ["31"]
+    assert [(r.method, r.url.path, r.url.query) for r in fake.requests] == [
+        ("GET", TRANSITIONS_PATH, TRANSITIONS_QUERY)
+    ] * 2
+    assert waits == [DEFAULT_WAIT]
+
+
+def test_get_transitions_network_error_then_success_retries():
+    fake = FakeJira([httpx.ConnectError("down"), transitions_reply(transition_json())])
+
+    result = get_transitions(fake)
+
+    assert len(result) == 1
+    assert len(fake.requests) == 2
+
+
+def test_get_transitions_two_network_errors_raise_unavailable_after_one_sleep():
+    fake = FakeJira([httpx.ConnectError(TOKEN_VALUE), httpx.ConnectError(TOKEN_VALUE)])
+    waits: list[float] = []
+
+    with pytest.raises(jira_client.JiraUnavailableError) as error:
+        get_transitions(fake, waits)
+
+    assert TOKEN_VALUE not in str(error.value)
+    assert len(fake.requests) == 2
+    assert waits == [DEFAULT_WAIT]
+
+
+def test_get_transitions_not_found_raises_not_found_error_without_retry():
+    fake = FakeJira([httpx.Response(404)])
+
+    with pytest.raises(jira_client.JiraNotFoundError):
+        get_transitions(fake)
+
+    assert len(fake.requests) == 1
+
+
+def test_get_transitions_unauthorized_raises_auth_error_but_not_forbidden():
+    fake = FakeJira([httpx.Response(401)])
+
+    with pytest.raises(jira_client.JiraAuthError) as error:
+        get_transitions(fake)
+
+    assert not isinstance(error.value, jira_client.JiraForbiddenError)
+    assert len(fake.requests) == 1
+
+
+def test_get_transitions_forbidden_raises_forbidden_error():
+    fake = FakeJira([httpx.Response(403)])
+
+    with pytest.raises(jira_client.JiraForbiddenError):
+        get_transitions(fake)
+
+    assert len(fake.requests) == 1
+
+
+def test_get_transitions_errors_expose_neither_the_token_nor_the_response_body():
+    fake = FakeJira([httpx.Response(200, content=LEAKY_BODY.encode())])
+
+    with pytest.raises(jira_client.JiraError) as error:
+        get_transitions(fake)
+
+    assert TOKEN_VALUE not in str(error.value)
+    assert LEAKY_BODY not in str(error.value)
+
+
+def test_the_fake_rejects_a_transitions_route_with_another_method():
+    fake = FakeJira([httpx.Response(204)])
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("DELETE", f"{BASE_URL}{TRANSITIONS_PATH}"))
+
+
+def test_the_shared_fake_answers_the_transitions_get_and_records_the_request():
+    fake = shared_fakes.FakeJira()
+    fake.transitions_status = 200
+    fake.transitions_body = {"transitions": []}
+
+    response = fake(httpx.Request("GET", f"{BASE_URL}{TRANSITIONS_PATH}?expand=transitions.fields"))
+
+    assert response.status_code == 200
+    assert response.json() == {"transitions": []}
+    assert [request.url.path for request in fake.transition_list_requests] == [TRANSITIONS_PATH]
+    assert fake.requests == []
+    assert fake.label_requests == []
+
+
+def test_the_shared_fake_answers_the_transitions_get_with_the_configured_status():
+    fake = shared_fakes.FakeJira()
+    fake.transitions_status = 404
+
+    response = fake(httpx.Request("GET", f"{BASE_URL}{TRANSITIONS_PATH}?expand=transitions.fields"))
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("method", "url"),
+    [
+        ("GET", f"{BASE_URL}{TRANSITIONS_PATH}"),
+        ("GET", f"{BASE_URL}{TRANSITIONS_PATH}?expand=other"),
+        ("GET", f"{BASE_URL}{TRANSITIONS_PATH}?expand=transitions.fields&x=1"),
+        ("DELETE", f"{BASE_URL}{TRANSITIONS_PATH}?expand=transitions.fields"),
+        ("PUT", f"{BASE_URL}{TRANSITIONS_PATH}?expand=transitions.fields"),
+        ("GET", f"{BASE_URL}/rest/api/3/issue/ops-12/transitions?expand=transitions.fields"),
+    ],
+)
+def test_the_shared_fake_rejects_transitions_requests_outside_its_whitelist(method: str, url: str):
+    fake = shared_fakes.FakeJira()
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request(method, url))
+
+    assert fake.transition_list_requests == []
+
+
+COMMENT_TEXT = "Listo"
+SECRET_COMMENT = "observacion-secreta-xyz"
+INVALID_TRANSITION_IDS = ["", "31a", "1/../2", "12345678901", " 31", "31\n", "-1", "3.1"]
+NO_RETRY_REPLIES: list[Callable[[], list[Reply]]] = [
+    lambda: [httpx.Response(503, text=LEAKY_BODY), httpx.Response(204)],
+    lambda: [httpx.Response(500, text=LEAKY_BODY), httpx.Response(204)],
+    lambda: [httpx.Response(429, headers={"Retry-After": "5"}), httpx.Response(204)],
+    lambda: [httpx.ConnectError(TOKEN_VALUE), httpx.Response(204)],
+]
+
+
+def adf_of(text: str) -> dict[str, Any]:
+    return {
+        "type": "doc",
+        "version": 1,
+        "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
+    }
+
+
+def add_comment(
+    fake: FakeJira, waits: list[float] | None = None, key: str = ISSUE_KEY, text: str = COMMENT_TEXT
+) -> None:
+    make_client(fake, waits).add_comment(key, text)
+
+
+def transition_issue(
+    fake: FakeJira,
+    waits: list[float] | None = None,
+    key: str = ISSUE_KEY,
+    transition_id: str = "31",
+) -> None:
+    make_client(fake, waits).transition_issue(key, transition_id)
+
+
+def test_add_comment_sends_one_post_to_the_fixed_route_without_query():
+    fake = FakeJira([httpx.Response(201)])
+
+    add_comment(fake)
+
+    assert len(fake.requests) == 1
+    assert fake.requests[0].method == "POST"
+    assert fake.requests[0].url.path == COMMENT_PATH
+    assert fake.requests[0].url.query == b""
+
+
+def test_add_comment_sends_the_exact_adf_body_and_nothing_else():
+    fake = FakeJira([httpx.Response(201)])
+
+    add_comment(fake)
+
+    assert fake.body(0) == {"body": adf_of(COMMENT_TEXT)}
+
+
+def test_add_comment_sends_one_paragraph_per_line():
+    fake = FakeJira([httpx.Response(201)])
+
+    add_comment(fake, text="uno\n\ndos")
+
+    assert fake.body(0)["body"]["content"] == [
+        {"type": "paragraph", "content": [{"type": "text", "text": "uno"}]},
+        {"type": "paragraph", "content": []},
+        {"type": "paragraph", "content": [{"type": "text", "text": "dos"}]},
+    ]
+
+
+def test_add_comment_never_interprets_markup_like_text():
+    literal = '*negrita* {code} <b> {"type": "doc"}'
+    fake = FakeJira([httpx.Response(201)])
+
+    add_comment(fake, text=literal)
+
+    assert fake.body(0) == {"body": adf_of(literal)}
+
+
+def test_add_comment_sends_basic_auth_to_the_configured_site():
+    fake = FakeJira([httpx.Response(201)])
+
+    add_comment(fake)
+
+    probe = httpx.Request("GET", BASE_URL)
+    next(httpx.BasicAuth("lead@acme.com", TOKEN_VALUE).auth_flow(probe))
+    assert fake.requests[0].headers["authorization"] == probe.headers["authorization"]
+    assert str(fake.requests[0].url).startswith(BASE_URL)
+
+
+def test_add_comment_returns_none_on_created_even_with_a_json_body():
+    fake = FakeJira([httpx.Response(201, json={"id": "10000"})])
+
+    result = make_client(fake).add_comment(ISSUE_KEY, COMMENT_TEXT)
+
+    assert result is None
+    assert len(fake.requests) == 1
+
+
+def test_add_comment_accepts_the_maximum_length():
+    text = "x" * 2000
+    fake = FakeJira([httpx.Response(201)])
+
+    add_comment(fake, text=text)
+
+    assert fake.body(0) == {"body": adf_of(text)}
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "   ", " x", "x ", "a\r\nb", "x" * 2001, "a\x00b", "a\x7fb", "a\x85b", "\n"],
+)
+def test_add_comment_rejects_a_text_that_is_empty_unclean_or_invalid_without_any_request(
+    text: str,
+):
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError):
+        add_comment(fake, text=text)
+
+    assert fake.requests == []
+
+
+def test_add_comment_rejects_an_empty_text_with_the_invalid_comment_message():
+    with pytest.raises(ValueError) as error:
+        add_comment(FakeJira([]), text="")
+
+    assert str(error.value) == messages.INVALID_COMMENT_MESSAGE
+
+
+def test_add_comment_rejects_an_unclean_text_with_the_invalid_comment_message():
+    with pytest.raises(ValueError) as error:
+        add_comment(FakeJira([]), text=" x")
+
+    assert str(error.value) == messages.INVALID_COMMENT_MESSAGE
+
+
+def test_add_comment_rejects_too_long_text_with_the_too_long_error():
+    with pytest.raises(ValueError) as error:
+        add_comment(FakeJira([]), text="x" * 2001)
+
+    assert str(error.value) == messages.COMMENT_TOO_LONG_MESSAGE
+
+
+def test_add_comment_rejects_a_control_character_with_its_error():
+    with pytest.raises(ValueError) as error:
+        add_comment(FakeJira([]), text="a\x00b")
+
+    assert str(error.value) == messages.COMMENT_CONTROL_CHARACTER_MESSAGE
+
+
+@pytest.mark.parametrize("issue_key", INVALID_ISSUE_KEYS)
+def test_add_comment_rejects_an_invalid_issue_key_without_any_request(issue_key: str):
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError) as error:
+        add_comment(fake, key=issue_key)
+
+    assert str(error.value) == config.INVALID_ISSUE_KEY_MESSAGE
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("reply_factory", NO_RETRY_REPLIES)
+def test_add_comment_never_retries_and_never_sleeps(reply_factory: Callable[[], list[Reply]]):
+    waits: list[float] = []
+    fake = FakeJira(reply_factory())
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        add_comment(fake, waits)
+
+    assert len(fake.requests) == 1
+    assert waits == []
+
+
+def test_add_comment_network_error_raises_unavailable_with_the_network_reason():
+    fake = FakeJira([httpx.ConnectError("down")])
+
+    with pytest.raises(jira_client.JiraUnavailableError) as error:
+        add_comment(fake)
+
+    assert messages.JIRA_NETWORK_REASON in str(error.value)
+
+
+def test_add_comment_server_error_raises_unavailable_with_the_status_reason():
+    fake = FakeJira([httpx.Response(503)])
+
+    with pytest.raises(jira_client.JiraUnavailableError) as error:
+        add_comment(fake)
+
+    assert messages.JIRA_STATUS_REASON.format(status=503) in str(error.value)
+
+
+def test_add_comment_unauthorized_raises_auth_error_but_not_forbidden():
+    fake = FakeJira([httpx.Response(401)])
+
+    with pytest.raises(jira_client.JiraAuthError) as error:
+        add_comment(fake)
+
+    assert not isinstance(error.value, jira_client.JiraForbiddenError)
+    assert len(fake.requests) == 1
+
+
+def test_add_comment_forbidden_raises_forbidden_error_with_its_message():
+    fake = FakeJira([httpx.Response(403, text=LEAKY_BODY)])
+
+    with pytest.raises(jira_client.JiraForbiddenError) as error:
+        add_comment(fake)
+
+    assert str(error.value) == messages.JIRA_FORBIDDEN_MESSAGE
+
+
+def test_add_comment_not_found_raises_not_found_error_with_its_message():
+    fake = FakeJira([httpx.Response(404, text=LEAKY_BODY)])
+
+    with pytest.raises(jira_client.JiraNotFoundError) as error:
+        add_comment(fake)
+
+    assert str(error.value) == messages.JIRA_NOT_FOUND_MESSAGE
+
+
+def test_add_comment_bad_request_raises_query_error_with_jira_details():
+    fake = FakeJira([httpx.Response(400, json={"errorMessages": ["Comment is bad"]})])
+
+    with pytest.raises(jira_client.JiraQueryError) as error:
+        add_comment(fake)
+
+    assert error.value.messages == ("Comment is bad",)
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(401, text=LEAKY_BODY),
+        httpx.Response(403, text=LEAKY_BODY),
+        httpx.Response(404, text=LEAKY_BODY),
+        httpx.Response(400, text=LEAKY_BODY),
+        httpx.Response(503, text=LEAKY_BODY),
+        httpx.ConnectError(TOKEN_VALUE),
+    ],
+)
+def test_add_comment_errors_expose_neither_the_token_the_body_nor_the_comment(reply: Reply):
+    with pytest.raises(jira_client.JiraError) as error:
+        add_comment(FakeJira([reply]), text=SECRET_COMMENT)
+
+    assert TOKEN_VALUE not in str(error.value)
+    assert LEAKY_BODY not in str(error.value)
+    assert SECRET_COMMENT not in str(error.value)
+
+
+def test_transition_issue_sends_one_post_to_the_fixed_route_without_query():
+    fake = FakeJira([httpx.Response(204)])
+
+    transition_issue(fake)
+
+    assert len(fake.requests) == 1
+    assert fake.requests[0].method == "POST"
+    assert fake.requests[0].url.path == TRANSITIONS_PATH
+    assert fake.requests[0].url.query == b""
+
+
+def test_transition_issue_sends_the_exact_body_and_nothing_else():
+    fake = FakeJira([httpx.Response(204)])
+
+    transition_issue(fake)
+
+    assert fake.body(0) == {"transition": {"id": "31"}}
+
+
+def test_transition_issue_sends_basic_auth_to_the_configured_site():
+    fake = FakeJira([httpx.Response(204)])
+
+    transition_issue(fake)
+
+    probe = httpx.Request("GET", BASE_URL)
+    next(httpx.BasicAuth("lead@acme.com", TOKEN_VALUE).auth_flow(probe))
+    assert fake.requests[0].headers["authorization"] == probe.headers["authorization"]
+    assert str(fake.requests[0].url).startswith(BASE_URL)
+
+
+def test_transition_issue_returns_none_on_no_content():
+    fake = FakeJira([httpx.Response(204)])
+
+    assert make_client(fake).transition_issue(ISSUE_KEY, "31") is None
+
+
+@pytest.mark.parametrize("transition_id", ["1", "0", "31", "1234567890"])
+def test_transition_issue_accepts_numeric_ids_of_one_to_ten_digits(transition_id: str):
+    fake = FakeJira([httpx.Response(204)])
+
+    transition_issue(fake, transition_id=transition_id)
+
+    assert fake.body(0) == {"transition": {"id": transition_id}}
+
+
+@pytest.mark.parametrize("transition_id", INVALID_TRANSITION_IDS)
+def test_transition_issue_rejects_an_invalid_id_without_any_request(transition_id: str):
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError) as error:
+        transition_issue(fake, transition_id=transition_id)
+
+    assert str(error.value) == messages.INVALID_TRANSITION_ID_MESSAGE
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("issue_key", INVALID_ISSUE_KEYS)
+def test_transition_issue_rejects_an_invalid_issue_key_without_any_request(issue_key: str):
+    fake = FakeJira([])
+
+    with pytest.raises(ValueError) as error:
+        transition_issue(fake, key=issue_key)
+
+    assert str(error.value) == config.INVALID_ISSUE_KEY_MESSAGE
+    assert fake.requests == []
+
+
+def test_transition_issue_checks_the_issue_key_before_the_transition_id():
+    with pytest.raises(ValueError) as error:
+        transition_issue(FakeJira([]), key="ops-1", transition_id="x")
+
+    assert str(error.value) == config.INVALID_ISSUE_KEY_MESSAGE
+
+
+@pytest.mark.parametrize("reply_factory", NO_RETRY_REPLIES)
+def test_transition_issue_never_retries_and_never_sleeps(
+    reply_factory: Callable[[], list[Reply]],
+):
+    waits: list[float] = []
+    fake = FakeJira(reply_factory())
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        transition_issue(fake, waits)
+
+    assert len(fake.requests) == 1
+    assert waits == []
+
+
+def test_transition_issue_network_error_raises_unavailable_with_the_network_reason():
+    fake = FakeJira([httpx.ConnectError("down")])
+
+    with pytest.raises(jira_client.JiraUnavailableError) as error:
+        transition_issue(fake)
+
+    assert messages.JIRA_NETWORK_REASON in str(error.value)
+
+
+def test_transition_issue_unauthorized_raises_auth_error_but_not_forbidden():
+    fake = FakeJira([httpx.Response(401)])
+
+    with pytest.raises(jira_client.JiraAuthError) as error:
+        transition_issue(fake)
+
+    assert not isinstance(error.value, jira_client.JiraForbiddenError)
+
+
+def test_transition_issue_forbidden_raises_forbidden_error_with_its_message():
+    fake = FakeJira([httpx.Response(403, text=LEAKY_BODY)])
+
+    with pytest.raises(jira_client.JiraForbiddenError) as error:
+        transition_issue(fake)
+
+    assert str(error.value) == messages.JIRA_FORBIDDEN_MESSAGE
+
+
+def test_transition_issue_not_found_raises_not_found_error_with_its_message():
+    fake = FakeJira([httpx.Response(404, text=LEAKY_BODY)])
+
+    with pytest.raises(jira_client.JiraNotFoundError) as error:
+        transition_issue(fake)
+
+    assert str(error.value) == messages.JIRA_NOT_FOUND_MESSAGE
+
+
+def test_transition_issue_bad_request_raises_query_error_with_jira_details():
+    fake = FakeJira(
+        [httpx.Response(400, json={"errorMessages": [], "errors": {"resolution": "required"}})]
+    )
+
+    with pytest.raises(jira_client.JiraQueryError) as error:
+        transition_issue(fake)
+
+    assert error.value.messages == ("required",)
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(401, text=LEAKY_BODY),
+        httpx.Response(403, text=LEAKY_BODY),
+        httpx.Response(404, text=LEAKY_BODY),
+        httpx.Response(400, text=LEAKY_BODY),
+        httpx.Response(503, text=LEAKY_BODY),
+        httpx.ConnectError(TOKEN_VALUE),
+    ],
+)
+def test_transition_issue_errors_expose_neither_the_token_nor_the_response_body(reply: Reply):
+    with pytest.raises(jira_client.JiraError) as error:
+        transition_issue(FakeJira([reply]))
+
+    assert TOKEN_VALUE not in str(error.value)
+    assert LEAKY_BODY not in str(error.value)
+
+
+def test_set_label_still_retries_once_on_server_error_after_the_retry_parameter():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(503), httpx.Response(204)])
+
+    set_label(fake, waits)
+
+    assert len(fake.requests) == 2
+    assert waits == [DEFAULT_WAIT]
+
+
+def test_search_still_retries_once_on_server_error_after_the_retry_parameter():
+    waits: list[float] = []
+    fake = FakeJira([httpx.Response(503), page(["OPS-1"])])
+
+    result = make_client(fake, waits).search_issues(JQL)
+
+    assert [issue.issue_key for issue in result.issues] == ["OPS-1"]
+    assert waits == [DEFAULT_WAIT]
+
+
+def test_get_transitions_still_retries_once_on_network_error_after_the_retry_parameter():
+    waits: list[float] = []
+    fake = FakeJira([httpx.ConnectError("down"), transitions_reply()])
+
+    assert make_client(fake, waits).get_transitions(ISSUE_KEY) == ()
+    assert waits == [DEFAULT_WAIT]
+
+
+def test_the_fake_rejects_the_comment_route_with_another_method():
+    fake = FakeJira([httpx.Response(204)])
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("PUT", f"{BASE_URL}{COMMENT_PATH}"))
+
+
+def test_the_fake_rejects_a_post_to_the_issue_itself():
+    fake = FakeJira([httpx.Response(204)])
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request("POST", f"{BASE_URL}{ISSUE_PATH}"))
+
+
+def test_the_shared_fake_records_the_comment_post_with_the_configured_status():
+    fake = shared_fakes.FakeJira()
+    fake.comment_status = 403
+    request = httpx.Request("POST", f"{BASE_URL}{COMMENT_PATH}", json={"body": adf_of("x")})
+
+    response = fake(request)
+
+    assert response.status_code == 403
+    assert [recorded.url.path for recorded in fake.comment_requests] == [COMMENT_PATH]
+    assert fake.requests == []
+    assert fake.transition_requests == []
+
+
+def test_the_shared_fake_answers_the_comment_post_with_the_configured_body():
+    fake = shared_fakes.FakeJira()
+    fake.comment_status = 400
+    fake.comment_body = {"errorMessages": ["bad"]}
+
+    response = fake(httpx.Request("POST", f"{BASE_URL}{COMMENT_PATH}"))
+
+    assert response.json() == {"errorMessages": ["bad"]}
+
+
+def test_the_shared_fake_records_the_transition_post_with_the_configured_status():
+    fake = shared_fakes.FakeJira()
+    fake.transition_post_status = 400
+    fake.transition_post_body = {"errors": {"x": "y"}}
+    request = httpx.Request(
+        "POST", f"{BASE_URL}{TRANSITIONS_PATH}", json={"transition": {"id": "1"}}
+    )
+
+    response = fake(request)
+
+    assert response.status_code == 400
+    assert response.json() == {"errors": {"x": "y"}}
+    assert [recorded.url.path for recorded in fake.transition_requests] == [TRANSITIONS_PATH]
+    assert fake.transition_list_requests == []
+    assert fake.comment_requests == []
+
+
+def test_the_shared_fake_answers_the_transition_post_with_no_content_by_default():
+    fake = shared_fakes.FakeJira()
+
+    response = fake(httpx.Request("POST", f"{BASE_URL}{TRANSITIONS_PATH}"))
+
+    assert response.status_code == 204
+
+
+def test_the_shared_fake_answers_the_comment_post_with_created_by_default():
+    fake = shared_fakes.FakeJira()
+
+    response = fake(httpx.Request("POST", f"{BASE_URL}{COMMENT_PATH}"))
+
+    assert response.status_code == 201
+
+
+@pytest.mark.parametrize(
+    ("method", "url"),
+    [
+        ("PUT", f"{BASE_URL}{COMMENT_PATH}"),
+        ("GET", f"{BASE_URL}{COMMENT_PATH}"),
+        ("DELETE", f"{BASE_URL}{COMMENT_PATH}"),
+        ("POST", f"{BASE_URL}{COMMENT_PATH}?notifyUsers=false"),
+        ("POST", f"{BASE_URL}{TRANSITIONS_PATH}?expand=transitions.fields"),
+        ("POST", f"{BASE_URL}/rest/api/3/issue/ops-12/comment"),
+        ("POST", f"{BASE_URL}{ISSUE_PATH}"),
+    ],
+)
+def test_the_shared_fake_rejects_write_requests_outside_its_whitelist(method: str, url: str):
+    fake = shared_fakes.FakeJira()
+
+    with pytest.raises(AssertionError):
+        fake(httpx.Request(method, url))
+
+    assert fake.comment_requests == []
+    assert fake.transition_requests == []
+
+
+def test_the_shared_fake_serves_add_comment_and_transition_issue_end_to_end():
+    fake = shared_fakes.FakeJira()
+    settings = Settings(
+        _env_file=None,
+        JIRA_BASE_URL=BASE_URL,
+        JIRA_EMAIL="lead@acme.com",
+        JIRA_API_TOKEN=TOKEN_VALUE,
+        JIRA_JQL="project = OPS",
+    )
+    client = JiraClient(settings, transport=httpx.MockTransport(fake))
+
+    client.add_comment(ISSUE_KEY, COMMENT_TEXT)
+    client.transition_issue(ISSUE_KEY, "31")
+
+    assert json.loads(fake.comment_requests[0].content) == {"body": adf_of(COMMENT_TEXT)}
+    assert json.loads(fake.transition_requests[0].content) == {"transition": {"id": "31"}}
+
+
+def issue_fields_reply(fields: Any) -> httpx.Response:
+    return httpx.Response(200, json={"key": ISSUE_KEY, "fields": fields})
+
+
+def get_issue_fields(
+    fake: FakeJira,
+    keys: list[str] | None = None,
+    waits: list[float] | None = None,
+    issue_key: str = ISSUE_KEY,
+) -> dict[str, Any]:
+    field_keys = ["summary", "resolution"] if keys is None else keys
+    return make_client(fake, waits).get_issue_fields(issue_key, field_keys)
+
+
+def test_get_issue_fields_sends_one_get_with_only_the_fields_parameter():
+    fake = FakeJira([issue_fields_reply({"summary": "Algo", "resolution": None})])
+
+    result = get_issue_fields(fake)
+
+    assert len(fake.requests) == 1
+    request = fake.requests[0]
+    assert (request.method, request.url.path) == ("GET", ISSUE_PATH)
+    assert list(request.url.params.multi_items()) == [("fields", "summary,resolution")]
+    assert request.content == b""
+    assert result == {"summary": "Algo", "resolution": None}
+
+
+def test_get_issue_fields_returns_only_the_requested_keys():
+    fake = FakeJira([issue_fields_reply({"summary": "Algo", "labels": ["x"], "status": {}})])
+
+    result = get_issue_fields(fake, ["summary", "resolution"])
+
+    assert result == {"summary": "Algo"}
+
+
+def test_get_issue_fields_accepts_the_longest_field_key():
+    longest = "a" + "b" * 63
+    fake = FakeJira([issue_fields_reply({longest: 1})])
+
+    result = get_issue_fields(fake, [longest, "customfield_10010"])
+
+    assert result == {longest: 1}
+
+
+@pytest.mark.parametrize(
+    "field_key",
+    ["summary,labels", "a b", "../x", "1abc", "a" * 65, "", "_a", "a-b", "summary\n", "ñ"],
+)
+def test_get_issue_fields_rejects_an_invalid_field_key_without_any_request(field_key: str):
+    fake = FakeJira([issue_fields_reply({})])
+
+    with pytest.raises(ValueError, match=re.escape(messages.INVALID_FIELD_KEY_MESSAGE)):
+        get_issue_fields(fake, ["summary", field_key])
+
+    assert fake.requests == []
+
+
+def test_get_issue_fields_rejects_an_empty_list_without_any_request():
+    fake = FakeJira([issue_fields_reply({})])
+
+    with pytest.raises(ValueError, match=re.escape(messages.INVALID_FIELD_KEY_MESSAGE)):
+        get_issue_fields(fake, [])
+
+    assert fake.requests == []
+
+
+def test_field_key_pattern_matches_the_whole_key():
+    assert jira_client.FIELD_KEY_PATTERN.fullmatch("customfield_10010")
+    assert jira_client.FIELD_KEY_PATTERN.fullmatch("summary\n") is None
+
+
+@pytest.mark.parametrize("issue_key", ["ops-1", "OPS-1/../x", "", *INVALID_ISSUE_KEYS])
+def test_get_issue_fields_rejects_an_invalid_issue_key_without_any_request(issue_key: str):
+    fake = FakeJira([issue_fields_reply({})])
+
+    with pytest.raises(ValueError, match=re.escape(config.INVALID_ISSUE_KEY_MESSAGE)):
+        get_issue_fields(fake, issue_key=issue_key)
+
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(200, json={}),
+        httpx.Response(200, json={"fields": None}),
+        httpx.Response(200, json={"fields": ["summary"]}),
+        httpx.Response(200, json={"fields": "text"}),
+        httpx.Response(200, json=[]),
+        httpx.Response(200, content=b"not json"),
+    ],
+    ids=["missing", "null", "list", "text", "top-level-list", "not-json"],
+)
+def test_get_issue_fields_unexpected_shape_raises_unavailable_with_the_malformed_reason(
+    reply: httpx.Response,
+):
+    with pytest.raises(jira_client.JiraUnavailableError) as error:
+        get_issue_fields(FakeJira([reply]))
+
+    assert messages.JIRA_MALFORMED_REASON in str(error.value)
+
+
+def test_get_issue_fields_server_error_then_success_retries_the_same_get():
+    fake = FakeJira([httpx.Response(503), issue_fields_reply({"summary": "Algo"})])
+    waits: list[float] = []
+
+    result = get_issue_fields(fake, waits=waits)
+
+    assert result == {"summary": "Algo"}
+    assert [(r.method, r.url.path) for r in fake.requests] == [("GET", ISSUE_PATH)] * 2
+    assert waits == [DEFAULT_WAIT]
+
+
+def test_get_issue_fields_two_server_errors_raise_unavailable():
+    fake = FakeJira([httpx.Response(503), httpx.Response(503)])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        get_issue_fields(fake)
+
+    assert len(fake.requests) == 2
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (401, jira_client.JiraAuthError),
+        (403, jira_client.JiraForbiddenError),
+        (404, jira_client.JiraNotFoundError),
+    ],
+)
+def test_get_issue_fields_maps_client_errors_without_retry(status: int, expected: type):
+    fake = FakeJira([httpx.Response(status)])
+
+    with pytest.raises(expected):
+        get_issue_fields(fake)
+
+    assert len(fake.requests) == 1
+
+
+def test_jira_required_field_is_frozen():
+    field = resolution_field()
+
+    with pytest.raises(ValueError):
+        field.name = "Other"
+
+
+def test_jira_transition_has_no_required_fields_by_default():
+    transition = jira_client.JiraTransition(
+        transition_id="31", to_name="Finalizado", to_category="done"
+    )
+
+    assert transition.required_fields == ()

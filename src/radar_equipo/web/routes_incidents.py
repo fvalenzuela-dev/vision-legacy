@@ -2,6 +2,7 @@
 
 import datetime as dt
 from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -10,7 +11,13 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Res
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from radar_equipo.config import ISSUE_KEY_PATTERN, Settings
-from radar_equipo.jira.connection import error_text, priority_error_text
+from radar_equipo.jira.comment_text import (
+    MAX_COMMENT_LENGTH,
+    CommentProblem,
+    InvalidCommentError,
+    clean_comment_text,
+)
+from radar_equipo.jira.connection import action_error_text, error_text, priority_error_text
 from radar_equipo.jira.incidents import (
     IncidentLink,
     IncidentService,
@@ -18,12 +25,18 @@ from radar_equipo.jira.incidents import (
     IncidentsView,
     IncidentTab,
     IncidentTabKind,
+    IncidentTicket,
     LinkState,
     PriorityErrorKind,
+    TicketActionErrorKind,
+    TicketActionOutcome,
+    find_in_view,
     incident_tabs,
     local_time_text,
+    ticket_accepts,
 )
 from radar_equipo.jira.jql import LABELS, JiraFilter
+from radar_equipo.jira.ticket_actions import TicketAction, require_observation
 from radar_equipo.web import ui_messages
 from radar_equipo.web.deps import HTMX_REQUEST_HEADER, get_incident_service, get_settings
 from radar_equipo.web.names import short_person_name
@@ -31,6 +44,9 @@ from radar_equipo.web.routes_settings import templates
 
 INCIDENTS_PATH = "/incidents"
 PRIORITY_PATH = "/incidents/{issue_key}/priority"
+FINISH_PATH = "/incidents/{issue_key}/finish"
+DISMISS_PATH = "/incidents/{issue_key}/dismiss"
+ACTION_PATHS = {TicketAction.FINISH: FINISH_PATH, TicketAction.DISMISS: DISMISS_PATH}
 INCIDENTS_TEMPLATE = "incidents.html"
 DEFAULT_FILTER = JiraFilter.OPEN.value
 MISSING_VALUE = ""
@@ -41,6 +57,50 @@ FIXED_TAB_NAMES = {
     IncidentTabKind.OUTSIDE: ui_messages.OTHERS_TAB_LABEL,
 }
 NOT_FOUND_PRIORITY_KINDS = (PriorityErrorKind.NOT_CONFIGURED, PriorityErrorKind.NOT_IN_VIEW)
+CONFLICT_ACTION_KINDS = {
+    TicketActionErrorKind.NOT_IN_VIEW: status.HTTP_404_NOT_FOUND,
+    TicketActionErrorKind.NOT_ALLOWED: status.HTTP_409_CONFLICT,
+}
+OBSERVATION_PROBLEM_TEXTS = {
+    CommentProblem.EMPTY: ui_messages.INVALID_OBSERVATION_EMPTY_TEXT,
+    CommentProblem.TOO_LONG: ui_messages.INVALID_OBSERVATION_TOO_LONG_TEXT,
+    CommentProblem.CONTROL_CHARACTER: ui_messages.INVALID_OBSERVATION_CONTROL_TEXT,
+}
+ACTION_DONE_TEXTS = {
+    TicketAction.FINISH: ui_messages.TICKET_FINISHED_TEXT,
+    TicketAction.DISMISS: ui_messages.TICKET_DISMISSED_TEXT,
+}
+DIALOG_HEADING_ID = "incident-dialog-heading"
+CANCEL_FORM_ID = "incident-dialog-cancel"
+
+
+@dataclass(frozen=True)
+class DialogSpec:
+    """Texts and button variant of the confirmation dialog of one action."""
+
+    title: str
+    confirm_text: str
+    confirm_variant: str
+    observation_label: str
+    observation_required: bool
+
+
+DIALOG_SPECS = {
+    TicketAction.FINISH: DialogSpec(
+        ui_messages.FINISH_DIALOG_TITLE,
+        ui_messages.CONFIRM_FINISH_BUTTON,
+        "primary",
+        ui_messages.OBSERVATION_OPTIONAL_LABEL,
+        False,
+    ),
+    TicketAction.DISMISS: DialogSpec(
+        ui_messages.DISMISS_DIALOG_TITLE,
+        ui_messages.CONFIRM_DISMISS_BUTTON,
+        "danger",
+        ui_messages.OBSERVATION_REQUIRED_LABEL,
+        True,
+    ),
+}
 INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
 LINK_BADGE_CLASSES = {
     LinkState.DONE: "c-badge--success",
@@ -63,6 +123,19 @@ class PriorityState(StrEnum):
 
     ON = "on"
     OFF = "off"
+
+
+@dataclass(frozen=True)
+class ActionDialog:
+    """What the page draws inside ``div#incident-dialog``.
+
+    With a ``ticket`` it is the confirmation form of ``action``; with an ``error`` (a Spanish
+    text) it is only that danger alert and a button to close the dialog.
+    """
+
+    action: TicketAction
+    ticket: IncidentTicket | None = None
+    error: str | None = None
 
 
 class JiraRequestError(Exception):
@@ -205,12 +278,14 @@ def _render(
     error: str | None = None,
     notice: str | None = None,
     caution: str | None = None,
+    dialog: ActionDialog | None = None,
     status_code: int | None = None,
 ) -> HTMLResponse:
     """Render the screen with a view or with an error message.
 
     ``notice`` and ``caution`` are a success and a warning text drawn above the results;
-    ``status_code`` replaces the default one (400 without a view, otherwise 200).
+    ``dialog`` is the open confirmation dialog, if any; ``status_code`` replaces the default
+    one (400 without a view, otherwise 200).
     """
     page_context = issues_page_context(view, raw_filter, error)
     context = {
@@ -221,6 +296,16 @@ def _render(
         "priority_path": priority_path,
         "notice": notice,
         "caution": caution,
+        "dialog": dialog,
+        "dialog_specs": DIALOG_SPECS,
+        "dialog_heading_id": DIALOG_HEADING_ID,
+        "cancel_form_id": CANCEL_FORM_ID,
+        "max_comment_length": MAX_COMMENT_LENGTH,
+        "actions_enabled": page_context["has_data"],
+        "action_href": action_href,
+        "finish_action": TicketAction.FINISH,
+        "dismiss_action": TicketAction.DISMISS,
+        "action_path": action_path,
         "refresh_seconds": INCIDENTS_REFRESH_SECONDS,
         "incidents_path": INCIDENTS_PATH,
         "link_badge_class": link_badge_class,
@@ -261,6 +346,29 @@ def show_incidents(
     )
 
 
+def _validated_key(issue_key: str) -> str:
+    """Return the ticket key if it matches ``ISSUE_KEY_PATTERN``.
+
+    Raises:
+        HTTPException: With status 400 and a Spanish text if it does not.
+    """
+    if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=ui_messages.INVALID_ISSUE_KEY_TEXT)
+    return issue_key
+
+
+def _validated_filter(raw_filter: str) -> JiraFilter:
+    """Read the filter of a change, accepting only the ones the screen offers.
+
+    Raises:
+        HTTPException: With status 400 and a Spanish text if it is not offered.
+    """
+    try:
+        return parse_offered_filter(raw_filter, INCIDENT_FILTERS)
+    except JiraRequestError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+
+
 def _validated_priority_request(
     issue_key: str, prioritized: str, raw_filter: str
 ) -> tuple[PriorityState, JiraFilter]:
@@ -269,22 +377,32 @@ def _validated_priority_request(
     Raises:
         HTTPException: With status 400 and a Spanish text if any value is not allowed.
     """
-    if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=ui_messages.INVALID_ISSUE_KEY_TEXT)
+    _validated_key(issue_key)
     try:
         state = PriorityState(prioritized)
     except ValueError as error:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail=ui_messages.INVALID_PRIORITY_STATE_TEXT
         ) from error
+    return state, _validated_filter(raw_filter)
+
+
+def _validated_observation(action: TicketAction, raw_observation: str) -> str:
+    """Clean the observation of an action and check that the action accepts it.
+
+    Raises:
+        HTTPException: With status 400 and a Spanish text if it is empty (dismiss only), too
+            long or has control characters.
+    """
     try:
-        jira_filter = parse_offered_filter(raw_filter, INCIDENT_FILTERS)
-    except JiraRequestError as error:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
-    return state, jira_filter
+        return require_observation(action, clean_comment_text(raw_observation))
+    except InvalidCommentError as error:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail=OBSERVATION_PROBLEM_TEXTS[error.reason]
+        ) from error
 
 
-def _redirect_after_priority(
+def _redirect_to_screen(
     view: IncidentsView, jira_filter: JiraFilter, raw_tab: str
 ) -> RedirectResponse:
     """Redirect to the screen with the filter and, if it is one of the view's tabs, the tab."""
@@ -293,6 +411,36 @@ def _redirect_after_priority(
         params[TABS_NAME] = raw_tab
     return RedirectResponse(
         f"{INCIDENTS_PATH}?{urlencode(params)}", status_code=status.HTTP_303_SEE_OTHER
+    )
+
+
+def _success_response(
+    request: Request,
+    view: IncidentsView,
+    jira_filter: JiraFilter,
+    *,
+    notice: str,
+    cache_updated: bool,
+    raw_filter: str,
+    raw_tab: str,
+    priority_enabled: bool,
+) -> Response:
+    """Answer a change Jira accepted: a 303 to the screen, or the page with the success alert.
+
+    HTMX always gets the page. Without HTMX the redirect is used unless the local cache could not
+    be updated, in which case the page is drawn with a warning next to the success.
+    """
+    if cache_updated and HTMX_REQUEST_HEADER not in request.headers:
+        return _redirect_to_screen(view, jira_filter, raw_tab)
+    caution = None if cache_updated else ui_messages.JIRA_CACHE_STALE_TEXT
+    return _render(
+        request,
+        view=view,
+        raw_filter=raw_filter,
+        raw_tab=raw_tab,
+        priority_enabled=priority_enabled,
+        notice=notice,
+        caution=caution,
     )
 
 
@@ -334,10 +482,217 @@ def set_ticket_priority(
     view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
     if not outcome.ok:
         return _render(request, view=view, error=priority_error_text(outcome), **page)
+    return _success_response(
+        request,
+        view,
+        jira_filter,
+        notice=ui_messages.PRIORITY_SAVED_TEXT,
+        cache_updated=outcome.cache_updated,
+        **page,
+    )
+
+
+def action_path(issue_key: str, action: TicketAction) -> str:
+    """Return the path of the route that finishes or dismisses a ticket."""
+    return ACTION_PATHS[action].format(issue_key=issue_key)
+
+
+def action_href(issue_key: str, action: TicketAction, raw_filter: str) -> str:
+    """Return the URL that opens the confirmation dialog of an action, keeping the filter."""
+    return f"{action_path(issue_key, action)}?{urlencode({'filter': raw_filter})}"
+
+
+def _actions_enabled(settings: Settings) -> bool:
+    """Whether the grid can finish and dismiss tickets: Jira is configured."""
+    return settings.jira_configured
+
+
+def _close_ticket_response(
+    request: Request,
+    issue_key: str,
+    action: TicketAction,
+    service: IncidentService,
+    settings: Settings,
+    *,
+    observation: str,
+    raw_filter: str,
+    raw_tab: str,
+) -> Response:
+    """Finish or dismiss a ticket and answer with the page, a redirect or an HTTP error.
+
+    The route does not exist without Jira (404). The key, the filter and the observation are
+    validated first (400). A ticket that left the view (404) or no longer accepts the action
+    (409) gives those codes without HTMX and, with HTMX, the page with a danger alert, because
+    htmx does not swap 4xx answers. Any other failure gives the page with a danger alert that
+    says which step failed and whether the comment stayed. A success answers the page with a
+    success alert for HTMX and a 303 otherwise; if the local cache could not be updated the page
+    is always drawn, with a warning.
+    """
+    if not _actions_enabled(settings):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=ui_messages.ACTION_NOT_AVAILABLE_TEXT)
+    _validated_key(issue_key)
+    jira_filter = _validated_filter(raw_filter)
+    cleaned = _validated_observation(action, observation)
+    outcome = service.close_ticket(issue_key, action, cleaned, jira_filter)
     is_htmx = HTMX_REQUEST_HEADER in request.headers
-    if outcome.cache_updated and not is_htmx:
-        return _redirect_after_priority(view, jira_filter, tab)
-    caution = None if outcome.cache_updated else ui_messages.PRIORITY_CACHE_STALE_TEXT
-    return _render(
-        request, view=view, notice=ui_messages.PRIORITY_SAVED_TEXT, caution=caution, **page
+    kind = outcome.error_kind
+    if kind is TicketActionErrorKind.NOT_CONFIGURED or (
+        kind in CONFLICT_ACTION_KINDS and not is_htmx
+    ):
+        code = CONFLICT_ACTION_KINDS.get(kind, status.HTTP_404_NOT_FOUND)
+        raise HTTPException(code, detail=action_error_text(outcome, action))
+    page: dict[str, Any] = {
+        "raw_filter": raw_filter,
+        "raw_tab": raw_tab,
+        "priority_enabled": _priority_enabled(settings),
+    }
+    if kind is TicketActionErrorKind.VIEW_ERROR:
+        return _render(
+            request,
+            view=None,
+            error=action_error_text(outcome, action),
+            status_code=status.HTTP_200_OK,
+            **page,
+        )
+    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    if not outcome.ok:
+        return _render(request, view=view, error=action_error_text(outcome, action), **page)
+    return _success_response(
+        request,
+        view,
+        jira_filter,
+        notice=ACTION_DONE_TEXTS[action].format(key=issue_key),
+        cache_updated=outcome.cache_updated,
+        **page,
+    )
+
+
+def _dialog_response(
+    request: Request,
+    issue_key: str,
+    action: TicketAction,
+    service: IncidentService,
+    settings: Settings,
+    *,
+    raw_filter: str,
+    raw_tab: str,
+) -> Response:
+    """Answer the page with the confirmation dialog of an action open, without writing to Jira.
+
+    It applies the checks of the ``POST``: no Jira is a 404, an invalid key or filter a 400, a
+    view that cannot be loaded the page with its error and no dialog. A ticket that left the view
+    (404) or no longer accepts the action (409) gives those codes without HTMX and, with HTMX,
+    the page with a danger alert inside the dialog, because htmx does not swap 4xx answers.
+    """
+    if not _actions_enabled(settings):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=ui_messages.ACTION_NOT_AVAILABLE_TEXT)
+    _validated_key(issue_key)
+    jira_filter = _validated_filter(raw_filter)
+    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    page: dict[str, Any] = {
+        "raw_filter": raw_filter,
+        "raw_tab": raw_tab,
+        "priority_enabled": _priority_enabled(settings),
+    }
+    if view.status is IncidentsStatus.ERROR:
+        return _render(request, view=view, **page)
+    ticket = find_in_view(view, issue_key)
+    kind = None
+    if ticket is None:
+        kind = TicketActionErrorKind.NOT_IN_VIEW
+    elif not ticket_accepts(ticket, action):
+        kind = TicketActionErrorKind.NOT_ALLOWED
+    if kind is None:
+        return _render(request, view=view, dialog=ActionDialog(action, ticket), **page)
+    text = action_error_text(TicketActionOutcome(error_kind=kind), action)
+    if HTMX_REQUEST_HEADER not in request.headers:
+        raise HTTPException(CONFLICT_ACTION_KINDS[kind], detail=text)
+    return _render(request, view=view, dialog=ActionDialog(action, error=text), **page)
+
+
+@router.get(FINISH_PATH, response_class=HTMLResponse)
+def open_finish_dialog(
+    request: Request,
+    issue_key: str,
+    service: ServiceDep,
+    settings: SettingsDep,
+    filter_: Annotated[str, Query(alias="filter")] = "",
+    tab: Annotated[str, Query(alias=TABS_NAME)] = "",
+) -> Response:
+    """Show the incidents page with the dialog that confirms finishing a ticket."""
+    return _dialog_response(
+        request,
+        issue_key,
+        TicketAction.FINISH,
+        service,
+        settings,
+        raw_filter=filter_,
+        raw_tab=tab,
+    )
+
+
+@router.get(DISMISS_PATH, response_class=HTMLResponse)
+def open_dismiss_dialog(
+    request: Request,
+    issue_key: str,
+    service: ServiceDep,
+    settings: SettingsDep,
+    filter_: Annotated[str, Query(alias="filter")] = "",
+    tab: Annotated[str, Query(alias=TABS_NAME)] = "",
+) -> Response:
+    """Show the incidents page with the dialog that confirms dismissing a ticket."""
+    return _dialog_response(
+        request,
+        issue_key,
+        TicketAction.DISMISS,
+        service,
+        settings,
+        raw_filter=filter_,
+        raw_tab=tab,
+    )
+
+
+@router.post(FINISH_PATH, response_class=HTMLResponse)
+def finish_ticket(
+    request: Request,
+    issue_key: str,
+    service: ServiceDep,
+    settings: SettingsDep,
+    observation: Annotated[str, Form()] = "",
+    filter_: Annotated[str, Form(alias="filter")] = "",
+    tab: Annotated[str, Form(alias=TABS_NAME)] = "",
+) -> Response:
+    """Move a ticket of the incidents view to Finalizado, with an optional observation comment."""
+    return _close_ticket_response(
+        request,
+        issue_key,
+        TicketAction.FINISH,
+        service,
+        settings,
+        observation=observation,
+        raw_filter=filter_,
+        raw_tab=tab,
+    )
+
+
+@router.post(DISMISS_PATH, response_class=HTMLResponse)
+def dismiss_ticket(
+    request: Request,
+    issue_key: str,
+    service: ServiceDep,
+    settings: SettingsDep,
+    observation: Annotated[str, Form()] = "",
+    filter_: Annotated[str, Form(alias="filter")] = "",
+    tab: Annotated[str, Form(alias=TABS_NAME)] = "",
+) -> Response:
+    """Move a ticket of the incidents view to Desestimado; the observation comment is required."""
+    return _close_ticket_response(
+        request,
+        issue_key,
+        TicketAction.DISMISS,
+        service,
+        settings,
+        observation=observation,
+        raw_filter=filter_,
+        raw_tab=tab,
     )

@@ -1,6 +1,14 @@
 """Spanish texts shown for Jira failures."""
 
-from radar_equipo.jira.incidents import IncidentErrorKind, PriorityErrorKind, PriorityOutcome
+from radar_equipo.jira.incidents import (
+    ActionStep,
+    IncidentErrorKind,
+    PriorityErrorKind,
+    PriorityOutcome,
+    TicketActionErrorKind,
+    TicketActionOutcome,
+)
+from radar_equipo.jira.ticket_actions import TARGET_STATUS_NAMES, TicketAction
 from radar_equipo.web import ui_messages
 
 
@@ -51,3 +59,89 @@ def priority_error_text(outcome: PriorityOutcome) -> str:
     if kind is None:
         return ui_messages.PRIORITY_UNAVAILABLE_TEXT
     return PRIORITY_ERROR_TEXTS.get(kind, ui_messages.PRIORITY_UNAVAILABLE_TEXT)
+
+
+NOT_ALLOWED_TEXTS = {
+    TicketAction.FINISH: ui_messages.ACTION_FINISH_NOT_ALLOWED_TEXT,
+    TicketAction.DISMISS: ui_messages.ACTION_DISMISS_NOT_ALLOWED_TEXT,
+}
+STATIC_ACTION_TEXTS = {
+    TicketActionErrorKind.NOT_CONFIGURED: ui_messages.ACTION_NOT_AVAILABLE_TEXT,
+    TicketActionErrorKind.NOT_IN_VIEW: ui_messages.ACTION_TICKET_NOT_IN_VIEW_TEXT,
+    TicketActionErrorKind.AUTH: ui_messages.JIRA_AUTH_TEXT,
+    TicketActionErrorKind.NOT_FOUND: ui_messages.ACTION_NOT_FOUND_TEXT,
+}
+NOTHING_WRITTEN_KINDS = (
+    TicketActionErrorKind.TRANSITION_UNAVAILABLE,
+    TicketActionErrorKind.NEEDS_FIELDS,
+)
+WRITE_STEPS = (ActionStep.COMMENT, ActionStep.TRANSITION)
+
+
+def _action_body_text(outcome: TicketActionOutcome, action: TicketAction) -> str:
+    """Return the text of the failure itself, without the note about what was written."""
+    kind = outcome.error_kind
+    step = outcome.failed_step
+    target = TARGET_STATUS_NAMES[action]
+    if kind is TicketActionErrorKind.NOT_ALLOWED:
+        return NOT_ALLOWED_TEXTS[action]
+    if kind is TicketActionErrorKind.TRANSITION_UNAVAILABLE:
+        return ui_messages.ACTION_TRANSITION_UNAVAILABLE_TEXT.format(status=target)
+    if kind is TicketActionErrorKind.NEEDS_FIELDS:
+        fields = ui_messages.ACTION_FIELDS_SEPARATOR.join(outcome.required_fields)
+        return ui_messages.ACTION_NEEDS_FIELDS_TEXT.format(status=target, fields=fields)
+    if kind is TicketActionErrorKind.FORBIDDEN:
+        if step is ActionStep.COMMENT:
+            return ui_messages.ACTION_COMMENT_FORBIDDEN_TEXT
+        return ui_messages.ACTION_TRANSITION_FORBIDDEN_TEXT
+    if kind is TicketActionErrorKind.REJECTED:
+        if outcome.error_message:
+            return ui_messages.ACTION_REJECTED_TEXT.format(details=outcome.error_message)
+        return ui_messages.ACTION_REJECTED_UNKNOWN_TEXT
+    if kind is TicketActionErrorKind.UNAVAILABLE:
+        if step is ActionStep.COMMENT:
+            return ui_messages.ACTION_COMMENT_UNKNOWN_TEXT
+        if step is ActionStep.TRANSITION:
+            return ui_messages.ACTION_TRANSITION_UNKNOWN_TEXT
+        return ui_messages.ACTION_UNAVAILABLE_TEXT
+    if kind is None:
+        return ui_messages.ACTION_UNAVAILABLE_TEXT
+    return STATIC_ACTION_TEXTS.get(kind, ui_messages.ACTION_UNAVAILABLE_TEXT)
+
+
+def action_error_text(outcome: TicketActionOutcome, action: TicketAction) -> str:
+    """Return the Spanish text shown for a finish or dismiss that did not complete.
+
+    The text says which step failed and whether Jira was written: the comment that already
+    stayed, nothing at all, or, when a write got no answer, that the ticket must be checked
+    before retrying.
+
+    Args:
+        outcome: Outcome of ``IncidentService.close_ticket``; it must hold an error.
+        action: The action that was attempted.
+
+    Returns:
+        A text safe to show: it never includes the token, the observation or the raw body of Jira.
+    """
+    if (
+        outcome.error_kind is TicketActionErrorKind.VIEW_ERROR
+        and outcome.view_error_kind is not None
+    ):
+        return error_text(outcome.view_error_kind, outcome.view_error_message)
+    body = _action_body_text(outcome, action)
+    unknown_write = (
+        outcome.error_kind is TicketActionErrorKind.UNAVAILABLE
+        and outcome.failed_step in WRITE_STEPS
+    )
+    if outcome.comment_added:
+        prefix = (
+            ui_messages.ACTION_COMMENT_ADDED_UNKNOWN_PREFIX
+            if unknown_write
+            else ui_messages.ACTION_COMMENT_ADDED_PREFIX
+        )
+        return prefix + body
+    if outcome.failed_step is not None and not unknown_write:
+        return body + ui_messages.ACTION_NOTHING_WRITTEN_SUFFIX
+    if outcome.error_kind in NOTHING_WRITTEN_KINDS:
+        return body + ui_messages.ACTION_NOTHING_WRITTEN_SUFFIX
+    return body
