@@ -11,7 +11,7 @@ from sqlalchemy import event, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from jira_fakes import NOW, FakeJira, issue_json, jira_settings
+from jira_fakes import ANA_ACCOUNT, LEAD_ACCOUNT, NOW, FakeJira, issue_json, jira_settings
 from radar_equipo.config import Settings
 from radar_equipo.jira import incidents
 from radar_equipo.jira.client import (
@@ -67,7 +67,7 @@ NOT_ALLOWED = "not_allowed"
 TRANSITION_UNAVAILABLE = "transition_unavailable"
 NEEDS_FIELDS = "needs_fields"
 STEP_TRANSITIONS = "transitions"
-STEP_COMMENT = "comment"
+STEP_ASSIGN = "assign"
 STEP_TRANSITION = "transition"
 
 
@@ -163,7 +163,7 @@ def cache_state(session: Session) -> dict[str, tuple[str | None, dt.datetime]]:
 
 
 def write_count(fake: FakeJira) -> int:
-    return len(fake.comment_requests) + len(fake.transition_requests)
+    return len(fake.transition_requests)
 
 
 def warm(service: IncidentService, *filters: JiraFilter) -> None:
@@ -172,14 +172,29 @@ def warm(service: IncidentService, *filters: JiraFilter) -> None:
 
 
 def comment_texts(fake: FakeJira) -> list[str]:
+    """Return the observation carried by each transition request, in order."""
     texts = []
-    for request in fake.comment_requests:
-        paragraphs = json.loads(request.content)["body"]["content"]
+    for request in fake.transition_requests:
+        body = json.loads(request.content)
+        added = body["update"]["comment"]
+        paragraphs = added[0]["add"]["body"]["content"]
         texts.append("\n".join(item["content"][0]["text"] for item in paragraphs))
     return texts
 
 
-def test_finishing_with_an_observation_reads_comments_and_transitions_in_that_order(
+def adf_of(text: str) -> dict[str, Any]:
+    """Return the plain-text ADF document Jira must receive for ``text``."""
+    lines = text.split("\n")
+    return {
+        "type": "doc",
+        "version": 1,
+        "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": line}]} for line in lines
+        ],
+    }
+
+
+def test_finishing_with_an_observation_reads_transitions_and_writes_once_in_that_order(
     session: Session,
 ):
     fake = make_fake()
@@ -196,14 +211,14 @@ def test_finishing_with_an_observation_reads_comments_and_transitions_in_that_or
 
     assert order == [
         ("GET", "/rest/api/3/issue/OPS-1/transitions"),
-        ("POST", "/rest/api/3/issue/OPS-1/comment"),
         ("POST", "/rest/api/3/issue/OPS-1/transitions"),
     ]
-    assert json.loads(fake.transition_requests[0].content) == {"transition": {"id": FINISH_ID}}
-    assert comment_texts(fake) == [OBSERVATION]
+    assert json.loads(fake.transition_requests[0].content) == {
+        "transition": {"id": FINISH_ID},
+        "update": {"comment": [{"add": {"body": adf_of(OBSERVATION)}}]},
+    }
     assert outcome.error_kind is None
     assert outcome.ok is True
-    assert outcome.comment_added is True
     assert outcome.target_status == FINISHED_STATUS
     assert outcome.failed_step is None
     assert outcome.cache_updated is True
@@ -216,10 +231,10 @@ def test_finishing_without_an_observation_sends_no_comment(session: Session):
 
     outcome = service.close_ticket(KEY, FINISH, "  \n ", OPEN)
 
-    assert fake.comment_requests == []
-    assert len(fake.transition_requests) == 1
+    assert [json.loads(r.content) for r in fake.transition_requests] == [
+        {"transition": {"id": FINISH_ID}}
+    ]
     assert outcome.ok is True
-    assert outcome.comment_added is False
 
 
 def test_the_observation_is_cleaned_before_it_is_sent(session: Session):
@@ -229,18 +244,25 @@ def test_the_observation_is_cleaned_before_it_is_sent(session: Session):
     service.close_ticket(KEY, FINISH, f"  {OBSERVATION}\r\n", OPEN)
 
     assert comment_texts(fake) == [OBSERVATION]
+    body = json.loads(fake.transition_requests[0].content)
+    assert "update" in body, body
+    added = body["update"]["comment"]
+    assert added == [{"add": {"body": adf_of(OBSERVATION)}}]
 
 
-def test_dismissing_with_an_observation_comments_and_moves_to_dismissed(session: Session):
+def test_dismissing_with_an_observation_sends_it_inside_the_single_transition(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
 
     outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
 
-    assert comment_texts(fake) == [OBSERVATION]
-    assert json.loads(fake.transition_requests[0].content) == {"transition": {"id": DISMISS_ID}}
+    assert [json.loads(r.content) for r in fake.transition_requests] == [
+        {
+            "transition": {"id": DISMISS_ID},
+            "update": {"comment": [{"add": {"body": adf_of(OBSERVATION)}}]},
+        }
+    ]
     assert outcome.ok is True
-    assert outcome.comment_added is True
     assert outcome.target_status == DISMISSED_STATUS
 
 
@@ -597,7 +619,6 @@ def test_a_failure_reading_the_transitions_writes_nothing(session: Session, stat
 
     assert outcome.error_kind == kind
     assert outcome.failed_step == STEP_TRANSITIONS
-    assert outcome.comment_added is False
     assert write_count(fake) == 0
     assert cache_state(session) == before
 
@@ -629,73 +650,7 @@ def test_a_network_failure_reading_the_transitions_writes_nothing(session: Sessi
         pytest.param(503, UNAVAILABLE, id="unavailable"),
     ],
 )
-def test_a_failed_comment_stops_before_the_transition_and_leaves_the_cache(
-    session: Session, status: int, kind: str
-):
-    fake = make_fake()
-    service = make_service(session, fake)
-    warm(service, OPEN)
-    before = cache_state(session)
-    fake.comment_status = status
-    fake.comment_body = {"errorMessages": [JIRA_DETAILS]}
-
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
-
-    assert outcome.error_kind == kind
-    assert outcome.failed_step == STEP_COMMENT
-    assert outcome.comment_added is False
-    assert len(fake.comment_requests) == 1
-    assert fake.transition_requests == []
-    assert cache_state(session) == before
-
-
-def test_a_rejected_comment_carries_jiras_details_and_other_kinds_do_not(session: Session):
-    fake = make_fake()
-    service = make_service(session, fake)
-    fake.comment_status = 400
-    fake.comment_body = {"errorMessages": [JIRA_DETAILS]}
-
-    rejected = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
-    fake.comment_status = 403
-    forbidden = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
-
-    assert rejected.error_message == JIRA_DETAILS
-    assert forbidden.error_message is None
-
-
-def test_a_network_failure_on_the_comment_does_not_retry_and_does_not_transition(
-    session: Session,
-):
-    fake = make_fake()
-    attempts: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/comment"):
-            attempts.append(request)
-            raise httpx.ConnectError("down", request=request)
-        return fake(request)
-
-    service = make_service(session, fake, transport=httpx.MockTransport(handler))
-
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
-
-    assert outcome.error_kind == UNAVAILABLE
-    assert outcome.failed_step == STEP_COMMENT
-    assert len(attempts) == 1
-    assert fake.transition_requests == []
-
-
-@pytest.mark.parametrize(
-    ("status", "kind"),
-    [
-        pytest.param(404, NOT_FOUND, id="not-found"),
-        pytest.param(401, AUTH, id="auth"),
-        pytest.param(403, FORBIDDEN, id="forbidden"),
-        pytest.param(400, REJECTED, id="rejected"),
-        pytest.param(503, UNAVAILABLE, id="unavailable"),
-    ],
-)
-def test_a_failed_transition_after_the_comment_reports_the_comment_and_leaves_the_cache(
+def test_a_failed_transition_with_an_observation_writes_nothing_and_leaves_the_cache(
     session: Session, status: int, kind: str
 ):
     fake = make_fake()
@@ -709,13 +664,11 @@ def test_a_failed_transition_after_the_comment_reports_the_comment_and_leaves_th
 
     assert outcome.error_kind == kind
     assert outcome.failed_step == STEP_TRANSITION
-    assert outcome.comment_added is True
-    assert len(fake.comment_requests) == 1
     assert len(fake.transition_requests) == 1
     assert cache_state(session) == before
 
 
-def test_a_failed_transition_without_an_observation_reports_no_comment(session: Session):
+def test_a_rejected_transition_without_an_observation_carries_jiras_details(session: Session):
     fake = make_fake()
     fake.transition_post_status = 400
     fake.transition_post_body = {"errorMessages": [JIRA_DETAILS]}
@@ -726,7 +679,6 @@ def test_a_failed_transition_without_an_observation_reports_no_comment(session: 
     assert outcome.error_kind == REJECTED
     assert outcome.error_message == JIRA_DETAILS
     assert outcome.failed_step == STEP_TRANSITION
-    assert outcome.comment_added is False
 
 
 def test_a_network_failure_on_the_transition_does_not_retry(session: Session):
@@ -745,7 +697,6 @@ def test_a_network_failure_on_the_transition_does_not_retry(session: Session):
 
     assert outcome.error_kind == UNAVAILABLE
     assert outcome.failed_step == STEP_TRANSITION
-    assert outcome.comment_added is True
     assert len(attempts) == 1
 
 
@@ -771,7 +722,6 @@ def test_a_database_failure_after_jira_accepted_is_reported_as_a_stale_cache(ses
     assert len(fake.transition_requests) == 1
     assert outcome.ok is True
     assert outcome.cache_updated is False
-    assert outcome.comment_added is True
     assert outcome.target_status == FINISHED_STATUS
     assert cache_state(session) == before
 
@@ -815,10 +765,11 @@ def test_an_outcome_without_a_result_has_every_optional_field_empty():
     assert outcome.view_error_kind is None
     assert outcome.view_error_message is None
     assert outcome.failed_step is None
-    assert outcome.comment_added is False
     assert outcome.target_status is None
     assert outcome.required_fields == ()
     assert outcome.cache_updated is True
+    assert outcome.assigned is False
+    assert "comment_added" not in dataclasses.asdict(outcome)
 
 
 def make_service_outcome() -> incidents.TicketActionOutcome:
@@ -829,7 +780,7 @@ def test_an_outcome_cannot_be_modified():
     outcome = make_service_outcome()
 
     with pytest.raises(dataclasses.FrozenInstanceError):
-        outcome.comment_added = True  # type: ignore[misc]
+        outcome.cache_updated = False  # type: ignore[misc]
 
 
 SUMMARY_NAME = "Resumen"
@@ -871,7 +822,6 @@ def test_a_filled_required_field_does_not_block_finishing(session: Session):
     assert [step for step in order if step[1].startswith("/rest/api/3/issue/")] == [
         ("GET", "/rest/api/3/issue/OPS-1/transitions"),
         ("GET", "/rest/api/3/issue/OPS-1"),
-        ("POST", "/rest/api/3/issue/OPS-1/comment"),
         ("POST", "/rest/api/3/issue/OPS-1/transitions"),
     ]
     assert requested_fields(fake) == ["summary"]
@@ -945,7 +895,6 @@ def test_a_failure_reading_the_ticket_fields_writes_nothing(
 
     assert outcome.error_kind == kind
     assert outcome.failed_step == STEP_TRANSITIONS
-    assert outcome.comment_added is False
     assert write_count(fake) == 0
     assert cache_state(session) == before
     assert action_error_text(outcome, FINISH).endswith(FIELDS_UNAVAILABLE_TEXT)
@@ -976,3 +925,380 @@ def test_when_no_required_key_is_readable_the_ticket_fields_are_not_read(session
     assert outcome.required_fields == ("Raro",)
     assert fake.issue_requests == []
     assert write_count(fake) == 0
+
+
+def test_a_rejected_transition_with_an_observation_carries_jiras_details_and_writes_no_comment(
+    session: Session,
+):
+    fake = make_fake()
+    fake.transition_post_status = 400
+    fake.transition_post_body = {"errorMessages": [JIRA_DETAILS]}
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == REJECTED
+    assert outcome.error_message == JIRA_DETAILS
+    assert outcome.failed_step == STEP_TRANSITION
+    assert comment_texts(fake) == [OBSERVATION]
+
+
+ISSUE_URL = "/rest/api/3/issue/OPS-1"
+MYSELF_URL = "/rest/api/3/myself"
+ASSIGNEE_URL = f"{ISSUE_URL}/assignee"
+TRANSITIONS_URL = f"{ISSUE_URL}/transitions"
+ASSIGNED_FIELDS = {"fields": {"assignee": {"accountId": ANA_ACCOUNT}}}
+RESOLUTION_NAME = "Done"
+
+
+def unassigned_issue(issue_key: str = KEY) -> dict[str, Any]:
+    return issue_json(issue_key, account_id=None)
+
+
+def assigned_issue(issue_key: str = KEY) -> dict[str, Any]:
+    return issue_json(issue_key, ANA_ACCOUNT)
+
+
+def dismiss_transitions(**fields: str) -> dict[str, Any]:
+    """Transitions where dismissing asks for ``fields`` (key to display name)."""
+    required = {key: {"required": True, "name": name} for key, name in fields.items()}
+    return {"transitions": [transition_json(DISMISS_ID, DISMISSED_STATUS, "done", fields=required)]}
+
+
+def recording_service(
+    session: Session, fake: FakeJira, order: list[tuple[str, str]]
+) -> IncidentService:
+    """Build a service whose client records the issue and ``/myself`` requests in ``order``."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/rest/api/3/"):
+            order.append((request.method, request.url.path))
+        return fake(request)
+
+    return make_service(session, fake, transport=httpx.MockTransport(handler))
+
+
+def warm_apart(session: Session, fake: FakeJira, *filters: JiraFilter) -> None:
+    """Fill the cache with another client, so the one under test has not asked ``/myself`` yet."""
+    warm(make_service(session, fake), *filters)
+
+
+def assignee_bodies(fake: FakeJira) -> list[Any]:
+    return [json.loads(request.content) for request in fake.assignee_requests]
+
+
+def test_dismissing_an_unassigned_ticket_assigns_it_before_the_transition(session: Session):
+    fake = make_fake(unassigned_issue())
+    warm_apart(session, fake, OPEN)
+    order: list[tuple[str, str]] = []
+    service = recording_service(session, fake, order)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert order == [
+        ("GET", TRANSITIONS_URL),
+        ("GET", ISSUE_URL),
+        ("GET", MYSELF_URL),
+        ("PUT", ASSIGNEE_URL),
+        ("POST", TRANSITIONS_URL),
+    ]
+    assert requested_fields(fake) == ["assignee"]
+    assert assignee_bodies(fake) == [{"accountId": LEAD_ACCOUNT}]
+    assert outcome.ok is True
+    assert outcome.assigned is True
+    assert outcome.target_status == DISMISSED_STATUS
+    assert write_count(fake) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param({"fields": {}}, id="absent"),
+        pytest.param({"fields": {"assignee": None}}, id="null"),
+        pytest.param({"fields": {"assignee": {}}}, id="empty-object"),
+    ],
+)
+def test_an_empty_fresh_assignee_is_assigned_whatever_its_shape(session: Session, body: Any):
+    fake = make_fake(unassigned_issue())
+    fake.issue_body = body
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert assignee_bodies(fake) == [{"accountId": LEAD_ACCOUNT}]
+    assert outcome.assigned is True
+
+
+def test_dismissing_a_ticket_that_has_an_assignee_does_not_assign_it(session: Session):
+    fake = make_fake(assigned_issue())
+    fake.issue_body = ASSIGNED_FIELDS
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert fake.assignee_requests == []
+    assert requested_fields(fake) == ["assignee"]
+    assert write_count(fake) == 1
+    assert outcome.ok is True
+    assert outcome.assigned is False
+
+
+def test_a_stale_unassigned_cache_does_not_assign_a_ticket_somebody_took(session: Session):
+    fake = make_fake(unassigned_issue())
+    warm_apart(session, fake, OPEN)
+    fake.issue_body = ASSIGNED_FIELDS
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert fake.assignee_requests == []
+    assert outcome.ok is True
+    assert outcome.assigned is False
+
+
+def test_a_stale_assigned_cache_still_assigns_when_jira_says_it_is_empty(session: Session):
+    fake = make_fake(assigned_issue())
+    warm_apart(session, fake, OPEN)
+    fake.issue_body = {"fields": {"assignee": None}}
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert assignee_bodies(fake) == [{"accountId": LEAD_ACCOUNT}]
+    assert outcome.assigned is True
+
+
+def test_a_required_field_and_the_assignee_are_read_together_once(session: Session):
+    fake = make_fake(unassigned_issue())
+    fake.transitions_body = dismiss_transitions(resolution=REQUIRED_FIELD)
+    fake.issue_body = {"fields": {"resolution": {"name": RESOLUTION_NAME}, "assignee": None}}
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert requested_fields(fake) == ["resolution,assignee"]
+    assert assignee_bodies(fake) == [{"accountId": LEAD_ACCOUNT}]
+    assert write_count(fake) == 1
+    assert outcome.ok is True
+    assert outcome.assigned is True
+
+
+def test_an_assignee_required_by_the_transition_is_requested_only_once(session: Session):
+    fake = make_fake(unassigned_issue())
+    fake.transitions_body = dismiss_transitions(assignee="Responsable")
+    fake.issue_body = {"fields": {"assignee": None}}
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert requested_fields(fake) == ["assignee"]
+    assert outcome.error_kind == NEEDS_FIELDS
+    assert outcome.required_fields == ("Responsable",)
+    assert outcome.assigned is False
+
+
+def test_an_empty_required_field_blocks_dismissing_without_assigning(session: Session):
+    fake = make_fake(unassigned_issue())
+    fake.transitions_body = dismiss_transitions(resolution=REQUIRED_FIELD)
+    fake.issue_body = {"fields": {"resolution": None, "assignee": None}}
+    service = make_service(session, fake)
+    warm(service, OPEN)
+    before = cache_state(session)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == NEEDS_FIELDS
+    assert outcome.required_fields == (REQUIRED_FIELD,)
+    assert outcome.assigned is False
+    assert fake.assignee_requests == []
+    assert write_count(fake) == 0
+    assert cache_state(session) == before
+
+
+def test_without_a_dismiss_transition_nothing_is_read_or_assigned(session: Session):
+    fake = make_fake(unassigned_issue())
+    fake.transitions_body = {"transitions": [transition_json("21", "En QA", "indeterminate")]}
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == TRANSITION_UNAVAILABLE
+    assert outcome.assigned is False
+    assert fake.issue_requests == []
+    assert fake.assignee_requests == []
+    assert write_count(fake) == 0
+
+
+def test_finishing_an_unassigned_ticket_never_reads_or_writes_the_assignee(session: Session):
+    fake = make_fake(
+        issue_json(KEY, account_id=None, status=EN_DEPLOY, status_category="indeterminate")
+    )
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+
+    assert outcome.ok is True
+    assert outcome.assigned is False
+    assert fake.issue_requests == []
+    assert fake.assignee_requests == []
+
+
+def test_finishing_with_a_required_field_does_not_ask_for_the_assignee(session: Session):
+    fake = make_fake()
+    fake.transitions_body = required_transitions(summary=SUMMARY_NAME)
+    fake.issue_body = {"fields": {"summary": "Algo"}}
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+
+    assert outcome.ok is True
+    assert outcome.assigned is False
+    assert requested_fields(fake) == ["summary"]
+    assert fake.assignee_requests == []
+
+
+def test_a_failure_reading_the_fields_when_dismissing_writes_nothing(session: Session):
+    fake = make_fake(unassigned_issue())
+    fake.issue_status = 503
+    service = make_service(session, fake)
+    warm(service, OPEN)
+    before = cache_state(session)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == UNAVAILABLE
+    assert outcome.failed_step == STEP_TRANSITIONS
+    assert outcome.assigned is False
+    assert len(fake.issue_requests) == 2
+    assert fake.assignee_requests == []
+    assert write_count(fake) == 0
+    assert cache_state(session) == before
+
+
+def test_a_failure_asking_the_token_account_writes_nothing(session: Session):
+    fake = make_fake(unassigned_issue())
+    warm_apart(session, fake, OPEN)
+    before = cache_state(session)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == MYSELF_URL:
+            return httpx.Response(503)
+        return fake(request)
+
+    service = make_service(session, fake, transport=httpx.MockTransport(handler))
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == UNAVAILABLE
+    assert outcome.failed_step == STEP_TRANSITIONS
+    assert outcome.assigned is False
+    assert fake.assignee_requests == []
+    assert write_count(fake) == 0
+    assert cache_state(session) == before
+
+
+@pytest.mark.parametrize(
+    ("status", "kind"),
+    [
+        pytest.param(403, FORBIDDEN, id="forbidden"),
+        pytest.param(401, AUTH, id="auth"),
+        pytest.param(404, NOT_FOUND, id="not-found"),
+    ],
+)
+def test_a_failed_assignment_stops_before_the_transition_and_leaves_the_cache(
+    session: Session, status: int, kind: str
+):
+    fake = make_fake(unassigned_issue())
+    service = make_service(session, fake)
+    warm(service, OPEN, CURRENT_MONTH)
+    before = cache_state(session)
+    fake.assignee_status = status
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == kind
+    assert outcome.failed_step == STEP_ASSIGN
+    assert outcome.assigned is False
+    assert len(fake.assignee_requests) == 1
+    assert write_count(fake) == 0
+    assert cache_state(session) == before
+
+
+def test_a_rejected_assignment_carries_jiras_details_and_does_not_transition(session: Session):
+    fake = make_fake(unassigned_issue())
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/assignee"):
+            fake.assignee_requests.append(request)
+            return httpx.Response(400, json={"errorMessages": [JIRA_DETAILS]})
+        return fake(request)
+
+    service = make_service(session, fake, transport=httpx.MockTransport(refuse))
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == REJECTED
+    assert outcome.error_message == JIRA_DETAILS
+    assert outcome.failed_step == STEP_ASSIGN
+    assert outcome.assigned is False
+    assert write_count(fake) == 0
+
+
+def test_an_assignment_without_answer_is_retried_once_and_does_not_transition(session: Session):
+    fake = make_fake(unassigned_issue())
+    fake.assignee_status = 503
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == UNAVAILABLE
+    assert outcome.failed_step == STEP_ASSIGN
+    assert outcome.assigned is False
+    assert len(fake.assignee_requests) == 2
+    assert write_count(fake) == 0
+
+
+def test_a_failed_transition_after_assigning_reports_the_assignment(session: Session):
+    fake = make_fake(unassigned_issue())
+    service = make_service(session, fake)
+    warm(service, OPEN)
+    before = cache_state(session)
+    fake.transition_post_status = 400
+    fake.transition_post_body = {"errorMessages": [JIRA_DETAILS]}
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.error_kind == REJECTED
+    assert outcome.failed_step == STEP_TRANSITION
+    assert outcome.assigned is True
+    assert len(fake.assignee_requests) == 1
+    assert cache_state(session) == before
+
+
+def test_a_failed_transition_without_assigning_does_not_claim_an_assignment(session: Session):
+    fake = make_fake(assigned_issue())
+    fake.issue_body = ASSIGNED_FIELDS
+    fake.transition_post_status = 400
+    service = make_service(session, fake)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.failed_step == STEP_TRANSITION
+    assert outcome.assigned is False
+
+
+def test_a_database_failure_after_assigning_and_transitioning_keeps_the_assignment(
+    session: Session,
+):
+    fake = make_fake(unassigned_issue())
+    service = make_service(session, fake)
+    warm(service, OPEN)
+    break_snapshot_updates(session)
+
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+
+    assert outcome.ok is True
+    assert outcome.assigned is True
+    assert outcome.cache_updated is False
+    assert len(fake.assignee_requests) == 1
+    assert write_count(fake) == 1

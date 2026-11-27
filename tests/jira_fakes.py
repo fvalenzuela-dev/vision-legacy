@@ -20,8 +20,8 @@ JIRA_ROUTES = {SEARCH_PATH, MYSELF_PATH}
 ISSUE_PATH_PREFIX = "/rest/api/3/issue/"
 ISSUE_KEY_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}")
 TRANSITIONS_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}/transitions")
+ASSIGNEE_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}/assignee")
 TRANSITIONS_QUERY = b"expand=transitions.fields"
-COMMENT_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}/comment")
 LEAD_ACCOUNT = "acc-lead"
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
@@ -84,15 +84,14 @@ def _reply(status: int, body: Any) -> httpx.Response:
 
 
 class FakeJira:
-    """HTTP double of the read endpoints, the label ``PUT`` and the two issue sub-resources.
+    """HTTP double of the read endpoints, the label ``PUT`` and the issue sub-resources.
 
     ``GET /issue/{key}`` is accepted only with the ``fields`` parameter (``issue_requests``,
     ``issue_status`` and ``issue_body``).
 
-    The transitions route accepts the listing ``GET`` and the transition ``POST``; the comment
-    route accepts only the ``POST``. Every other method or path fails the test.
-
-    Anything else fails the test.
+    The transitions route accepts the listing ``GET`` and the transition ``POST``. The assignee
+    route accepts only a ``PUT`` without query (``assignee_requests``, answered with
+    ``assignee_status``, ``204`` by default). Every other method or path fails the test.
 
     ``requests`` only holds the searches: ``GET /myself`` is answered apart and recorded in
     ``myself_requests``. ``search_by_jql`` maps a fragment of the JQL to the reply of the searches
@@ -122,12 +121,11 @@ class FakeJira:
         self.transition_list_requests: list[httpx.Request] = []
         self.transitions_status = 200
         self.transitions_body: Any = {"transitions": []}
+        self.assignee_requests: list[httpx.Request] = []
+        self.assignee_status = 204
         self.transition_requests: list[httpx.Request] = []
         self.transition_post_status = 204
         self.transition_post_body: Any = None
-        self.comment_requests: list[httpx.Request] = []
-        self.comment_status = 201
-        self.comment_body: Any = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if TRANSITIONS_ROUTE.fullmatch(request.url.path):
@@ -139,11 +137,11 @@ class FakeJira:
             assert request.url.query == TRANSITIONS_QUERY, request.url.query
             self.transition_list_requests.append(request)
             return httpx.Response(self.transitions_status, json=self.transitions_body)
-        if COMMENT_ROUTE.fullmatch(request.url.path):
-            assert request.method == "POST", (request.method, request.url.path)
+        if ASSIGNEE_ROUTE.fullmatch(request.url.path):
+            assert request.method == "PUT", (request.method, request.url.path)
             assert request.url.query == b"", request.url.query
-            self.comment_requests.append(request)
-            return _reply(self.comment_status, self.comment_body)
+            self.assignee_requests.append(request)
+            return httpx.Response(self.assignee_status)
         if request.url.path.startswith(ISSUE_PATH_PREFIX):
             assert request.method in {"GET", "PUT"}, (request.method, request.url.path)
             assert ISSUE_KEY_ROUTE.fullmatch(request.url.path), request.url.path

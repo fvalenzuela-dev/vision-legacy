@@ -71,11 +71,11 @@ STATIC_ACTION_TEXTS = {
     TicketActionErrorKind.AUTH: ui_messages.JIRA_AUTH_TEXT,
     TicketActionErrorKind.NOT_FOUND: ui_messages.ACTION_NOT_FOUND_TEXT,
 }
+UNKNOWN_WRITE_STEPS = (ActionStep.ASSIGN, ActionStep.TRANSITION)
 NOTHING_WRITTEN_KINDS = (
     TicketActionErrorKind.TRANSITION_UNAVAILABLE,
     TicketActionErrorKind.NEEDS_FIELDS,
 )
-WRITE_STEPS = (ActionStep.COMMENT, ActionStep.TRANSITION)
 
 
 def _action_body_text(outcome: TicketActionOutcome, action: TicketAction) -> str:
@@ -91,16 +91,16 @@ def _action_body_text(outcome: TicketActionOutcome, action: TicketAction) -> str
         fields = ui_messages.ACTION_FIELDS_SEPARATOR.join(outcome.required_fields)
         return ui_messages.ACTION_NEEDS_FIELDS_TEXT.format(status=target, fields=fields)
     if kind is TicketActionErrorKind.FORBIDDEN:
-        if step is ActionStep.COMMENT:
-            return ui_messages.ACTION_COMMENT_FORBIDDEN_TEXT
+        if step is ActionStep.ASSIGN:
+            return ui_messages.ACTION_ASSIGN_FORBIDDEN_TEXT
         return ui_messages.ACTION_TRANSITION_FORBIDDEN_TEXT
     if kind is TicketActionErrorKind.REJECTED:
         if outcome.error_message:
             return ui_messages.ACTION_REJECTED_TEXT.format(details=outcome.error_message)
         return ui_messages.ACTION_REJECTED_UNKNOWN_TEXT
     if kind is TicketActionErrorKind.UNAVAILABLE:
-        if step is ActionStep.COMMENT:
-            return ui_messages.ACTION_COMMENT_UNKNOWN_TEXT
+        if step is ActionStep.ASSIGN:
+            return ui_messages.ACTION_ASSIGN_UNKNOWN_TEXT
         if step is ActionStep.TRANSITION:
             return ui_messages.ACTION_TRANSITION_UNKNOWN_TEXT
         return ui_messages.ACTION_UNAVAILABLE_TEXT
@@ -112,9 +112,9 @@ def _action_body_text(outcome: TicketActionOutcome, action: TicketAction) -> str
 def action_error_text(outcome: TicketActionOutcome, action: TicketAction) -> str:
     """Return the Spanish text shown for a finish or dismiss that did not complete.
 
-    The text says which step failed and whether Jira was written: the comment that already
-    stayed, nothing at all, or, when a write got no answer, that the ticket must be checked
-    before retrying.
+    The text says which step failed and whether Jira was written: nothing at all, that the
+    ticket was assigned to the token account before the transition failed, or, when the
+    assignment or the transition got no answer, that the ticket must be checked before retrying.
 
     Args:
         outcome: Outcome of ``IncidentService.close_ticket``; it must hold an error.
@@ -131,15 +131,10 @@ def action_error_text(outcome: TicketActionOutcome, action: TicketAction) -> str
     body = _action_body_text(outcome, action)
     unknown_write = (
         outcome.error_kind is TicketActionErrorKind.UNAVAILABLE
-        and outcome.failed_step in WRITE_STEPS
+        and outcome.failed_step in UNKNOWN_WRITE_STEPS
     )
-    if outcome.comment_added:
-        prefix = (
-            ui_messages.ACTION_COMMENT_ADDED_UNKNOWN_PREFIX
-            if unknown_write
-            else ui_messages.ACTION_COMMENT_ADDED_PREFIX
-        )
-        return prefix + body
+    if outcome.assigned:
+        return body + ui_messages.ACTION_ASSIGNED_SUFFIX
     if outcome.failed_step is not None and not unknown_write:
         return body + ui_messages.ACTION_NOTHING_WRITTEN_SUFFIX
     if outcome.error_kind in NOTHING_WRITTEN_KINDS:

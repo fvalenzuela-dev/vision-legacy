@@ -145,7 +145,7 @@ def alerts(html: str) -> dict[str, list[str]]:
 
 
 def writes(fake_jira: FakeJira) -> int:
-    return len(fake_jira.comment_requests) + len(fake_jira.transition_requests)
+    return len(fake_jira.transition_requests)
 
 
 def element_with(html: str, tag: str, **attrs: str) -> dict:

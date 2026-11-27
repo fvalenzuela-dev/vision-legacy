@@ -189,7 +189,8 @@ Jira es opcional. Para activarlo:
 1. En Jira Cloud, cree un **API token** personal (Cuenta de Atlassian → Seguridad → *Create API
    token*; si su organización lo permite, use uno de alcance limitado). La aplicación lee tickets y
    solo escribe en Jira cuando usted lo pide desde Incidencias: el token necesita permiso para editar
-   etiquetas («Editar issues»), agregar comentarios y cambiar el estado (transicionar) de esos tickets;
+   etiquetas («Editar issues»), agregar comentarios, cambiar el estado (transicionar) y asignar («Asignar issues») de esos tickets; para
+   que Desestimar pueda asignarse un ticket, la cuenta del token debe además ser «Usuario asignable» en el proyecto;
    sin ellos esas acciones fallan con un aviso y la lectura sigue funcionando.
 2. Copie el archivo de ejemplo (`.env.example`) a su archivo de configuración privado (con
    `chmod 600`, como se explica en Configuración) y defina `JIRA_BASE_URL`, `JIRA_EMAIL`,
@@ -243,12 +244,13 @@ cualquiera que alcance la app puede marcar y quitar prioridades.
 «En Deploy» y **Desestimar** (ícono de equis en círculo, rojo) en cualquier ticket que no esté finalizado; en uno ya cerrado muestra «—». Los botones son solo ícono (el nombre aparece al pasar el cursor) y cada uno tiene su lugar fijo, así que las filas quedan alineadas aunque falte uno. Al pulsar un botón se abre un
 cuadro de confirmación sobre la tabla (no oculta la página ni se cierra con la recarga automática, así que puede escribir con calma)
 con la clave, el resumen y un campo **Observación**: opcional al finalizar y obligatoria al desestimar (hasta 2000 caracteres).
-**Cancelar** lo cierra sin tocar Jira. Al confirmar, la app agrega la observación como **comentario en Jira, a nombre de la
-cuenta del token**, como texto literal (sin formato), y después cambia el estado a «Finalizado» o «Desestimado»; Jira puede notificar a los
+**Cancelar** lo cierra sin tocar Jira. Al confirmar, la app cambia el estado a «Finalizado» o «Desestimado» y envía la observación como **comentario en Jira, a nombre de la
+cuenta del token**, como texto literal (sin formato), en un solo paso (la transición «Desestimado» exige el comentario en la misma petición); o quedan el comentario y el estado, o no queda nada. Jira puede notificar a los
 observadores del ticket. Sin observación (solo al finalizar) no se escribe ningún comentario. El token necesita permiso para
-comentar y para cambiar el estado. Si el flujo de Jira pide campos obligatorios en esa transición que el ticket tiene vacíos (por ejemplo «Resolución»), la app
-no puede enviarlos: avisa cuáles son y no cambia nada. Los campos que el ticket ya tiene completos (como el resumen) no bloquean. Si falla a medias, un aviso rojo lo dice: si el comentario ya quedó escrito pero el
-estado no cambió (o Jira no respondió y hay que revisar el ticket antes de reintentar), no se reintenta nada solo. Si el ticket cambió
+comentar y para cambiar el estado. **Al desestimar un ticket que no tiene a nadie asignado, la app lo asigna a la cuenta del token** (la suya) antes de cambiarle el estado, para que quede con un responsable;
+un ticket que ya tiene asignado conserva a esa persona y finalizar nunca asigna. Para eso el token necesita el permiso «Asignar issues» y ser «Usuario asignable» en el proyecto: si Jira no lo permite, un aviso rojo lo dice
+(«El usuario de Jira no tiene permiso para asignarse este ticket.») y no se cambia nada; si la asignación se hizo y el cambio de estado falla, el aviso lo dice («El ticket quedó asignado a la cuenta del token.»). Si el flujo de Jira pide campos obligatorios en esa transición que el ticket tiene vacíos (por ejemplo «Resolución»), la app
+no puede enviarlos: avisa cuáles son y no cambia nada. Los campos que el ticket ya tiene completos (como el resumen) no bloquean. Si Jira rechaza el cambio, un aviso rojo lo dice (con los detalles de Jira) y no se hizo ningún cambio; si Jira no respondió, hay que revisar el ticket antes de reintentar, y no se reintenta nada solo. Si el ticket cambió
 mientras el cuadro estaba abierto (ya no está en la vista o ya no admite la acción), el cuadro muestra un aviso en lugar del
 formulario. El ticket sale de la tabla de inmediato (en «Abiertos»; un desestimado desaparece también en los demás filtros) y
 **Tickets pendientes** de Estadísticas baja al instante; **Tickets resueltos** y **Tickets desestimados** suben cuando vence

@@ -10,37 +10,39 @@ from radar_equipo.jira.incidents import (
     TicketActionOutcome,
 )
 from radar_equipo.jira.ticket_actions import TicketAction
+from radar_equipo.web import ui_messages
 
 FINISH = TicketAction.FINISH
 DISMISS = TicketAction.DISMISS
 KIND = TicketActionErrorKind
 STEP = ActionStep
 NOTHING_WRITTEN = " No se hizo ningún cambio en Jira."
-COMMENT_ADDED = "El comentario se agregó, pero el estado del ticket no cambió. "
-COMMENT_ADDED_UNKNOWN = "El comentario se agregó. "
+COMMENT_ADDED_MARK = "El comentario se agregó"
 AUTH = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
-COMMENT_FORBIDDEN = "El usuario de Jira no tiene permiso para comentar en este ticket."
 TRANSITION_FORBIDDEN = "El usuario de Jira no tiene permiso para cambiar el estado de este ticket."
 NOT_FOUND = "El ticket no existe o el usuario de Jira no puede verlo."
 REJECTED_UNKNOWN = "Jira rechazó el cambio sin dar detalles."
 DETAILS = "Transition is not valid"
-COMMENT_UNKNOWN = (
-    "Jira no respondió al agregar el comentario; revise el ticket antes de reintentar."
-)
 TRANSITION_UNKNOWN = "Jira no respondió al cambiar el estado; revise el ticket antes de reintentar."
 VIEW_UNAVAILABLE = "Jira no respondió."
+ASSIGN_FORBIDDEN = "El usuario de Jira no tiene permiso para asignarse este ticket."
+ASSIGN_UNKNOWN = (
+    "Jira no respondió al asignar el ticket; su estado no cambió. "
+    "Revise el ticket antes de reintentar."
+)
+ASSIGNED_SUFFIX = " El ticket quedó asignado a la cuenta del token."
+TOKEN = "secret-token-xyz"
+OBSERVATION = "texto privado de la observación"
 
 
 def outcome(
     kind: TicketActionErrorKind,
     step: ActionStep | None = None,
-    comment_added: bool = False,
     **extra: object,
 ) -> TicketActionOutcome:
     return TicketActionOutcome(
         error_kind=kind,
         failed_step=step,
-        comment_added=comment_added,
         **extra,  # type: ignore[arg-type]
     )
 
@@ -116,36 +118,6 @@ def outcome(
             id="unavailable-transitions",
         ),
         pytest.param(
-            outcome(KIND.AUTH, STEP.COMMENT),
-            FINISH,
-            AUTH + NOTHING_WRITTEN,
-            id="auth-comment",
-        ),
-        pytest.param(
-            outcome(KIND.FORBIDDEN, STEP.COMMENT),
-            FINISH,
-            COMMENT_FORBIDDEN + NOTHING_WRITTEN,
-            id="forbidden-comment",
-        ),
-        pytest.param(
-            outcome(KIND.NOT_FOUND, STEP.COMMENT),
-            DISMISS,
-            NOT_FOUND + NOTHING_WRITTEN,
-            id="not-found-comment",
-        ),
-        pytest.param(
-            outcome(KIND.REJECTED, STEP.COMMENT, error_message=DETAILS),
-            DISMISS,
-            f"Jira rechazó el cambio: {DETAILS}" + NOTHING_WRITTEN,
-            id="rejected-comment",
-        ),
-        pytest.param(
-            outcome(KIND.UNAVAILABLE, STEP.COMMENT),
-            FINISH,
-            COMMENT_UNKNOWN,
-            id="unavailable-comment",
-        ),
-        pytest.param(
             outcome(KIND.AUTH, STEP.TRANSITION),
             FINISH,
             AUTH + NOTHING_WRITTEN,
@@ -169,42 +141,111 @@ def outcome(
             TRANSITION_UNKNOWN,
             id="unavailable-transition",
         ),
-        pytest.param(
-            outcome(KIND.REJECTED, STEP.TRANSITION, comment_added=True, error_message=DETAILS),
-            DISMISS,
-            COMMENT_ADDED + f"Jira rechazó el cambio: {DETAILS}",
-            id="rejected-transition-after-comment",
-        ),
-        pytest.param(
-            outcome(KIND.UNAVAILABLE, STEP.TRANSITION, comment_added=True),
-            FINISH,
-            COMMENT_ADDED_UNKNOWN + TRANSITION_UNKNOWN,
-            id="unavailable-transition-after-comment",
-        ),
-        pytest.param(
-            outcome(KIND.FORBIDDEN, STEP.TRANSITION, comment_added=True),
-            FINISH,
-            COMMENT_ADDED + TRANSITION_FORBIDDEN,
-            id="forbidden-transition-after-comment",
-        ),
-        pytest.param(
-            outcome(KIND.NOT_FOUND, STEP.TRANSITION, comment_added=True),
-            FINISH,
-            COMMENT_ADDED + NOT_FOUND,
-            id="not-found-transition-after-comment",
-        ),
-        pytest.param(
-            outcome(KIND.AUTH, STEP.TRANSITION, comment_added=True),
-            FINISH,
-            COMMENT_ADDED + AUTH,
-            id="auth-transition-after-comment",
-        ),
     ],
 )
 def test_each_kind_and_step_has_its_spanish_text(
     result: TicketActionOutcome, action: TicketAction, text: str
 ):
     assert action_error_text(result, action) == text
+
+
+@pytest.mark.parametrize(
+    ("result", "text"),
+    [
+        pytest.param(
+            outcome(KIND.FORBIDDEN, STEP.ASSIGN),
+            ASSIGN_FORBIDDEN + NOTHING_WRITTEN,
+            id="forbidden-assign",
+        ),
+        pytest.param(
+            outcome(KIND.REJECTED, STEP.ASSIGN),
+            REJECTED_UNKNOWN + NOTHING_WRITTEN,
+            id="rejected-assign-without-details",
+        ),
+        pytest.param(
+            outcome(KIND.REJECTED, STEP.ASSIGN, error_message=DETAILS),
+            f"Jira rechazó el cambio: {DETAILS}" + NOTHING_WRITTEN,
+            id="rejected-assign-with-details",
+        ),
+        pytest.param(outcome(KIND.AUTH, STEP.ASSIGN), AUTH + NOTHING_WRITTEN, id="auth-assign"),
+        pytest.param(
+            outcome(KIND.NOT_FOUND, STEP.ASSIGN), NOT_FOUND + NOTHING_WRITTEN, id="not-found-assign"
+        ),
+        pytest.param(
+            outcome(KIND.UNAVAILABLE, STEP.ASSIGN), ASSIGN_UNKNOWN, id="unavailable-assign"
+        ),
+        pytest.param(
+            outcome(KIND.FORBIDDEN, STEP.TRANSITION, assigned=True),
+            TRANSITION_FORBIDDEN + ASSIGNED_SUFFIX,
+            id="forbidden-transition-after-assign",
+        ),
+        pytest.param(
+            outcome(KIND.UNAVAILABLE, STEP.TRANSITION, assigned=True),
+            TRANSITION_UNKNOWN + ASSIGNED_SUFFIX,
+            id="unavailable-transition-after-assign",
+        ),
+        pytest.param(
+            outcome(KIND.REJECTED, STEP.TRANSITION, error_message=DETAILS, assigned=True),
+            f"Jira rechazó el cambio: {DETAILS}" + ASSIGNED_SUFFIX,
+            id="rejected-transition-after-assign",
+        ),
+        pytest.param(
+            outcome(KIND.REJECTED, STEP.TRANSITION, assigned=False),
+            REJECTED_UNKNOWN + NOTHING_WRITTEN,
+            id="rejected-transition-without-assign",
+        ),
+    ],
+)
+def test_the_texts_of_the_assignment_say_what_was_written(result: TicketActionOutcome, text: str):
+    assert action_error_text(result, DISMISS) == text
+
+
+def test_an_assigned_ticket_never_gets_the_nothing_written_note():
+    texts = [
+        action_error_text(outcome(kind, STEP.TRANSITION, assigned=True), DISMISS) for kind in KIND
+    ]
+
+    assert all(NOTHING_WRITTEN not in text for text in texts)
+
+
+def test_no_assignment_text_carries_the_token_or_the_observation():
+    texts = [
+        action_error_text(outcome(kind, step, assigned=assigned), DISMISS)
+        for kind in KIND
+        for step in (*STEP, None)
+        for assigned in (True, False)
+    ]
+
+    assert all(TOKEN not in text and OBSERVATION not in text for text in texts)
+
+
+def test_a_rejected_transition_quotes_jira_and_says_nothing_was_written():
+    result = outcome(KIND.REJECTED, STEP.TRANSITION, error_message=DETAILS)
+
+    assert (
+        action_error_text(result, DISMISS) == f"Jira rechazó el cambio: {DETAILS}" + NOTHING_WRITTEN
+    )
+
+
+def test_no_failure_text_mentions_a_comment_that_stayed():
+    texts = [
+        action_error_text(outcome(kind, step, error_message=DETAILS), action)
+        for kind in KIND
+        for step in (*STEP, None)
+        for action in (FINISH, DISMISS)
+    ]
+
+    assert all(COMMENT_ADDED_MARK not in text for text in texts)
+
+
+def test_the_failed_steps_are_reading_assigning_and_transitioning():
+    assert [step.value for step in STEP] == ["transitions", "assign", "transition"]
+
+
+def test_the_comment_texts_of_the_old_two_step_flow_are_gone_from_the_messages():
+    names = [name for name in dir(ui_messages) if name.startswith("ACTION_COMMENT_")]
+
+    assert names == []
 
 
 def test_a_view_error_uses_the_text_of_the_view_failure():

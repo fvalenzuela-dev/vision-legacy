@@ -16,6 +16,7 @@ from radar_equipo.config import LABEL_PATTERN, Settings
 from radar_equipo.domain import catalog
 from radar_equipo.domain.records import LOCAL_TIME_ZONE, Clock
 from radar_equipo.jira.client import (
+    ASSIGNEE_FIELDS,
     BLOCKS_LINK_TYPE,
     DONE_CATEGORY_KEY,
     MAX_PAGES,
@@ -48,6 +49,7 @@ from radar_equipo.jira.ticket_actions import (
     can_dismiss,
     can_finish,
     find_transition,
+    is_empty_field_value,
     missing_required_fields,
     readable_field_keys,
     require_observation,
@@ -58,6 +60,7 @@ from radar_equipo.web import ui_messages
 
 MAX_CACHED_KEYS = 20
 PAYLOAD_VERSION = 7
+ASSIGNEE_FIELD = ASSIGNEE_FIELDS[0]
 BROWSE_URL = "{base_url}/browse/{issue_key}"
 WARNING_TIME_FORMAT = "%d-%m-%Y %H:%M"
 MAX_TICKETS = MAX_PAGES * PAGE_SIZE
@@ -439,7 +442,7 @@ class ActionStep(StrEnum):
     """Jira call of ``close_ticket`` that failed."""
 
     TRANSITIONS = "transitions"
-    COMMENT = "comment"
+    ASSIGN = "assign"
     TRANSITION = "transition"
 
 
@@ -448,13 +451,15 @@ class TicketActionOutcome:
     """Closed result of finishing or dismissing a ticket; ``error_kind`` is ``None`` on success.
 
     ``error_message`` holds only Jira's own explanations, and only for ``REJECTED``.
-    ``failed_step`` names the Jira call that failed. ``comment_added`` is ``True`` when the
-    observation was already written, which can be so even if the transition failed.
-    ``target_status`` is the status the ticket moves to (known once the transitions were read or
-    searched), and ``required_fields`` the names of the fields the transition screen requires
-    that the ticket has empty (``NEEDS_FIELDS``). For ``VIEW_ERROR``, ``view_error_kind`` and
+    ``failed_step`` names the Jira call that failed (the observation travels inside the
+    transition, so a failed transition leaves no comment behind). ``target_status`` is the
+    status the ticket moves to (known once the transitions were read or searched), and
+    ``required_fields`` the names of the fields the transition screen requires that the ticket
+    has empty (``NEEDS_FIELDS``). For ``VIEW_ERROR``, ``view_error_kind`` and
     ``view_error_message`` describe why the incidents view could not be built. ``cache_updated``
     is ``False`` when Jira accepted the change but the local snapshots could not be patched.
+    ``assigned`` is ``True`` when this call assigned the ticket to the token account (only when
+    dismissing a ticket that had no assignee), also if the transition failed afterwards.
     """
 
     error_kind: TicketActionErrorKind | None = None
@@ -462,10 +467,10 @@ class TicketActionOutcome:
     view_error_kind: IncidentErrorKind | None = None
     view_error_message: str | None = None
     failed_step: ActionStep | None = None
-    comment_added: bool = False
     target_status: str | None = None
     required_fields: tuple[str, ...] = ()
     cache_updated: bool = True
+    assigned: bool = False
 
     @property
     def ok(self) -> bool:
@@ -474,7 +479,7 @@ class TicketActionOutcome:
 
 
 def classify_action_error(
-    error: JiraError, step: ActionStep, comment_added: bool
+    error: JiraError, step: ActionStep, *, assigned: bool = False
 ) -> TicketActionOutcome:
     """Turn a Jira failure of one step of ``close_ticket`` into its closed outcome."""
     kind = TicketActionErrorKind(jira_write_error_kind(error).value)
@@ -482,8 +487,20 @@ def classify_action_error(
         error_kind=kind,
         error_message=jira_write_error_details(error),
         failed_step=step,
-        comment_added=comment_added,
+        assigned=assigned,
     )
+
+
+def _fields_to_read(transition: JiraTransition, dismissing: bool) -> list[str]:
+    """Return the field keys ``close_ticket`` reads in a single request, or ``[]`` for none.
+
+    They are the readable keys of the fields the transition requires and, when dismissing, the
+    assignee (once, even if the transition requires it too).
+    """
+    keys = list(readable_field_keys(transition.required_fields))
+    if dismissing and ASSIGNEE_FIELD not in keys:
+        keys.append(ASSIGNEE_FIELD)
+    return keys
 
 
 def find_in_view(view: IncidentsView, issue_key: str) -> IncidentTicket | None:
@@ -791,19 +808,25 @@ class IncidentService:
     def close_ticket(
         self, issue_key: str, action: TicketAction, observation: str, jira_filter: JiraFilter
     ) -> TicketActionOutcome:
-        """Finish or dismiss a ticket in Jira: read transitions, comment, transition, patch cache.
+        """Finish or dismiss a ticket in Jira: read transitions, assign, transition, patch cache.
 
         The observation is validated first (``InvalidCommentError``, no request at all). Nothing
         is written unless Jira and the base JQL are configured, the key is a ticket of the
         incidents view of ``jira_filter`` (dismissed ones are not shown) and the ticket accepts the
         action (``can_finish`` / ``can_dismiss``). The transitions are read before any write: if
         none leads to the target status of the action, or the one that does asks for fields the
-        ticket has empty (read once with ``get_issue_fields``; nothing is read when the
-        transition asks for no field), the outcome says so and Jira is not written. A failure
-        reading those values is reported as a failed ``transitions`` step, also without writing.
-        Then the observation (if any) is commented and the transition taken, without retries; if
-        the comment fails the transition is not attempted, and if the transition fails the
-        outcome says whether the comment was already written.
+        ticket has empty, the outcome says so and Jira is not written. Those values are read once
+        with ``get_issue_fields``: when finishing, only if the transition asks for fields; when
+        dismissing, always, together with the current ``assignee`` (fresh from Jira, never from
+        the cache, which may be minutes old). A failure reading them, or the account of the
+        token, is reported as a failed ``transitions`` step, also without writing.
+        When dismissing a ticket whose fresh assignee is empty it is assigned to the account of
+        the token (``assign_issue``, before the transition so a retry finds it assigned); a
+        failure is a failed ``assign`` step and the ticket is not transitioned. The assignee is
+        not patched in the cache: dismissed tickets are not shown in any table.
+        Then the transition is taken in a single request that carries the observation (if any) as
+        its comment, without retries: either both the comment and the new status are saved or
+        neither is.
         After Jira accepts, the snapshots are patched without new searches (see
         ``_patch_closed_ticket``). A failure never changes the cache. If the database fails after
         Jira accepted, the outcome is still ``ok`` but ``cache_updated`` is ``False``.
@@ -840,46 +863,51 @@ class IncidentService:
         try:
             transitions = client.get_transitions(issue_key)
         except JiraError as error:
-            return classify_action_error(error, ActionStep.TRANSITIONS, False)
+            return classify_action_error(error, ActionStep.TRANSITIONS)
         transition = find_transition(transitions, action)
         if transition is None:
             return TicketActionOutcome(
                 error_kind=TicketActionErrorKind.TRANSITION_UNAVAILABLE,
                 target_status=target_status,
             )
-        if transition.required_fields:
-            values: dict[str, Any] = {}
-            field_keys = readable_field_keys(transition.required_fields)
-            if field_keys:
-                try:
-                    values = client.get_issue_fields(issue_key, list(field_keys))
-                except JiraError as error:
-                    return classify_action_error(error, ActionStep.TRANSITIONS, False)
-            missing = missing_required_fields(transition.required_fields, values)
-            if missing:
-                return TicketActionOutcome(
-                    error_kind=TicketActionErrorKind.NEEDS_FIELDS,
-                    target_status=target_status,
-                    required_fields=missing,
-                )
-        comment_added = False
-        step = ActionStep.COMMENT
+        dismissing = action is TicketAction.DISMISS
+        field_keys = _fields_to_read(transition, dismissing)
+        values: dict[str, Any] = {}
+        if field_keys:
+            try:
+                values = client.get_issue_fields(issue_key, field_keys)
+            except JiraError as error:
+                return classify_action_error(error, ActionStep.TRANSITIONS)
+        missing = missing_required_fields(transition.required_fields, values)
+        if missing:
+            return TicketActionOutcome(
+                error_kind=TicketActionErrorKind.NEEDS_FIELDS,
+                target_status=target_status,
+                required_fields=missing,
+            )
+        assigned = False
+        if dismissing and is_empty_field_value(values.get(ASSIGNEE_FIELD)):
+            try:
+                account_id = client.current_account_id()
+            except JiraError as error:
+                return classify_action_error(error, ActionStep.TRANSITIONS)
+            try:
+                client.assign_issue(issue_key, account_id)
+            except JiraError as error:
+                return classify_action_error(error, ActionStep.ASSIGN)
+            assigned = True
         try:
-            if text:
-                client.add_comment(issue_key, text)
-                comment_added = True
-            step = ActionStep.TRANSITION
-            client.transition_issue(issue_key, transition.transition_id)
+            client.transition_issue(issue_key, transition.transition_id, comment=text or None)
         except JiraError as error:
-            return classify_action_error(error, step, comment_added)
+            return classify_action_error(error, ActionStep.TRANSITION, assigned=assigned)
         try:
             self._patch_closed_ticket(issue_key, transition)
         except SQLAlchemyError:
             self._session.rollback()
             return TicketActionOutcome(
-                comment_added=comment_added, target_status=transition.to_name, cache_updated=False
+                target_status=transition.to_name, cache_updated=False, assigned=assigned
             )
-        return TicketActionOutcome(comment_added=comment_added, target_status=transition.to_name)
+        return TicketActionOutcome(target_status=transition.to_name, assigned=assigned)
 
     def _patch_snapshots(self, issue_key: str, label: str, present: bool) -> None:
         """Add or remove ``label`` on ``issue_key`` in every successful current snapshot."""

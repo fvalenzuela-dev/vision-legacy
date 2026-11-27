@@ -65,10 +65,16 @@ NEEDS_FIELDS_TEXT = (
     "Jira pide completar campos para pasar este ticket a «Finalizado» (Resolución), "
     "y la aplicación no puede enviarlos." + NOTHING_WRITTEN
 )
-COMMENT_FORBIDDEN_TEXT = (
-    "El usuario de Jira no tiene permiso para comentar en este ticket." + NOTHING_WRITTEN
+TRANSITION_FORBIDDEN_TEXT = (
+    "El usuario de Jira no tiene permiso para cambiar el estado de este ticket." + NOTHING_WRITTEN
 )
-COMMENT_ADDED_PREFIX = "El comentario se agregó, pero el estado del ticket no cambió. "
+ASSIGN_FORBIDDEN_TEXT = (
+    "El usuario de Jira no tiene permiso para asignarse este ticket." + NOTHING_WRITTEN
+)
+ASSIGNED_SUFFIX = " El ticket quedó asignado a la cuenta del token."
+ASSIGN_STEP = "assign"
+TRANSITION_STEP = "transition"
+COMMENT_ADDED_MARK = "El comentario se agregó"
 TRANSITION_UNKNOWN_TEXT = (
     "Jira no respondió al cambiar el estado; revise el ticket antes de reintentar."
 )
@@ -170,11 +176,36 @@ def listed_keys(html: str) -> list[str]:
 
 
 def writes(fake_jira: FakeJira) -> int:
-    return len(fake_jira.comment_requests) + len(fake_jira.transition_requests)
+    return len(fake_jira.transition_requests)
+
+
+class TaggedRequests(list[httpx.Request]):
+    """List of requests that also tells a shared journal which kind of write arrived."""
+
+    def __init__(self, journal: list[str], tag: str) -> None:
+        super().__init__()
+        self._journal = journal
+        self._tag = tag
+
+    def append(self, request: httpx.Request) -> None:
+        self._journal.append(self._tag)
+        super().append(request)
+
+
+def journal_writes(fake_jira: FakeJira) -> list[str]:
+    """Make ``fake_jira`` note the order of its assignments and transitions."""
+    journal: list[str] = []
+    fake_jira.assignee_requests = TaggedRequests(journal, ASSIGN_STEP)
+    fake_jira.transition_requests = TaggedRequests(journal, TRANSITION_STEP)
+    return journal
 
 
 def comment_text(request: httpx.Request) -> str:
-    paragraphs = json.loads(request.content)["body"]["content"]
+    """Return the observation a transition request carries in ``update.comment``."""
+    body = json.loads(request.content)
+    assert "update" in body, body
+    added = body["update"]["comment"]
+    paragraphs = added[0]["add"]["body"]["content"]
     return "\n".join(item["content"][0]["text"] for item in paragraphs)
 
 
@@ -189,9 +220,9 @@ def test_finishing_with_htmx_comments_transitions_and_returns_the_page_with_a_su
     response = post_action(new_jira_client())
 
     assert response.status_code == OK_STATUS
-    assert [comment_text(r) for r in fake_jira.comment_requests] == [OBSERVATION]
-    assert [json.loads(r.content) for r in fake_jira.transition_requests] == [
-        {"transition": {"id": FINISH_ID}}
+    assert [comment_text(r) for r in fake_jira.transition_requests] == [OBSERVATION]
+    assert [json.loads(r.content)["transition"] for r in fake_jira.transition_requests] == [
+        {"id": FINISH_ID}
     ]
     assert only_alert(response.text, "success") == FINISHED_TEXT
     assert "danger" not in alerts(response.text)
@@ -247,7 +278,7 @@ def test_a_tab_that_is_not_in_the_view_stays_out_of_the_redirect(
     assert response.headers["location"] == "/incidents?filter=open"
 
 
-def test_dismissing_comments_and_transitions_to_dismissed(
+def test_dismissing_sends_the_observation_inside_the_single_transition(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
@@ -256,10 +287,53 @@ def test_dismissing_comments_and_transitions_to_dismissed(
 
     assert response.status_code == OK_STATUS
     assert only_alert(response.text, "success") == DISMISSED_TEXT
-    assert [json.loads(r.content) for r in fake_jira.transition_requests] == [
-        {"transition": {"id": DISMISS_ID}}
+    assert [json.loads(r.content)["transition"] for r in fake_jira.transition_requests] == [
+        {"id": DISMISS_ID}
     ]
-    assert [comment_text(r) for r in fake_jira.comment_requests] == [OBSERVATION]
+    assert [comment_text(r) for r in fake_jira.transition_requests] == [OBSERVATION]
+
+
+def test_dismissing_an_unassigned_ticket_assigns_it_and_then_transitions(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+    journal = journal_writes(fake_jira)
+
+    response = post_action(new_jira_client(), KEY_UNASSIGNED, DISMISS)
+
+    assert response.status_code == OK_STATUS
+    assert only_alert(response.text, "success") == DISMISSED_TEXT
+    assert journal == [ASSIGN_STEP, TRANSITION_STEP]
+    assert [json.loads(r.content) for r in fake_jira.assignee_requests] == [
+        {"accountId": "acc-lead"}
+    ]
+
+
+def test_a_dismissal_that_cannot_assign_says_so_and_does_not_transition(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+    fake_jira.assignee_status = FORBIDDEN_STATUS
+
+    response = post_action(new_jira_client(), KEY_UNASSIGNED, DISMISS)
+
+    assert response.status_code == OK_STATUS
+    assert only_alert(response.text, "danger") == ASSIGN_FORBIDDEN_TEXT
+    assert "success" not in alerts(response.text)
+    assert writes(fake_jira) == 0
+    assert JIRA_TOKEN not in response.text
+
+
+def test_finishing_never_assigns_the_ticket(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+
+    response = post_action(new_jira_client())
+
+    assert response.status_code == OK_STATUS
+    assert fake_jira.assignee_requests == []
+    assert fake_jira.issue_requests == []
 
 
 @pytest.mark.parametrize("observation", [None, "", "  \n "])
@@ -274,8 +348,9 @@ def test_finishing_without_an_observation_sends_no_comment(
     response = post_action(new_jira_client(), observation=observation, htmx=False)
 
     assert response.status_code == SEE_OTHER_STATUS
-    assert fake_jira.comment_requests == []
-    assert len(fake_jira.transition_requests) == 1
+    assert [json.loads(r.content) for r in fake_jira.transition_requests] == [
+        {"transition": {"id": FINISH_ID}}
+    ]
 
 
 # --- guards ---------------------------------------------------------------------------------
@@ -526,21 +601,38 @@ def test_a_transition_that_asks_for_fields_names_them_and_nothing_is_written(
     assert writes(fake_jira) == 0
 
 
-def test_a_comment_without_permission_shows_the_permission_text_and_does_not_transition(
+def test_a_transition_without_permission_shows_the_permission_text(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
-    fake_jira.comment_status = FORBIDDEN_STATUS
+    fake_jira.transition_post_status = FORBIDDEN_STATUS
 
     response = post_action(new_jira_client())
 
     assert response.status_code == OK_STATUS
-    assert only_alert(response.text, "danger") == COMMENT_FORBIDDEN_TEXT
-    assert fake_jira.transition_requests == []
+    assert only_alert(response.text, "danger") == TRANSITION_FORBIDDEN_TEXT
     assert JIRA_TOKEN not in response.text
 
 
-def test_a_rejected_transition_after_the_comment_says_the_comment_stayed_and_quotes_jira(
+def test_a_rejected_dismissal_after_assigning_quotes_jira_and_says_it_was_assigned(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+    fake_jira.transition_post_status = BAD_REQUEST_STATUS
+    fake_jira.transition_post_body = {"errorMessages": [JIRA_DETAILS]}
+
+    response = post_action(new_jira_client(), action=DISMISS)
+
+    assert response.status_code == OK_STATUS
+    assert only_alert(response.text, "danger") == (
+        f"Jira rechazó el cambio: {JIRA_DETAILS}" + ASSIGNED_SUFFIX
+    )
+    assert "success" not in alerts(response.text)
+    assert COMMENT_ADDED_MARK not in response.text
+    assert JIRA_TOKEN not in response.text
+
+
+def test_a_rejected_transition_says_nothing_changed_and_quotes_jira(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
@@ -551,9 +643,8 @@ def test_a_rejected_transition_after_the_comment_says_the_comment_stayed_and_quo
 
     assert response.status_code == OK_STATUS
     assert only_alert(response.text, "danger") == (
-        COMMENT_ADDED_PREFIX + f"Jira rechazó el cambio: {JIRA_DETAILS}"
+        f"Jira rechazó el cambio: {JIRA_DETAILS}" + NOTHING_WRITTEN
     )
-    assert len(fake_jira.comment_requests) == 1
     assert "success" not in alerts(response.text)
     assert JIRA_TOKEN not in response.text
 
@@ -569,7 +660,6 @@ def test_a_transition_without_answer_asks_to_check_the_ticket_before_retrying(
     assert response.status_code == OK_STATUS
     assert only_alert(response.text, "danger") == TRANSITION_UNKNOWN_TEXT
     assert len(fake_jira.transition_requests) == 1
-    assert fake_jira.comment_requests == []
     assert JIRA_TOKEN not in response.text
 
 
@@ -577,12 +667,12 @@ def test_a_jira_failure_without_htmx_also_renders_the_page_with_the_alert(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
-    fake_jira.comment_status = FORBIDDEN_STATUS
+    fake_jira.transition_post_status = FORBIDDEN_STATUS
 
     response = post_action(new_jira_client(), htmx=False)
 
     assert response.status_code == OK_STATUS
-    assert only_alert(response.text, "danger") == COMMENT_FORBIDDEN_TEXT
+    assert only_alert(response.text, "danger") == TRANSITION_FORBIDDEN_TEXT
 
 
 @pytest.mark.parametrize("htmx", [True, False])

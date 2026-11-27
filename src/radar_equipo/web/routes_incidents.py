@@ -524,7 +524,7 @@ def _close_ticket_response(
     validated first (400). A ticket that left the view (404) or no longer accepts the action
     (409) gives those codes without HTMX and, with HTMX, the page with a danger alert, because
     htmx does not swap 4xx answers. Any other failure gives the page with a danger alert that
-    says which step failed and whether the comment stayed. A success answers the page with a
+    says which step failed and whether Jira was written. A success answers the page with a
     success alert for HTMX and a 303 otherwise; if the local cache could not be updated the page
     is always drawn, with a warning.
     """

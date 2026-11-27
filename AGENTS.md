@@ -361,8 +361,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   Después `IncidentService.close_ticket`: `not_in_view` → `404` y `not_allowed` → `409` **sin HTMX**; **con `HX-Request`** (htmx no intercambia 4xx) ambos responden `200` con
   la página y un `forms.alert("danger")` en `#incident-results` («El ticket ya no está disponible en esta vista», «El ticket ya no está en «En Deploy»…»), sin escribir en Jira
   (el `GET` del pop up sí lo dibuja dentro del pop up). `view_error` → `200` con el error de Jira y sin tabla. Cualquier otro fallo de Jira → `200` con `forms.alert("danger")` de
-  `jira.connection.action_error_text(outcome, action)`: dice el paso que falló, «El comentario se agregó, pero el estado del ticket no cambió.» si `comment_added`, «No se hizo
-  ningún cambio en Jira.» cuando nada se escribió y «revise el ticket antes de reintentar» si una escritura no tuvo respuesta; nunca trae el token, la observación ni el cuerpo crudo.
+  `jira.connection.action_error_text(outcome, action)`: dice el paso que falló, «No se hizo
+  ningún cambio en Jira.» cuando nada se escribió y «revise el ticket antes de reintentar» si la transición no tuvo respuesta (el comentario viaja dentro de la transición: no existe «comentario escrito y estado sin cambiar»); nunca trae el token, la observación ni el cuerpo crudo.
+  Al desestimar un ticket sin asignado (ver «Dominio»): si la asignación falla con `403` dice `ACTION_ASSIGN_FORBIDDEN_TEXT` («El usuario de Jira no tiene permiso para asignarse este ticket.») + «No se hizo ningún cambio en Jira.»;
+  con `400` (por ejemplo cuenta no asignable), `401` o `404` usa los textos de siempre + «No se hizo ningún cambio en Jira.»; sin respuesta tras el reintento, `ACTION_ASSIGN_UNKNOWN_TEXT` («Jira no respondió al asignar el ticket; su estado no cambió. Revise el ticket antes de reintentar.»),
+  sin el sufijo de «ningún cambio»; si la transición falla con `assigned=True`, el texto de la transición + `ACTION_ASSIGNED_SUFFIX` («El ticket quedó asignado a la cuenta del token.») en lugar de «No se hizo ningún cambio en Jira.» (con `assigned=True` ese sufijo nunca aparece).
+  El aviso de éxito de desestimar sigue siendo `TICKET_DISMISSED_TEXT` (no menciona la asignación; decisión del usuario, 2026-11-27).
   Éxito: con HTMX `200` con `forms.alert("success")` (`TICKET_FINISHED_TEXT`/`TICKET_DISMISSED_TEXT` con la clave) y `div#incident-dialog` vacío (dentro de `.c-card-stack`, fuera de
   `#incident-results`); sin HTMX `303` a `/incidents?filter=<filtro>&incidents-tab=<pestaña>` (la pestaña solo si es clave de la vista). Si la base falla tras escribir en Jira
   (`cache_updated` falso) siempre se dibuja la página, con el éxito y `forms.alert("warning")`. El éxito de las tres rutas de escritura lo arma `_success_response`.
@@ -397,6 +401,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   ejemplo «Resumen») no bloquea: se comenta y se finaliza (caso del ticket que falló antes); (8) abrir `/stats`: «Tickets pendientes» ya bajó; resueltos y desestimados suben al vencer la caché; (9) con JavaScript desactivado: «Finalizar» abre la
   página con el pop up y confirmar vuelve a `/incidents` con el filtro; (10) tema oscuro: el pop up se lee bien; (11) dejar el pop up abierto, cambiar el ticket en Jira (por ejemplo sacarlo de «En Deploy») y
   abrir el pop up de nuevo: muestra el aviso dentro del pop up.
+  Prueba manual pendiente del usuario (asignación al desestimar; `uv run radar-equipo`, Jira real con tickets de prueba de LLT; la cuenta del token debe ser «Usuario asignable» en el proyecto y tener «Asignar issues»): (1) desestimar con observación un ticket sin asignado → en Jira queda asignado a la cuenta
+  del token, en «Desestimado» y con el comentario; (2) desestimar uno asignado a otra persona → sigue asignado a esa persona; (3) finalizar uno sin asignado → sigue sin asignado; (4) con un token sin permiso para asignar → el aviso dice que no hay permiso para asignarse el ticket y el ticket no cambió.
+  Prueba manual pendiente del usuario (comentario dentro de la transición; `uv run radar-equipo`, Jira real con un ticket de prueba de LLT): (1) desestimar un ticket con observación:
+  en Jira queda un comentario con el texto literal y el estado «Desestimado», y la app muestra el aviso de éxito (antes Jira rechazaba el cambio y dejaba un comentario suelto); (2) finalizar un ticket en
+  «En Deploy» con observación: comentario y estado «Finalizado»; (3) finalizar sin observación: estado «Finalizado» y ningún comentario nuevo.
   La columna Comentario va antes de Acciones y sale de `IncidentTicket`: la celda (`td.c-nowrap`) muestra solo
   `last_comment.author_name` (o `COMMENT_UNKNOWN_AUTHOR_TEXT`) y, antes, si `comment_unseen`, la insignia
   sólida `<strong class="c-badge">` "Último" (`primary` con `primary-foreground`; la plantilla no compara
@@ -546,21 +555,25 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   exige texto con `dismiss` (`InvalidCommentError` con `CommentProblem.EMPTY`) y deja la observación opcional con `finish`. `IncidentTicket.can_finish` y `can_dismiss`
   los calcula `_ticket` desde el estado y su categoría; no se guardan (`PAYLOAD_VERSION` sigue en 7, así que un snapshot viejo también los trae).
 - `IncidentService.close_ticket(issue_key, action, observation, jira_filter)` finaliza o desestima un ticket y devuelve un `TicketActionOutcome` cerrado (`error_kind`
-  de `TicketActionErrorKind`, `error_message` solo de Jira y solo con `rejected`, `failed_step` de `ActionStep`: `transitions`, `comment` o `transition`; `comment_added`,
-  `target_status`, `required_fields`, `cache_updated`, `view_error_kind`/`view_error_message` y `ok`). Orden: (1) limpia y valida la observación (`clean_comment_text` y
+  de `TicketActionErrorKind`, `error_message` solo de Jira y solo con `rejected`, `failed_step` de `ActionStep`: `transitions`, `assign` o `transition`;
+  `target_status`, `required_fields`, `cache_updated`, `assigned`, `view_error_kind`/`view_error_message` y `ok`). Orden: (1) limpia y valida la observación (`clean_comment_text` y
   `require_observation`; `InvalidCommentError`, sin ninguna petición); (2) `not_configured` sin Jira o sin `JIRA_JQL`; (3) la vista de `jira_filter` con `hide_dismissed=True`
   (`view_error` si falla, `not_in_view` si la clave no está, buscada con `find_in_view`, pública, que también usan `set_priority` y el `GET` del pop up); (4) `not_allowed` si el ticket no acepta la acción (`ticket_accepts(ticket, action)`, pública, que también usa el `GET` del pop up)
   (`can_finish` / `can_dismiss`, validado en el servidor, sin pedir transiciones); (5) lee `get_transitions` **antes de escribir**: `transition_unavailable` si ninguna lleva al
-  destino y `needs_fields` (con `required_fields`) solo si la que lleva pide campos obligatorios **que el ticket tiene vacíos**, en ambos casos sin escribir nada. Si la transición no pide campos no hay
+  destino y `needs_fields` (con `required_fields`) solo si la que lleva pide campos obligatorios **que el ticket tiene vacíos**, en ambos casos sin escribir nada. Al **finalizar**, si la transición no pide campos no hay
   lectura extra; si los pide, una sola `get_issue_fields` con sus claves legibles (`readable_field_keys`, por `FIELD_KEY_PATTERN`; una clave que no cumple nunca se pide y cuenta como vacía, y si ninguna es legible no se lee) y
   `missing_required_fields` (`ticket_actions.py`) deja solo los nombres vacíos, en el orden de Jira: vacío (`is_empty_field_value`) es clave ausente, `None`, texto en blanco tras `strip()`, lista vacía u objeto `{}`; `0`, `False`
-  y cualquier objeto o lista con datos están llenos. Un fallo de esa lectura (`JiraError`) es `failed_step=transitions` (como un fallo de `get_transitions`) y no escribe nada; (6) comenta si hay observación y (7)
-  transiciona, ambas sin reintento. Si falla el comentario no se transiciona (`failed_step=comment`, `comment_added=False`); si falla la transición, `failed_step=transition` y
-  `comment_added` dice si el comentario ya quedó escrito. Los fallos de escritura los clasifica `jira_write_error_kind` (`WriteErrorKind`: `forbidden`, `auth`, `not_found`,
-  `rejected` para el `400`, `unavailable`), común con `classify_priority_error`. Con éxito parchea la caché (`_patch_closed_ticket`, sin búsquedas ni tocar `fetched_at`): en cada
+  y cualquier objeto o lista con datos están llenos. Un fallo de esa lectura (`JiraError`) es `failed_step=transitions` (como un fallo de `get_transitions`) y no escribe nada.
+  **Al desestimar** esa lectura se hace siempre y es **una sola** (`_fields_to_read`): las claves legibles de la transición más `assignee` (`ASSIGNEE_FIELD`, una vez, aunque la transición también lo pida), porque el asignado se lee **fresco de Jira**, nunca de la
+  caché (la vista puede tener hasta `JIRA_CACHE_TTL_MIN` y alguien pudo tomar el ticket; asignar con un dato viejo lo pisaría). `needs_fields` y `transition_unavailable` no escriben nada, tampoco la asignación. (6) Solo al desestimar y con `is_empty_field_value(values.get("assignee"))`:
+  `current_account_id()` (`/myself`; un fallo es `failed_step=transitions` y no escribe nada) y `client.assign_issue(clave, id)` (el id sale siempre de `/myself`, nunca del navegador); un fallo es `failed_step=assign`, `assigned=False` y **no se transiciona**. Se asigna **antes** de transicionar porque asignar es inocuo si
+  después la transición falla y un reintento ya ve el ticket asignado. Finalizar no lee ni escribe el asignado. Un ticket que ya tiene asignado no cambia de asignado. (7) una sola escritura de estado: `client.transition_issue(clave, id, comment=texto or None)`, sin reintento; con observación la
+  transición lleva `update.comment` (el ADF de la observación limpia) y sin ella solo `transition`, así que o quedan el comentario y el estado o no queda nada. Si falla,
+  `failed_step=transition` y `assigned` dice si esta llamada ya asignó el ticket (también es verdadero en el éxito y en el éxito con la base caída). Los fallos de escritura los clasifica `jira_write_error_kind` (`WriteErrorKind`: `forbidden`, `auth`, `not_found`,
+  `rejected` para el `400`, `unavailable`), común con `classify_priority_error`. Con éxito parchea la caché (`_patch_closed_ticket`, sin búsquedas ni tocar `fetched_at`; **no parchea el asignado**: un desestimado ya no se muestra en Incidencias ni en Historias (`hide_dismissed=True`) y Estadísticas solo lo cuenta, así que el asignado nuevo no se ve en ninguna pantalla; si la transición falla tras asignar, la tabla lo mostrará asignado al vencer la caché y el aviso ya lo dice): en cada
   snapshot exitoso de la versión actual que tenga la clave, si el destino es de categoría `done` y su JQL tiene `OPEN_CLAUSE` el ticket se quita; en cualquier otro caso se cambian
   su estado y su categoría. Así Incidencias (filtro `open`) y Estadísticas (`tickets_open`, `stories_open`) dejan de mostrarlo sin consultar Jira, y los snapshots de período lo
-  muestran con el estado nuevo. Un fallo no cambia la caché; si la base falla tras escribir en Jira, `ok` con `cache_updated=False` (como la prioridad). Las rutas `POST` ya existen (ver «Interfaz»); aún no hay botón.
+  muestran con el estado nuevo. Un fallo no cambia la caché; si la base falla tras escribir en Jira, `ok` con `cache_updated=False` (como la prioridad). Las rutas `POST` ya existen (ver «Interfaz»).
 - `IncidentService.get_stories(jira_filter, date_from, date_to)` es `get_incidents` sobre `JIRA_JQL_HISTORY` (comparten un método interno): mismos filtros, caché y TTL; con `open` comparte snapshot con `stories_open` del resumen. Sin `JIRA_JQL_HISTORY` devuelve `NOT_CONFIGURED` con `reason=NO_HISTORY_JQL` sin llamar a Jira (ni `/myself`). `IncidentsView.reason` (`SummaryReason`, por defecto `None`) vale `NO_JIRA` cuando no hay Jira. `PAYLOAD_VERSION` vale 7.
 - `IncidentService.get_summary_issues(date_from, date_to)` devuelve `SummaryIssues` con cuatro
   `SummarySection` (`tickets_resolved`, `tickets_open`, `stories_resolved`, `stories_open`): los
@@ -672,9 +685,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   resueltos ensancha la ventana `RESOLVED_WINDOW_MARGIN` (un día) por lado y ordena por
   `resolutiondate`; la de abiertos con `JIRA_JQL` es idéntica a la del filtro `open` de Incidencias
   (misma clave de caché). `JIRA_PROJECT` sigue solo en `build_project_assignees_jql`.
-- `jira/client.py` es de solo lectura salvo tres escrituras acotadas: `set_label`, `add_comment` y
-  `transition_issue` (decisión del usuario, 2026-11-26: `set_label` para marcar tickets priorizados y
-  las otras dos para finalizar y desestimar desde Incidencias); no se agregan otras. `JiraClient` expone
+- `jira/client.py` es de solo lectura salvo tres escrituras acotadas: `set_label`,
+  `transition_issue` y `assign_issue` (decisión del usuario, 2026-11-26: `set_label` para marcar tickets priorizados y
+  `transition_issue`, con el comentario dentro de la misma petición, para finalizar y desestimar desde Incidencias; 2026-11-27: `assign_issue`, para asignar a la cuenta del token al desestimar un ticket sin asignado); no se agregan otras. `JiraClient` expone
   `search_issues`, `current_account_id` (lectura: `GET /rest/api/3/myself`), `list_project_assignees` (lectura,
   `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación),
   `get_transitions` y `get_issue_fields` (lecturas, abajo) y esas tres escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
@@ -682,21 +695,27 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   - `set_label(issue_key, label, *, present)` agrega o quita una etiqueta con `PUT /rest/api/3/issue/{clave}` y el
     cuerpo `{"update": {"labels": [{"add"|"remove": label}]}}`, sin `notifyUsers`; valida la etiqueta con
     `LABEL_PATTERN`. Usa el único reintento de `_request`: agregar o quitar una etiqueta es idempotente.
-  - `add_comment(issue_key, text)` hace `POST /rest/api/3/issue/{clave}/comment` (`ISSUE_COMMENT_PATH`) con
-    `{"body": plain_text_adf(text)}` y nada más (sin `visibility` ni `notifyUsers`). `jira/comment_text.py` (funciones
-    puras) arma el ADF de texto plano (un `paragraph` por línea, una línea vacía es un párrafo sin contenido, un solo
-    nodo `text` por línea sin `marks`: el texto nunca se interpreta como marcado) y limpia la observación:
-    `clean_comment_text` cambia `\r\n` y `\r` por `\n`, recorta los bordes y devuelve `""` si no queda nada;
-    lanza `InvalidCommentError` (`ValueError` con `reason` de `CommentProblem`: `empty` (no lo lanza `clean_comment_text`: lo usa `require_observation` al desestimar sin texto), `too_long` si pasa de
+  - `transition_issue(issue_key, transition_id, *, comment=None)` hace `POST /rest/api/3/issue/{clave}/transitions`
+    (`ISSUE_TRANSITION_PATH`, sin query) con `{"transition": {"id": transition_id}}` y nada más (sin `fields`); con
+    `comment` suma `"update": {"comment": [{"add": {"body": plain_text_adf(comment)}}]}`, así el comentario y el
+    cambio de estado viajan en una sola petición (la transición «Desestimado» de LLT lo exige). Valida en este orden
+    la clave, el id con `TRANSITION_ID_PATTERN` (`INVALID_TRANSITION_ID_MESSAGE`) y el comentario (no vacío y ya limpio
+    con `clean_comment_text`, `INVALID_COMMENT_MESSAGE`), todo antes de la
+    petición. `jira/comment_text.py` (funciones puras) arma el ADF de texto plano (un `paragraph` por línea, una línea
+    vacía es un párrafo sin contenido, un solo nodo `text` por línea sin `marks`: el texto nunca se interpreta como
+    marcado) y limpia la observación: `clean_comment_text` cambia `\r\n` y `\r` por `\n`, recorta los bordes y devuelve
+    `""` si no queda nada; lanza `InvalidCommentError` (`ValueError` con `reason` de `CommentProblem`: `empty` (no lo
+    lanza `clean_comment_text`: lo usa `require_observation` al desestimar sin texto), `too_long` si pasa de
     `MAX_COMMENT_LENGTH` = 2000 caracteres ya limpio, `control_character` con C0 salvo `\n` y `\t`, `DEL` y C1, que se
-    buscan antes de recortar) y su mensaje nunca trae el texto. `add_comment` exige un texto no vacío y ya limpio
-    (`INVALID_COMMENT_MESSAGE` si no).
-  - `transition_issue(issue_key, transition_id)` hace `POST /rest/api/3/issue/{clave}/transitions`
-    (`ISSUE_TRANSITION_PATH`, sin query) con `{"transition": {"id": transition_id}}` y nada más (sin `fields` ni
-    `update`); valida el id con `TRANSITION_ID_PATTERN` (`INVALID_TRANSITION_ID_MESSAGE`).
-  - `add_comment` y `transition_issue` **no reintentan** (`_request(..., retry=False)`): un comentario repetido queda
-    duplicado y una transición repetida falla con un `400` engañoso; ante red, `429` o `5xx` no se sabe si Jira
-    aplicó el cambio, así que el fallo es definitivo (el aviso al usuario llega en etapas posteriores).
+    buscan antes de recortar) y su mensaje nunca trae el texto. `close_ticket` lo usa con la observación como `comment`.
+  - `assign_issue(issue_key, account_id)` hace `PUT /rest/api/3/issue/{clave}/assignee` (`ISSUE_ASSIGNEE_PATH`, sin query) con
+    `{"accountId": account_id}` y nada más. Valida la clave con `ISSUE_KEY_PATTERN` y el id con `ACCOUNT_ID_PATTERN`
+    (`[A-Za-z0-9:_-]{1,128}`, `fullmatch`; `INVALID_ACCOUNT_ID_MESSAGE`), en ese orden y antes de la petición. Usa el
+    reintento normal (asignar la misma cuenta dos veces deja el mismo estado). El id sale siempre de `current_account_id()`
+    (`/myself`), nunca del navegador. La usa `close_ticket` al desestimar un ticket sin asignado (ver «Dominio»).
+  - `transition_issue` **no reintenta** (`_request(..., retry=False)`): una transición repetida falla con un `400`
+    engañoso (y un comentario repetido quedaría duplicado); ante red, `429` o `5xx` no se sabe si Jira
+    aplicó el cambio, así que el fallo es definitivo (`close_ticket` lo informa con `action_error_text`: «No se hizo ningún cambio en Jira.», «revise el ticket antes de reintentar» o, si ya se asignó al usuario, la variante `ACTION_ASSIGNED_SUFFIX`; ver «Interfaz»).
   Misma autenticación y timeout para todas. `403` lanza `JiraForbiddenError` (subclase de
   `JiraAuthError`) y `404` `JiraNotFoundError` (subclase de `JiraUnavailableError`), también en las
   lecturas; `401` sigue siendo `JiraAuthError`. Los mensajes (`messages.py`) no traen el token, el
@@ -713,7 +732,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   con `ISSUE_KEY_PATTERN` y cada clave de campo con `FIELD_KEY_PATTERN` (`[A-Za-z][A-Za-z0-9_]{0,63}`, `fullmatch`) antes de armar la
   URL; una lista vacía o una clave inválida lanza `ValueError` (`INVALID_FIELD_KEY_MESSAGE`) sin petición. Devuelve solo las claves
   pedidas que vengan en `fields` (las ausentes quedan ausentes); `fields` ausente o que no es objeto → `JiraUnavailableError`. Las
-  claves salen de la respuesta de transiciones de Jira, nunca del navegador. Aún no la usa `close_ticket`.
+  claves salen de la respuesta de transiciones de Jira, nunca del navegador. La usa `close_ticket` para leer los campos que pide la transición.
 - La búsqueda de incidencias también pide `issuelinks` (sin requests por ticket). La relación de
   cada `LinkedIssue` sale de `type.outward` o `type.inward` según el lado que trae el otro issue
   (respaldo: `type.name`) y "resuelto" (`done`) sale solo de la categoría del estado
@@ -776,11 +795,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   valida la clave con `ISSUE_KEY_PATTERN` antes de usarla y solo escribe tickets de la vista de Incidencias del filtro enviado (otro ticket, aunque
   la clave sea válida → `404`), así que no se puede etiquetar por URL un ticket fuera de `JIRA_JQL`. En modo red (sin login) cualquiera que alcance la
   app puede marcar o desmarcar esos tickets.
-- `POST /incidents/{issue_key}/finish` y `POST /incidents/{issue_key}/dismiss` escriben en Jira (un comentario con la observación y el cambio de estado a «Finalizado» o
-  «Desestimado», a nombre del token): quedan detrás de `HostOriginMiddleware` (`Origin` ajeno o ausente → `403` sin escribir; su `GET` solo abre el pop up y nunca escribe), exigen Jira configurado (si no, `404`),
+- `POST /incidents/{issue_key}/finish` y `POST /incidents/{issue_key}/dismiss` escriben en Jira (el cambio de estado a «Finalizado» o «Desestimado» y el comentario con la observación,
+  en una sola petición de transición, a nombre del token): quedan detrás de `HostOriginMiddleware` (`Origin` ajeno o ausente → `403` sin escribir; su `GET` solo abre el pop up y nunca escribe), exigen Jira configurado (si no, `404`),
   validan la clave con `ISSUE_KEY_PATTERN`, el filtro y la observación antes de llamar a Jira, y solo escriben tickets de la vista de Incidencias del filtro enviado con la
   precondición cumplida en el servidor (`can_finish` / `can_dismiss`), así que no se puede finalizar ni desestimar por URL un ticket fuera de `JIRA_JQL` ni uno que no está «En Deploy».
-  En modo red (sin login) cualquiera que alcance la app puede finalizar o desestimar los tickets de la vista.
+  `POST .../dismiss` también **asigna el ticket a la cuenta del token** cuando no tiene asignado (una escritura más en Jira, `assign_issue`): el `accountId` sale de `/myself`, nunca del navegador, y el asignado se lee fresco de Jira antes de escribir.
+  En modo red (sin login) cualquiera que alcance la app puede finalizar o desestimar los tickets de la vista, y con ello provocar esa asignación a la cuenta del token.
 - `POST /theme` queda detrás de `HostOriginMiddleware`. `next` solo acepta rutas locales
   (`safe_return_path`: lista blanca; `//`, `\\`, esquemas, espacios, caracteres de control y
   `%2F`/`%5C` en la ruta van a `/`) y nunca se usa `Referer`. La cookie `theme` lleva `HttpOnly`,
