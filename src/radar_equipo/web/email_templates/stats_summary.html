@@ -33,7 +33,7 @@
         <tr>
           {% if row.ai_width %}<td width="{{ row.ai_width }}" height="16" style="{{ email_style.BAR_AI }}"></td>{% endif %}
           {% if row.rest_width %}<td width="{{ row.rest_width }}" height="16" style="{{ email_style.BAR }}"></td>{% endif %}
-          <td style="{{ email_style.BAR_VALUE }}">{{ row.amount }}{% if row.ai_text %} <span style="{{ email_style.BAR_AI_VALUE }}">{{ row.ai_text }}</span>{% endif %}</td>
+          {% if row.ai_width %}<td style="{{ email_style.BAR_AI_VALUE }}">{{ row.amount }}</td>{% else %}<td style="{{ email_style.BAR_VALUE }}">{{ row.amount }}</td>{% endif %}
         </tr>
       </table>
     </td>
