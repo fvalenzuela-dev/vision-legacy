@@ -88,7 +88,7 @@ El tope de 8 archivos por tanda obliga a cuatro tandas: el cambio toca 9 archivo
 - Documentación al día: `README.md` (líneas 138 y 173) y `AGENTS.md` («Dominio», «Resumen de Jira en `stats.html`», «Correo (ruta)») describen las filas netas y la fila «Agente».
 
 ### Etapa 2 — Pantalla: barra de un solo color y cifra verde del agente
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** la macro `bar_chart` de `stats.html` dibuja un solo `rect` por fila: `c-bar__fill` con `rest_width` (si lo hay) o `c-bar__fill-ai` con `ai_width` (si lo hay). La cifra de la fila del agente es `strong.c-bar__value.c-bar__value--ai` (verde); quitamos el `span.c-bar__ai` y su regla CSS. Recompilamos `static/app.css`.
@@ -221,3 +221,4 @@ Prueba manual pendiente del usuario que se deja en `AGENTS.md` (`uv run radar-eq
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261128_agente-en-resueltos-por-persona.md`.
 - Tanda 1 (E1): base `c3224ea` · E1 APROBADA (reviewer 0.90, test-reviewer 0.94) · cobertura global 99,87 % · tiempos en el reporte. Menores: una persona llamada «Agente» se confundiría con la fila del agente (improbable); `team_summary.py:488` podría usar `person_order_key`; la prueba del correo de la fila «Agente» usa `startswith("3")` por el transitorio «· N con IA»: **endurecer a igualdad exacta en E2/E3**; anchos literales del correo dependen de `BAR_MAX_WIDTH`.
+- Tanda 2 (E2): base `9219ce4` · E2 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 99,87 % · tiempos en el reporte. Menores: `AGENTS.md:123` («Correo (ruta)») aún dice que la pantalla usa `ai_text` (**corregir en E4**); pruebas de ausencia por subcadena.
