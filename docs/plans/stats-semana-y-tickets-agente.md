@@ -201,7 +201,7 @@ actual (lunes a domingo, día de Santiago). Actualizamos los docstrings que dice
 - Documentación al día: `AGENTS.md` («Dominio», `build_team_summary`) describe `agent_resolved_keys`.
 
 ### Etapa 3 — Grilla «Tickets resueltos por agente» en la pantalla
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 2
 
 **Qué vamos a hacer:** armamos las filas de 5 en `stats_jira_view` (decisión 3) y las dibujamos en
@@ -355,3 +355,4 @@ leyendo las mismas `jira_summary.agent_key_rows`. La ruta no cambia.
 <!-- Se completa a medida que se aprueban etapas -->
 - Reporte de telemetría: `<dir>/vision-legacy/20261128_stats-semana-y-tickets-agente.md`.
 - Tanda 1 (E1, E2): base `d13f290` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Menores: `test_an_unusual_key_does_not_break_the_ordering` compara solo como conjunto; README podría decir que la semana llega hasta el domingo; `test_stats_still_lets_the_user_pick_the_current_month` pasa en el 🔴 como caracterización.
+- Tanda 2 (E3): base `7df9b46` · E3 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 99,87 % · tiempos en el reporte. Menores: frase de `AGENTS.md:199` con un «una» suelto (se corrige en E4); el 🟢 cambió un docstring de prueba; el relleno de `key_rows` usa tupla por número negativo (correcto, poco evidente). Pendiente: prueba manual del usuario en pantalla.
