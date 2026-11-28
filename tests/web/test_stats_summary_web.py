@@ -138,11 +138,11 @@ def test_summary_json_rejects_periods_that_are_not_offered(
     assert INVALID_PERIOD_TEXT in response.text
 
 
-def test_summary_json_defaults_to_the_current_month(new_jira_client: JiraClientFactory):
+def test_summary_json_defaults_to_the_current_week(new_jira_client: JiraClientFactory):
     response = new_jira_client().get(SUMMARY_PATH)
 
     assert response.status_code == OK_STATUS
-    assert "resumen_2026-11-01_2026-11-30.json" in response.headers["content-disposition"]
+    assert "resumen_2026-11-16_2026-11-22.json" in response.headers["content-disposition"]
 
 
 def test_summary_json_ignores_the_removed_from_and_to_parameters(
@@ -151,7 +151,7 @@ def test_summary_json_ignores_the_removed_from_and_to_parameters(
     response = new_jira_client().get(SUMMARY_PATH, params={"from": "ayer", "to": "2020-01-01"})
 
     assert response.status_code == OK_STATUS
-    assert "resumen_2026-11-01_2026-11-30.json" in response.headers["content-disposition"]
+    assert "resumen_2026-11-16_2026-11-22.json" in response.headers["content-disposition"]
 
 
 def test_summary_json_for_the_current_week_has_its_monday_and_sunday(

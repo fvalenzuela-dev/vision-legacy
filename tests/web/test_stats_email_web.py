@@ -147,6 +147,8 @@ TAG_PATTERN = re.compile(r"<[^>]+>")
 H1_STYLE_PATTERN = re.compile(r'<h1 style="([^"]*)"')
 H2_STYLE_PATTERN = re.compile(r'<h2 style="([^"]*)"')
 WEEK_FILENAME = 'attachment; filename="resumen_2026-11-09_2026-11-15.html"'
+CURRENT_WEEK_FILENAME = 'attachment; filename="resumen_2026-11-16_2026-11-22.html"'
+CURRENT_WEEK_SUBTITLE = "Semana actual · Lun 16 al dom 22 de noviembre de 2026"
 MONTH_FILENAME = 'attachment; filename="resumen_2026-11-01_2026-11-30.html"'
 SEARCHES_WITH_HISTORY = 4
 SEARCHES_WITHOUT_HISTORY = 2
@@ -249,11 +251,12 @@ def test_week_download_is_named_after_monday_and_sunday(week_client: TestClient)
     assert response.headers.get("content-disposition") == WEEK_FILENAME
 
 
-def test_blank_period_is_the_current_month(new_jira_client: JiraClientFactory):
+def test_blank_period_is_the_current_week(new_jira_client: JiraClientFactory):
     response = get_email(new_jira_client(now=NOV_20), period="")
 
     assert response.status_code == OK_STATUS
-    assert response.headers.get("content-disposition") == MONTH_FILENAME
+    assert response.headers.get("content-disposition") == CURRENT_WEEK_FILENAME
+    assert CURRENT_WEEK_SUBTITLE in response.text
 
 
 @pytest.mark.parametrize("period", ["all", "otro"])
