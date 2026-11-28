@@ -96,7 +96,7 @@ grilla también va en el correo (`/stats/summary.html`).
 ## Etapas
 
 ### Etapa 1 — Semana actual por defecto en Estadísticas
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** cambiamos `DEFAULT_PERIOD` a `RecordPeriod.CURRENT_WEEK`. Así `/stats`,
@@ -151,7 +151,7 @@ actual (lunes a domingo, día de Santiago). Actualizamos los docstrings que dice
   período por defecto es la Semana actual.
 
 ### Etapa 2 — Lista de claves resueltas por agente en el dominio
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** agregamos `TeamSummary.agent_resolved_keys` (decisiones 1 y 2) y hacemos que
@@ -353,3 +353,5 @@ leyendo las mismas `jira_summary.agent_key_rows`. La ruta no cambia.
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261128_stats-semana-y-tickets-agente.md`.
+- Tanda 1 (E1, E2): base `d13f290` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Menores: `test_an_unusual_key_does_not_break_the_ordering` compara solo como conjunto; README podría decir que la semana llega hasta el domingo; `test_stats_still_lets_the_user_pick_the_current_month` pasa en el 🔴 como caracterización.
