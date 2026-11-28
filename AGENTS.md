@@ -660,6 +660,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     historias y los pendientes no aportan y una sección truncada cuenta lo recibido. Vale `None` si `tickets_resolved` no está disponible
     (error, sin Jira); sin etiqueta, `agent_resolved_enabled` es `False` y la cifra `None`. El filtro es de Python (la etiqueta no entra en la
     JQL) y comparte con priorizados el ayudante `_labeled_keys`.
+    `TeamSummary.agent_resolved_keys` (`tuple[str, ...] | None`, por defecto `None`) son esas mismas claves, sin repetidos, ordenadas por día de resolución en Santiago y,
+    a igual día, por clave natural (`_issue_key_order`: prefijo y número por longitud y texto, así `LLT-9` va antes que `LLT-10`); sale de `_labeled_keys` (la regla vive solo ahí)
+    y `agent_resolved_count` es su largo, así que cifra y lista nunca difieren; ambas son `None` en los mismos casos (sin etiqueta, o `tickets_resolved` no disponible).
     `PersonCount.agent_count` (por fila de `resolved_by_person`, con `agent_label`) usa esa misma regla (`_labeled_keys`) y la misma atribución
     de persona que `count` sobre los tickets resueltos sin desestimados, así que `agent_count <= count` y la suma de las filas es
     `agent_resolved_count`; sin etiqueta vale `None` y el orden de las filas no cambia.
