@@ -300,6 +300,19 @@ def _blocked_stories_count(open_stories: SummarySection) -> int:
     return sum(1 for issue in open_stories.issues if _is_blocked_story(issue))
 
 
+def person_order_key(name: str, count: int) -> tuple[int, str]:
+    """Return the sort key of a per-person row: most tickets first, then name ignoring case.
+
+    Args:
+        name: Row label (a person or the agent row).
+        count: Tickets of the row.
+
+    Returns:
+        A key for ``sorted`` that orders by count descending and then by name.
+    """
+    return (-count, name.casefold())
+
+
 def _by_person(
     resolved: Iterable[_Resolved],
     people: Mapping[str, str],
@@ -319,7 +332,7 @@ def _by_person(
     """
     items = list(resolved)
     counts = Counter(_person_name(item.issue, people) for item in items)
-    ordered = sorted(counts.items(), key=lambda entry: (-entry[1], entry[0].casefold()))
+    ordered = sorted(counts.items(), key=lambda entry: person_order_key(*entry))
     return [
         PersonCount(
             name=name,

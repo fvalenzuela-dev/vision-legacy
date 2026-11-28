@@ -23,6 +23,7 @@ from radar_equipo.jira.team_summary import (
     DayCount,
     StoryProgressRow,
     TeamSummary,
+    person_order_key,
 )
 from radar_equipo.web import ui_messages
 
@@ -378,6 +379,33 @@ def key_rows(
     )
 
 
+def _person_rows(team: TeamSummary) -> list[CountRow]:
+    """Build the resolved-by-person rows: each person without the agent's tickets, plus the agent.
+
+    Without agent counts (no label, no Jira) the rows are the plain per-person totals. With them,
+    each person keeps ``count - agent_count`` (rows left at 0 are dropped) and one agent row with
+    the sum of ``agent_count`` (omitted at 0) joins them, all sorted by ``person_order_key``.
+
+    Args:
+        team: The team summary whose ``resolved_by_person`` rows are used.
+
+    Returns:
+        The rows in display order; the agent row carries its own amount as ``ai_amount``.
+    """
+    people = team.resolved_by_person
+    if all(item.agent_count is None for item in people):
+        return [CountRow(item.name, item.count) for item in people]
+    rows = [
+        CountRow(item.name, item.count - (item.agent_count or 0))
+        for item in people
+        if item.count > (item.agent_count or 0)
+    ]
+    agent_total = sum(item.agent_count or 0 for item in people)
+    if agent_total > 0:
+        rows.append(CountRow(ui_messages.AGENT_ROW_LABEL, agent_total, agent_total))
+    return sorted(rows, key=lambda row: person_order_key(row.label, row.amount))
+
+
 def build_jira_summary(
     issues: SummaryIssues,
     team: TeamSummary,
@@ -417,9 +445,7 @@ def build_jira_summary(
         alerts=_alerts(issues),
         cards=_cards(issues, team),
         by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
-        by_person=[
-            CountRow(item.name, item.count, item.agent_count) for item in team.resolved_by_person
-        ],
+        by_person=_person_rows(team),
         show_resolved=tickets_ok,
         stories=_build_stories(issues, team, base_url),
         story_cards=_story_cards(issues, team),
