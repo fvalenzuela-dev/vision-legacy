@@ -39,7 +39,7 @@ El tope de 8 archivos por tanda obliga a cuatro tandas: el cambio toca 9 archivo
 ## Etapas
 
 ### Etapa 1 — Personas sin lo del agente y fila «Agente»
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 1
 
 **Qué vamos a hacer:** con `JIRA_AGENT_LABEL`, `by_person` pasa a tener una fila por persona con `count - agent_count` (las que quedan en 0 desaparecen) y una fila «Agente» con la suma de los `agent_count` (si es 0, no aparece), todas ordenadas por cantidad descendente y nombre con `person_order_key`. Sin tocar todavía la máquina de barras: la fila «Agente» lleva `ai_amount == amount`, así `_ai_width` ya llena su barra de verde, y las personas llevan `ai_amount=None` (barra azul entera). Transitorio hasta las etapas 2 y 3: la fila «Agente» todavía muestra «· N con IA».
@@ -219,3 +219,5 @@ Prueba manual pendiente del usuario que se deja en `AGENTS.md` (`uv run radar-eq
 
 ## Bitácora
 <!-- Se completa a medida que se aprueban etapas -->
+- Reporte de telemetría: `<dir>/vision-legacy/20261128_agente-en-resueltos-por-persona.md`.
+- Tanda 1 (E1): base `c3224ea` · E1 APROBADA (reviewer 0.90, test-reviewer 0.94) · cobertura global 99,87 % · tiempos en el reporte. Menores: una persona llamada «Agente» se confundiría con la fila del agente (improbable); `team_summary.py:488` podría usar `person_order_key`; la prueba del correo de la fila «Agente» usa `startswith("3")` por el transitorio «· N con IA»: **endurecer a igualdad exacta en E2/E3**; anchos literales del correo dependen de `BAR_MAX_WIDTH`.
