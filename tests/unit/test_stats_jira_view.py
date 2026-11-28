@@ -380,3 +380,94 @@ def test_by_day_rows_never_carry_an_ai_amount():
 
     assert view.by_day
     assert all(row.ai_amount is None for row in view.by_day)
+
+
+BASE_URL = "https://jira.example.com"
+PER_ROW = 5
+
+
+def keys_of(rows):
+    """Return the key of every cell of every row, ``None`` for the blank ones."""
+    return [[cell.issue_key if cell else None for cell in row] for row in rows]
+
+
+def test_key_rows_without_keys_is_empty():
+    assert stats_jira_view.key_rows((), BASE_URL, PER_ROW) == ()
+
+
+def test_key_rows_with_one_full_row_has_no_blank_cell():
+    keys = ("A-1", "A-2", "A-3", "A-4", "A-5")
+
+    rows = stats_jira_view.key_rows(keys, BASE_URL, PER_ROW)
+
+    assert keys_of(rows) == [list(keys)]
+
+
+def test_key_rows_pads_the_last_row_with_none_up_to_the_row_length():
+    keys = tuple(f"A-{number}" for number in range(1, 8))
+
+    rows = stats_jira_view.key_rows(keys, BASE_URL, PER_ROW)
+
+    assert keys_of(rows) == [
+        ["A-1", "A-2", "A-3", "A-4", "A-5"],
+        ["A-6", "A-7", None, None, None],
+    ]
+    assert all(len(row) == PER_ROW for row in rows)
+
+
+def test_key_rows_of_an_exact_multiple_builds_full_rows_only():
+    keys = tuple(f"A-{number}" for number in range(1, 11))
+
+    rows = stats_jira_view.key_rows(keys, BASE_URL, PER_ROW)
+
+    assert len(rows) == 2
+    assert None not in [cell for row in rows for cell in row]
+
+
+def test_key_rows_link_each_key_to_its_jira_page():
+    rows = stats_jira_view.key_rows(("A-1",), f"{BASE_URL}/", PER_ROW)
+
+    assert rows[0][0] == stats_jira_view.KeyLink("A-1", f"{BASE_URL}/browse/A-1")
+
+
+def agent_view(tickets_resolved: SummarySection, agent_label: str | None):
+    """Return the summary view of the given resolved tickets with an agent label."""
+    ok = SummarySection(status=IncidentsStatus.OK)
+    issues = SummaryIssues(
+        tickets_resolved=tickets_resolved, tickets_open=ok, stories_resolved=ok, stories_open=ok
+    )
+    team = build_team_summary(issues, DAY, DAY, DAY, {}, agent_label=agent_label)
+    return stats_jira_view.build_jira_summary(
+        issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, BASE_URL
+    )
+
+
+def test_agent_keys_are_hidden_when_the_resolved_tickets_are_unavailable():
+    failed = SummarySection(status=IncidentsStatus.ERROR)
+
+    view = agent_view(failed, "agent")
+
+    assert view.show_agent_keys is False
+    assert view.agent_key_rows == ()
+
+
+def test_agent_keys_are_shown_without_rows_when_nothing_is_labeled():
+    view = agent_view(SummarySection(status=IncidentsStatus.OK), "agent")
+
+    assert view.show_agent_keys is True
+    assert view.agent_key_rows == ()
+
+
+def test_agent_keys_are_hidden_without_the_agent_label():
+    view = agent_view(SummarySection(status=IncidentsStatus.OK), None)
+
+    assert view.show_agent_keys is False
+
+
+def test_agent_keys_are_hidden_without_jira():
+    section = SummarySection(status=IncidentsStatus.NOT_CONFIGURED, reason=SummaryReason.NO_JIRA)
+
+    view = agent_view(section, "agent")
+
+    assert view.show_agent_keys is False
+    assert view.agent_key_rows == ()
