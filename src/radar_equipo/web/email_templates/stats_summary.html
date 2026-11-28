@@ -33,7 +33,7 @@
         <tr>
           {% if row.ai_width %}<td width="{{ row.ai_width }}" height="16" style="{{ email_style.BAR_AI }}"></td>{% endif %}
           {% if row.rest_width %}<td width="{{ row.rest_width }}" height="16" style="{{ email_style.BAR }}"></td>{% endif %}
-          <td style="{{ email_style.BAR_VALUE }}">{{ row.amount }}{% if row.ai_text %} <span style="{{ email_style.BAR_AI_VALUE }}">{{ row.ai_text }}</span>{% endif %}</td>
+          {% if row.ai_width %}<td style="{{ email_style.BAR_AI_VALUE }}">{{ row.amount }}</td>{% else %}<td style="{{ email_style.BAR_VALUE }}">{{ row.amount }}</td>{% endif %}
         </tr>
       </table>
     </td>
@@ -165,6 +165,32 @@
     <tbody>
       {% for row in stories.progress_rows %}{{ progress_row(row) }}{% endfor %}
       {{ progress_row(stories.progress_total, true) }}
+    </tbody>
+  </table>
+  {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+  {% endcall %}
+
+  {% call block() %}
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.STORIES_FINISHED_CARD_TITLE }}</h2>
+  {% if stories.finished_problem %}
+  <p style="{{ email_style.NOTE }}">{{ stories.finished_problem }}</p>
+  {% elif stories.finished_alert %}
+  <p style="{{ email_style.DANGER_ALERT }}">{{ stories.finished_alert }}</p>
+  {% elif stories.finished_rows %}
+  <table style="{{ email_style.TABLE }}">
+    <thead>
+      <tr>
+        {% for header in [ui.KEY_HEADING, ui.SUMMARY_HEADING, ui.ASSIGNEE_HEADING] %}<th style="{{ email_style.TH }}">{{ header }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in stories.finished_rows %}
+      <tr>
+        <td style="{{ email_style.TD }}"><a href="{{ row.url }}" style="{{ email_style.KEY_LINK }}">{{ row.issue_key }}</a></td>
+        <td style="{{ email_style.TD }}">{{ row.summary }}</td>
+        <td style="{{ email_style.TD }}">{{ row.assignee }}</td>
+      </tr>
+      {% endfor %}
     </tbody>
   </table>
   {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}

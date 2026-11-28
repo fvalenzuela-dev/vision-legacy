@@ -1247,9 +1247,9 @@
     font-weight: 700;
   }
 
-  .c-bar__ai {
+  .c-bar__value--ai {
     color: var(--c-report-success);
-    font-weight: 600;
+    font-weight: 700;
   }
 
   .c-stats-results {
