@@ -83,7 +83,7 @@ class CountRow(NamedTuple):
 
     label: str
     amount: int
-    ai_amount: int | None = None
+    agent: bool = False
 
 
 class KeyLink(NamedTuple):
@@ -390,7 +390,7 @@ def _person_rows(team: TeamSummary) -> list[CountRow]:
         team: The team summary whose ``resolved_by_person`` rows are used.
 
     Returns:
-        The rows in display order; the agent row carries its own amount as ``ai_amount``.
+        The rows in display order; the agent row is flagged with ``agent=True``.
     """
     people = team.resolved_by_person
     if all(item.agent_count is None for item in people):
@@ -402,7 +402,7 @@ def _person_rows(team: TeamSummary) -> list[CountRow]:
     ]
     agent_total = sum(item.agent_count or 0 for item in people)
     if agent_total > 0:
-        rows.append(CountRow(ui_messages.AGENT_ROW_LABEL, agent_total, agent_total))
+        rows.append(CountRow(ui_messages.AGENT_ROW_LABEL, agent_total, agent=True))
     return sorted(rows, key=lambda row: person_order_key(row.label, row.amount))
 
 
