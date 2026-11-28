@@ -16,7 +16,7 @@ from email_styles import discover_styles
 from jira_fakes import ANA_ACCOUNT, JIRA_URL, ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog, records
-from radar_equipo.web import email_style, email_view
+from radar_equipo.web import email_style, email_view, ui_messages
 from radar_equipo.web.stats_jira_view import CountRow
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -45,6 +45,7 @@ STORY_CARD_LABELS = ["Finalizados", "En QA", "En Desarrollo", "Pendientes", "Blo
 STORY_PENDING_NOTE = "Por hacer y sin persona asignada."
 STORIES_SUMMARY_HEADING = "Resumen de Historias"
 IN_PROGRESS_HEADING = "Historias en curso"
+FINISHED_STORIES_HEADING = ui_messages.STORIES_FINISHED_CARD_TITLE
 UNPLANNED_HEADING = "Incidencias no planeadas"
 WARROOM_HEADING = "Warroom"
 MEETING_HEADING = "Reunión"
@@ -89,9 +90,9 @@ SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 PAGE_LIMIT = 50
 EXTRA_MEETINGS = 2
-EXPECTED_SECTION_HEADINGS = 9
+EXPECTED_SECTION_HEADINGS = 10
 NOTICES = 3
-EXPECTED_BLOCK_ROWS = 8
+EXPECTED_BLOCK_ROWS = 9
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
 CARD_LABELS = [
@@ -120,6 +121,7 @@ SCREEN_HEADINGS = [
     PERSON_HEADING,
     STORIES_SUMMARY_HEADING,
     IN_PROGRESS_HEADING,
+    FINISHED_STORIES_HEADING,
     UNPLANNED_HEADING,
     WARROOM_HEADING,
     MEETING_HEADING,
@@ -976,7 +978,12 @@ def test_a_failing_open_stories_section_blanks_only_its_cards_and_alerts_in_prog
 
 def progress_block(text: str) -> str:
     """Return the markup of the in-progress block, up to the next section."""
-    return section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
+    return section_after(text, IN_PROGRESS_HEADING).split(FINISHED_STORIES_HEADING)[0]
+
+
+def finished_block(text: str) -> str:
+    """Return the markup of the finished-stories block, up to the next section."""
+    return section_after(text, FINISHED_STORIES_HEADING).split(UNPLANNED_HEADING)[0]
 
 
 def row_cells(markup: str) -> list[list[tuple[str, str]]]:
@@ -2079,3 +2086,90 @@ def test_the_block_with_keys_keeps_the_standalone_and_style_rules(
         assert fragment not in text, fragment
     values = [html.unescape(value) for value in STYLE_ATTRIBUTE_PATTERN.findall(text)]
     assert set(values) <= known_styles()
+
+
+def test_finished_stories_follow_in_progress_as_key_title_assignee_table(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    assert text.index(f">{IN_PROGRESS_HEADING}</h2>") < text.index(
+        f">{FINISHED_STORIES_HEADING}</h2>"
+    )
+    assert text.index(f">{FINISHED_STORIES_HEADING}</h2>") < text.index(
+        f">{UNPLANNED_HEADING}</h2>"
+    )
+    block = finished_block(text)
+    headers = [TAG_PATTERN.sub("", cell) for cell in re.findall(r"<th[^>]*>.*?</th>", block)]
+    assert headers == [
+        ui_messages.KEY_HEADING,
+        ui_messages.SUMMARY_HEADING,
+        ui_messages.ASSIGNEE_HEADING,
+    ]
+    assert [row[:3] for row in table_after(text, f">{FINISHED_STORIES_HEADING}</h2>")[1:]] == [
+        ["HIST-1", "Summary of HIST-1", "Ana"],
+        ["HIST-2", "Summary of HIST-2", "Zoe"],
+    ]
+
+
+def test_finished_story_key_links_to_jira_with_the_key_link_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    block = finished_block(get_email(client, period="current_week").text)
+
+    expected = f'<a href="{JIRA_URL}/browse/HIST-1" style="{email_style.KEY_LINK}">HIST-1</a>'
+    assert expected in block
+    assert "target=" not in block
+    assert f'style="{email_style.TH}"' in block
+    assert f'style="{email_style.TD}"' in block
+
+
+def test_without_history_jql_the_finished_block_says_so(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+
+    block = finished_block(text)
+    assert text_lines(block)[0] == STORIES_NOT_CONFIGURED_TEXT
+    assert f'style="{email_style.NOTE}"' in block
+    assert "<table" not in block
+
+
+def test_a_failing_finished_stories_search_uses_the_danger_alert(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client,
+        fake_jira,
+        **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})},
+    )
+
+    block = finished_block(get_email(client, period="current_week").text)
+
+    assert UNAVAILABLE_TEXT in block
+    assert f'style="{email_style.DANGER_ALERT}"' in block
+    assert "<table" not in block
+
+
+def test_finished_stories_without_rows_say_there_is_no_data(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira, **{STORIES_RESOLVED: body()})
+
+    block = finished_block(get_email(client, period="current_week").text)
+
+    assert text_lines(block)[0] == ui_messages.NO_DATA_TEXT
+    assert f'style="{email_style.NOTE}"' in block
+    assert "<table" not in block
+
+
+def test_without_jira_there_is_no_finished_block(new_jira_client: JiraClientFactory):
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    assert f">{FINISHED_STORIES_HEADING}</h2>" not in text
