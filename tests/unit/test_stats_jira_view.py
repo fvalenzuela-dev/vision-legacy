@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from radar_equipo.domain import records, stats
 from radar_equipo.domain.periods import RecordPeriod
+from radar_equipo.jira import team_summary
 from radar_equipo.jira.client import JiraIssue
 from radar_equipo.jira.incidents import (
     IncidentsStatus,
@@ -351,28 +352,89 @@ def test_without_the_agent_label_there_is_no_agent_card():
     assert [card.label for card in view.cards] == BASE_CARD_TITLES
 
 
-def build_person_view(agent_count: int | None):
-    """Return the summary view with one person row carrying the given agent count."""
+def build_person_view(*rows: tuple[str, int, int | None]):
+    """Return the summary view whose resolved-by-person rows are ``(name, count, agent_count)``."""
     ok = SummarySection(status=IncidentsStatus.OK)
     issues = SummaryIssues(
         tickets_resolved=ok, tickets_open=ok, stories_resolved=ok, stories_open=ok
     )
+    people = [PersonCount(name=name, count=count, agent_count=agent) for name, count, agent in rows]
     team = build_team_summary(issues, DAY, DAY, DAY, {}).model_copy(
-        update={"resolved_by_person": [PersonCount(name="Ana", count=3, agent_count=agent_count)]}
+        update={"resolved_by_person": people}
     )
     return stats_jira_view.build_jira_summary(issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, "")
 
 
-def test_by_person_carries_the_agent_count_as_ai_amount():
-    view = build_person_view(2)
+def test_by_person_subtracts_the_agent_tickets_and_adds_the_agent_row():
+    view = build_person_view(("Ana", 5, 2), ("Zoe", 3, 0))
 
-    assert view.by_person == [stats_jira_view.CountRow("Ana", 3, 2)]
+    assert view.by_person == [
+        stats_jira_view.CountRow("Ana", 3),
+        stats_jira_view.CountRow("Zoe", 3),
+        stats_jira_view.CountRow(ui_messages.AGENT_ROW_LABEL, 2, 2),
+    ]
 
 
-def test_by_person_without_an_agent_count_has_no_ai_amount():
-    view = build_person_view(None)
+def test_by_person_puts_the_agent_first_when_it_has_the_most_tickets():
+    view = build_person_view(("Ana", 5, 4), ("Zoe", 3, 0))
 
-    assert view.by_person[0].ai_amount is None
+    assert [row.label for row in view.by_person] == [ui_messages.AGENT_ROW_LABEL, "Zoe", "Ana"]
+
+
+def test_by_person_breaks_ties_by_name_ignoring_case_and_the_agent_is_one_more_name():
+    view = build_person_view(("bruno", 2, 0), ("Zoe", 4, 2))
+
+    assert [(row.label, row.amount) for row in view.by_person] == [
+        (ui_messages.AGENT_ROW_LABEL, 2),
+        ("bruno", 2),
+        ("Zoe", 2),
+    ]
+
+
+def test_a_person_with_everything_resolved_by_the_agent_leaves_the_rows():
+    view = build_person_view(("Ana", 3, 3))
+
+    assert view.by_person == [stats_jira_view.CountRow(ui_messages.AGENT_ROW_LABEL, 3, 3)]
+
+
+def test_without_agent_tickets_there_is_no_agent_row():
+    view = build_person_view(("Ana", 3, 0), ("Zoe", 1, 0))
+
+    assert view.by_person == [
+        stats_jira_view.CountRow("Ana", 3),
+        stats_jira_view.CountRow("Zoe", 1),
+    ]
+
+
+def test_without_an_agent_label_the_rows_are_the_same_as_before():
+    view = build_person_view(("Ana", 3, None), ("Zoe", 1, None))
+
+    assert view.by_person == [
+        stats_jira_view.CountRow("Ana", 3),
+        stats_jira_view.CountRow("Zoe", 1),
+    ]
+
+
+def test_without_resolved_tickets_by_person_is_empty():
+    view = build_person_view()
+
+    assert view.by_person == []
+
+
+def test_the_person_rows_add_up_to_the_resolved_by_person_total():
+    rows = (("Ana", 5, 2), ("Zoe", 3, 1), ("Bruno", 4, 0))
+
+    view = build_person_view(*rows)
+
+    assert sum(row.amount for row in view.by_person) == sum(count for _, count, _ in rows)
+
+
+def test_person_order_key_sorts_by_count_descending_then_name_ignoring_case():
+    people = [("bruno", 3), ("Ana", 3), ("Zoe", 5)]
+
+    ordered = sorted(people, key=lambda entry: team_summary.person_order_key(*entry))
+
+    assert ordered == [("Zoe", 5), ("Ana", 3), ("bruno", 3)]
 
 
 def test_by_day_rows_never_carry_an_ai_amount():

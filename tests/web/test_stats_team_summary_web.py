@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from jira_fakes import ANA_ACCOUNT, JIRA_URL, ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog, records
+from radar_equipo.web import ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -1814,11 +1815,12 @@ def test_the_filters_heading_keeps_its_plain_style(new_jira_client: JiraClientFa
 
 AI_LABEL = "llt_agente"
 AI_FILL_PATTERN = re.compile(r'<rect class="c-bar__fill-ai"([^>]*)>')
-AI_TEXT_PATTERN = re.compile(r'<span class="c-bar__ai">(.*?)</span>', re.DOTALL)
 ANA_TICKETS = 8
 ANA_AI_TICKETS = 3
 ZOE_TICKETS = 2
-AI_WIDTH_ATTRIBUTE = 'width="38%"'
+AGENT_INDEX = 1
+ANA_NAME = "Ana Pérez"
+ZOE_NAME = "Zoe"
 
 
 def ai_replies() -> dict[str, Any]:
@@ -1861,32 +1863,53 @@ def person_items(
     return section, BAR_PATTERN.findall(section)
 
 
-def test_a_person_with_ai_tickets_draws_the_green_part_over_the_blue_bar_and_its_text(
+def test_the_agent_row_draws_a_green_part_as_wide_as_its_bar(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
 
-    ana = items[0]
-    blue = BAR_FILL_PATTERN.search(ana)
-    green = AI_FILL_PATTERN.search(ana)
+    agent = items[AGENT_INDEX]
+    blue = BAR_FILL_PATTERN.search(agent)
+    green = AI_FILL_PATTERN.search(agent)
+    assert BAR_LABEL_PATTERN.search(agent).group(1).strip() == ui_messages.AGENT_ROW_LABEL
     assert blue is not None
-    assert blue.group(1) == "100%"
     assert green is not None
     assert 'x="0"' in green.group(1)
-    assert AI_WIDTH_ATTRIBUTE in green.group(1)
-    assert BAR_VALUE_PATTERN.search(ana).group(1).strip() == str(ANA_TICKETS)
-    assert AI_TEXT_PATTERN.search(ana).group(1).strip() == "· 3 con IA"
+    assert f'width="{blue.group(1)}"' in green.group(1)
+    assert BAR_VALUE_PATTERN.search(agent).group(1).strip() == str(ANA_AI_TICKETS)
 
 
-def test_the_green_rect_comes_after_the_blue_one_inside_the_track(
+def test_a_person_with_agent_tickets_shows_only_her_own_in_a_plain_blue_bar(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
 
     ana = items[0]
-    assert 'class="c-bar__fill-ai"' in ana
-    assert ana.index('class="c-bar__fill"') < ana.index('class="c-bar__fill-ai"')
-    assert ana.index('class="c-bar__fill-ai"') < ana.index("</svg>")
+    assert BAR_LABEL_PATTERN.search(ana).group(1).strip() == ANA_NAME
+    assert BAR_FILL_PATTERN.search(ana).group(1) == "100%"
+    assert BAR_VALUE_PATTERN.search(ana).group(1).strip() == str(ANA_TICKETS - ANA_AI_TICKETS)
+    assert "c-bar__fill-ai" not in ana
+    assert "con IA" not in ana
+
+
+def test_the_rows_are_ordered_by_the_net_amount_with_the_agent_among_them(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
+
+    labels = [BAR_LABEL_PATTERN.search(item).group(1).strip() for item in items]
+    figures = [BAR_VALUE_PATTERN.search(item).group(1).strip() for item in items]
+    assert labels == [ANA_NAME, ui_messages.AGENT_ROW_LABEL, ZOE_NAME]
+    assert figures == ["5", "3", "2"]
+
+
+def test_the_person_bars_add_up_to_the_resolved_tickets(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
+
+    figures = [int(BAR_VALUE_PATTERN.search(item).group(1)) for item in items]
+    assert sum(figures) == ANA_TICKETS + ZOE_TICKETS
 
 
 def test_a_person_without_ai_tickets_has_no_green_part_and_no_text(
@@ -1894,7 +1917,7 @@ def test_a_person_without_ai_tickets_has_no_green_part_and_no_text(
 ):
     _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
 
-    zoe = items[1]
+    zoe = next(item for item in items if ZOE_NAME in item)
     assert "c-bar__fill-ai" not in zoe
     assert "c-bar__ai" not in zoe
     assert "con IA" not in zoe
@@ -1907,6 +1930,7 @@ def test_without_the_agent_label_no_bar_has_a_green_part_or_the_text(
     section, items = person_items(new_jira_client, fake_jira, session, None)
 
     assert len(items) == 2
+    assert ui_messages.AGENT_ROW_LABEL not in section
     assert "c-bar__fill-ai" not in section
     assert "con IA" not in section
 
