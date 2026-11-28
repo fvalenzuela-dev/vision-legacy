@@ -170,9 +170,8 @@ Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 El botón **Exportar resumen para correo** de Estadísticas (`/stats/summary.html?period=`, sigue el período elegido) descarga `resumen_<desde>_<hasta>.html`:
 ábralo en el navegador, seleccione todo (Ctrl+A o Cmd+A), copie y pegue en el correo. Usa las
 mismas reglas de período que Estadísticas y trae, en el orden de la pantalla, el Resumen de Jira,
-los tickets resueltos por día y por persona (barras horizontales con la cifra al lado; con `JIRA_AGENT_LABEL`, las barras por persona muestran el tramo verde de los resueltos con IA y el texto «con IA» en verde), con `JIRA_AGENT_LABEL` y la búsqueda de resueltos disponible, la grilla «Tickets resueltos por agente» (las claves de esos tickets, 5 por fila y enlazadas a Jira, o «Sin datos» si no hay ninguno), el Resumen de Historias, Historias en curso,
-Incidencias no planeadas con Warroom, Reunión y Tarea no oficial (cifra y tabla de registros, cada una como un aviso con borde de color: rojo, violeta y ámbar). La
-tabla de Historias finalizadas no va en el correo. El archivo es una tarjeta de 640 px de ancho que
+los tickets resueltos por día y por persona (barras horizontales con la cifra al lado; con `JIRA_AGENT_LABEL`, las barras por persona muestran el tramo verde de los resueltos con IA y el texto «con IA» en verde), con `JIRA_AGENT_LABEL` y la búsqueda de resueltos disponible, la grilla «Tickets resueltos por agente» (las claves de esos tickets, 5 por fila y enlazadas a Jira, o «Sin datos» si no hay ninguno), el Resumen de Historias, Historias en curso, Historias finalizadas (clave enlazada a Jira, resumen y asignado),
+Incidencias no planeadas con Warroom, Reunión y Tarea no oficial (cifra y tabla de registros, cada una como un aviso con borde de color: rojo, violeta y ámbar). El archivo es una tarjeta de 640 px de ancho que
 abre con una franja azul con la marca «LEGACY LEGEND TEAM · LLT», el título y el período con su
 rango de fechas (por ejemplo, «Semana actual · Lun 9 al dom 15 de noviembre de 2026»).
 
