@@ -51,7 +51,12 @@ CELL_PATTERN = re.compile(r"<t[hd][^>]*>(.*?)</t[hd]>", re.DOTALL)
 TAG_PATTERN = re.compile(r"<[^>]+>")
 BAR_PATTERN = re.compile(r'<li class="c-bar">(.*?)</li>', re.DOTALL)
 BAR_LABEL_PATTERN = re.compile(r'<span class="c-bar__label">(.*?)</span>', re.DOTALL)
-BAR_VALUE_PATTERN = re.compile(r'<strong class="c-bar__value">(.*?)</strong>', re.DOTALL)
+BAR_VALUE_PATTERN = re.compile(
+    r'<strong class="c-bar__value(?: c-bar__value--ai)?">(.*?)</strong>', re.DOTALL
+)
+BAR_AI_VALUE_PATTERN = re.compile(r'<strong class="c-bar__value c-bar__value--ai">(.*?)</strong>')
+BAR_PLAIN_VALUE_PATTERN = re.compile(r'<strong class="c-bar__value">(.*?)</strong>')
+RECT_PATTERN = re.compile(r"<rect\b")
 BAR_FILL_PATTERN = re.compile(r'<rect class="c-bar__fill"[^>]*?\swidth="([^"]*)"')
 BAR_TRACK_PATTERN = re.compile(r"<svg[^>]*c-bar__track[^>]*>")
 RESOLVED_HEADER_TEXTS = ("Día", "Semana", "Tickets resueltos")
@@ -1863,20 +1868,21 @@ def person_items(
     return section, BAR_PATTERN.findall(section)
 
 
-def test_the_agent_row_draws_a_green_part_as_wide_as_its_bar(
+def test_the_agent_row_draws_a_single_green_rect_and_a_green_figure(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
 
     agent = items[AGENT_INDEX]
-    blue = BAR_FILL_PATTERN.search(agent)
     green = AI_FILL_PATTERN.search(agent)
     assert BAR_LABEL_PATTERN.search(agent).group(1).strip() == ui_messages.AGENT_ROW_LABEL
-    assert blue is not None
+    assert len(RECT_PATTERN.findall(agent)) == 1
     assert green is not None
     assert 'x="0"' in green.group(1)
-    assert f'width="{blue.group(1)}"' in green.group(1)
-    assert BAR_VALUE_PATTERN.search(agent).group(1).strip() == str(ANA_AI_TICKETS)
+    assert 'width="60%"' in green.group(1)
+    assert BAR_AI_VALUE_PATTERN.search(agent).group(1).strip() == str(ANA_AI_TICKETS)
+    assert "c-bar__ai" not in agent
+    assert "con IA" not in agent
 
 
 def test_a_person_with_agent_tickets_shows_only_her_own_in_a_plain_blue_bar(
@@ -1886,8 +1892,10 @@ def test_a_person_with_agent_tickets_shows_only_her_own_in_a_plain_blue_bar(
 
     ana = items[0]
     assert BAR_LABEL_PATTERN.search(ana).group(1).strip() == ANA_NAME
+    assert len(RECT_PATTERN.findall(ana)) == 1
     assert BAR_FILL_PATTERN.search(ana).group(1) == "100%"
-    assert BAR_VALUE_PATTERN.search(ana).group(1).strip() == str(ANA_TICKETS - ANA_AI_TICKETS)
+    assert BAR_PLAIN_VALUE_PATTERN.search(ana).group(1).strip() == str(ANA_TICKETS - ANA_AI_TICKETS)
+    assert "c-bar__value--ai" not in ana
     assert "c-bar__fill-ai" not in ana
     assert "con IA" not in ana
 
@@ -1919,6 +1927,7 @@ def test_a_person_without_ai_tickets_has_no_green_part_and_no_text(
 
     zoe = next(item for item in items if ZOE_NAME in item)
     assert "c-bar__fill-ai" not in zoe
+    assert "c-bar__value--ai" not in zoe
     assert "c-bar__ai" not in zoe
     assert "con IA" not in zoe
     assert "c-bar__figures" in zoe
@@ -1932,6 +1941,7 @@ def test_without_the_agent_label_no_bar_has_a_green_part_or_the_text(
     assert len(items) == 2
     assert ui_messages.AGENT_ROW_LABEL not in section
     assert "c-bar__fill-ai" not in section
+    assert "c-bar__value--ai" not in section
     assert "con IA" not in section
 
 
@@ -1947,6 +1957,7 @@ def test_resolved_by_day_never_draws_the_ai_part_even_with_the_label(
     section = section_of(response.text, DAY_ID)
     assert BAR_PATTERN.findall(section)
     assert "c-bar__fill-ai" not in section
+    assert "c-bar__value--ai" not in section
     assert "con IA" not in section
 
 
@@ -2119,3 +2130,25 @@ def test_agent_keys_travel_inside_the_results_of_an_htmx_request(
     response = client.get(STATS_PATH, params=WEEK, headers=HX_REQUEST)
 
     assert AGENT_KEYS_ID in response.text.split(RESULTS_MARKER, 1)[1]
+
+
+def test_a_row_with_a_zero_figure_draws_no_rect_and_a_plain_zero(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    create_catalog(session)
+    fake_jira.search_by_jql = ai_replies()
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AI_LABEL)
+
+    section = section_of(client.get(STATS_PATH, params=WEEK).text, DAY_ID)
+
+    empty = [item for item in BAR_PATTERN.findall(section) if RECT_PATTERN.search(item) is None]
+    assert empty
+    assert all(BAR_PLAIN_VALUE_PATTERN.search(item).group(1).strip() == "0" for item in empty)
+
+
+def test_the_ai_figure_is_green_only_on_the_agent_row(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    section, _ = person_items(new_jira_client, fake_jira, session, AI_LABEL)
+
+    assert section.count("c-bar__value--ai") == 1
