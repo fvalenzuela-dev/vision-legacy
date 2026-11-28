@@ -1947,7 +1947,7 @@ AGENT_KEY_DAYS = dict(
 )
 KEY_LINK_PATTERN = re.compile(r'<a href="([^"]*)" style="([^"]*)">(.*?)</a>', re.DOTALL)
 BLANK_CELL_PATTERN = re.compile(r'<td style="([^"]*)"></td>')
-NO_DATA_NOTE = f'<p style="{email_style.NOTE}">Sin datos</p>'
+NO_DATA_NOTE = f'<p style="{email_style.NOTE}">{NO_DATA_TEXT}</p>'
 
 
 def agent_keys_replies(keys: dict[str, int]) -> dict[str, Any]:
