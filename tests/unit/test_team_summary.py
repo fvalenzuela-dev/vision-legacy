@@ -1659,3 +1659,127 @@ def test_a_failed_resolved_section_leaves_no_person_rows_with_the_agent_label():
     summary = agent_summary(make_issues(tickets_resolved=error_section()))
 
     assert summary.resolved_by_person == []
+
+
+def agent_keys_of(*issues: JiraIssue) -> tuple[str, ...] | None:
+    return agent_summary(resolved_issues(*issues)).agent_resolved_keys
+
+
+def test_the_agent_keys_are_the_labeled_resolved_tickets():
+    summary = agent_summary(
+        resolved_issues(
+            issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS),
+            issue("OPS-2", resolved=TUESDAY_RESOLVED, labels=AGENTS),
+            issue("OPS-3", resolved=TUESDAY_RESOLVED, labels=("other",)),
+        )
+    )
+
+    assert summary.agent_resolved_keys == ("OPS-1", "OPS-2")
+    assert summary.agent_resolved_count == 2
+
+
+def test_the_agent_keys_are_ordered_by_day_then_by_natural_key():
+    keys = agent_keys_of(
+        issue("LLT-10", resolved=TUESDAY_RESOLVED, labels=AGENTS),
+        issue("LLT-30", resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("LLT-9", resolved=TUESDAY_RESOLVED, labels=AGENTS),
+    )
+
+    assert keys == ("LLT-30", "LLT-9", "LLT-10")
+
+
+def test_the_agent_keys_of_one_day_are_ordered_by_project_prefix_first():
+    keys = agent_keys_of(
+        issue("LLT-1", resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("ABC-20", resolved=MONDAY_RESOLVED, labels=AGENTS),
+    )
+
+    assert keys == ("ABC-20", "LLT-1")
+
+
+def test_an_unusual_key_does_not_break_the_ordering():
+    keys = agent_keys_of(
+        issue("weird", resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("LLT-2", resolved=MONDAY_RESOLVED, labels=AGENTS),
+    )
+
+    assert keys is not None
+    assert set(keys) == {"weird", "LLT-2"}
+
+
+def test_a_dismissed_labeled_ticket_is_not_in_the_agent_keys():
+    keys = agent_keys_of(
+        issue("OPS-1", status=DISMISSED_STATUS, resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("OPS-2", resolved=MONDAY_RESOLVED, labels=AGENTS),
+    )
+
+    assert keys == ("OPS-2",)
+
+
+def test_a_labeled_ticket_resolved_outside_the_period_is_not_in_the_agent_keys():
+    keys = agent_keys_of(
+        issue("OPS-1", resolved=DAY_BEFORE_PERIOD_RESOLVED, labels=AGENTS),
+        issue("OPS-2", resolved=DAY_AFTER_PERIOD_RESOLVED, labels=AGENTS),
+    )
+
+    assert keys == ()
+
+
+def test_the_agent_keys_normalize_the_label_but_not_substrings():
+    keys = agent_keys_of(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, labels=(" llt_agent_resolved ",)),
+        issue("OPS-2", resolved=MONDAY_RESOLVED, labels=(f"{AGENT_LABEL}_old",)),
+    )
+
+    assert keys == ("OPS-1",)
+
+
+def test_a_repeated_key_appears_once_in_the_agent_keys():
+    keys = agent_keys_of(
+        issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS),
+        issue("OPS-1", resolved=TUESDAY_RESOLVED, labels=AGENTS),
+    )
+
+    assert keys == ("OPS-1",)
+
+
+def test_without_labeled_tickets_the_agent_keys_are_empty_and_the_count_is_zero():
+    summary = agent_summary(resolved_issues(issue("OPS-1", resolved=MONDAY_RESOLVED)))
+
+    assert summary.agent_resolved_keys == ()
+    assert summary.agent_resolved_count == 0
+
+
+def test_without_an_agent_label_the_agent_keys_are_none():
+    issues = resolved_issues(issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS))
+
+    summary = agent_summary(issues, None)
+
+    assert summary.agent_resolved_keys is None
+    assert summary.agent_resolved_enabled is False
+
+
+def test_the_default_summary_has_no_agent_keys():
+    assert week_summary(make_issues()).agent_resolved_keys is None
+
+
+@pytest.mark.parametrize(
+    "unusable",
+    [error_section(), skipped_section(SummaryReason.NO_JIRA)],
+    ids=["error", "no-jira"],
+)
+def test_an_unusable_resolved_section_gives_no_agent_keys(unusable):
+    summary = agent_summary(make_issues(tickets_resolved=unusable))
+
+    assert summary.agent_resolved_keys is None
+    assert summary.agent_resolved_count is None
+
+
+def test_a_truncated_resolved_section_lists_the_labeled_tickets_received():
+    issues = make_issues(
+        tickets_resolved=section(
+            issue("OPS-1", resolved=MONDAY_RESOLVED, labels=AGENTS), truncated=True
+        )
+    )
+
+    assert agent_summary(issues).agent_resolved_keys == ("OPS-1",)
