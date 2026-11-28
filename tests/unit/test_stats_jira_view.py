@@ -371,7 +371,7 @@ def test_by_person_subtracts_the_agent_tickets_and_adds_the_agent_row():
     assert view.by_person == [
         stats_jira_view.CountRow("Ana", 3),
         stats_jira_view.CountRow("Zoe", 3),
-        stats_jira_view.CountRow(ui_messages.AGENT_ROW_LABEL, 2, 2),
+        stats_jira_view.CountRow(ui_messages.AGENT_ROW_LABEL, 2, agent=True),
     ]
 
 
@@ -394,7 +394,7 @@ def test_by_person_breaks_ties_by_name_ignoring_case_and_the_agent_is_one_more_n
 def test_a_person_with_everything_resolved_by_the_agent_leaves_the_rows():
     view = build_person_view(("Ana", 3, 3))
 
-    assert view.by_person == [stats_jira_view.CountRow(ui_messages.AGENT_ROW_LABEL, 3, 3)]
+    assert view.by_person == [stats_jira_view.CountRow(ui_messages.AGENT_ROW_LABEL, 3, agent=True)]
 
 
 def test_without_agent_tickets_there_is_no_agent_row():
@@ -437,11 +437,27 @@ def test_person_order_key_sorts_by_count_descending_then_name_ignoring_case():
     assert ordered == [("Zoe", 5), ("Ana", 3), ("bruno", 3)]
 
 
-def test_by_day_rows_never_carry_an_ai_amount():
+def test_by_day_rows_never_carry_the_agent_flag():
     view = build_agent_view()
 
     assert view.by_day
-    assert all(row.ai_amount is None for row in view.by_day)
+    assert all(row.agent is False for row in view.by_day)
+
+
+def test_only_the_agent_row_carries_the_agent_flag():
+    view = build_person_view(("Ana", 5, 2), ("Zoe", 3, 0))
+
+    assert [(row.label, row.agent) for row in view.by_person] == [
+        ("Ana", False),
+        ("Zoe", False),
+        (ui_messages.AGENT_ROW_LABEL, True),
+    ]
+
+
+def test_without_an_agent_label_no_row_carries_the_agent_flag():
+    view = build_person_view(("Ana", 3, None))
+
+    assert [row.agent for row in view.by_person] == [False]
 
 
 BASE_URL = "https://jira.example.com"

@@ -94,63 +94,49 @@ def bars(*rows: CountRow, max_width: int = 300) -> list[email_view.BarRow]:
     return email_view.bar_rows(list(rows), max_width)
 
 
-def test_bar_rows_split_the_bar_into_a_green_and_a_blue_part():
-    ana, zoe = bars(CountRow("Ana", 8, 3), CountRow("Zoe", 4))
+def test_the_agent_row_is_all_green_and_the_others_all_blue():
+    agent, ana = bars(CountRow("Agente", 4, agent=True), CountRow("Ana", 2), max_width=100)
 
-    assert (ana.width, ana.ai_width, ana.rest_width) == (300, 113, 187)
-    assert ana.ai_text == "· 3 con IA"
-    assert (zoe.width, zoe.ai_width, zoe.rest_width) == (150, 0, 150)
-    assert zoe.ai_text is None
+    assert (agent.width, agent.ai_width, agent.rest_width) == (100, 100, 0)
+    assert (ana.width, ana.ai_width, ana.rest_width) == (50, 0, 50)
 
 
-def test_bar_rows_with_every_ticket_by_ai_are_all_green():
-    (ana,) = bars(CountRow("Ana", 5, 5))
+def test_the_agent_row_with_a_tiny_amount_keeps_the_minimum_width_all_green():
+    _, agent = bars(CountRow("Big", 1000), CountRow("Agente", 1, agent=True))
 
-    assert (ana.width, ana.ai_width, ana.rest_width) == (300, 300, 0)
-    assert ana.ai_text == "· 5 con IA"
-
-
-def test_bar_rows_with_zero_ai_amount_have_no_green_part_or_text():
-    (ana,) = bars(CountRow("Ana", 5, 0))
-
-    assert (ana.ai_width, ana.rest_width, ana.ai_text) == (0, 300, None)
+    assert (agent.width, agent.ai_width, agent.rest_width) == (2, 2, 0)
+    assert agent.width == email_view.BAR_MIN_WIDTH
 
 
-def test_bar_rows_without_an_ai_amount_are_as_before():
+def test_the_agent_row_with_a_zero_amount_is_all_zero():
+    (row,) = bars(CountRow("Agente", 0, agent=True))
+
+    assert (row.width, row.ai_width, row.rest_width) == (0, 0, 0)
+
+
+def test_rows_without_the_agent_flag_are_all_blue():
     (day,) = bars(CountRow("lun", 5))
 
-    assert (day.ai_width, day.rest_width, day.ai_text) == (0, 300, None)
+    assert (day.ai_width, day.rest_width) == (0, 300)
 
 
-def test_bar_rows_keep_both_parts_visible_on_a_rounding_edge():
-    _, ana = bars(CountRow("Big", 300), CountRow("Ana", 2, 1))
-
-    assert (ana.width, ana.ai_width, ana.rest_width) == (2, 1, 1)
-
-
-def test_bar_rows_with_a_zero_amount_are_all_zero_without_text():
-    (row,) = bars(CountRow("Ana", 0, 0))
-
-    assert (row.width, row.ai_width, row.rest_width, row.ai_text) == (0, 0, 0, None)
+def test_bar_row_has_no_ai_text_field_and_the_message_is_gone():
+    assert "ai_text" not in email_view.BarRow._fields
+    assert not hasattr(ui_messages, "RESOLVED_WITH_AI_TEXT")
 
 
-def test_bar_rows_on_the_screen_scale_split_the_percentages():
-    (ana,) = bars(CountRow("Ana", 8, 3), max_width=100)
+def test_bar_rows_on_the_screen_scale_use_percentages():
+    (ana,) = bars(CountRow("Ana", 8, agent=True), max_width=100)
 
-    assert (ana.width, ana.ai_width, ana.rest_width) == (100, 38, 62)
+    assert (ana.width, ana.ai_width, ana.rest_width) == (100, 100, 0)
 
 
 def test_bar_rows_parts_always_add_up_to_the_width():
     rows = bars(
-        CountRow("a", 1000, 1),
-        CountRow("b", 7, 3),
-        CountRow("c", 2, 1),
-        CountRow("d", 1, 1),
-        CountRow("e", 999, 998),
+        CountRow("a", 1000),
+        CountRow("b", 7, agent=True),
+        CountRow("c", 2),
+        CountRow("d", 1, agent=True),
     )
 
     assert all(row.ai_width + row.rest_width == row.width for row in rows)
-
-
-def test_the_ai_text_template_is_the_agreed_one():
-    assert ui_messages.RESOLVED_WITH_AI_TEXT.format(count=3) == "· 3 con IA"
