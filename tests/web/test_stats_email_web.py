@@ -1817,7 +1817,8 @@ AI_ROW_PATTERN = re.compile(
 )
 BAR_CELLS_PATTERN = re.compile(
     r'<td width="(\d+)" height="16" style="([^"]*)"></td>|'
-    rf'<td style="{re.escape(email_style.BAR_VALUE)}">(.*?)</td>',
+    rf'<td style="({re.escape(email_style.BAR_VALUE)}|{re.escape(email_style.BAR_AI_VALUE)})">'
+    r"(.*?)</td>",
     re.DOTALL,
 )
 
@@ -1828,6 +1829,7 @@ class BarCells(NamedTuple):
     label: str
     parts: list[tuple[str, str]]
     figure: str
+    figure_style: str = ""
 
 
 def bar_cells(markup: str) -> list[BarCells]:
@@ -1836,12 +1838,14 @@ def bar_cells(markup: str) -> list[BarCells]:
     for label, inner in AI_ROW_PATTERN.findall(markup):
         parts = []
         figure = ""
-        for width, style, value in BAR_CELLS_PATTERN.findall(inner):
+        figure_style = ""
+        for width, style, value_style, value in BAR_CELLS_PATTERN.findall(inner):
             if width:
                 parts.append((width, style))
             else:
                 figure = value.strip()
-        rows.append(BarCells(html.unescape(label.strip()), parts, figure))
+                figure_style = value_style
+        rows.append(BarCells(html.unescape(label.strip()), parts, figure, figure_style))
     return rows
 
 
@@ -1887,11 +1891,14 @@ def ai_person_rows(
 def test_the_agent_row_has_only_the_green_cell_and_the_agent_figure(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
-    _, rows = ai_person_rows(new_jira_client, fake_jira, session)
+    text, rows = ai_person_rows(new_jira_client, fake_jira, session)
 
     agent = next(row for row in rows if row.label == ui_messages.AGENT_ROW_LABEL)
     assert agent.parts == [(AGENT_WIDTH, email_style.BAR_AI)]
-    assert agent.figure.startswith(str(ANA_AI_TICKETS))
+    assert agent.figure == str(ANA_AI_TICKETS)
+    assert agent.figure_style == email_style.BAR_AI_VALUE
+    assert "<span" not in agent.figure
+    assert "con IA" not in text
 
 
 def test_a_person_with_agent_tickets_has_only_the_blue_cell_and_her_net_figure(
@@ -1902,6 +1909,7 @@ def test_a_person_with_agent_tickets_has_only_the_blue_cell_and_her_net_figure(
     ana = next(row for row in rows if row.label == "Ana Pérez")
     assert ana.parts == [(ANA_WIDTH, email_style.BAR)]
     assert ana.figure == str(ANA_TICKETS - ANA_AI_TICKETS)
+    assert ana.figure_style == email_style.BAR_VALUE
 
 
 def test_the_rows_are_ordered_by_the_net_amount_with_the_agent_among_them(
@@ -1920,6 +1928,7 @@ def test_a_person_without_agent_tickets_keeps_the_single_blue_cell(
     zoe = next(row for row in rows if row.label == "Zoe")
     assert zoe.parts == [(ZOE_WIDTH, email_style.BAR)]
     assert zoe.figure == str(ZOE_TICKETS)
+    assert zoe.figure_style == email_style.BAR_VALUE
 
 
 def test_a_person_with_all_tickets_resolved_by_the_agent_leaves_the_rows(
@@ -1950,7 +1959,9 @@ def test_resolved_by_day_never_has_the_green_part_even_with_the_label(
 
     day_block = section_after(text, DAY_HEADING)
     assert bar_cells(day_block)
+    assert {row.figure_style for row in bar_cells(day_block)} == {email_style.BAR_VALUE}
     assert email_style.BAR_AI not in day_block
+    assert email_style.BAR_AI_VALUE not in day_block
     assert "con IA" not in day_block
 
 
