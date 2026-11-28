@@ -128,7 +128,7 @@ El tope de 8 archivos por tanda obliga a cuatro tandas: el cambio toca 9 archivo
 - Documentación al día: `AGENTS.md` describe `c-bar__value--ai` y la nueva macro `bar_chart` (README sin cambios — motivo indicado arriba).
 
 ### Etapa 3 — Correo: barra de un solo color y cifra verde del agente
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** la macro `bar_chart` del correo deja de dibujar el `span` «· N con IA» y elige el estilo de la cifra: `BAR_AI_VALUE` si hay `row.ai_width`, si no `BAR_VALUE`. En `email_style.py`, `BAR_AI_VALUE` pasa a ser la cifra de la barra en verde: extraemos `_bar_value_style(color)` y `BAR_VALUE = _bar_value_style(PALETTE["primary"])`, `BAR_AI_VALUE = _bar_value_style(PALETTE["success"])`. Las celdas de barra (`BAR_AI` con `ai_width`, `BAR` con `rest_width`) no cambian.
@@ -222,3 +222,4 @@ Prueba manual pendiente del usuario que se deja en `AGENTS.md` (`uv run radar-eq
 - Reporte de telemetría: `<dir>/vision-legacy/20261128_agente-en-resueltos-por-persona.md`.
 - Tanda 1 (E1): base `c3224ea` · E1 APROBADA (reviewer 0.90, test-reviewer 0.94) · cobertura global 99,87 % · tiempos en el reporte. Menores: una persona llamada «Agente» se confundiría con la fila del agente (improbable); `team_summary.py:488` podría usar `person_order_key`; la prueba del correo de la fila «Agente» usa `startswith("3")` por el transitorio «· N con IA»: **endurecer a igualdad exacta en E2/E3**; anchos literales del correo dependen de `BAR_MAX_WIDTH`.
 - Tanda 2 (E2): base `9219ce4` · E2 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 99,87 % · tiempos en el reporte. Menores: `AGENTS.md:123` («Correo (ruta)») aún dice que la pantalla usa `ai_text` (**corregir en E4**); pruebas de ausencia por subcadena.
+- Tanda 3 (E3): base `e279209` · E3 APROBADA (reviewer 0.91, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Desvío aceptado: la cifra del correo se elige con `{% if row.ai_width %}` y dos `<td>` (la regla del correo exige `style="{{ email_style.X }}"` literal). Menores para E4: `AGENTS.md` «Correo (ruta)» aún describe «la barra en dos celdas» y menciona `ai_text` en `BarRow`; README línea 173 podría decir que la cifra del agente también es verde.
