@@ -1823,7 +1823,7 @@ AI_FILL_PATTERN = re.compile(r'<rect class="c-bar__fill-ai"([^>]*)>')
 ANA_TICKETS = 8
 ANA_AI_TICKETS = 3
 ZOE_TICKETS = 2
-AGENT_INDEX = 1
+AGENT_INDEX = -1
 ANA_NAME = "Ana Pérez"
 ZOE_NAME = "Zoe"
 
