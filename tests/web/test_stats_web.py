@@ -80,7 +80,7 @@ def people(session: Session) -> dict[str, int]:
     return ids
 
 
-def test_stats_without_parameters_shows_the_current_month(
+def test_stats_without_parameters_shows_the_current_week(
     new_client: ClientFactory, people: dict[str, int], session: Session
 ):
     add_record(session, [people["Ana"]], date=dt.date(2026, 10, 31))
@@ -89,7 +89,7 @@ def test_stats_without_parameters_shows_the_current_month(
     response = client.get(STATS_PATH)
 
     assert response.status_code == OK_STATUS
-    assert selected_period(response.text) == "current_month"
+    assert selected_period(response.text) == "current_week"
 
 
 def selected_period(html: str) -> str | None:
@@ -197,8 +197,15 @@ def test_stats_rejects_periods_that_are_not_offered(new_client: ClientFactory, p
     assert "<html" in response.text
 
 
-def test_stats_blank_period_is_the_current_month(new_client: ClientFactory):
+def test_stats_blank_period_is_the_current_week(new_client: ClientFactory):
     response = client_at_now(new_client).get(STATS_PATH, params={"period": ""})
+
+    assert response.status_code == OK_STATUS
+    assert selected_period(response.text) == "current_week"
+
+
+def test_stats_still_lets_the_user_pick_the_current_month(new_client: ClientFactory):
+    response = client_at_now(new_client).get(STATS_PATH, params={"period": "current_month"})
 
     assert response.status_code == OK_STATUS
     assert selected_period(response.text) == "current_month"
@@ -211,7 +218,7 @@ def test_stats_ignores_the_removed_from_and_to_parameters(new_client: ClientFact
     with_period = client.get(STATS_PATH, params={"from": "2026-01-01", "period": "current_week"})
 
     assert garbage.status_code == OK_STATUS
-    assert selected_period(garbage.text) == "current_month"
+    assert selected_period(garbage.text) == "current_week"
     assert with_period.status_code == OK_STATUS
     assert selected_period(with_period.text) == "current_week"
     assert 'name="from"' not in with_period.text

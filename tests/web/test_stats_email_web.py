@@ -13,10 +13,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from email_styles import discover_styles
-from jira_fakes import ANA_ACCOUNT, ZOE_ACCOUNT, FakeJira, issue_json
+from jira_fakes import ANA_ACCOUNT, JIRA_URL, ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog, records
-from radar_equipo.web import email_style, email_view
+from radar_equipo.web import email_style, email_view, ui_messages
 from radar_equipo.web.stats_jira_view import CountRow
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -45,6 +45,7 @@ STORY_CARD_LABELS = ["Finalizados", "En QA", "En Desarrollo", "Pendientes", "Blo
 STORY_PENDING_NOTE = "Por hacer y sin persona asignada."
 STORIES_SUMMARY_HEADING = "Resumen de Historias"
 IN_PROGRESS_HEADING = "Historias en curso"
+FINISHED_STORIES_HEADING = ui_messages.STORIES_FINISHED_CARD_TITLE
 UNPLANNED_HEADING = "Incidencias no planeadas"
 WARROOM_HEADING = "Warroom"
 MEETING_HEADING = "Reunión"
@@ -89,9 +90,9 @@ SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
 PAGE_LIMIT = 50
 EXTRA_MEETINGS = 2
-EXPECTED_SECTION_HEADINGS = 9
+EXPECTED_SECTION_HEADINGS = 10
 NOTICES = 3
-EXPECTED_BLOCK_ROWS = 8
+EXPECTED_BLOCK_ROWS = 9
 PENDING_NOTE = "2 en deploy · 1 en curso · 1 por hacer · 1 bloqueados · 1 otros"
 SNAPSHOT_NOTE = "Pendientes: foto del momento de la consulta."
 CARD_LABELS = [
@@ -120,6 +121,7 @@ SCREEN_HEADINGS = [
     PERSON_HEADING,
     STORIES_SUMMARY_HEADING,
     IN_PROGRESS_HEADING,
+    FINISHED_STORIES_HEADING,
     UNPLANNED_HEADING,
     WARROOM_HEADING,
     MEETING_HEADING,
@@ -147,6 +149,8 @@ TAG_PATTERN = re.compile(r"<[^>]+>")
 H1_STYLE_PATTERN = re.compile(r'<h1 style="([^"]*)"')
 H2_STYLE_PATTERN = re.compile(r'<h2 style="([^"]*)"')
 WEEK_FILENAME = 'attachment; filename="resumen_2026-11-09_2026-11-15.html"'
+CURRENT_WEEK_FILENAME = 'attachment; filename="resumen_2026-11-16_2026-11-22.html"'
+CURRENT_WEEK_SUBTITLE = "Semana actual · Lun 16 al dom 22 de noviembre de 2026"
 MONTH_FILENAME = 'attachment; filename="resumen_2026-11-01_2026-11-30.html"'
 SEARCHES_WITH_HISTORY = 4
 SEARCHES_WITHOUT_HISTORY = 2
@@ -249,11 +253,12 @@ def test_week_download_is_named_after_monday_and_sunday(week_client: TestClient)
     assert response.headers.get("content-disposition") == WEEK_FILENAME
 
 
-def test_blank_period_is_the_current_month(new_jira_client: JiraClientFactory):
+def test_blank_period_is_the_current_week(new_jira_client: JiraClientFactory):
     response = get_email(new_jira_client(now=NOV_20), period="")
 
     assert response.status_code == OK_STATUS
-    assert response.headers.get("content-disposition") == MONTH_FILENAME
+    assert response.headers.get("content-disposition") == CURRENT_WEEK_FILENAME
+    assert CURRENT_WEEK_SUBTITLE in response.text
 
 
 @pytest.mark.parametrize("period", ["all", "otro"])
@@ -973,7 +978,12 @@ def test_a_failing_open_stories_section_blanks_only_its_cards_and_alerts_in_prog
 
 def progress_block(text: str) -> str:
     """Return the markup of the in-progress block, up to the next section."""
-    return section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
+    return section_after(text, IN_PROGRESS_HEADING).split(FINISHED_STORIES_HEADING)[0]
+
+
+def finished_block(text: str) -> str:
+    """Return the markup of the finished-stories block, up to the next section."""
+    return section_after(text, FINISHED_STORIES_HEADING).split(UNPLANNED_HEADING)[0]
 
 
 def row_cells(markup: str) -> list[list[tuple[str, str]]]:
@@ -1796,10 +1806,9 @@ AI_LABEL = "llt_agente"
 ANA_TICKETS = 8
 ANA_AI_TICKETS = 3
 ZOE_TICKETS = 4
-ANA_AI_WIDTH = "113"
-ANA_REST_WIDTH = "187"
-ZOE_WIDTH = "150"
-AI_TEXT = "· 3 con IA"
+ANA_WIDTH = "300"
+AGENT_WIDTH = "180"
+ZOE_WIDTH = "240"
 AI_ROW_PATTERN = re.compile(
     rf'<td style="{re.escape(email_style.BAR_ROW_LABEL)}">(.*?)</td>\s*'
     rf'<td style="{re.escape(email_style.BAR_CELL)}">\s*<table[^>]*>\s*<tr>\s*'
@@ -1808,7 +1817,8 @@ AI_ROW_PATTERN = re.compile(
 )
 BAR_CELLS_PATTERN = re.compile(
     r'<td width="(\d+)" height="16" style="([^"]*)"></td>|'
-    rf'<td style="{re.escape(email_style.BAR_VALUE)}">(.*?)</td>',
+    rf'<td style="({re.escape(email_style.BAR_VALUE)}|{re.escape(email_style.BAR_AI_VALUE)})">'
+    r"(.*?)</td>",
     re.DOTALL,
 )
 
@@ -1819,6 +1829,7 @@ class BarCells(NamedTuple):
     label: str
     parts: list[tuple[str, str]]
     figure: str
+    figure_style: str = ""
 
 
 def bar_cells(markup: str) -> list[BarCells]:
@@ -1827,12 +1838,14 @@ def bar_cells(markup: str) -> list[BarCells]:
     for label, inner in AI_ROW_PATTERN.findall(markup):
         parts = []
         figure = ""
-        for width, style, value in BAR_CELLS_PATTERN.findall(inner):
+        figure_style = ""
+        for width, style, value_style, value in BAR_CELLS_PATTERN.findall(inner):
             if width:
                 parts.append((width, style))
             else:
                 figure = value.strip()
-        rows.append(BarCells(html.unescape(label.strip()), parts, figure))
+                figure_style = value_style
+        rows.append(BarCells(html.unescape(label.strip()), parts, figure, figure_style))
     return rows
 
 
@@ -1875,45 +1888,60 @@ def ai_person_rows(
     return text, bar_cells(section_after(text, PERSON_HEADING))
 
 
-def test_a_person_with_ai_tickets_has_a_green_cell_then_a_blue_one_and_the_text(
+def test_the_agent_row_has_only_the_green_cell_and_the_agent_figure(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    text, rows = ai_person_rows(new_jira_client, fake_jira, session)
+
+    agent = next(row for row in rows if row.label == ui_messages.AGENT_ROW_LABEL)
+    assert agent.parts == [(AGENT_WIDTH, email_style.BAR_AI)]
+    assert agent.figure == str(ANA_AI_TICKETS)
+    assert agent.figure_style == email_style.BAR_AI_VALUE
+    assert "<span" not in agent.figure
+    assert "con IA" not in text
+
+
+def test_a_person_with_agent_tickets_has_only_the_blue_cell_and_her_net_figure(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     _, rows = ai_person_rows(new_jira_client, fake_jira, session)
 
-    ana = rows[0]
-    assert ana.label == "Ana Pérez"
-    assert ana.parts == [
-        (ANA_AI_WIDTH, email_style.BAR_AI),
-        (ANA_REST_WIDTH, email_style.BAR),
-    ]
-    assert ana.figure == (
-        f'{ANA_TICKETS} <span style="{email_style.BAR_AI_VALUE}">{AI_TEXT}</span>'
-    )
+    ana = next(row for row in rows if row.label == "Ana Pérez")
+    assert ana.parts == [(ANA_WIDTH, email_style.BAR)]
+    assert ana.figure == str(ANA_TICKETS - ANA_AI_TICKETS)
+    assert ana.figure_style == email_style.BAR_VALUE
 
 
-def test_a_person_without_ai_tickets_keeps_the_single_blue_cell(
+def test_the_people_are_ordered_by_the_net_amount_and_the_agent_row_is_last(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     _, rows = ai_person_rows(new_jira_client, fake_jira, session)
 
-    zoe = rows[1]
+    assert [row.label for row in rows] == ["Ana Pérez", "Zoe", ui_messages.AGENT_ROW_LABEL]
+
+
+def test_a_person_without_agent_tickets_keeps_the_single_blue_cell(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    _, rows = ai_person_rows(new_jira_client, fake_jira, session)
+
+    zoe = next(row for row in rows if row.label == "Zoe")
     assert zoe.parts == [(ZOE_WIDTH, email_style.BAR)]
     assert zoe.figure == str(ZOE_TICKETS)
+    assert zoe.figure_style == email_style.BAR_VALUE
 
 
-def test_a_person_with_all_tickets_resolved_with_ai_has_only_the_green_cell(
+def test_a_person_with_all_tickets_resolved_by_the_agent_leaves_the_rows(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     _, rows = ai_person_rows(
         new_jira_client, fake_jira, session, ana_total=ANA_AI_TICKETS, ana_ai=ANA_AI_TICKETS
     )
 
-    ana = next(row for row in rows if row.label == "Ana Pérez")
-    assert [style for _, style in ana.parts] == [email_style.BAR_AI]
-    assert "con IA" in ana.figure
+    assert [row.label for row in rows] == ["Zoe", ui_messages.AGENT_ROW_LABEL]
 
 
-def test_without_the_agent_label_the_person_rows_have_no_green_part_or_text(
+def test_without_the_agent_label_the_person_rows_have_no_agent_row_or_green_part(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     text, rows = ai_person_rows(new_jira_client, fake_jira, session, agent_label=None)
@@ -1921,7 +1949,7 @@ def test_without_the_agent_label_the_person_rows_have_no_green_part_or_text(
     assert [style for row in rows for _, style in row.parts] == [email_style.BAR] * len(rows)
     assert [row.figure for row in rows] == [str(ANA_TICKETS), str(ZOE_TICKETS)]
     assert email_style.BAR_AI not in text
-    assert "con IA" not in text
+    assert ui_messages.AGENT_ROW_LABEL not in text
 
 
 def test_resolved_by_day_never_has_the_green_part_even_with_the_label(
@@ -1931,5 +1959,237 @@ def test_resolved_by_day_never_has_the_green_part_even_with_the_label(
 
     day_block = section_after(text, DAY_HEADING)
     assert bar_cells(day_block)
+    assert {row.figure_style for row in bar_cells(day_block)} == {email_style.BAR_VALUE}
     assert email_style.BAR_AI not in day_block
+    assert email_style.BAR_AI_VALUE not in day_block
     assert "con IA" not in day_block
+
+
+AGENT_KEYS_HEADING = "Tickets resueltos por agente"
+AGENT_KEYS_PER_ROW = 5
+AGENT_KEYS_H2 = f">{AGENT_KEYS_HEADING}</h2>"
+AGENT_KEY_ORDER = ["OPS-3", "OPS-5", "OPS-11", "OPS-2", "OPS-4", "OPS-7", "OPS-8"]
+AGENT_KEY_DAYS = dict(
+    zip(AGENT_KEY_ORDER, [9, 9, 9, 10, 10, 11, 12], strict=True),
+)
+KEY_LINK_PATTERN = re.compile(r'<a href="([^"]*)" style="([^"]*)">(.*?)</a>', re.DOTALL)
+BLANK_CELL_PATTERN = re.compile(r'<td style="([^"]*)"></td>')
+NO_DATA_NOTE = f'<p style="{email_style.NOTE}">{NO_DATA_TEXT}</p>'
+
+
+def agent_keys_replies(keys: dict[str, int]) -> dict[str, Any]:
+    """Return replies resolving each key on its day with the agent label, plus an unlabeled one."""
+    done = {"status": "Done", "status_category": "done"}
+    issues = [
+        issue_json(key, resolved=resolved_on(day), labels=[AGENT_LABEL], **done)
+        for key, day in keys.items()
+    ]
+    issues.append(issue_json("OPS-99", resolved=resolved_on(9), **done))
+    return summary_replies(**{TICKETS_RESOLVED: body(*issues)})
+
+
+def agent_keys_block(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    replies: dict[str, Any],
+    **options: Any,
+) -> str:
+    """Return the markup of the agent keys block of the e-mail of the week."""
+    fake_jira.search_by_jql = replies
+    client = new_jira_client(
+        now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL, **options
+    )
+    return section_after(get_email(client, period="current_week").text, AGENT_KEYS_HEADING)
+
+
+def test_agent_keys_heading_follows_the_person_heading_with_the_section_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_keys_replies(AGENT_KEY_DAYS)
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    headings = re.findall(r"<h2 style=\"([^\"]*)\">([^<]*)</h2>", text)
+    names = [name for _, name in headings]
+    assert names[names.index(PERSON_HEADING) + 1] == AGENT_KEYS_HEADING
+    styles = dict((name, html.unescape(style)) for style, name in headings)
+    assert styles[AGENT_KEYS_HEADING] == email_style.SECTION_HEADING
+
+
+def test_agent_keys_fill_two_rows_of_five_cells_in_order(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_keys_block(new_jira_client, fake_jira, agent_keys_replies(AGENT_KEY_DAYS))
+
+    rows = ROW_PATTERN.findall(block.split("</table>", 1)[0])
+    assert len(rows) == len(AGENT_KEY_ORDER) // AGENT_KEYS_PER_ROW + 1
+    for row in rows:
+        assert row.count("<td") == AGENT_KEYS_PER_ROW
+        assert row.count(f'<td style="{email_style.TD}">') == AGENT_KEYS_PER_ROW
+    assert [text for _, _, text in KEY_LINK_PATTERN.findall(block)] == AGENT_KEY_ORDER
+
+
+def test_agent_keys_link_to_jira_with_the_key_link_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_keys_block(new_jira_client, fake_jira, agent_keys_replies(AGENT_KEY_DAYS))
+
+    links = KEY_LINK_PATTERN.findall(block)
+    assert len(links) == len(AGENT_KEY_ORDER)
+    for href, style, text in links:
+        assert href == f"{JIRA_URL}/browse/{text}"
+        assert html.unescape(style) == email_style.KEY_LINK
+    assert "target=" not in block
+
+
+def test_agent_keys_leave_the_unused_cells_empty_but_styled(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_keys_block(new_jira_client, fake_jira, agent_keys_replies(AGENT_KEY_DAYS))
+
+    blanks = BLANK_CELL_PATTERN.findall(block)
+    assert len(blanks) == AGENT_KEYS_PER_ROW * 2 - len(AGENT_KEY_ORDER)
+    assert {html.unescape(style) for style in blanks} == {email_style.TD}
+
+
+def test_agent_keys_without_labeled_tickets_say_there_is_no_data(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_keys_block(new_jira_client, fake_jira, agent_keys_replies({}))
+
+    assert NO_DATA_NOTE in block.split("</td>", 1)[0]
+    assert "<table" not in block.split("</td>", 1)[0]
+
+
+def test_agent_keys_are_absent_without_the_agent_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_keys_replies(AGENT_KEY_DAYS)
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL)
+
+    text = get_email(client, period="current_week").text
+
+    assert AGENT_KEYS_H2 not in text
+
+
+def test_agent_keys_are_absent_without_jira(new_jira_client: JiraClientFactory):
+    client = new_jira_client(configured=False, now=FRIDAY, agent_label=AGENT_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    assert AGENT_KEYS_H2 not in text
+
+
+def test_agent_keys_are_absent_when_the_resolved_search_fails(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    replies = summary_replies(**{TICKETS_RESOLVED: httpx.Response(SERVER_ERROR, json={})})
+    fake_jira.search_by_jql = replies
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    assert AGENT_KEYS_H2 not in text
+
+
+def test_the_block_with_keys_keeps_the_standalone_and_style_rules(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_keys_replies(AGENT_KEY_DAYS)
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    assert AGENT_KEYS_H2 in text
+    for fragment in FORBIDDEN_FRAGMENTS:
+        assert fragment not in text, fragment
+    values = [html.unescape(value) for value in STYLE_ATTRIBUTE_PATTERN.findall(text)]
+    assert set(values) <= known_styles()
+
+
+def test_finished_stories_follow_in_progress_as_key_title_assignee_table(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    text = get_email(client, period="current_week").text
+
+    assert text.index(f">{IN_PROGRESS_HEADING}</h2>") < text.index(
+        f">{FINISHED_STORIES_HEADING}</h2>"
+    )
+    assert text.index(f">{FINISHED_STORIES_HEADING}</h2>") < text.index(
+        f">{UNPLANNED_HEADING}</h2>"
+    )
+    block = finished_block(text)
+    headers = [TAG_PATTERN.sub("", cell) for cell in re.findall(r"<th[^>]*>.*?</th>", block)]
+    assert headers == [
+        ui_messages.KEY_HEADING,
+        ui_messages.SUMMARY_HEADING,
+        ui_messages.ASSIGNEE_HEADING,
+    ]
+    assert [row[:3] for row in table_after(text, f">{FINISHED_STORIES_HEADING}</h2>")[1:]] == [
+        ["HIST-1", "Summary of HIST-1", "Ana"],
+        ["HIST-2", "Summary of HIST-2", "Zoe"],
+    ]
+
+
+def test_finished_story_key_links_to_jira_with_the_key_link_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira)
+
+    block = finished_block(get_email(client, period="current_week").text)
+
+    expected = f'<a href="{JIRA_URL}/browse/HIST-1" style="{email_style.KEY_LINK}">HIST-1</a>'
+    assert expected in block
+    assert "target=" not in block
+    assert f'style="{email_style.TH}"' in block
+    assert f'style="{email_style.TD}"' in block
+
+
+def test_without_history_jql_the_finished_block_says_so(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = story_replies()
+
+    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+
+    block = finished_block(text)
+    assert text_lines(block)[0] == STORIES_NOT_CONFIGURED_TEXT
+    assert f'style="{email_style.NOTE}"' in block
+    assert "<table" not in block
+
+
+def test_a_failing_finished_stories_search_uses_the_danger_alert(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(
+        new_jira_client,
+        fake_jira,
+        **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})},
+    )
+
+    block = finished_block(get_email(client, period="current_week").text)
+
+    assert UNAVAILABLE_TEXT in block
+    assert f'style="{email_style.DANGER_ALERT}"' in block
+    assert "<table" not in block
+
+
+def test_finished_stories_without_rows_say_there_is_no_data(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = story_client(new_jira_client, fake_jira, **{STORIES_RESOLVED: body()})
+
+    block = finished_block(get_email(client, period="current_week").text)
+
+    assert text_lines(block)[0] == ui_messages.NO_DATA_TEXT
+    assert f'style="{email_style.NOTE}"' in block
+    assert "<table" not in block
+
+
+def test_without_jira_there_is_no_finished_block(new_jira_client: JiraClientFactory):
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+
+    assert f">{FINISHED_STORIES_HEADING}</h2>" not in text

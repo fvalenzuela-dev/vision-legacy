@@ -118,7 +118,7 @@ de `src/radar_equipo/web/csv_export.py`.
 
 Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
 **Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
-defecto, Mes actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
+defecto, Semana actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
 que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el botón Filtrar).
 La pantalla abre con las tarjetas del Resumen de Jira (abajo) y termina con las tarjetas de registros
 **Reunión** y **Tarea no oficial**. Un período fuera de la lista (también `all`) responde `400` con un mensaje claro. La exportación `/stats/export.csv` ya no existe (responde `404`); los datos siguen disponibles como JSON y, para Registros, como CSV.
@@ -135,8 +135,9 @@ Con `JIRA_PRIORITY_LABEL` definida se suma una quinta tarjeta, **Tickets prioriz
 Con `JIRA_AGENT_LABEL` definida se suma una tarjeta, **Tickets resueltos por agentes**, al final (después de **Tickets priorizados** si existe): cuenta los tickets resueltos en el período con esa etiqueta (sin distinguir mayúsculas), sin los desestimados ni los rechazados, y cada ticket una sola vez. Muestra "—" si falla la búsqueda de resueltos; sin la variable no aparece, y sin Jira el bloque solo dice que no está configurado. También viaja en el correo, pero no en `/stats/summary.json`.
 Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
 resueltos; mes: días hábiles hasta hoy; año: una barra por semana ISO) y **Tickets resueltos por persona**,
-ambos como barras horizontales azules con el rótulo a la izquierda y la cifra al lado (sin fila de encabezado). Con `JIRA_AGENT_LABEL`, cada barra de **por persona** pinta en verde, desde su inicio, el tramo de los resueltos con IA (los que llevan esa etiqueta) y suma en verde el texto «8 · 3 con IA» junto a la cifra, así que el color no es la única pista; sin la variable, o sin tickets con IA, la barra no cambia,
-y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),
+ambos como barras horizontales azules con el rótulo a la izquierda y la cifra al lado (sin fila de encabezado). Con `JIRA_AGENT_LABEL`, cada persona de **por persona** muestra solo lo que resolvió sin el agente (los tickets con esa etiqueta se descuentan) y el agente aparece como una fila más, «Agente», con su barra y su cifra verdes y la suma de esos tickets; las personas se ordenan por cantidad y «Agente» va siempre al final, y la suma de todas sigue siendo «Tickets resueltos». Sin la variable, o sin tickets del agente, no hay fila «Agente» y las barras no cambian.
+Con `JIRA_AGENT_LABEL`, justo debajo de **por persona** va **Tickets resueltos por agente**: una tabla sin encabezado con la clave de cada ticket que cuenta la tarjeta **Tickets resueltos por agentes** (por día de resolución y luego por clave), cinco por fila, cada una como enlace que abre el ticket en Jira en otra pestaña; las casillas que sobran en la última fila quedan en blanco y, sin tickets con esa etiqueta, dice «Sin datos en el período.». Sin la variable, sin Jira o si falla la búsqueda de resueltos no aparece.
+Y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),
 **En QA**, **En Desarrollo** (estados "En desarrollo" y "En curso"; cuentan también las historias sin asignar, por lo que pueden superar la fila Total de **Historias en curso**), **Pendientes** (historias
 en estado "Por hacer" y sin persona asignada; es una foto del momento de la consulta) y **Bloqueados** (historias en estado
 "Bloqueado" o "Bloqueada", de cualquier categoría). Sin `JIRA_JQL_HISTORY` las
@@ -169,9 +170,8 @@ Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 El botón **Exportar resumen para correo** de Estadísticas (`/stats/summary.html?period=`, sigue el período elegido) descarga `resumen_<desde>_<hasta>.html`:
 ábralo en el navegador, seleccione todo (Ctrl+A o Cmd+A), copie y pegue en el correo. Usa las
 mismas reglas de período que Estadísticas y trae, en el orden de la pantalla, el Resumen de Jira,
-los tickets resueltos por día y por persona (barras horizontales con la cifra al lado; con `JIRA_AGENT_LABEL`, las barras por persona muestran el tramo verde de los resueltos con IA y el texto «con IA» en verde), el Resumen de Historias, Historias en curso,
-Incidencias no planeadas con Warroom, Reunión y Tarea no oficial (cifra y tabla de registros, cada una como un aviso con borde de color: rojo, violeta y ámbar). La
-tabla de Historias finalizadas no va en el correo. El archivo es una tarjeta de 640 px de ancho que
+los tickets resueltos por día y por persona (barras horizontales con la cifra al lado; con `JIRA_AGENT_LABEL`, las barras por persona descuentan los tickets del agente y suman la fila «Agente» con su barra y su cifra en verde), con `JIRA_AGENT_LABEL` y la búsqueda de resueltos disponible, la grilla «Tickets resueltos por agente» (las claves de esos tickets, 5 por fila y enlazadas a Jira, o «Sin datos» si no hay ninguno), el Resumen de Historias, Historias en curso, Historias finalizadas (clave enlazada a Jira, resumen y asignado),
+Incidencias no planeadas con Warroom, Reunión y Tarea no oficial (cifra y tabla de registros, cada una como un aviso con borde de color: rojo, violeta y ámbar). El archivo es una tarjeta de 640 px de ancho que
 abre con una franja azul con la marca «LEGACY LEGEND TEAM · LLT», el título y el período con su
 rango de fechas (por ejemplo, «Semana actual · Lun 9 al dom 15 de noviembre de 2026»).
 

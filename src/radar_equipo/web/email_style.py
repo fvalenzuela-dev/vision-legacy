@@ -122,6 +122,7 @@ TD_TOTAL_ROW = _cell_style(PALETTE["text"], bold=True)
 TD_TOTAL = _cell_style(PALETTE["primary"], bold=True)
 TD_FINISHED = _cell_style(PALETTE["success"], bold=True)
 TH_ROW = _cell_style(PALETTE["text"], bold=True, left=True)
+KEY_LINK = f"color: {PALETTE['primary']}; text-decoration: underline;"
 BAR_HEIGHT = "16px"
 BAR_RADIUS = "3px"
 BAR_LABEL_WIDTH = "130px"
@@ -150,11 +151,25 @@ def _bar_style(color: str) -> str:
 
 BAR = _bar_style(PALETTE["primary"])
 BAR_AI = _bar_style(PALETTE["success"])
-BAR_AI_VALUE = f"font-weight: 600; color: {PALETTE['success']};"
-BAR_VALUE = (
-    f"padding-left: 8px; font-size: 13px; font-weight: 700; color: {PALETTE['primary']}; "
-    f"white-space: nowrap;"
-)
+
+
+def _bar_value_style(color: str) -> str:
+    """Return the style of the figure at the end of a horizontal bar.
+
+    Args:
+        color: Text color of the figure.
+
+    Returns:
+        The inline ``style`` value.
+    """
+    return (
+        f"padding-left: 8px; font-size: 13px; font-weight: 700; color: {color}; "
+        f"white-space: nowrap;"
+    )
+
+
+BAR_VALUE = _bar_value_style(PALETTE["primary"])
+BAR_AI_VALUE = _bar_value_style(PALETTE["success"])
 NOTE = f"font-size: 13px; color: {PALETTE['muted']};"
 CARD_RADIUS = "8px"
 CARD_PADDING = "5px"

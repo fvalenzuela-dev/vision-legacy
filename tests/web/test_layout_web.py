@@ -397,7 +397,7 @@ def test_htmx_partial_of_records_has_no_menu_icons(new_client):
 TABLE_WRAPPER_CLASSES = ("overflow-auto", "c-table-wrap")
 HTMX_HEADERS = {"HX-Request": "true"}
 SEEDED_DATE = dt.date(2026, 11, 10)
-STATS_PERIOD = {"from": "2026-11-01", "to": "2026-11-30"}
+STATS_PERIOD = {"period": "current_month"}
 FILTER_HX_ATTRIBUTES = ("hx-get", "hx-target", "hx-trigger")
 SHORTCUT_COUNT_MIN = 1
 

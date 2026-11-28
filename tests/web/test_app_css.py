@@ -1179,7 +1179,8 @@ BAR_FILL = ".c-bar__fill"
 BAR_VALUE = ".c-bar__value"
 BAR_FILL_AI = ".c-bar__fill-ai"
 BAR_FIGURES = ".c-bar__figures"
-BAR_AI = ".c-bar__ai"
+BAR_VALUE_AI = ".c-bar__value--ai"
+OLD_BAR_AI = ".c-bar__ai"
 BAR_SELECTORS = [
     BARS,
     BAR,
@@ -1189,7 +1190,7 @@ BAR_SELECTORS = [
     BAR_VALUE,
     BAR_FILL_AI,
     BAR_FIGURES,
-    BAR_AI,
+    BAR_VALUE_AI,
 ]
 BAR_COLUMNS = re.compile(r"^minmax\(0,\s?\d+(\.\d+)?rem\) 1fr auto$")
 PIXEL_VALUE = re.compile(r"[\d.]px\b")
@@ -1241,11 +1242,15 @@ def test_bar_ai_fill_uses_the_report_success_token():
     assert declarations(one_rule(compiled_css(), BAR_FILL_AI))["fill"] == "var(--c-report-success)"
 
 
-def test_bar_ai_text_is_green_and_semibold():
-    properties = declarations(one_rule(compiled_css(), BAR_AI))
+def test_bar_ai_value_is_green_and_bold():
+    properties = declarations(one_rule(compiled_css(), BAR_VALUE_AI))
 
     assert properties["color"] == "var(--c-report-success)"
-    assert properties["font-weight"] == "600"
+    assert properties["font-weight"] == "700"
+
+
+def test_the_old_ai_text_rule_is_gone():
+    assert not rule_bodies(compiled_css(), OLD_BAR_AI)
 
 
 def test_bar_figures_never_wrap():

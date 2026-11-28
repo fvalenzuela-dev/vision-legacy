@@ -8,6 +8,7 @@ are known.
 """
 
 import datetime as dt
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ QA_STATUS_NAMES = frozenset({"en qa", "qa"})
 IN_PROGRESS_CATEGORY = "indeterminate"
 TO_DO_CATEGORY = "new"
 MONTH_MAX_DAYS = 31
+ISSUE_KEY_ORDER_PATTERN = re.compile(r"^(?P<prefix>.*?)-(?P<number>\d+)$")
 FIRST_WEEKEND_WEEKDAY = 5
 DEVELOPMENT_BUCKET = "development"
 QA_BUCKET = "qa"
@@ -133,6 +135,7 @@ class TeamSummary(BaseModel):
     prioritized_count: int | None = None
     agent_resolved_enabled: bool = False
     agent_resolved_count: int | None = None
+    agent_resolved_keys: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -208,6 +211,44 @@ def _labeled_keys(issues: Iterable[JiraIssue], label: str) -> set[str]:
     }
 
 
+def _issue_key_order(issue_key: str) -> tuple[str, int, str]:
+    """Return a sort key that orders issue keys naturally (``LLT-9`` before ``LLT-10``).
+
+    The key is the project prefix, then the length and the text of the number, so no integer
+    conversion is needed; a key that does not look like ``PREFIX-123`` sorts by its whole text.
+
+    Args:
+        issue_key: The Jira issue key.
+
+    Returns:
+        A tuple that compares in natural order.
+    """
+    match = ISSUE_KEY_ORDER_PATTERN.match(issue_key)
+    if match is None:
+        return (issue_key, 0, "")
+    number = match.group("number")
+    return (match.group("prefix"), len(number), number)
+
+
+def _labeled_keys_in_order(resolved: Iterable[_Resolved], label: str) -> tuple[str, ...]:
+    """Return the distinct labeled keys by resolution day and then by natural key order.
+
+    Args:
+        resolved: The counted issues with their resolution day.
+        label: The configured Jira label.
+
+    Returns:
+        The keys picked by ``_labeled_keys``, ordered and without repeats.
+    """
+    items = list(resolved)
+    keys = _labeled_keys((item.issue for item in items), label)
+    ordered = sorted(
+        (item for item in items if item.issue.issue_key in keys),
+        key=lambda item: (item.day, _issue_key_order(item.issue.issue_key)),
+    )
+    return tuple(dict.fromkeys(item.issue.issue_key for item in ordered))
+
+
 def _prioritized_count(
     open_section: SummarySection, resolved: Iterable[_Resolved], label: str
 ) -> int:
@@ -259,6 +300,19 @@ def _blocked_stories_count(open_stories: SummarySection) -> int:
     return sum(1 for issue in open_stories.issues if _is_blocked_story(issue))
 
 
+def person_order_key(name: str, count: int) -> tuple[int, str]:
+    """Return the sort key of a per-person row: most tickets first, then name ignoring case.
+
+    Args:
+        name: Row label (a person or the agent row).
+        count: Tickets of the row.
+
+    Returns:
+        A key for ``sorted`` that orders by count descending and then by name.
+    """
+    return (-count, name.casefold())
+
+
 def _by_person(
     resolved: Iterable[_Resolved],
     people: Mapping[str, str],
@@ -278,7 +332,7 @@ def _by_person(
     """
     items = list(resolved)
     counts = Counter(_person_name(item.issue, people) for item in items)
-    ordered = sorted(counts.items(), key=lambda entry: (-entry[1], entry[0].casefold()))
+    ordered = sorted(counts.items(), key=lambda entry: person_order_key(*entry))
     return [
         PersonCount(
             name=name,
@@ -474,8 +528,9 @@ def build_team_summary(
     lists empty, without affecting the others. With ``priority_label``,
     ``prioritized_count`` is the number of distinct tickets with that label that are pending or
     resolved in the period (``None`` if either ticket section is unusable). With ``agent_label``,
-    ``agent_resolved_count`` is the number of distinct tickets of the resolved count that carry
-    that label (``None`` if the resolved section is unusable).
+    ``agent_resolved_keys`` lists the distinct tickets of the resolved count that carry that label
+    (by resolution day, then by natural key order) and ``agent_resolved_count`` is its length;
+    both are ``None`` if the resolved section is unusable.
 
     Args:
         issues: The four sections read from Jira.
@@ -495,6 +550,11 @@ def build_team_summary(
     stories = _resolved_in_period(issues.stories_resolved, date_from, date_to)
     counted_tickets = [item for item in tickets if not _is_dismissed(item.issue)]
     counted_stories = [item for item in stories if not _is_dismissed(item.issue)]
+    agent_keys = (
+        _labeled_keys_in_order(counted_tickets, agent_label)
+        if agent_label is not None and tickets_state.available
+        else None
+    )
     finished_by_person: Counter[str] = Counter(
         _person_name(item.issue, people)
         for item in counted_stories
@@ -549,9 +609,6 @@ def build_team_summary(
             else None
         ),
         agent_resolved_enabled=agent_label is not None,
-        agent_resolved_count=(
-            len(_labeled_keys((item.issue for item in counted_tickets), agent_label))
-            if agent_label is not None and tickets_state.available
-            else None
-        ),
+        agent_resolved_count=len(agent_keys) if agent_keys is not None else None,
+        agent_resolved_keys=agent_keys,
     )

@@ -24,8 +24,8 @@
   {% for row in rows %}
   <li class="c-bar">
     <span class="c-bar__label">{{ row.label }}</span>
-    <svg class="c-bar__track" aria-hidden="true" focusable="false">{% if row.width %}<rect class="c-bar__fill" x="0" y="0" width="{{ row.width }}%" height="100%"></rect>{% endif %}{% if row.ai_width %}<rect class="c-bar__fill-ai" x="0" y="0" width="{{ row.ai_width }}%" height="100%"></rect>{% endif %}</svg>
-    <span class="c-bar__figures"><strong class="c-bar__value">{{ row.amount }}</strong>{% if row.ai_text %} <span class="c-bar__ai">{{ row.ai_text }}</span>{% endif %}</span>
+    <svg class="c-bar__track" aria-hidden="true" focusable="false">{% if row.rest_width %}<rect class="c-bar__fill" x="0" y="0" width="{{ row.rest_width }}%" height="100%"></rect>{% endif %}{% if row.ai_width %}<rect class="c-bar__fill-ai" x="0" y="0" width="{{ row.ai_width }}%" height="100%"></rect>{% endif %}</svg>
+    <span class="c-bar__figures"><strong class="c-bar__value{% if row.ai_width %} c-bar__value--ai{% endif %}">{{ row.amount }}</strong></span>
   </li>
   {% endfor %}
 </ul>
@@ -100,6 +100,23 @@
       {{ bar_chart(resolved_by_person_bars) }}
       {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
     </section>
+
+    {% if jira_summary.show_agent_keys %}
+    <section class="c-card" aria-labelledby="stats-agent-keys-heading">
+      <h2 id="stats-agent-keys-heading" class="c-stats-heading">{{ ui.AGENT_RESOLVED_KEYS_HEADING }}</h2>
+      {% if jira_summary.agent_key_rows %}
+      {% call tables.table() %}
+        {% for row in jira_summary.agent_key_rows %}
+        <tr>
+          {% for cell in row %}
+          {% if cell %}<td class="c-nowrap"><a href="{{ cell.url }}" target="_blank" rel="noopener noreferrer">{{ cell.issue_key }}</a></td>{% else %}<td></td>{% endif %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    </section>
+    {% endif %}
     {% endif %}
 
     {% if not jira_summary.problem %}

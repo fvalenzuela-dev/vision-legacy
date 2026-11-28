@@ -42,7 +42,7 @@ STATS_PERIODS = (
     periods.RecordPeriod.CURRENT_MONTH,
     periods.RecordPeriod.CURRENT_YEAR,
 )
-DEFAULT_PERIOD = periods.RecordPeriod.CURRENT_MONTH
+DEFAULT_PERIOD = periods.RecordPeriod.CURRENT_WEEK
 PERIOD_OPTIONS = [
     (chosen.value, ui_messages.RECORD_PERIOD_LABELS[chosen]) for chosen in STATS_PERIODS
 ]
@@ -67,7 +67,7 @@ class StatsRequestError(Exception):
 
 
 def _resolve_period(raw_period: str, clock: records.Clock) -> tuple[dt.date, dt.date]:
-    """Read the period of the request; blank means the current month (Santiago day).
+    """Read the period of the request; blank means the current week (Santiago day).
 
     Raises:
         ValueError: If the period is not one of ``STATS_PERIODS``.
@@ -180,7 +180,7 @@ def load_stats_page(
         clock: Clock that tells the Santiago day.
         service: Incident service that reads Jira through its cache.
         settings: Application settings (Jira base URL for the issue links and priority label).
-        raw_period: Period of the request; blank means the current month.
+        raw_period: Period of the request; blank means the current week.
 
     Returns:
         The statistics report, the Jira summary and the record cards of the period.
@@ -238,7 +238,7 @@ def show_stats(
     figures, resolved by day and person) and three record cards: the Warroom (emergency records,
     inside the unplanned incidents section), Meeting and Unofficial task, each with the count and
     the newest records of its kind.
-    The period is one of ``STATS_PERIODS`` (blank means the current month); ``from``, ``to`` and
+    The period is one of ``STATS_PERIODS`` (blank means the current week); ``from``, ``to`` and
     any other query parameter (such as ``jira_filter``) are ignored. An invalid period gives
     status 400 with a Spanish message in the page.
     """

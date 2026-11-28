@@ -23,6 +23,7 @@ from radar_equipo.jira.team_summary import (
     DayCount,
     StoryProgressRow,
     TeamSummary,
+    person_order_key,
 )
 from radar_equipo.web import ui_messages
 
@@ -60,6 +61,7 @@ KIND_CARD_TONES = {
     records.RecordKind.MEETING: CardTone.ACCENT,
     records.RecordKind.UNOFFICIAL: CardTone.WARNING,
 }
+AGENT_KEYS_PER_ROW = 5
 OTHER_KIND_CARDS = (records.RecordKind.MEETING, records.RecordKind.UNOFFICIAL)
 
 
@@ -81,7 +83,14 @@ class CountRow(NamedTuple):
 
     label: str
     amount: int
-    ai_amount: int | None = None
+    agent: bool = False
+
+
+class KeyLink(NamedTuple):
+    """A ticket key with the link to its Jira page."""
+
+    issue_key: str
+    url: str
 
 
 class StoryRowView(NamedTuple):
@@ -129,6 +138,8 @@ class JiraSummaryView(NamedTuple):
     show_resolved: bool
     stories: StoriesView
     story_cards: list[SummaryCard]
+    show_agent_keys: bool = False
+    agent_key_rows: tuple[tuple[KeyLink | None, ...], ...] = ()
 
 
 class KindRecordsRow(NamedTuple):
@@ -348,6 +359,55 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
     )
 
 
+def key_rows(
+    keys: tuple[str, ...], base_url: str, per_row: int
+) -> tuple[tuple[KeyLink | None, ...], ...]:
+    """Split ticket keys into rows of ``per_row`` links, padding the last row with ``None``.
+
+    Args:
+        keys: Ticket keys, in the order to show.
+        base_url: Jira site URL, used to build each link.
+        per_row: Number of cells of every row.
+
+    Returns:
+        The rows; every row has exactly ``per_row`` cells and none if there are no keys.
+    """
+    links = [KeyLink(key, browse_url(base_url, key)) for key in keys]
+    return tuple(
+        tuple(links[start : start + per_row]) + (None,) * (start + per_row - len(links))
+        for start in range(0, len(links), per_row)
+    )
+
+
+def _person_rows(team: TeamSummary) -> list[CountRow]:
+    """Build the resolved-by-person rows: each person without the agent's tickets, then the agent.
+
+    Without agent counts (no label, no Jira) the rows are the plain per-person totals. With them,
+    each person keeps ``count - agent_count`` (rows left at 0 are dropped) and one agent row with
+    the sum of ``agent_count`` (omitted at 0) follows them. People are sorted by
+    ``person_order_key``; the agent row is always last, whatever its amount.
+
+    Args:
+        team: The team summary whose ``resolved_by_person`` rows are used.
+
+    Returns:
+        The rows in display order; the agent row, if any, is last and flagged ``agent=True``.
+    """
+    people = team.resolved_by_person
+    if all(item.agent_count is None for item in people):
+        return [CountRow(item.name, item.count) for item in people]
+    rows = [
+        CountRow(item.name, item.count - (item.agent_count or 0))
+        for item in people
+        if item.count > (item.agent_count or 0)
+    ]
+    rows.sort(key=lambda row: person_order_key(row.label, row.amount))
+    agent_total = sum(item.agent_count or 0 for item in people)
+    if agent_total > 0:
+        rows.append(CountRow(ui_messages.AGENT_ROW_LABEL, agent_total, agent=True))
+    return rows
+
+
 def build_jira_summary(
     issues: SummaryIssues,
     team: TeamSummary,
@@ -387,12 +447,12 @@ def build_jira_summary(
         alerts=_alerts(issues),
         cards=_cards(issues, team),
         by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
-        by_person=[
-            CountRow(item.name, item.count, item.agent_count) for item in team.resolved_by_person
-        ],
+        by_person=_person_rows(team),
         show_resolved=tickets_ok,
         stories=_build_stories(issues, team, base_url),
         story_cards=_story_cards(issues, team),
+        show_agent_keys=team.agent_resolved_keys is not None,
+        agent_key_rows=key_rows(team.agent_resolved_keys or (), base_url, AGENT_KEYS_PER_ROW),
     )
 
 

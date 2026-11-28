@@ -470,10 +470,26 @@ def test_bar_keeps_its_exact_style():
     )
 
 
-def test_ai_text_is_bold_success_green_and_has_a_contrast_pair():
-    style = email_style.BAR_AI_VALUE
+def test_agent_bar_figure_is_the_bar_figure_in_the_success_green():
+    for prop in ("padding-left", "font-size", "font-weight", "white-space"):
+        assert style_value(email_style.BAR_AI_VALUE, prop) == style_value(
+            email_style.BAR_VALUE, prop
+        )
+    assert style_value(email_style.BAR_AI_VALUE, "color") == email_style.PALETTE["success"]
+    assert style_value(email_style.BAR_VALUE, "color") == email_style.PALETTE["primary"]
+    assert email_style.BAR_AI_VALUE == email_style.BAR_VALUE.replace(
+        email_style.PALETTE["primary"], email_style.PALETTE["success"]
+    )
 
-    assert style_value(style, "color") == email_style.PALETTE["success"]
-    assert style_value(style, "font-weight") == "600"
+
+def test_agent_bar_figure_success_green_has_a_contrast_pair():
     pairs = {(text, background) for text, background, _ in email_style.CONTRAST_PAIRS}
+
     assert (email_style.PALETTE["success"], email_style.PALETTE["surface"]) in pairs
+
+
+def test_key_link_is_a_primary_link_with_its_contrast_pair():
+    assert ("KEY_LINK", email_style.KEY_LINK) in discover_styles()
+    assert style_value(email_style.KEY_LINK, "color") == email_style.PALETTE["primary"]
+    pair = (email_style.PALETTE["primary"], email_style.PALETTE["surface"], NORMAL_TEXT_MIN)
+    assert pair in email_style.CONTRAST_PAIRS
