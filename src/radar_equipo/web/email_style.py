@@ -122,6 +122,7 @@ TD_TOTAL_ROW = _cell_style(PALETTE["text"], bold=True)
 TD_TOTAL = _cell_style(PALETTE["primary"], bold=True)
 TD_FINISHED = _cell_style(PALETTE["success"], bold=True)
 TH_ROW = _cell_style(PALETTE["text"], bold=True, left=True)
+KEY_LINK = f"color: {PALETTE['primary']}; text-decoration: underline;"
 BAR_HEIGHT = "16px"
 BAR_RADIUS = "3px"
 BAR_LABEL_WIDTH = "130px"

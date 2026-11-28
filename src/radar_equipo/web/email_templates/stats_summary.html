@@ -124,6 +124,23 @@
   {{ bar_chart(resolved_by_person_bars) }}
   {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
   {% endcall %}
+
+  {% if jira_summary.show_agent_keys %}
+  {% call block() %}
+  <h2 style="{{ email_style.SECTION_HEADING }}">{{ ui.AGENT_RESOLVED_KEYS_HEADING }}</h2>
+  {% if jira_summary.agent_key_rows %}
+  <table style="{{ email_style.TABLE }}">
+    <tbody>
+      {% for row in jira_summary.agent_key_rows %}
+      <tr>
+        {% for cell in row %}{% if cell %}<td style="{{ email_style.TD }}"><a href="{{ cell.url }}" style="{{ email_style.KEY_LINK }}">{{ cell.issue_key }}</a></td>{% else %}<td style="{{ email_style.TD }}"></td>{% endif %}{% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p style="{{ email_style.NOTE }}">{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+  {% endcall %}
+  {% endif %}
   {% endif %}
 
   {% set stories = jira_summary.stories %}
