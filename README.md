@@ -118,7 +118,7 @@ de `src/radar_equipo/web/csv_export.py`.
 
 Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
 **Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
-defecto, Mes actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
+defecto, Semana actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
 que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el botón Filtrar).
 La pantalla abre con las tarjetas del Resumen de Jira (abajo) y termina con las tarjetas de registros
 **Reunión** y **Tarea no oficial**. Un período fuera de la lista (también `all`) responde `400` con un mensaje claro. La exportación `/stats/export.csv` ya no existe (responde `404`); los datos siguen disponibles como JSON y, para Registros, como CSV.

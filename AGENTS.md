@@ -611,7 +611,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `current_month`, `current_year`, `all`) y `period_bounds(period, today)` dan los extremos de un
   período de calendario (`None` para `all`, extremos incluidos); no leen el reloj: reciben el día de
   Santiago. Registros y Estadísticas los usan: Estadísticas ofrece `STATS_PERIODS` (`current_week`,
-  `current_month`, `current_year`, sin `all`), por defecto `current_month`, y la ruta calcula las
+  `current_month`, `current_year`, sin `all`), por defecto `current_week`, y la ruta calcula las
   fechas con el día de Santiago (`PeriodSummary` y `compute_stats` siguen recibiendo fechas). Un valor
   no ofrecido responde `400` en `/stats` y `/stats/summary.json`; `from` y `to`
   se ignoran. Estadísticas siempre consulta Jira con `range` y los extremos del período elegido: `/stats/summary.json`
