@@ -1956,7 +1956,7 @@ AGENT_DAYS = {
 
 
 def agent_replies(keys: dict[str, int]) -> dict[str, Any]:
-    """Return replies where each key is resolved on its day with the AI label, plus an unlabeled one."""
+    """Return replies resolving each key on its day with the AI label, plus an unlabeled ticket."""
     issues = [
         issue_json(
             key, status="Done", status_category="done", resolved=resolved_on(day), labels=[AI_LABEL]

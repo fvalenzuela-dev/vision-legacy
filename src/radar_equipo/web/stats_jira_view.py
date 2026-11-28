@@ -60,6 +60,7 @@ KIND_CARD_TONES = {
     records.RecordKind.MEETING: CardTone.ACCENT,
     records.RecordKind.UNOFFICIAL: CardTone.WARNING,
 }
+AGENT_KEYS_PER_ROW = 5
 OTHER_KIND_CARDS = (records.RecordKind.MEETING, records.RecordKind.UNOFFICIAL)
 
 
@@ -82,6 +83,13 @@ class CountRow(NamedTuple):
     label: str
     amount: int
     ai_amount: int | None = None
+
+
+class KeyLink(NamedTuple):
+    """A ticket key with the link to its Jira page."""
+
+    issue_key: str
+    url: str
 
 
 class StoryRowView(NamedTuple):
@@ -129,6 +137,8 @@ class JiraSummaryView(NamedTuple):
     show_resolved: bool
     stories: StoriesView
     story_cards: list[SummaryCard]
+    show_agent_keys: bool = False
+    agent_key_rows: tuple[tuple[KeyLink | None, ...], ...] = ()
 
 
 class KindRecordsRow(NamedTuple):
@@ -348,6 +358,26 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
     )
 
 
+def key_rows(
+    keys: tuple[str, ...], base_url: str, per_row: int
+) -> tuple[tuple[KeyLink | None, ...], ...]:
+    """Split ticket keys into rows of ``per_row`` links, padding the last row with ``None``.
+
+    Args:
+        keys: Ticket keys, in the order to show.
+        base_url: Jira site URL, used to build each link.
+        per_row: Number of cells of every row.
+
+    Returns:
+        The rows; every row has exactly ``per_row`` cells and none if there are no keys.
+    """
+    links = [KeyLink(key, browse_url(base_url, key)) for key in keys]
+    return tuple(
+        tuple(links[start : start + per_row]) + (None,) * (start + per_row - len(links))
+        for start in range(0, len(links), per_row)
+    )
+
+
 def build_jira_summary(
     issues: SummaryIssues,
     team: TeamSummary,
@@ -393,6 +423,8 @@ def build_jira_summary(
         show_resolved=tickets_ok,
         stories=_build_stories(issues, team, base_url),
         story_cards=_story_cards(issues, team),
+        show_agent_keys=team.agent_resolved_keys is not None,
+        agent_key_rows=key_rows(team.agent_resolved_keys or (), base_url, AGENT_KEYS_PER_ROW),
     )
 
 

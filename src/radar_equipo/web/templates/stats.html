@@ -100,6 +100,23 @@
       {{ bar_chart(resolved_by_person_bars) }}
       {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
     </section>
+
+    {% if jira_summary.show_agent_keys %}
+    <section class="c-card" aria-labelledby="stats-agent-keys-heading">
+      <h2 id="stats-agent-keys-heading" class="c-stats-heading">{{ ui.AGENT_RESOLVED_KEYS_HEADING }}</h2>
+      {% if jira_summary.agent_key_rows %}
+      {% call tables.table() %}
+        {% for row in jira_summary.agent_key_rows %}
+        <tr>
+          {% for cell in row %}
+          {% if cell %}<td class="c-nowrap"><a href="{{ cell.url }}" target="_blank" rel="noopener noreferrer">{{ cell.issue_key }}</a></td>{% else %}<td></td>{% endif %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% else %}<p>{{ ui.NO_DATA_TEXT }}</p>{% endif %}
+    </section>
+    {% endif %}
     {% endif %}
 
     {% if not jira_summary.problem %}

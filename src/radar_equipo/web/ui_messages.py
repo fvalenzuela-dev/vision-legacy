@@ -304,6 +304,7 @@ BLOCKED_STORIES_HEADING = "Bloqueadas"
 FINISHED_IN_PERIOD_HEADING = "Finalizadas (período)"
 RESOLVED_BY_DAY_HEADING = "Tickets resueltos por día"
 RESOLVED_BY_PERSON_HEADING = "Tickets resueltos por persona"
+AGENT_RESOLVED_KEYS_HEADING = "Tickets resueltos por agente"
 RESOLVED_WITH_AI_TEXT = "· {count} con IA"
 WEEKDAY_ABBREVIATIONS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 DAY_ROW_FORMAT = "{weekday} {day:%d/%m}"
