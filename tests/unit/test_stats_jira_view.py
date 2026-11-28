@@ -375,19 +375,19 @@ def test_by_person_subtracts_the_agent_tickets_and_adds_the_agent_row():
     ]
 
 
-def test_by_person_puts_the_agent_first_when_it_has_the_most_tickets():
+def test_by_person_puts_the_agent_last_even_when_it_has_the_most_tickets():
     view = build_person_view(("Ana", 5, 4), ("Zoe", 3, 0))
 
-    assert [row.label for row in view.by_person] == [ui_messages.AGENT_ROW_LABEL, "Zoe", "Ana"]
+    assert [row.label for row in view.by_person] == ["Zoe", "Ana", ui_messages.AGENT_ROW_LABEL]
 
 
-def test_by_person_breaks_ties_by_name_ignoring_case_and_the_agent_is_one_more_name():
+def test_by_person_breaks_ties_by_name_ignoring_case_and_the_agent_stays_last():
     view = build_person_view(("bruno", 2, 0), ("Zoe", 4, 2))
 
     assert [(row.label, row.amount) for row in view.by_person] == [
-        (ui_messages.AGENT_ROW_LABEL, 2),
         ("bruno", 2),
         ("Zoe", 2),
+        (ui_messages.AGENT_ROW_LABEL, 2),
     ]
 
 

@@ -1900,15 +1900,15 @@ def test_a_person_with_agent_tickets_shows_only_her_own_in_a_plain_blue_bar(
     assert "con IA" not in ana
 
 
-def test_the_rows_are_ordered_by_the_net_amount_with_the_agent_among_them(
+def test_the_people_are_ordered_by_the_net_amount_and_the_agent_row_is_last(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     _, items = person_items(new_jira_client, fake_jira, session, AI_LABEL)
 
     labels = [BAR_LABEL_PATTERN.search(item).group(1).strip() for item in items]
     figures = [BAR_VALUE_PATTERN.search(item).group(1).strip() for item in items]
-    assert labels == [ANA_NAME, ui_messages.AGENT_ROW_LABEL, ZOE_NAME]
-    assert figures == ["5", "3", "2"]
+    assert labels == [ANA_NAME, ZOE_NAME, ui_messages.AGENT_ROW_LABEL]
+    assert figures == ["5", "2", "3"]
 
 
 def test_the_person_bars_add_up_to_the_resolved_tickets(

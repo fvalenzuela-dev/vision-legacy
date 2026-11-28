@@ -1912,7 +1912,7 @@ def test_a_person_with_agent_tickets_has_only_the_blue_cell_and_her_net_figure(
     assert ana.figure_style == email_style.BAR_VALUE
 
 
-def test_the_rows_are_ordered_by_the_net_amount_with_the_agent_among_them(
+def test_the_people_are_ordered_by_the_net_amount_and_the_agent_row_is_last(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     _, rows = ai_person_rows(new_jira_client, fake_jira, session)
