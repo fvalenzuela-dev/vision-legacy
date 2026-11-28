@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from email_styles import discover_styles
-from jira_fakes import ANA_ACCOUNT, ZOE_ACCOUNT, FakeJira, issue_json
+from jira_fakes import ANA_ACCOUNT, JIRA_URL, ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog, records
 from radar_equipo.web import email_style, email_view
@@ -1936,3 +1936,146 @@ def test_resolved_by_day_never_has_the_green_part_even_with_the_label(
     assert bar_cells(day_block)
     assert email_style.BAR_AI not in day_block
     assert "con IA" not in day_block
+
+
+AGENT_KEYS_HEADING = "Tickets resueltos por agente"
+AGENT_KEYS_PER_ROW = 5
+AGENT_KEYS_H2 = f">{AGENT_KEYS_HEADING}</h2>"
+AGENT_KEY_ORDER = ["OPS-3", "OPS-5", "OPS-11", "OPS-2", "OPS-4", "OPS-7", "OPS-8"]
+AGENT_KEY_DAYS = dict(
+    zip(AGENT_KEY_ORDER, [9, 9, 9, 10, 10, 11, 12], strict=True),
+)
+KEY_LINK_PATTERN = re.compile(r'<a href="([^"]*)" style="([^"]*)">(.*?)</a>', re.DOTALL)
+BLANK_CELL_PATTERN = re.compile(r'<td style="([^"]*)"></td>')
+NO_DATA_NOTE = f'<p style="{email_style.NOTE}">Sin datos</p>'
+
+
+def agent_keys_replies(keys: dict[str, int]) -> dict[str, Any]:
+    """Return replies resolving each key on its day with the agent label, plus an unlabeled one."""
+    done = {"status": "Done", "status_category": "done"}
+    issues = [
+        issue_json(key, resolved=resolved_on(day), labels=[AGENT_LABEL], **done)
+        for key, day in keys.items()
+    ]
+    issues.append(issue_json("OPS-99", resolved=resolved_on(9), **done))
+    return summary_replies(**{TICKETS_RESOLVED: body(*issues)})
+
+
+def agent_keys_block(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    replies: dict[str, Any],
+    **options: Any,
+) -> str:
+    """Return the markup of the agent keys block of the e-mail of the week."""
+    fake_jira.search_by_jql = replies
+    client = new_jira_client(
+        now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL, **options
+    )
+    return section_after(get_email(client, period="current_week").text, AGENT_KEYS_HEADING)
+
+
+def test_agent_keys_heading_follows_the_person_heading_with_the_section_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_keys_replies(AGENT_KEY_DAYS)
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    headings = re.findall(r"<h2 style=\"([^\"]*)\">([^<]*)</h2>", text)
+    names = [name for _, name in headings]
+    assert names[names.index(PERSON_HEADING) + 1] == AGENT_KEYS_HEADING
+    styles = dict((name, html.unescape(style)) for style, name in headings)
+    assert styles[AGENT_KEYS_HEADING] == email_style.SECTION_HEADING
+
+
+def test_agent_keys_fill_two_rows_of_five_cells_in_order(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_keys_block(new_jira_client, fake_jira, agent_keys_replies(AGENT_KEY_DAYS))
+
+    rows = ROW_PATTERN.findall(block.split("</table>", 1)[0])
+    assert len(rows) == len(AGENT_KEY_ORDER) // AGENT_KEYS_PER_ROW + 1
+    for row in rows:
+        assert row.count("<td") == AGENT_KEYS_PER_ROW
+        assert row.count(f'<td style="{email_style.TD}">') == AGENT_KEYS_PER_ROW
+    assert [text for _, _, text in KEY_LINK_PATTERN.findall(block)] == AGENT_KEY_ORDER
+
+
+def test_agent_keys_link_to_jira_with_the_key_link_style(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_keys_block(new_jira_client, fake_jira, agent_keys_replies(AGENT_KEY_DAYS))
+
+    links = KEY_LINK_PATTERN.findall(block)
+    assert len(links) == len(AGENT_KEY_ORDER)
+    for href, style, text in links:
+        assert href == f"{JIRA_URL}/browse/{text}"
+        assert html.unescape(style) == email_style.KEY_LINK
+    assert "target=" not in block
+
+
+def test_agent_keys_leave_the_unused_cells_empty_but_styled(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_keys_block(new_jira_client, fake_jira, agent_keys_replies(AGENT_KEY_DAYS))
+
+    blanks = BLANK_CELL_PATTERN.findall(block)
+    assert len(blanks) == AGENT_KEYS_PER_ROW * 2 - len(AGENT_KEY_ORDER)
+    assert {html.unescape(style) for style in blanks} == {email_style.TD}
+
+
+def test_agent_keys_without_labeled_tickets_say_there_is_no_data(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    block = agent_keys_block(new_jira_client, fake_jira, agent_keys_replies({}))
+
+    assert NO_DATA_NOTE in block.split("</td>", 1)[0]
+    assert "<table" not in block.split("</td>", 1)[0]
+
+
+def test_agent_keys_are_absent_without_the_agent_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_keys_replies(AGENT_KEY_DAYS)
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL)
+
+    text = get_email(client, period="current_week").text
+
+    assert AGENT_KEYS_H2 not in text
+
+
+def test_agent_keys_are_absent_without_jira(new_jira_client: JiraClientFactory):
+    client = new_jira_client(configured=False, now=FRIDAY, agent_label=AGENT_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    assert AGENT_KEYS_H2 not in text
+
+
+def test_agent_keys_are_absent_when_the_resolved_search_fails(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    replies = summary_replies(**{TICKETS_RESOLVED: httpx.Response(SERVER_ERROR, json={})})
+    fake_jira.search_by_jql = replies
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    assert AGENT_KEYS_H2 not in text
+
+
+def test_the_block_with_keys_keeps_the_standalone_and_style_rules(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = agent_keys_replies(AGENT_KEY_DAYS)
+    client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    text = get_email(client, period="current_week").text
+
+    assert AGENT_KEYS_H2 in text
+    for fragment in FORBIDDEN_FRAGMENTS:
+        assert fragment not in text, fragment
+    values = [html.unescape(value) for value in STYLE_ATTRIBUTE_PATTERN.findall(text)]
+    assert set(values) <= known_styles()
