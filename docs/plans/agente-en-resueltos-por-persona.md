@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/agente-en-resueltos-por-persona` (creada sobre `feature/correo-historias-finalizadas`, PR #28, base `e4cd3af`)
 **Fecha:** 2026-11-28
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 Hoy, con `JIRA_AGENT_LABEL`, cada persona de «Tickets resueltos por persona» muestra al inicio de su barra azul un tramo verde con los tickets resueltos por el agente y el texto «N · M con IA». Queremos separar al agente: cada persona muestra solo lo que resolvió sin el agente (barra azul entera) y el agente aparece como una fila más, «Agente», con su barra entera en el mismo verde de hoy y su cifra en verde. La suma de las filas sigue siendo «Tickets resueltos». Pantalla (`/stats`) y correo quedan iguales.
@@ -166,7 +166,7 @@ Prueba manual pendiente del usuario que se deja en `AGENTS.md` (`uv run radar-eq
 - Documentación al día: `AGENTS.md` («Correo (ruta)») describe la cifra verde de la fila «Agente», ya no menciona el transitorio y trae la prueba manual nueva en lugar de las dos del tramo con IA.
 
 ### Etapa 4 — Quitar el tramo parcial y el texto «con IA» del modelo
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 4
 
 **Qué vamos a hacer:** con las plantillas ya sin `ai_text`, limpiamos lo que quedó muerto. `CountRow.ai_amount` pasa a `agent: bool = False` (la fila «Agente» de `_person_rows` lo lleva en `True`). En `email_view`, `_ai_width` devuelve `width` si `row.agent` y 0 si no (sin tramo parcial ni el ajuste `[1, width - 1]`), `BarRow` pierde `ai_text` y se borra `ui_messages.RESOLVED_WITH_AI_TEXT`. Sin cambio visible.
@@ -223,3 +223,4 @@ Prueba manual pendiente del usuario que se deja en `AGENTS.md` (`uv run radar-eq
 - Tanda 1 (E1): base `c3224ea` · E1 APROBADA (reviewer 0.90, test-reviewer 0.94) · cobertura global 99,87 % · tiempos en el reporte. Menores: una persona llamada «Agente» se confundiría con la fila del agente (improbable); `team_summary.py:488` podría usar `person_order_key`; la prueba del correo de la fila «Agente» usa `startswith("3")` por el transitorio «· N con IA»: **endurecer a igualdad exacta en E2/E3**; anchos literales del correo dependen de `BAR_MAX_WIDTH`.
 - Tanda 2 (E2): base `9219ce4` · E2 APROBADA (reviewer 0.90, test-reviewer 0.93) · cobertura global 99,87 % · tiempos en el reporte. Menores: `AGENTS.md:123` («Correo (ruta)») aún dice que la pantalla usa `ai_text` (**corregir en E4**); pruebas de ausencia por subcadena.
 - Tanda 3 (E3): base `e279209` · E3 APROBADA (reviewer 0.91, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Desvío aceptado: la cifra del correo se elige con `{% if row.ai_width %}` y dos `<td>` (la regla del correo exige `style="{{ email_style.X }}"` literal). Menores para E4: `AGENTS.md` «Correo (ruta)» aún describe «la barra en dos celdas» y menciona `ai_text` en `BarRow`; README línea 173 podría decir que la cifra del agente también es verde.
+- Tanda 4 (E4): base `77af238` · E4 APROBADA (reviewer 0.92, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. README cambió por encargo del orquestador (menor de E3: la cifra de «Agente» también es verde). Menores: 🟢 con prefijo `refactor`; docstring de `BarRow` dice «the two parts»; `ai_width` conserva su nombre. Pendiente: prueba manual del usuario (pantalla, tema oscuro, móvil y correo en Gmail/Outlook).
