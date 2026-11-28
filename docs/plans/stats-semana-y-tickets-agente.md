@@ -2,7 +2,7 @@
 
 **Rama sugerida:** `feature/stats-semana-y-tickets-agente` (ya creada desde `main`, `d724986`)
 **Fecha:** 2026-11-28
-**Estado:** 🟡 En curso
+**Estado:** ✅ Completado
 
 ## ¿Qué queremos lograr?
 
@@ -276,7 +276,7 @@ actual (lunes a domingo, día de Santiago). Actualizamos los docstrings que dice
   la prueba manual pendiente) describen la grilla.
 
 ### Etapa 4 — Grilla «Tickets resueltos por agente» en el correo
-**Estado:** ⬜ Pendiente
+**Estado:** ✅ Aprobada
 **Tanda:** 3
 
 **Qué vamos a hacer:** agregamos al correo el bloque de la grilla tras «por persona» (decisión 7),
@@ -356,3 +356,4 @@ leyendo las mismas `jira_summary.agent_key_rows`. La ruta no cambia.
 - Reporte de telemetría: `<dir>/vision-legacy/20261128_stats-semana-y-tickets-agente.md`.
 - Tanda 1 (E1, E2): base `d13f290` · E1 APROBADA (reviewer 0.92, test-reviewer 0.95) · E2 APROBADA (reviewer 0.90, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Menores: `test_an_unusual_key_does_not_break_the_ordering` compara solo como conjunto; README podría decir que la semana llega hasta el domingo; `test_stats_still_lets_the_user_pick_the_current_month` pasa en el 🔴 como caracterización.
 - Tanda 2 (E3): base `7df9b46` · E3 APROBADA (reviewer 0.88, test-reviewer 0.93) · cobertura global 99,87 % · tiempos en el reporte. Menores: frase de `AGENTS.md:199` con un «una» suelto (se corrige en E4); el 🟢 cambió un docstring de prueba; el relleno de `key_rows` usa tupla por número negativo (correcto, poco evidente). Pendiente: prueba manual del usuario en pantalla.
+- Tanda 3 (E4): base `4e3f207` · E4 APROBADA (reviewer 0.88, test-reviewer 0.95) · cobertura global 99,87 % · tiempos en el reporte. Incluye el menor de E3 (`fa95ee0`). Desvío aceptado por el orquestador: `KEY_LINK` es `primary` subrayado en vez de `primary` con `font-weight: 600` (decisión 7); el subrayado marca mejor el enlace en un correo. Menores: sin prueba de borde con 5 o 10 claves en el correo; literal «Sin datos en el período.» en la prueba. Pendiente: pruebas manuales del usuario (pantalla y correo en Gmail/Outlook).
