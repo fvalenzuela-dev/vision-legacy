@@ -174,6 +174,9 @@ TICKET_DISMISSED_TEXT = "El ticket {key} se desestimó en Jira."
 ACTION_NOT_AVAILABLE_TEXT = (
     "Finalizar y desestimar tickets no está disponible con esta configuración."
 )
+COMMENTS_NOT_AVAILABLE_TEXT = (
+    "Los comentarios de tickets no están disponibles con esta configuración."
+)
 ACTION_TICKET_NOT_IN_VIEW_TEXT = "El ticket ya no está disponible en esta vista."
 ACTION_FINISH_NOT_ALLOWED_TEXT = "El ticket ya no está en «En Deploy»; no se puede finalizar."
 ACTION_DISMISS_NOT_ALLOWED_TEXT = "El ticket ya está cerrado; no se puede desestimar."

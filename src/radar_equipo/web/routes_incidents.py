@@ -613,15 +613,27 @@ def _close_ticket_response(
 
 
 def _checked_dialog_request(
-    settings: Settings, issue_key: str, *, raw_filter: str, raw_tab: str
+    settings: Settings,
+    issue_key: str,
+    *,
+    raw_filter: str,
+    raw_tab: str,
+    unavailable_text: str = ui_messages.ACTION_NOT_AVAILABLE_TEXT,
 ) -> tuple[JiraFilter, dict[str, Any]]:
     """Apply the checks every dialog ``GET`` shares and build the page arguments of ``_render``.
+
+    Args:
+        settings: Application settings.
+        issue_key: Key of the ticket as received.
+        raw_filter: Filter parameter as received.
+        raw_tab: Tab parameter as received.
+        unavailable_text: Text of the 404 given when Jira is not configured.
 
     Raises:
         HTTPException: 404 without Jira, 400 for an invalid key or a filter that is not offered.
     """
     if not _actions_enabled(settings):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=ui_messages.ACTION_NOT_AVAILABLE_TEXT)
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=unavailable_text)
     _validated_key(issue_key)
     jira_filter = _validated_filter(raw_filter)
     page: dict[str, Any] = {
@@ -754,12 +766,18 @@ def _comments_dialog_response(
     A failed read of the comments gives the dialog with that alert and no list.
     """
     jira_filter, page = _checked_dialog_request(
-        settings, issue_key, raw_filter=raw_filter, raw_tab=raw_tab
+        settings,
+        issue_key,
+        raw_filter=raw_filter,
+        raw_tab=raw_tab,
+        unavailable_text=ui_messages.COMMENTS_NOT_AVAILABLE_TEXT,
     )
     result = service.get_ticket_comments(issue_key, jira_filter)
     kind = result.error_kind
     if kind is CommentsErrorKind.NOT_CONFIGURED:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=ui_messages.ACTION_NOT_AVAILABLE_TEXT)
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, detail=ui_messages.COMMENTS_NOT_AVAILABLE_TEXT
+        )
     if kind is CommentsErrorKind.VIEW_ERROR:
         view_kind = result.view_error_kind or IncidentErrorKind.UNAVAILABLE
         text = error_text(view_kind, result.view_error_message)
