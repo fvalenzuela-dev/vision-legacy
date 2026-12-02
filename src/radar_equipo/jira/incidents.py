@@ -541,6 +541,14 @@ class _Payload(BaseModel):
 
 
 @dataclass(frozen=True)
+class _ViewLookup:
+    """Result of looking a ticket up in a view: the ticket, or the view that failed to build."""
+
+    ticket: IncidentTicket | None = None
+    failed_view: IncidentsView | None = None
+
+
+@dataclass(frozen=True)
 class _CachedPayload:
     """Outcome of a cached Jira query: the payload (fresh, cached or stale) or its error."""
 
@@ -734,6 +742,17 @@ class IncidentService:
             view.warnings.insert(0, _stale_text(cached.fetched_at))
         return view
 
+    def _ticket_in_view(self, issue_key: str, jira_filter: JiraFilter) -> _ViewLookup:
+        """Look the ticket up in the incidents view of ``jira_filter`` (dismissed ones hidden).
+
+        The view normally comes from the cache. The result holds the view when it could not be
+        built, or the ticket, or neither when the key is not shown.
+        """
+        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
+        if view.status is IncidentsStatus.ERROR:
+            return _ViewLookup(failed_view=view)
+        return _ViewLookup(ticket=find_in_view(view, issue_key))
+
     def set_priority(
         self, issue_key: str, prioritized: bool, jira_filter: JiraFilter
     ) -> PriorityOutcome:
@@ -760,14 +779,14 @@ class IncidentService:
         label = self._settings.jira_priority_label
         if self._client is None or label is None or self._settings.jira_jql is None:
             return PriorityOutcome(error_kind=PriorityErrorKind.NOT_CONFIGURED)
-        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
-        if view.status is IncidentsStatus.ERROR:
+        lookup = self._ticket_in_view(issue_key, jira_filter)
+        if lookup.failed_view is not None:
             return PriorityOutcome(
                 error_kind=PriorityErrorKind.VIEW_ERROR,
-                view_error_kind=view.error_kind,
-                view_error_message=view.error_message,
+                view_error_kind=lookup.failed_view.error_kind,
+                view_error_message=lookup.failed_view.error_message,
             )
-        ticket = find_in_view(view, issue_key)
+        ticket = lookup.ticket
         if ticket is None:
             return PriorityOutcome(error_kind=PriorityErrorKind.NOT_IN_VIEW)
         to_write = [label] if prioritized else _label_variants(ticket.labels, label)
@@ -825,14 +844,14 @@ class IncidentService:
         client = self._client
         if client is None or self._settings.jira_jql is None:
             return TicketActionOutcome(error_kind=TicketActionErrorKind.NOT_CONFIGURED)
-        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
-        if view.status is IncidentsStatus.ERROR:
+        lookup = self._ticket_in_view(issue_key, jira_filter)
+        if lookup.failed_view is not None:
             return TicketActionOutcome(
                 error_kind=TicketActionErrorKind.VIEW_ERROR,
-                view_error_kind=view.error_kind,
-                view_error_message=view.error_message,
+                view_error_kind=lookup.failed_view.error_kind,
+                view_error_message=lookup.failed_view.error_message,
             )
-        ticket = find_in_view(view, issue_key)
+        ticket = lookup.ticket
         if ticket is None:
             return TicketActionOutcome(error_kind=TicketActionErrorKind.NOT_IN_VIEW)
         if not ticket_accepts(ticket, action):
@@ -909,14 +928,14 @@ class IncidentService:
         client = self._client
         if client is None or self._settings.jira_jql is None:
             return TicketComments(error_kind=CommentsErrorKind.NOT_CONFIGURED)
-        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
-        if view.status is IncidentsStatus.ERROR:
+        lookup = self._ticket_in_view(issue_key, jira_filter)
+        if lookup.failed_view is not None:
             return TicketComments(
                 error_kind=CommentsErrorKind.VIEW_ERROR,
-                view_error_kind=view.error_kind,
-                view_error_message=view.error_message,
+                view_error_kind=lookup.failed_view.error_kind,
+                view_error_message=lookup.failed_view.error_message,
             )
-        ticket = find_in_view(view, issue_key)
+        ticket = lookup.ticket
         if ticket is None:
             return TicketComments(error_kind=CommentsErrorKind.NOT_IN_VIEW)
         try:
@@ -965,14 +984,14 @@ class IncidentService:
         client = self._client
         if client is None or self._settings.jira_jql is None:
             return CommentOutcome(error_kind=CommentErrorKind.NOT_CONFIGURED)
-        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
-        if view.status is IncidentsStatus.ERROR:
+        lookup = self._ticket_in_view(issue_key, jira_filter)
+        if lookup.failed_view is not None:
             return CommentOutcome(
                 error_kind=CommentErrorKind.VIEW_ERROR,
-                view_error_kind=view.error_kind,
-                view_error_message=view.error_message,
+                view_error_kind=lookup.failed_view.error_kind,
+                view_error_message=lookup.failed_view.error_message,
             )
-        if find_in_view(view, issue_key) is None:
+        if lookup.ticket is None:
             return CommentOutcome(error_kind=CommentErrorKind.NOT_IN_VIEW)
         try:
             comment = client.add_comment(issue_key, text, mentions)
@@ -982,7 +1001,7 @@ class IncidentService:
             return CommentOutcome(cache_updated=False)
         try:
             self._rewrite_snapshots(
-                lambda snapshot, issues: [
+                lambda _snapshot, issues: [
                     with_new_comment(issue, comment) if issue.issue_key == issue_key else issue
                     for issue in issues
                 ]
