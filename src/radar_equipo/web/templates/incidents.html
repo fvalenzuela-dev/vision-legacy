@@ -35,6 +35,32 @@
   <form method="dialog" id="{{ cancel_form_id }}"></form>
 </dialog>
 {% endmacro %}
+{% macro comments_dialog(dialog) %}
+<dialog open class="c-dialog" aria-labelledby="{{ dialog_heading_id }}">
+  <h2 id="{{ dialog_heading_id }}">{{ ui.COMMENTS_DIALOG_TITLE }}</h2>
+  {% if dialog.ticket %}<p><strong>{{ dialog.ticket.issue_key }}</strong> · {{ dialog.ticket.summary }}</p>{% endif %}
+  {% if dialog.error %}
+  {{ forms.alert("danger", dialog.error) }}
+  {% elif dialog.comments %}
+  <ol class="m-0 flex list-none flex-col gap-4 p-0">
+    {% for comment in dialog.comments %}
+    <li>
+      <strong>{{ comment.author }}</strong> <span class="text-muted">{{ comment.when }}</span>
+      <p class="whitespace-pre-line">{{ comment.text }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p>{{ ui.NO_COMMENTS_TEXT }}</p>
+  {% endif %}
+  {% if dialog.has_more %}
+  <p class="text-muted">{{ dialog.more_text }}
+    <a href="{{ dialog.jira_url }}" target="_blank" rel="noopener noreferrer">{{ ui.COMMENTS_VIEW_ALL_LINK }}</a></p>
+  {% endif %}
+  {% call forms.actions() %}{{ forms.button(ui.CLOSE_BUTTON, "secondary", attrs={"form": cancel_form_id}) }}{% endcall %}
+  <form method="dialog" id="{{ cancel_form_id }}"></form>
+</dialog>
+{% endmacro %}
 {% macro ticket_rows(tickets) %}
 {% set headers = [
   ui.KEY_HEADING,
@@ -96,7 +122,7 @@
        hx-trigger="every {{ refresh_seconds }}s [document.visibilityState === 'visible']"
        hx-include="#incidents-filter-form, #incident-results input[name='incidents-tab']:checked" hx-target="#incident-results" hx-select="#incident-results"
        hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .c-card-stack:drop"></div>
-  <div id="incident-dialog">{% if dialog %}{{ action_dialog(dialog) }}{% endif %}</div>
+  <div id="incident-dialog">{% if dialog %}{{ action_dialog(dialog) }}{% elif comments %}{{ comments_dialog(comments) }}{% endif %}</div>
   <section class="c-card" aria-labelledby="incidents-tickets-heading">
     <div class="c-card-header">
       <h2 id="incidents-tickets-heading">{{ ui.JIRA_TICKETS_CARD_TITLE }}</h2>
