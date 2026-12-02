@@ -246,3 +246,17 @@ def test_a_new_comment_changes_nothing_else_of_the_ticket():
         == original
     )
     assert original.comments_incomplete is True
+
+
+@pytest.mark.parametrize(
+    ("instance", "field"),
+    [
+        (ticket_comments.MentionOption(person_id=1, name="Ana"), "name"),
+        (ticket_comments.TicketComments(), "total"),
+        (ticket_comments.CommentOutcome(), "cache_updated"),
+    ],
+    ids=["option", "comments", "outcome"],
+)
+def test_the_result_types_are_immutable(instance: object, field: str):
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        setattr(instance, field, None)
