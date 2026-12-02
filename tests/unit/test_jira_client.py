@@ -88,6 +88,7 @@ PUBLIC_METHODS = {
     "get_issue_fields",
     "transition_issue",
     "assign_issue",
+    "get_comments",
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
 PEOPLE_FIELDS = ["assignee"]
@@ -120,12 +121,20 @@ def page(issue_keys: list[str], token: str | None = None) -> httpx.Response:
 class FakeJira:
     """HTTP double: serves scripted replies and rejects anything outside the read whitelist."""
 
-    def __init__(self, replies: list[Reply] | Callable[[httpx.Request], Reply]):
+    def __init__(
+        self,
+        replies: list[Reply] | Callable[[httpx.Request], Reply],
+        allowed: set[tuple[str, str]] = ALLOWED,
+    ):
         self.replies = replies
+        self.allowed = allowed
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
-        assert (request.method, request.url.path) in ALLOWED, (request.method, request.url.path)
+        assert (request.method, request.url.path) in self.allowed, (
+            request.method,
+            request.url.path,
+        )
         self.requests.append(request)
         if callable(self.replies):
             reply = self.replies(request)
@@ -668,7 +677,7 @@ def test_token_does_not_leak_through_auth_and_query_errors(caplog: pytest.LogCap
     assert TOKEN_VALUE not in caplog.text
 
 
-def test_client_public_methods_are_the_reads_and_the_three_bounded_writes():
+def test_client_public_methods_are_the_reads_and_the_bounded_writes():
     public = {
         name
         for name, member in inspect.getmembers(JiraClient)
@@ -2843,3 +2852,207 @@ def test_the_shared_fake_rejects_anything_but_a_plain_assignee_put(method: str, 
         fake(httpx.Request(method, f"{BASE_URL}{path}"))
 
     assert fake.assignee_requests == []
+
+
+COMMENTS_ALLOWED = {("GET", COMMENT_PATH)}
+COMMENTS_PAGE_SIZE = 10
+
+
+def full_comment_json(comment_id: str = "1", **overrides: Any) -> dict[str, Any]:
+    comment: dict[str, Any] = {
+        "id": comment_id,
+        "author": {"accountId": "acc-1", "displayName": "Ana", "accountType": "atlassian"},
+        "created": "2026-12-02T10:15:00.000+0000",
+        "body": {
+            "type": "doc",
+            "version": 1,
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": "hola"}]}],
+        },
+    }
+    comment.update(overrides)
+    return comment
+
+
+def comments_reply(comments: list[Any], **extra: Any) -> httpx.Response:
+    return httpx.Response(200, json={"comments": comments, "total": len(comments), **extra})
+
+
+def get_comments(
+    fake: FakeJira, waits: list[float] | None = None, issue_key: str = ISSUE_KEY
+) -> jira_client.CommentPage:
+    return make_client(fake, waits).get_comments(issue_key)
+
+
+def comments_fake(replies: list[Reply]) -> FakeJira:
+    return FakeJira(replies, COMMENTS_ALLOWED)
+
+
+def test_get_comments_sends_one_get_with_the_fixed_query_and_no_body():
+    fake = comments_fake([comments_reply([])])
+
+    get_comments(fake)
+
+    assert len(fake.requests) == 1
+    request = fake.requests[0]
+    assert request.method == "GET"
+    assert request.url.path == COMMENT_PATH
+    assert dict(request.url.params) == {
+        "orderBy": "-created",
+        "maxResults": str(COMMENTS_PAGE_SIZE),
+    }
+    assert request.content == b""
+
+
+def test_get_comments_page_size_constant_is_ten():
+    assert jira_client.COMMENTS_PAGE_SIZE == COMMENTS_PAGE_SIZE
+
+
+def test_get_comments_returns_the_comments_in_the_received_order_with_the_total():
+    newest = full_comment_json("2", created="2026-12-02T11:00:00.000+0000")
+    oldest = full_comment_json("1")
+    fake = comments_fake([httpx.Response(200, json={"comments": [newest, oldest], "total": 25})])
+
+    result = get_comments(fake)
+
+    assert [comment.comment_id for comment in result.comments] == ["2", "1"]
+    assert result.total == 25
+    first = result.comments[0]
+    assert first.author_account_id == "acc-1"
+    assert first.author_name == "Ana"
+    assert first.author_is_app is False
+    assert first.created == "2026-12-02T11:00:00.000+0000"
+    assert first.text == "hola"
+
+
+def test_get_comments_keeps_the_comments_of_app_accounts_flagged():
+    app_comment = full_comment_json(
+        "3", author={"accountId": "bot", "displayName": "Bot", "accountType": "app"}
+    )
+    fake = comments_fake([comments_reply([app_comment])])
+
+    result = get_comments(fake)
+
+    assert len(result.comments) == 1
+    assert result.comments[0].author_is_app is True
+    assert result.comments[0].author_name == "Bot"
+
+
+@pytest.mark.parametrize("author", [None, {}, {"accountId": "acc-1"}, "text"])
+def test_get_comments_without_a_display_name_has_no_author_name(author: Any):
+    fake = comments_fake([comments_reply([full_comment_json(author=author)])])
+
+    result = get_comments(fake)
+
+    assert result.comments[0].author_name is None
+
+
+def test_get_comments_without_an_author_has_no_account_id():
+    fake = comments_fake([comments_reply([full_comment_json(author=None)])])
+
+    assert get_comments(fake).comments[0].author_account_id is None
+
+
+@pytest.mark.parametrize("created", [None, 5, ["x"]])
+def test_get_comments_with_a_non_text_created_has_none(created: Any):
+    fake = comments_fake([comments_reply([full_comment_json(created=created)])])
+
+    assert get_comments(fake).comments[0].created is None
+
+
+def test_get_comments_skips_entries_that_are_not_objects():
+    fake = comments_fake([comments_reply(["x", None, full_comment_json("7")])])
+
+    result = get_comments(fake)
+
+    assert [comment.comment_id for comment in result.comments] == ["7"]
+
+
+@pytest.mark.parametrize("body", [{}, {"comments": None}, {"comments": "x"}, {"comments": {}}, []])
+def test_get_comments_without_a_comment_list_raises_unavailable(body: Any):
+    fake = comments_fake([httpx.Response(200, json=body)])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        get_comments(fake)
+
+
+def test_get_comments_with_invalid_json_raises_unavailable():
+    fake = comments_fake([httpx.Response(200, text="not json")])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        get_comments(fake)
+
+
+@pytest.mark.parametrize("total", [None, "9", 1.5, True])
+def test_get_comments_with_a_bad_total_falls_back_to_the_received_count(total: Any):
+    fake = comments_fake(
+        [
+            httpx.Response(
+                200,
+                json={"comments": [full_comment_json("1"), full_comment_json("2")], "total": total},
+            )
+        ]
+    )
+
+    assert get_comments(fake).total == 2
+
+
+def test_get_comments_without_total_falls_back_to_the_received_count():
+    fake = comments_fake([httpx.Response(200, json={"comments": [full_comment_json("1")]})])
+
+    assert get_comments(fake).total == 1
+
+
+def test_get_comments_models_are_frozen():
+    result = get_comments(comments_fake([comments_reply([full_comment_json()])]))
+
+    with pytest.raises(ValueError):
+        result.comments[0].text = "x"
+    with pytest.raises(ValueError):
+        result.total = 3
+
+
+@pytest.mark.parametrize("issue_key", ["ops 1", "../x"])
+def test_get_comments_rejects_an_invalid_issue_key_without_any_request(issue_key: str):
+    fake = comments_fake([])
+
+    with pytest.raises(ValueError, match=re.escape(config.INVALID_ISSUE_KEY_MESSAGE)):
+        get_comments(fake, issue_key=issue_key)
+
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (401, jira_client.JiraAuthError),
+        (403, jira_client.JiraForbiddenError),
+        (404, jira_client.JiraNotFoundError),
+    ],
+)
+def test_get_comments_maps_client_errors_without_retry(status: int, expected: type):
+    fake = comments_fake([httpx.Response(status, text=LEAKY_BODY)])
+
+    with pytest.raises(expected) as error:
+        get_comments(fake)
+
+    assert len(fake.requests) == 1
+    assert LEAKY_BODY not in str(error.value)
+    assert TOKEN_VALUE not in str(error.value)
+
+
+def test_get_comments_server_error_retries_once_then_raises_unavailable():
+    waits: list[float] = []
+    fake = comments_fake([httpx.Response(500), httpx.Response(500)])
+
+    with pytest.raises(jira_client.JiraUnavailableError) as error:
+        get_comments(fake, waits)
+
+    assert len(fake.requests) == 2
+    assert waits == [DEFAULT_WAIT]
+    assert TOKEN_VALUE not in str(error.value)
+
+
+def test_get_comments_server_error_then_success_returns_the_comments():
+    fake = comments_fake([httpx.Response(500), comments_reply([full_comment_json("4")])])
+
+    assert [c.comment_id for c in get_comments(fake).comments] == ["4"]

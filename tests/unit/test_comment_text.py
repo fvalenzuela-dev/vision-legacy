@@ -176,3 +176,149 @@ def test_adf_keeps_an_inner_tab_in_the_text_node():
     adf = comment_text.plain_text_adf("a\tb")
 
     assert adf["content"][0]["content"][0]["text"] == "a\tb"
+
+
+def doc(*blocks: dict) -> dict:
+    return {"type": "doc", "version": 1, "content": list(blocks)}
+
+
+def para(*nodes: dict) -> dict:
+    return {"type": "paragraph", "content": list(nodes)}
+
+
+def text_node(value: str, **extra) -> dict:
+    return {"type": "text", "text": value, **extra}
+
+
+def test_adf_text_of_two_paragraphs_is_joined_by_a_line_feed():
+    adf = doc(para(text_node("uno")), para(text_node("dos")))
+
+    assert comment_text.adf_plain_text(adf) == "uno\ndos"
+
+
+def test_adf_text_turns_a_hard_break_into_a_line_feed():
+    adf = doc(para(text_node("a"), {"type": "hardBreak"}, text_node("b")))
+
+    assert comment_text.adf_plain_text(adf) == "a\nb"
+
+
+def test_adf_text_writes_the_mention_text_in_its_place():
+    adf = doc(para({"type": "mention", "attrs": {"id": "1", "text": "@Ana"}}, text_node(" hola")))
+
+    assert comment_text.adf_plain_text(adf) == "@Ana hola"
+
+
+def test_adf_text_of_a_mention_without_text_is_nothing():
+    adf = doc(para(text_node("x"), {"type": "mention", "attrs": {"id": "1"}}, text_node("y")))
+
+    assert comment_text.adf_plain_text(adf) == "xy"
+
+
+def test_adf_text_ignores_marks_and_link_urls():
+    marks = [
+        {"type": "link", "attrs": {"href": "https://example.com/secret"}},
+        {"type": "strong"},
+    ]
+    adf = doc(para(text_node("enlace", marks=marks)))
+
+    assert comment_text.adf_plain_text(adf) == "enlace"
+
+
+def test_adf_text_writes_the_url_of_an_inline_card():
+    adf = doc(para({"type": "inlineCard", "attrs": {"url": "https://example.com/x"}}))
+
+    assert comment_text.adf_plain_text(adf) == "https://example.com/x"
+
+
+def test_adf_text_of_an_emoji_prefers_its_text_then_its_short_name():
+    with_text = para({"type": "emoji", "attrs": {"shortName": ":smile:", "text": "😄"}})
+    short_only = para({"type": "emoji", "attrs": {"shortName": ":smile:"}})
+
+    assert comment_text.adf_plain_text(doc(with_text)) == "😄"
+    assert comment_text.adf_plain_text(doc(short_only)) == ":smile:"
+
+
+def test_adf_text_puts_every_list_item_and_code_block_on_its_own_line():
+    bullet = {
+        "type": "bulletList",
+        "content": [
+            {"type": "listItem", "content": [para(text_node("uno"))]},
+            {"type": "listItem", "content": [para(text_node("dos"))]},
+        ],
+    }
+    code = {"type": "codeBlock", "content": [text_node("print(1)")]}
+
+    assert comment_text.adf_plain_text(doc(bullet, code)) == "uno\ndos\nprint(1)"
+
+
+def test_adf_text_puts_headings_and_quotes_on_their_own_line():
+    heading = {"type": "heading", "attrs": {"level": 2}, "content": [text_node("Titulo")]}
+    quote = {"type": "blockquote", "content": [para(text_node("cita"))]}
+
+    assert comment_text.adf_plain_text(doc(heading, quote)) == "Titulo\ncita"
+
+
+def test_adf_text_of_an_unknown_node_is_the_text_of_its_children():
+    unknown = {"type": "futureThing", "content": [text_node("a"), text_node("b")]}
+
+    assert comment_text.adf_plain_text(doc(para(unknown))) == "ab"
+
+
+def test_adf_text_of_an_unknown_node_without_children_is_nothing():
+    adf = doc(para(text_node("a"), {"type": "futureThing"}, text_node("b")))
+
+    assert comment_text.adf_plain_text(adf) == "ab"
+
+
+def test_adf_text_stops_at_the_maximum_depth_without_failing():
+    deep: dict = para(text_node("hundido"))
+    for _ in range(comment_text.MAX_ADF_DEPTH + 8):
+        deep = {"type": "blockquote", "content": [deep]}
+    adf = doc(para(text_node("arriba")), deep)
+
+    result = comment_text.adf_plain_text(adf)
+
+    assert result == "arriba"
+
+
+def test_adf_text_keeps_content_just_inside_the_maximum_depth():
+    inner: dict = para(text_node("visible"))
+    for _ in range(comment_text.MAX_ADF_DEPTH - 3):
+        inner = {"type": "blockquote", "content": [inner]}
+
+    assert comment_text.adf_plain_text(doc(inner)) == "visible"
+
+
+@pytest.mark.parametrize("value", [None, [], ["x"], 5, 1.5, True, {}])
+def test_adf_text_of_a_non_document_is_empty(value):
+    assert comment_text.adf_plain_text(value) == ""
+
+
+def test_adf_text_of_a_plain_string_is_the_same_text():
+    assert comment_text.adf_plain_text("cuerpo simple") == "cuerpo simple"
+
+
+def test_adf_text_reduces_three_or_more_line_feeds_to_two_and_trims_the_edges():
+    adf = doc(
+        para(),
+        para(text_node("a")),
+        para(),
+        para(),
+        para(),
+        para(text_node("b")),
+        para(),
+    )
+
+    assert comment_text.adf_plain_text(adf) == "a\n\nb"
+
+
+def test_adf_text_ignores_children_that_are_not_objects_or_texts_that_are_not_strings():
+    adf = doc(para(text_node("a"), "x", None, {"type": "text", "text": 5}, text_node("b")))
+
+    assert comment_text.adf_plain_text(adf) == "ab"
+
+
+def test_adf_text_returns_markup_literally_for_the_template_to_escape():
+    adf = doc(para(text_node("<script>alert(1)</script>")))
+
+    assert comment_text.adf_plain_text(adf) == "<script>alert(1)</script>"
