@@ -25,7 +25,7 @@ from radar_equipo.config import (
     LABEL_PATTERN,
     Settings,
 )
-from radar_equipo.jira.comment_text import clean_comment_text, plain_text_adf
+from radar_equipo.jira.comment_text import adf_plain_text, clean_comment_text, plain_text_adf
 from radar_equipo.jira.jql import build_project_assignees_jql
 from radar_equipo.messages import (
     INVALID_ACCOUNT_ID_MESSAGE,
@@ -54,6 +54,8 @@ ISSUE_TRANSITIONS_PATH = "/rest/api/3/issue/{issue_key}/transitions?expand=trans
 ISSUE_FIELDS_PATH = "/rest/api/3/issue/{issue_key}?fields={fields}"
 ISSUE_TRANSITION_PATH = "/rest/api/3/issue/{issue_key}/transitions"
 ISSUE_ASSIGNEE_PATH = "/rest/api/3/issue/{issue_key}/assignee"
+ISSUE_COMMENTS_PATH = "/rest/api/3/issue/{issue_key}/comment?orderBy=-created&maxResults={size}"
+COMMENTS_PAGE_SIZE = 10
 ACCOUNT_ID_PATTERN = re.compile(r"[A-Za-z0-9:_-]{1,128}")
 TRANSITION_ID_PATTERN = re.compile(r"[0-9]{1,10}")
 FIELD_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
@@ -173,6 +175,31 @@ class LastComment(BaseModel):
     author_account_id: str | None
     author_name: str | None
     created: str | None
+
+
+class JiraComment(BaseModel):
+    """One comment read from Jira with its text flattened by ``adf_plain_text``.
+
+    Unlike ``LastComment``, comments of ``app`` accounts are kept and flagged.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    comment_id: str
+    author_account_id: str | None
+    author_name: str | None
+    author_is_app: bool
+    created: str | None
+    text: str
+
+
+class CommentPage(BaseModel):
+    """Comments of an issue, newest first, and how many the issue has in total."""
+
+    model_config = ConfigDict(frozen=True)
+
+    comments: tuple[JiraComment, ...]
+    total: int
 
 
 class JiraIssue(BaseModel):
@@ -371,6 +398,27 @@ def _parse_comment(raw: Any) -> LastComment | None:
         author_account_id=account_id if isinstance(account_id, str) else None,
         author_name=name if isinstance(name, str) else None,
         created=created if isinstance(created, str) else None,
+    )
+
+
+def _parse_full_comment(raw: Any) -> JiraComment | None:
+    """Convert a raw comment keeping its author, date and plain text; a non-object gives ``None``.
+
+    Comments of ``app`` accounts are kept, flagged by ``author_is_app``.
+    """
+    if not isinstance(raw, dict):
+        return None
+    author = _mapping(raw.get("author"))
+    account_id = author.get("accountId")
+    name = author.get("displayName")
+    created = raw.get("created")
+    return JiraComment(
+        comment_id=_text(raw.get("id")),
+        author_account_id=account_id if isinstance(account_id, str) else None,
+        author_name=name if isinstance(name, str) else None,
+        author_is_app=author.get("accountType") == APP_ACCOUNT_TYPE,
+        created=created if isinstance(created, str) else None,
+        text=adf_plain_text(raw.get("body")),
     )
 
 
@@ -829,6 +877,39 @@ class JiraClient:
         if not isinstance(fields, dict):
             raise _unavailable(JIRA_MALFORMED_REASON)
         return {key: fields[key] for key in field_keys if key in fields}
+
+    def get_comments(self, issue_key: str) -> CommentPage:
+        """Read the newest comments of an issue (``GET .../comment``, one request).
+
+        It is a read, so it uses the normal retry. The query is fixed: newest first and at most
+        ``COMMENTS_PAGE_SIZE`` comments. Comments of ``app`` accounts are included.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+
+        Returns:
+            The comments in the order Jira reports them and the total the issue has (the number
+            received when Jira gives no usable total).
+
+        Raises:
+            ValueError: If ``issue_key`` is invalid (no request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        path = ISSUE_COMMENTS_PATH.format(issue_key=issue_key, size=COMMENTS_PAGE_SIZE)
+        data = _json_body(self._request("GET", path))
+        raw_comments = data.get("comments") if isinstance(data, dict) else None
+        if not isinstance(raw_comments, list):
+            raise _unavailable(JIRA_MALFORMED_REASON)
+        parsed = (_parse_full_comment(raw) for raw in raw_comments)
+        comments = tuple(comment for comment in parsed if comment is not None)
+        total = data.get("total")
+        usable_total = isinstance(total, int) and not isinstance(total, bool)
+        return CommentPage(comments=comments, total=total if usable_total else len(comments))
 
     def transition_issue(
         self, issue_key: str, transition_id: str, *, comment: str | None = None
