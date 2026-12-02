@@ -322,3 +322,71 @@ def test_adf_text_returns_markup_literally_for_the_template_to_escape():
     adf = doc(para(text_node("<script>alert(1)</script>")))
 
     assert comment_text.adf_plain_text(adf) == "<script>alert(1)</script>"
+
+
+def ana() -> comment_text.CommentMention:
+    return comment_text.CommentMention(account_id="acc-ana", name="Ana")
+
+
+def luis() -> comment_text.CommentMention:
+    return comment_text.CommentMention(account_id="557058:luis", name="Luis")
+
+
+def mention_node(mention: comment_text.CommentMention) -> dict:
+    return {"type": "mention", "attrs": {"id": mention.account_id, "text": f"@{mention.name}"}}
+
+
+def test_comment_mention_is_frozen_and_holds_account_id_and_name():
+    with pytest.raises(AttributeError):
+        ana().name = "Otra"  # type: ignore[misc]
+
+    assert (ana().account_id, ana().name) == ("acc-ana", "Ana")
+
+
+def test_comment_adf_without_mentions_equals_the_plain_text_adf():
+    assert comment_text.comment_adf("hola", ()) == comment_text.plain_text_adf("hola")
+    assert comment_text.comment_adf("a\n\nb", ()) == comment_text.plain_text_adf("a\n\nb")
+
+
+def test_comment_adf_puts_the_mentions_at_the_start_of_the_first_paragraph():
+    adf = comment_text.comment_adf("hola\nchao", (ana(), luis()))
+
+    assert adf == {
+        "type": "doc",
+        "version": 1,
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [
+                    mention_node(ana()),
+                    {"type": "text", "text": " "},
+                    mention_node(luis()),
+                    {"type": "text", "text": " "},
+                    {"type": "text", "text": "hola"},
+                ],
+            },
+            {"type": "paragraph", "content": [{"type": "text", "text": "chao"}]},
+        ],
+    }
+
+
+def test_comment_adf_with_an_empty_first_line_keeps_only_the_mentions_in_the_first_paragraph():
+    adf = comment_text.comment_adf("\nchao", (ana(),))
+
+    assert adf["content"][0]["content"] == [mention_node(ana()), {"type": "text", "text": " "}]
+    assert adf["content"][1] == {"type": "paragraph", "content": [{"type": "text", "text": "chao"}]}
+
+
+def test_comment_adf_never_adds_marks_and_keeps_markup_literal():
+    adf = comment_text.comment_adf("*negrita* [a](b)", (ana(),))
+
+    nodes = [node for paragraph in adf["content"] for node in paragraph["content"]]
+    assert all("marks" not in node for node in nodes)
+    assert nodes[-1] == {"type": "text", "text": "*negrita* [a](b)"}
+
+
+def test_comment_adf_does_not_change_the_given_mentions_order():
+    adf = comment_text.comment_adf("x", (luis(), ana()))
+
+    ids = [n["attrs"]["id"] for n in adf["content"][0]["content"] if n["type"] == "mention"]
+    assert ids == ["557058:luis", "acc-ana"]

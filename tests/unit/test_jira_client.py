@@ -12,6 +12,7 @@ import jira_fakes as shared_fakes
 from radar_equipo import config, messages
 from radar_equipo.config import Settings
 from radar_equipo.jira import client as jira_client
+from radar_equipo.jira import comment_text
 from radar_equipo.jira.client import JiraClient
 
 TOKEN_VALUE = "super-secret-token-123"
@@ -89,6 +90,7 @@ PUBLIC_METHODS = {
     "transition_issue",
     "assign_issue",
     "get_comments",
+    "add_comment",
 }
 PEOPLE_JQL = 'project = "LLT" AND assignee IS NOT EMPTY AND updated >= -90d'
 PEOPLE_FIELDS = ["assignee"]
@@ -677,7 +679,7 @@ def test_token_does_not_leak_through_auth_and_query_errors(caplog: pytest.LogCap
     assert TOKEN_VALUE not in caplog.text
 
 
-def test_client_public_methods_are_the_reads_and_the_bounded_writes():
+def test_client_public_methods_are_the_reads_and_the_four_bounded_writes():
     public = {
         name
         for name, member in inspect.getmembers(JiraClient)
@@ -3056,3 +3058,196 @@ def test_get_comments_server_error_then_success_returns_the_comments():
     fake = comments_fake([httpx.Response(500), comments_reply([full_comment_json("4")])])
 
     assert [c.comment_id for c in get_comments(fake).comments] == ["4"]
+
+
+COMMENT_WRITE_ALLOWED = {("POST", COMMENT_PATH)}
+SECRET_TEXT = "secret comment text"
+
+
+def ana() -> comment_text.CommentMention:
+    return comment_text.CommentMention(account_id="acc-ana", name="Ana")
+
+
+def luis() -> comment_text.CommentMention:
+    return comment_text.CommentMention(account_id="557058:luis", name="Luis")
+
+
+def write_fake(replies: list[Reply]) -> FakeJira:
+    return FakeJira(replies, COMMENT_WRITE_ALLOWED)
+
+
+def add_comment(
+    fake: FakeJira, waits: list[float] | None = None, **overrides: Any
+) -> jira_client.JiraComment | None:
+    arguments: dict[str, Any] = {"issue_key": ISSUE_KEY, "text": "hola"}
+    arguments.update(overrides)
+    return make_client(fake, waits).add_comment(**arguments)
+
+
+def created_reply() -> httpx.Response:
+    return httpx.Response(201, json=full_comment_json("99"))
+
+
+def test_add_comment_sends_one_post_with_exactly_the_adf_body():
+    fake = write_fake([created_reply()])
+
+    created = add_comment(fake)
+
+    assert len(fake.requests) == 1
+    request = fake.requests[0]
+    assert request.method == "POST"
+    assert request.url.path == COMMENT_PATH
+    assert request.url.query == b""
+    assert fake.body(0) == {"body": comment_text.plain_text_adf("hola")}
+    assert created is not None
+    assert created.comment_id == "99"
+    assert created.author_name == "Ana"
+    assert created.text == "hola"
+
+
+def test_add_comment_with_mentions_sends_the_mention_nodes_with_the_given_ids():
+    fake = write_fake([created_reply()])
+
+    add_comment(fake, text="hola", mentions=(ana(), luis()))
+
+    assert fake.body(0) == {"body": comment_text.comment_adf("hola", (ana(), luis()))}
+    nodes = fake.body(0)["body"]["content"][0]["content"]
+    assert [node["attrs"]["id"] for node in nodes if node["type"] == "mention"] == [
+        "acc-ana",
+        "557058:luis",
+    ]
+
+
+def test_add_comment_keeps_markup_like_text_literal_in_the_body():
+    fake = write_fake([created_reply()])
+
+    add_comment(fake, text="*negrita* [a](b)")
+
+    assert fake.body(0)["body"]["content"][0]["content"] == [
+        {"type": "text", "text": "*negrita* [a](b)"}
+    ]
+
+
+@pytest.mark.parametrize("body", [b"", b"[]", b"null", b"not json", b'"x"'])
+def test_add_comment_with_an_unreadable_response_returns_none_without_error(body: bytes):
+    fake = write_fake([httpx.Response(201, content=body)])
+
+    assert add_comment(fake) is None
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.parametrize("issue_key", ["ops-1", "OPS-1/../x"])
+def test_add_comment_rejects_an_invalid_issue_key_without_any_request(issue_key: str):
+    fake = write_fake([])
+
+    with pytest.raises(ValueError, match=re.escape(config.INVALID_ISSUE_KEY_MESSAGE)):
+        add_comment(fake, issue_key=issue_key)
+
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("text", ["", " hola", "hola ", "a\x00b"])
+def test_add_comment_rejects_an_invalid_text_without_any_request(text: str):
+    fake = write_fake([])
+
+    with pytest.raises(ValueError) as error:
+        add_comment(fake, text=text)
+
+    assert fake.requests == []
+    assert text.strip() not in str(error.value) or text.strip() == ""
+
+
+@pytest.mark.parametrize(
+    ("account_id", "name"),
+    [("", "Ana"), ("a b", "Ana"), ("x" * (MAX_ACCOUNT_ID_LENGTH + 1), "Ana"), ("acc-ana", "")],
+)
+def test_add_comment_rejects_an_invalid_mention_without_any_request(account_id: str, name: str):
+    fake = write_fake([])
+    mention = comment_text.CommentMention(account_id=account_id, name=name)
+
+    with pytest.raises(ValueError, match=re.escape(messages.INVALID_MENTION_MESSAGE)):
+        add_comment(fake, mentions=(ana(), mention))
+
+    assert fake.requests == []
+
+
+def test_add_comment_checks_the_key_then_the_text_then_the_mentions():
+    fake = write_fake([])
+    bad_mention = comment_text.CommentMention(account_id="", name="")
+
+    with pytest.raises(ValueError, match=re.escape(config.INVALID_ISSUE_KEY_MESSAGE)):
+        add_comment(fake, issue_key="ops-1", text="", mentions=(bad_mention,))
+    with pytest.raises(ValueError, match=re.escape(messages.INVALID_COMMENT_MESSAGE)):
+        add_comment(fake, text="", mentions=(bad_mention,))
+
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [httpx.Response(500), httpx.Response(429), httpx.ConnectError("down")],
+)
+def test_add_comment_never_retries_on_server_rate_limit_or_network_errors(reply: Reply):
+    waits: list[float] = []
+    fake = write_fake([reply, created_reply()])
+
+    with pytest.raises(jira_client.JiraUnavailableError):
+        add_comment(fake, waits)
+
+    assert len(fake.requests) == 1
+    assert waits == []
+
+
+def test_add_comment_bad_request_raises_query_error_with_the_jira_details():
+    fake = write_fake([httpx.Response(400, json={"errorMessages": ["Comment is invalid"]})])
+
+    with pytest.raises(jira_client.JiraQueryError) as error:
+        add_comment(fake)
+
+    assert error.value.messages == ("Comment is invalid",)
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (401, jira_client.JiraAuthError),
+        (403, jira_client.JiraForbiddenError),
+        (404, jira_client.JiraNotFoundError),
+    ],
+)
+def test_add_comment_maps_client_errors(status: int, expected: type):
+    fake = write_fake([httpx.Response(status, text=LEAKY_BODY)])
+
+    with pytest.raises(expected) as error:
+        add_comment(fake)
+
+    assert len(fake.requests) == 1
+    assert LEAKY_BODY not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(500, text=SECRET_TEXT),
+        httpx.Response(403, text=SECRET_TEXT),
+        httpx.Response(400, json={"errorMessages": []}),
+    ],
+)
+def test_add_comment_error_messages_never_contain_the_comment_or_the_token(reply: Reply):
+    fake = write_fake([reply])
+
+    with pytest.raises(jira_client.JiraError) as error:
+        add_comment(fake, text=SECRET_TEXT)
+
+    assert SECRET_TEXT not in str(error.value)
+    assert TOKEN_VALUE not in str(error.value)
+
+
+def test_add_comment_validation_errors_never_contain_the_comment_text():
+    fake = write_fake([])
+    bad_mention = comment_text.CommentMention(account_id="", name="Ana")
+
+    with pytest.raises(ValueError) as error:
+        add_comment(fake, text=SECRET_TEXT, mentions=(bad_mention,))
+
+    assert SECRET_TEXT not in str(error.value)
