@@ -615,7 +615,7 @@ def test_a_network_failure_is_unavailable_with_a_single_request(session: Session
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.method == "POST":
+        if request.method == "POST" and request.url.path == COMMENT_PATH:
             seen.append(request)
             raise httpx.ConnectError("down", request=request)
         return fake(request)

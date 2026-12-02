@@ -25,9 +25,7 @@ from radar_equipo.jira.client import (
     JiraAuthError,
     JiraClient,
     JiraError,
-    JiraForbiddenError,
     JiraIssue,
-    JiraNotFoundError,
     JiraQueryError,
     JiraTransition,
     LinkedIssue,
@@ -53,6 +51,21 @@ from radar_equipo.jira.ticket_actions import (
     missing_required_fields,
     readable_field_keys,
     require_observation,
+)
+from radar_equipo.jira.ticket_comments import (
+    CommentErrorKind,
+    CommentOutcome,
+    CommentsErrorKind,
+    MentionOption,
+    TicketComments,
+    classify_comment_error,
+    mention_options,
+    resolve_mentions,
+    with_new_comment,
+)
+from radar_equipo.jira.write_errors import (
+    jira_write_error_details,
+    jira_write_error_kind,
 )
 from radar_equipo.messages import JIRA_NOT_CONFIGURED_MESSAGE
 from radar_equipo.models import JiraSnapshot, utc_now
@@ -379,41 +392,6 @@ class PriorityOutcome:
     def ok(self) -> bool:
         """Whether Jira accepted the change."""
         return self.error_kind is None
-
-
-class WriteErrorKind(StrEnum):
-    """How a Jira write failed, shared by every action that writes to Jira."""
-
-    FORBIDDEN = "forbidden"
-    AUTH = "auth"
-    NOT_FOUND = "not_found"
-    REJECTED = "rejected"
-    UNAVAILABLE = "unavailable"
-
-
-WRITE_ERROR_KINDS: tuple[tuple[type[JiraError], WriteErrorKind], ...] = (
-    (JiraForbiddenError, WriteErrorKind.FORBIDDEN),
-    (JiraAuthError, WriteErrorKind.AUTH),
-    (JiraNotFoundError, WriteErrorKind.NOT_FOUND),
-    (JiraQueryError, WriteErrorKind.REJECTED),
-)
-
-
-def jira_write_error_kind(error: JiraError) -> WriteErrorKind:
-    """Classify a Jira failure of a write.
-
-    A rejected update (``400``) is its own kind, never the "query" kind of the reads; the order
-    of ``WRITE_ERROR_KINDS`` matters because a ``403`` is also an auth error.
-    """
-    for error_type, kind in WRITE_ERROR_KINDS:
-        if isinstance(error, error_type):
-            return kind
-    return WriteErrorKind.UNAVAILABLE
-
-
-def jira_write_error_details(error: JiraError) -> str | None:
-    """Return Jira's own explanation of a rejected write; ``None`` for any other failure."""
-    return error.details if isinstance(error, JiraQueryError) else None
 
 
 def classify_priority_error(error: JiraError) -> PriorityOutcome:
@@ -908,6 +886,111 @@ class IncidentService:
                 target_status=transition.to_name, cache_updated=False, assigned=assigned
             )
         return TicketActionOutcome(target_status=transition.to_name, assigned=assigned)
+
+    def comment_mention_options(self) -> tuple[MentionOption, ...]:
+        """Return the people the comment form offers to mention (active, with a Jira account)."""
+        return mention_options(catalog.list_people(self._session, active_only=True))
+
+    def get_ticket_comments(self, issue_key: str, jira_filter: JiraFilter) -> TicketComments:
+        """Read the newest comments of a ticket of the incidents view, straight from Jira.
+
+        Nothing is read unless Jira and the base JQL are configured and the key is a ticket of
+        the incidents view of ``jira_filter`` (dismissed ones are not shown; the view normally
+        comes from the cache). Then exactly one comments request is made; its result is never
+        cached.
+
+        Args:
+            issue_key: Key of the ticket.
+            jira_filter: Filter of the incidents view the ticket was chosen from.
+
+        Returns:
+            The ticket and its comments, newest first, or the reason they could not be read.
+        """
+        client = self._client
+        if client is None or self._settings.jira_jql is None:
+            return TicketComments(error_kind=CommentsErrorKind.NOT_CONFIGURED)
+        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
+        if view.status is IncidentsStatus.ERROR:
+            return TicketComments(
+                error_kind=CommentsErrorKind.VIEW_ERROR,
+                view_error_kind=view.error_kind,
+                view_error_message=view.error_message,
+            )
+        ticket = find_in_view(view, issue_key)
+        if ticket is None:
+            return TicketComments(error_kind=CommentsErrorKind.NOT_IN_VIEW)
+        try:
+            page = client.get_comments(issue_key)
+        except JiraError as error:
+            return TicketComments(
+                ticket=ticket,
+                error_kind=CommentsErrorKind.READ_ERROR,
+                error_message=failure_message(error),
+                read_error_kind=classify_error(error),
+            )
+        return TicketComments(ticket=ticket, comments=page.comments, total=page.total)
+
+    def add_ticket_comment(
+        self, issue_key: str, text: str, raw_mention_ids: Iterable[str], jira_filter: JiraFilter
+    ) -> CommentOutcome:
+        """Add a comment, with mentions, to a ticket of the incidents view and patch the cache.
+
+        The mentions are resolved first against the active people of the catalog that have a
+        Jira account (``InvalidMentionError``, no request at all): the browser only sends person
+        ids and the account ids come from the catalog. Nothing is written unless Jira and the
+        base JQL are configured and the key is a ticket of the incidents view of ``jira_filter``
+        (dismissed ones are not shown). The comment is sent in a single request, without
+        retries. If Jira returns the created comment, every successful snapshot of the current
+        payload version that holds the ticket gets it as ``last_comment`` (without touching
+        ``fetched_at`` and without new searches). A failure never changes the cache; if the
+        database fails after Jira accepted, or Jira's answer cannot be read, the outcome is still
+        ``ok`` but ``cache_updated`` is ``False``.
+
+        Args:
+            issue_key: Key of the ticket.
+            text: Comment text already cleaned and not empty (the client checks it again).
+            raw_mention_ids: Person ids of the people to mention, as the browser sent them.
+            jira_filter: Filter of the incidents view the ticket was chosen from.
+
+        Returns:
+            The outcome; ``error_kind`` is ``None`` when Jira saved the comment.
+
+        Raises:
+            InvalidMentionError: If a mention is not an offered person.
+            ValueError: If the key or the text is invalid (no request is made).
+        """
+        mentions = resolve_mentions(
+            catalog.list_people(self._session, active_only=True), raw_mention_ids
+        )
+        client = self._client
+        if client is None or self._settings.jira_jql is None:
+            return CommentOutcome(error_kind=CommentErrorKind.NOT_CONFIGURED)
+        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
+        if view.status is IncidentsStatus.ERROR:
+            return CommentOutcome(
+                error_kind=CommentErrorKind.VIEW_ERROR,
+                view_error_kind=view.error_kind,
+                view_error_message=view.error_message,
+            )
+        if find_in_view(view, issue_key) is None:
+            return CommentOutcome(error_kind=CommentErrorKind.NOT_IN_VIEW)
+        try:
+            comment = client.add_comment(issue_key, text, mentions)
+        except JiraError as error:
+            return classify_comment_error(error)
+        if comment is None:
+            return CommentOutcome(cache_updated=False)
+        try:
+            self._rewrite_snapshots(
+                lambda snapshot, issues: [
+                    with_new_comment(issue, comment) if issue.issue_key == issue_key else issue
+                    for issue in issues
+                ]
+            )
+        except SQLAlchemyError:
+            self._session.rollback()
+            return CommentOutcome(cache_updated=False)
+        return CommentOutcome()
 
     def _patch_snapshots(self, issue_key: str, label: str, present: bool) -> None:
         """Add or remove ``label`` on ``issue_key`` in every successful current snapshot."""
