@@ -2497,7 +2497,6 @@ def test_the_shared_fake_answers_the_transition_post_with_no_content_by_default(
 @pytest.mark.parametrize(
     ("method", "url"),
     [
-        ("POST", f"{BASE_URL}{COMMENT_PATH}"),
         ("PUT", f"{BASE_URL}{COMMENT_PATH}"),
         ("GET", f"{BASE_URL}{COMMENT_PATH}"),
         ("DELETE", f"{BASE_URL}{COMMENT_PATH}"),
@@ -2514,6 +2513,27 @@ def test_the_shared_fake_rejects_write_requests_outside_its_whitelist(method: st
         fake(httpx.Request(method, url))
 
     assert fake.transition_requests == []
+
+
+def test_the_shared_fake_answers_the_comment_post_and_records_it():
+    fake = shared_fakes.FakeJira()
+    fake.comment_post_body = shared_fakes.comment_json("7", "hola")
+
+    response = fake(httpx.Request("POST", f"{BASE_URL}{COMMENT_PATH}"))
+
+    assert response.status_code == 201
+    assert response.json()["id"] == "7"
+    assert [request.url.path for request in fake.comment_requests] == [COMMENT_PATH]
+
+
+def test_the_shared_fake_answers_the_fixed_comment_listing():
+    fake = shared_fakes.FakeJira()
+    url = f"{BASE_URL}{COMMENT_PATH}?orderBy=-created&maxResults=10"
+
+    response = fake(httpx.Request("GET", url))
+
+    assert response.json() == {"comments": [], "total": 0}
+    assert [request.url.path for request in fake.comment_list_requests] == [COMMENT_PATH]
 
 
 def test_the_shared_fake_serves_transition_issue_with_a_comment_end_to_end():

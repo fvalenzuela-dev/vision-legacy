@@ -21,7 +21,9 @@ ISSUE_PATH_PREFIX = "/rest/api/3/issue/"
 ISSUE_KEY_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}")
 TRANSITIONS_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}/transitions")
 ASSIGNEE_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}/assignee")
+COMMENTS_ROUTE = re.compile(r"/rest/api/3/issue/[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9}/comment")
 TRANSITIONS_QUERY = b"expand=transitions.fields"
+COMMENTS_QUERY = b"orderBy=-created&maxResults=10"
 LEAD_ACCOUNT = "acc-lead"
 ANA_ACCOUNT = "acc-ana"
 ZOE_ACCOUNT = "acc-zoe"
@@ -76,6 +78,32 @@ def issue_json(
     return {"key": issue_key, "fields": fields}
 
 
+def comment_json(
+    comment_id: str,
+    text: str,
+    account_id: str | None = LEAD_ACCOUNT,
+    name: str | None = "Lead",
+    created: str = "2026-12-02T10:15:00.000+0000",
+    account_type: str = "atlassian",
+) -> dict[str, Any]:
+    """Build a Jira comment with a one-paragraph ADF body, as the comment endpoint returns it."""
+    author: dict[str, Any] = {"accountType": account_type}
+    if account_id is not None:
+        author["accountId"] = account_id
+    if name is not None:
+        author["displayName"] = name
+    return {
+        "id": comment_id,
+        "author": author,
+        "created": created,
+        "body": {
+            "type": "doc",
+            "version": 1,
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
+        },
+    }
+
+
 def _reply(status: int, body: Any) -> httpx.Response:
     """Build a response with a JSON body, or an empty one when ``body`` is ``None``."""
     if body is None:
@@ -88,6 +116,10 @@ class FakeJira:
 
     ``GET /issue/{key}`` is accepted only with the ``fields`` parameter (``issue_requests``,
     ``issue_status`` and ``issue_body``).
+
+    The comment route accepts the fixed listing ``GET`` (``comment_list_requests``, answered with
+    ``comments_status`` and ``comments_body``) and the ``POST`` without query
+    (``comment_requests``, answered with ``comment_post_status`` and ``comment_post_body``).
 
     The transitions route accepts the listing ``GET`` and the transition ``POST``. The assignee
     route accepts only a ``PUT`` without query (``assignee_requests``, answered with
@@ -126,6 +158,12 @@ class FakeJira:
         self.transition_requests: list[httpx.Request] = []
         self.transition_post_status = 204
         self.transition_post_body: Any = None
+        self.comment_list_requests: list[httpx.Request] = []
+        self.comments_status = 200
+        self.comments_body: Any = {"comments": [], "total": 0}
+        self.comment_requests: list[httpx.Request] = []
+        self.comment_post_status = 201
+        self.comment_post_body: Any = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if TRANSITIONS_ROUTE.fullmatch(request.url.path):
@@ -137,6 +175,16 @@ class FakeJira:
             assert request.url.query == TRANSITIONS_QUERY, request.url.query
             self.transition_list_requests.append(request)
             return httpx.Response(self.transitions_status, json=self.transitions_body)
+        if COMMENTS_ROUTE.fullmatch(request.url.path):
+            assert request.method in {"GET", "POST"}, (request.method, request.url.path)
+            if request.method == "POST":
+                assert request.url.query == b"", request.url.query
+                self.comment_requests.append(request)
+                return _reply(self.comment_post_status, self.comment_post_body)
+            assert request.url.query == COMMENTS_QUERY, request.url.query
+            assert request.content == b"", request.content
+            self.comment_list_requests.append(request)
+            return httpx.Response(self.comments_status, json=self.comments_body)
         if ASSIGNEE_ROUTE.fullmatch(request.url.path):
             assert request.method == "PUT", (request.method, request.url.path)
             assert request.url.query == b"", request.url.query
