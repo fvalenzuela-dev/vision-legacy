@@ -422,8 +422,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `link_status_text` y `link_aria_label` (estado en Jira o, si llega vacío, el texto de `LinkState`).
   La plantilla no compara estados ni cuenta; sin enlaces muestra `EMPTY_CELL_TEXT`.
   El filtro se aplica al cambiar el selector con HTMX (`hx-get`, `hx-trigger="change"`,
-  `hx-push-url="true"`, sin JavaScript propio; el formulario lleva `id="incidents-filter-form"` y `hx-include="#incident-results"`
-  para enviar el radio marcado): `/incidents` no tiene parcial y responde siempre la
+  `hx-push-url="true"`, sin JavaScript propio; el formulario lleva `id="incidents-filter-form"` y `hx-include="#incident-results input[name='incidents-tab']:checked"`
+  para enviar solo el radio marcado; incluir todo `#incident-results` arrastraría los campos ocultos `filter` y `prioritized` de los formularios de las filas y el servidor usaría un `filter` equivocado): `/incidents` no tiene parcial y responde siempre la
   página completa, de la que `hx-select` toma solo `#incident-results` (errores, avisos, "Jira no
   configurado" y pestañas) con `hx-swap="outerHTML"`; el selector no se reemplaza. El parámetro `incidents-tab` (`TABS_NAME`; `Query(alias=TABS_NAME)` en `show_incidents`)
   marca la pestaña: `routes_incidents.selected_tab_key(tab_items, raw_tab)` devuelve la clave si está entre las de **esta**
@@ -432,7 +432,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   página (el contexto la pasa como `selected_tab`). Historias no lee el parámetro.
   Refresco automático: `routes_incidents.INCIDENTS_REFRESH_SECONDS` (60), publicada como `refresh_seconds`, dibuja `div#incidents-refresh` (`hidden`, dentro de `div.c-card-stack` y fuera de `#incident-results`, siempre: también sin Jira, con Jira caído y con `400`) con
   `hx-get="/incidents"`, `hx-trigger="every <refresh_seconds>s [document.visibilityState === 'visible']"` (solo con la pestaña del navegador visible),
-  `hx-include="#incidents-filter-form, #incident-results"` (filtro y pestaña actuales), `hx-target`/`hx-select="#incident-results"`, `hx-swap="outerHTML"`,
+  `hx-include="#incidents-filter-form, #incident-results input[name='incidents-tab']:checked"` (filtro y pestaña actuales; solo el radio marcado, por lo mismo que en el filtro), `hx-target`/`hx-select="#incident-results"`, `hx-swap="outerHTML"`,
   `hx-push-url="false"` (ni URL ni historial cambian) y `hx-sync="closest .c-card-stack:drop"`; el formulario del filtro lleva
   `hx-sync="closest .c-card-stack:replace"`, así que un cambio de filtro cancela el refresco en curso y el refresco se descarta si hay algo en vuelo. No hay JavaScript propio; la caché de Jira y `JIRA_CACHE_TTL_MIN` no cambian. Un CSP futuro o `allowEval:false` rompería el filtro `[document.visibilityState === 'visible']` de htmx (no dispararía). Historias no tiene refresco. La URL conserva el `incidents-tab` del último filtro aunque se cambie de pestaña con clic.
   Prueba manual pendiente del usuario (`uv run radar-equipo`, `JIRA_CACHE_TTL_MIN` corto): (1) abrir `/incidents`, elegir «Mes en curso» y la pestaña Sin asignar; (2) en Red, ver cada ~60 s `GET /incidents?filter=current_month&incidents-tab=unassigned` y la pestaña sigue en Sin asignar; (3) la URL y el botón Atrás no cambian con los refrescos; (4) con otra pestaña del navegador al frente 2–3 minutos no salen peticiones y al volver la siguiente sale en ≤ 60 s; (5) detener el servidor: los tics fallan y la tabla sigue visible; (6) cambiar el filtro justo cuando sale un refresco: queda el filtro nuevo.
