@@ -1987,6 +1987,7 @@ def test_incidents_page_with_only_dismissed_keeps_zero_tab_and_no_outside_tab(
 TAB_PARAM = "incidents-tab"
 FILTER_FORM_ID = "incidents-filter-form"
 RESULTS_INCLUDE = "#incident-results"
+CHECKED_TAB_INCLUDE = "#incident-results input[name='incidents-tab']:checked"
 SCRIPT_MARKER = "zz9marker"
 UNKNOWN_TAB = "foo"
 
@@ -2165,7 +2166,7 @@ def test_incidents_filter_form_includes_the_results_and_has_an_id(
 
     attrs = page_forms(html, "get")[0]["attrs"]
     assert attrs["id"] == FILTER_FORM_ID
-    assert attrs["hx-include"] == RESULTS_INCLUDE
+    assert attrs["hx-include"] == CHECKED_TAB_INCLUDE
     assert attrs["hx-get"] == INCIDENTS_PATH
     assert attrs["hx-trigger"] == "change"
     assert attrs["hx-push-url"] == "true"
@@ -2230,7 +2231,20 @@ def test_incidents_refresh_sends_the_filter_form_and_the_results(
     html = new_jira_client().get(INCIDENTS_PATH).text
 
     include = refresh_attrs(html)["hx-include"]
-    assert include == f"#{FILTER_FORM_ID}, {RESULTS_INCLUDE}"
+    assert include == f"#{FILTER_FORM_ID}, {CHECKED_TAB_INCLUDE}"
+
+
+def test_filter_and_refresh_includes_never_carry_the_row_fields(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    filter_include = page_forms(html, "get")[0]["attrs"]["hx-include"]
+    refresh_include = refresh_attrs(html)["hx-include"]
+    for include in (filter_include, refresh_include):
+        assert include.endswith("input[name='incidents-tab']:checked")
+    assert filter_include != RESULTS_INCLUDE
+    assert not refresh_include.endswith(RESULTS_INCLUDE)
 
 
 def test_incidents_refresh_targets_the_results(new_jira_client: JiraClientFactory):

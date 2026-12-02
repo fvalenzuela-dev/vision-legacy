@@ -744,7 +744,7 @@ def test_the_refresh_element_keeps_its_attributes(
         "hidden": None,
         "hx-get": "/incidents",
         "hx-trigger": "every 60s [document.visibilityState === 'visible']",
-        "hx-include": "#incidents-filter-form, #incident-results",
+        "hx-include": f"#incidents-filter-form, {HX_INCLUDE}",
         "hx-target": RESULTS_ID,
         "hx-select": RESULTS_ID,
         "hx-swap": "outerHTML",
