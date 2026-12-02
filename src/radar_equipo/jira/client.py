@@ -400,6 +400,22 @@ def _parse_links(raw: Any) -> tuple[LinkedIssue, ...]:
     return tuple(link for link in map(_parse_link, raw) if link is not None)
 
 
+def _optional_text(value: Any) -> str | None:
+    """Return ``value`` if it is text, otherwise ``None``."""
+    return value if isinstance(value, str) else None
+
+
+def _comment_parts(comment: dict[str, Any]) -> tuple[str | None, str | None, str | None, bool]:
+    """Read the author account id, author name, date and ``app`` flag of a raw comment."""
+    author = _mapping(comment.get("author"))
+    return (
+        _optional_text(author.get("accountId")),
+        _optional_text(author.get("displayName")),
+        _optional_text(comment.get("created")),
+        author.get("accountType") == APP_ACCOUNT_TYPE,
+    )
+
+
 def _parse_comment(raw: Any) -> LastComment | None:
     """Convert a raw comment keeping only its author and date.
 
@@ -407,18 +423,10 @@ def _parse_comment(raw: Any) -> LastComment | None:
     """
     if not isinstance(raw, dict):
         return None
-    comment = raw
-    author = _mapping(comment.get("author"))
-    if author.get("accountType") == APP_ACCOUNT_TYPE:
+    account_id, name, created, is_app = _comment_parts(raw)
+    if is_app:
         return None
-    account_id = author.get("accountId")
-    name = author.get("displayName")
-    created = comment.get("created")
-    return LastComment(
-        author_account_id=account_id if isinstance(account_id, str) else None,
-        author_name=name if isinstance(name, str) else None,
-        created=created if isinstance(created, str) else None,
-    )
+    return LastComment(author_account_id=account_id, author_name=name, created=created)
 
 
 def _parse_full_comment(raw: Any) -> JiraComment | None:
@@ -428,16 +436,13 @@ def _parse_full_comment(raw: Any) -> JiraComment | None:
     """
     if not isinstance(raw, dict):
         return None
-    author = _mapping(raw.get("author"))
-    account_id = author.get("accountId")
-    name = author.get("displayName")
-    created = raw.get("created")
+    account_id, name, created, is_app = _comment_parts(raw)
     return JiraComment(
         comment_id=_text(raw.get("id")),
-        author_account_id=account_id if isinstance(account_id, str) else None,
-        author_name=name if isinstance(name, str) else None,
-        author_is_app=author.get("accountType") == APP_ACCOUNT_TYPE,
-        created=created if isinstance(created, str) else None,
+        author_account_id=account_id,
+        author_name=name,
+        author_is_app=is_app,
+        created=created,
         text=adf_plain_text(raw.get("body")),
     )
 

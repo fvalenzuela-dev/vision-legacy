@@ -30,7 +30,6 @@ MENTION_SEPARATOR = " "
 ADF_HARD_BREAK_TYPE = "hardBreak"
 ADF_EMOJI_TYPE = "emoji"
 ADF_INLINE_CARD_TYPE = "inlineCard"
-ADF_LEAF_BLOCK_TYPES = frozenset({ADF_PARAGRAPH_TYPE, "heading", "codeBlock"})
 ADF_CONTAINER_TYPES = frozenset(
     {
         ADF_DOC_TYPE,
