@@ -10,13 +10,22 @@
    hx-swap="outerHTML" hx-push-url="false" hx-include="#incident-results input[name='incidents-tab']:checked"
    aria-label="{{ label.format(key=ticket.issue_key) }}" title="{{ label.format(key=ticket.issue_key) }}">{{ icons.icon(icon_name) }}</a>
 {%- endmacro %}
+{% macro dialog_frame(title, ticket) %}
+<dialog open class="c-dialog" aria-labelledby="{{ dialog_heading_id }}">
+  <h2 id="{{ dialog_heading_id }}">{{ title }}</h2>
+  {% if ticket %}<p><strong>{{ ticket.issue_key }}</strong> · {{ ticket.summary }}</p>{% endif %}
+  {{ caller() }}
+  <form method="dialog" id="{{ cancel_form_id }}"></form>
+</dialog>
+{% endmacro %}
+{% macro close_actions() %}
+{% call forms.actions() %}{{ forms.button(ui.CLOSE_BUTTON, "secondary", attrs={"form": cancel_form_id}) }}{% endcall %}
+{% endmacro %}
 {% macro action_dialog(dialog) %}
 {% set spec = dialog_specs[dialog.action] %}
-<dialog open class="c-dialog" aria-labelledby="{{ dialog_heading_id }}">
-  <h2 id="{{ dialog_heading_id }}">{{ spec.title }}</h2>
+{% call dialog_frame(spec.title, dialog.ticket) %}
   {% if dialog.ticket %}
   {% set path = action_path(dialog.ticket.issue_key, dialog.action) %}
-  <p><strong>{{ dialog.ticket.issue_key }}</strong> · {{ dialog.ticket.summary }}</p>
   <form method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#incident-results" hx-select="#incident-results"
         hx-select-oob="#incident-dialog" hx-swap="outerHTML" hx-push-url="false"
         hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
@@ -30,15 +39,12 @@
   </form>
   {% else %}
   {{ forms.alert("danger", dialog.error) }}
-  {% call forms.actions() %}{{ forms.button(ui.CLOSE_BUTTON, "secondary", attrs={"form": cancel_form_id}) }}{% endcall %}
+  {{ close_actions() }}
   {% endif %}
-  <form method="dialog" id="{{ cancel_form_id }}"></form>
-</dialog>
+{% endcall %}
 {% endmacro %}
 {% macro comments_dialog(dialog) %}
-<dialog open class="c-dialog" aria-labelledby="{{ dialog_heading_id }}">
-  <h2 id="{{ dialog_heading_id }}">{{ ui.COMMENTS_DIALOG_TITLE }}</h2>
-  {% if dialog.ticket %}<p><strong>{{ dialog.ticket.issue_key }}</strong> · {{ dialog.ticket.summary }}</p>{% endif %}
+{% call dialog_frame(ui.COMMENTS_DIALOG_TITLE, dialog.ticket) %}
   {% if dialog.error %}
   {{ forms.alert("danger", dialog.error) }}
   {% elif dialog.comments %}
@@ -57,9 +63,8 @@
   <p class="text-muted">{{ dialog.more_text }}
     <a href="{{ dialog.jira_url }}" target="_blank" rel="noopener noreferrer">{{ ui.COMMENTS_VIEW_ALL_LINK }}</a></p>
   {% endif %}
-  {% call forms.actions() %}{{ forms.button(ui.CLOSE_BUTTON, "secondary", attrs={"form": cancel_form_id}) }}{% endcall %}
-  <form method="dialog" id="{{ cancel_form_id }}"></form>
-</dialog>
+  {{ close_actions() }}
+{% endcall %}
 {% endmacro %}
 {% macro ticket_rows(tickets) %}
 {% set headers = [
