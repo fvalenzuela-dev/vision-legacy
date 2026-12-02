@@ -390,3 +390,10 @@ def test_comment_adf_does_not_change_the_given_mentions_order():
 
     ids = [n["attrs"]["id"] for n in adf["content"][0]["content"] if n["type"] == "mention"]
     assert ids == ["557058:luis", "acc-ana"]
+
+
+@pytest.mark.parametrize("attrs", ["x", None, 5, ["text"]])
+def test_adf_text_of_a_node_whose_attrs_are_not_an_object_is_nothing(attrs):
+    adf = doc(para(text_node("a"), {"type": "mention", "attrs": attrs}, text_node("b")))
+
+    assert comment_text.adf_plain_text(adf) == "ab"
