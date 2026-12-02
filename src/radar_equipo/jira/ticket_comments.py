@@ -20,6 +20,9 @@ if TYPE_CHECKING:
     from radar_equipo.jira.incidents import IncidentErrorKind, IncidentTicket
 
 
+MAX_PERSON_ID_DIGITS = 18
+
+
 class InvalidMentionError(ValueError):
     """Raised when a mention is not an active person of the catalog with a Jira account."""
 
@@ -79,7 +82,8 @@ def resolve_mentions(
     candidates = _mentionable(people)
     chosen: dict[int, CommentMention] = {}
     for raw_id in raw_ids:
-        person_id = int(raw_id) if raw_id.isascii() and raw_id.isdecimal() else None
+        is_id = raw_id.isascii() and raw_id.isdecimal() and len(raw_id) <= MAX_PERSON_ID_DIGITS
+        person_id = int(raw_id) if is_id else None
         if person_id not in candidates:
             raise InvalidMentionError(INVALID_MENTION_PERSON_MESSAGE)
         chosen.setdefault(person_id, candidates[person_id])
