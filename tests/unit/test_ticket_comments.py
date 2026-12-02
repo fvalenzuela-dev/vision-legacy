@@ -118,6 +118,14 @@ def test_an_id_that_is_not_an_offered_person_is_rejected(raw_id: str):
     assert str(error.value) == messages.INVALID_MENTION_PERSON_MESSAGE
 
 
+@pytest.mark.parametrize("digits", [4301, 5000])
+def test_an_id_too_long_to_convert_is_an_invalid_mention_not_a_value_error(digits: int):
+    with pytest.raises(ticket_comments.InvalidMentionError) as error:
+        ticket_comments.resolve_mentions(PEOPLE, ["1" * digits])
+
+    assert str(error.value) == messages.INVALID_MENTION_PERSON_MESSAGE
+
+
 def test_the_invalid_mention_error_is_a_value_error():
     assert issubclass(ticket_comments.InvalidMentionError, ValueError)
 
