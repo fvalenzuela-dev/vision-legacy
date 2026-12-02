@@ -281,7 +281,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `history.html` y `stats.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
   clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
-  filtros (Registros, Incidencias y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
+  filtros (Registros y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
 - `stats.html` extiende `layout.html` (Tailwind). `show_stats` arma la vista con `routes_stats.load_stats_page` (período, resumen de Jira y tarjetas de registros, en un `StatsPage`). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
   (`section.c-card`, `stats-filters-heading`, formulario `GET` solo con Período, sin selector de Persona ni de Jira, y Filtrar
   como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
@@ -302,9 +302,9 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   de `1.25rem` (`1.5rem` desde `sm`) y su `h2` `margin-bottom: 1rem`. Las alertas quedan arriba,
   fuera de las tarjetas, y el parcial `#people-grid` sigue siendo solo la grilla (la tabla se
   desplaza en su `c-table-wrap`). Las filas activas de la grilla no llevan atributo `class`.
-- `incidents.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con dos
-  `section.c-card` (`aria-labelledby` ↔ `h2`): "Filtros" (`incidents-filters-heading`, con el formulario
-  `GET` del selector) y "Tickets de Jira" (`incidents-tickets-heading`), que contiene el único
+- `incidents.html` extiende `layout.html` (Tailwind). Bajo el `h1`, un `div.c-card-stack` con una sola
+  `section.c-card` ("Tickets de Jira", `aria-labelledby` ↔ `incidents-tickets-heading`): su `div.c-card-header` lleva el `h2` a la izquierda y, a la derecha,
+  el formulario `GET` del selector (`#incidents-filter-form`, sin tarjeta ni título "Filtros"); después viene el único
   `div#incident-results`. No hay barra de estado ni texto "Actualizado". No hay botón Refrescar ni ruta de
   refresco (`POST /incidents/refresh` responde `404`): los datos se renuevan cuando vence
   `JIRA_CACHE_TTL_MIN`. Filtrar es `forms.button` `primary` con todo `actions()` dentro de `<noscript>`,
