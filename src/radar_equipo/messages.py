@@ -35,3 +35,4 @@ INVALID_COMMENT_MESSAGE = "The comment must be a non-empty text without spaces a
 COMMENT_TOO_LONG_MESSAGE = "The comment must not be longer than 2000 characters"
 COMMENT_CONTROL_CHARACTER_MESSAGE = "The comment must not contain control characters"
 COMMENT_EMPTY_MESSAGE = "The observation must not be empty"
+INVALID_MENTION_MESSAGE = "A mention needs a valid account id and a non-empty name"

@@ -20,7 +20,7 @@ src/radar_equipo/
   messages.py       # backend message constants (R-06, R-07)
   db.py · models.py
   domain/  catalog.py · people_sync.py · records.py · stats.py · summary.py
-  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira) · comment_text.py (texto y ADF de la observación; ADF a texto) · ticket_actions.py (reglas de finalizar y desestimar)
+  jira/    jql.py · client.py · incidents.py · connection.py (texto de los fallos de Jira) · team_summary.py (resumen de Jira) · comment_text.py (texto y ADF de la observación y de los comentarios; ADF a texto) · ticket_actions.py (reglas de finalizar y desestimar)
   web/     routes_*.py (incl. `routes_history.py`, Historias) · csv_export.py · downloads.py (cabecera `Content-Disposition` de las descargas) · email_style.py (estilos en línea del correo) · email_view.py (rango de fechas y barras del correo, funciones puras) · static/htmx.min.js · app.css
            email_templates/ (plantilla del correo `stats_summary.html`, fuera de `templates/`: no la escanea Tailwind ni entra en el sello del CSS)
            templates/ (incl. `layout.html`, el esqueleto de todas las páginas;
@@ -689,12 +689,12 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   resueltos ensancha la ventana `RESOLVED_WINDOW_MARGIN` (un día) por lado y ordena por
   `resolutiondate`; la de abiertos con `JIRA_JQL` es idéntica a la del filtro `open` de Incidencias
   (misma clave de caché). `JIRA_PROJECT` sigue solo en `build_project_assignees_jql`.
-- `jira/client.py` es de solo lectura salvo tres escrituras acotadas: `set_label`,
-  `transition_issue` y `assign_issue` (decisión del usuario, 2026-11-26: `set_label` para marcar tickets priorizados y
-  `transition_issue`, con el comentario dentro de la misma petición, para finalizar y desestimar desde Incidencias; 2026-11-27: `assign_issue`, para asignar a la cuenta del token al desestimar un ticket sin asignado); no se agregan otras. `JiraClient` expone
+- `jira/client.py` es de solo lectura salvo cuatro escrituras acotadas: `set_label`,
+  `transition_issue`, `assign_issue` y `add_comment` (decisión del usuario, 2026-11-26: `set_label` para marcar tickets priorizados y
+  `transition_issue`, con el comentario dentro de la misma petición, para finalizar y desestimar desde Incidencias; 2026-11-27: `assign_issue`, para asignar a la cuenta del token al desestimar un ticket sin asignado; 2026-12-02: `add_comment`, para comentar un ticket con menciones desde Incidencias); no se agregan otras. `JiraClient` expone
   `search_issues`, `current_account_id` (lectura: `GET /rest/api/3/myself`), `list_project_assignees` (lectura,
   `POST` a la búsqueda con `fields=["assignee"]`; comparte con `search_issues` la paginación),
-  `get_transitions` y `get_issue_fields` (lecturas, abajo) y esas tres escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
+  `get_transitions`, `get_issue_fields` y `get_comments` (lecturas, abajo) y esas cuatro escrituras. Todas validan la clave con `ISSUE_KEY_PATTERN`
   (`config.py`) antes de armar la URL (`ValueError`, sin petición):
   - `set_label(issue_key, label, *, present)` agrega o quita una etiqueta con `PUT /rest/api/3/issue/{clave}` y el
     cuerpo `{"update": {"labels": [{"add"|"remove": label}]}}`, sin `notifyUsers`; valida la etiqueta con
@@ -717,6 +717,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
     (`[A-Za-z0-9:_-]{1,128}`, `fullmatch`; `INVALID_ACCOUNT_ID_MESSAGE`), en ese orden y antes de la petición. Usa el
     reintento normal (asignar la misma cuenta dos veces deja el mismo estado). El id sale siempre de `current_account_id()`
     (`/myself`), nunca del navegador. La usa `close_ticket` al desestimar un ticket sin asignado (ver «Dominio»).
+  - `add_comment(issue_key, text, mentions=()) -> JiraComment | None` (decisión del usuario, 2026-12-02: comentar desde Incidencias) hace `POST /rest/api/3/issue/{clave}/comment` (`ISSUE_COMMENT_PATH`, sin query) con `{"body": comment_adf(text, mentions)}` y nada más. Valida en este orden la clave (`ISSUE_KEY_PATTERN`), el texto (`_require_clean_comment`: no vacío y ya limpio) y cada `CommentMention` (`account_id` con `ACCOUNT_ID_PATTERN` y `name` no vacío; `INVALID_MENTION_MESSAGE`), todo antes de la petición y sin que ningún mensaje traiga el texto. **No reintenta** (`_request(..., retry=False)`): repetir la petición podría duplicar el comentario y, ante red, `429` o `5xx`, no se sabe si Jira lo guardó (el fallo es `JiraUnavailableError`). Devuelve el comentario creado, parseado con el mismo `_parse_full_comment` de `get_comments`, o `None` si la respuesta no se puede leer (vacía, no objeto o sin JSON: el comentario igual quedó guardado). `comment_text.CommentMention` (dataclass frozen: `account_id`, `name`) y `comment_adf(text, mentions)` arman el ADF: el de `plain_text_adf` con, al inicio del primer párrafo y en el orden dado, un nodo `mention` (`attrs.id` = `account_id`, `attrs.text` = `@<name>`) seguido de un `text` con un espacio por cada mención; sin menciones es idéntico a `plain_text_adf`; ningún nodo lleva `marks`.
   - `transition_issue` **no reintenta** (`_request(..., retry=False)`): una transición repetida falla con un `400`
     engañoso (y un comentario repetido quedaría duplicado); ante red, `429` o `5xx` no se sabe si Jira
     aplicó el cambio, así que el fallo es definitivo (`close_ticket` lo informa con `action_error_text`: «No se hizo ningún cambio en Jira.», «revise el ticket antes de reintentar» o, si ya se asignó al usuario, la variante `ACTION_ASSIGNED_SUFFIX`; ver «Interfaz»).

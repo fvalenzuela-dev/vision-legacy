@@ -6,6 +6,7 @@ of an ADF document, one paragraph per line and without ``marks``. The reverse di
 """
 
 import re
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
@@ -23,8 +24,10 @@ ADF_DOC_TYPE = "doc"
 ADF_VERSION = 1
 ADF_PARAGRAPH_TYPE = "paragraph"
 ADF_TEXT_TYPE = "text"
+ADF_MENTION_TYPE = "mention"
+MENTION_PREFIX = "@"
+MENTION_SEPARATOR = " "
 ADF_HARD_BREAK_TYPE = "hardBreak"
-ADF_MENTION_READ_TYPE = "mention"
 ADF_EMOJI_TYPE = "emoji"
 ADF_INLINE_CARD_TYPE = "inlineCard"
 ADF_LEAF_BLOCK_TYPES = frozenset({ADF_PARAGRAPH_TYPE, "heading", "codeBlock"})
@@ -153,7 +156,7 @@ def _node_text(node: Any, depth: int) -> str:
         return value if isinstance(value, str) else ""
     if node_type == ADF_HARD_BREAK_TYPE:
         return LINE_FEED
-    if node_type == ADF_MENTION_READ_TYPE:
+    if node_type == ADF_MENTION_TYPE:
         return _attribute_text(node, "text")
     if node_type == ADF_EMOJI_TYPE:
         return _attribute_text(node, "text", "shortName")
@@ -187,3 +190,46 @@ def adf_plain_text(body: Any) -> str:
     else:
         return ""
     return EXCESS_LINE_FEEDS.sub(PARAGRAPH_BREAK, text).strip()
+
+
+@dataclass(frozen=True)
+class CommentMention:
+    """A person to mention in a comment.
+
+    Attributes:
+        account_id: Atlassian account id of the person.
+        name: Display name; it is written as ``@<name>`` next to the mention.
+    """
+
+    account_id: str
+    name: str
+
+
+def _mention_nodes(mentions: tuple[CommentMention, ...]) -> list[dict[str, Any]]:
+    """Build one ``mention`` node, followed by a space, for each mention."""
+    nodes: list[dict[str, Any]] = []
+    for mention in mentions:
+        attrs = {"id": mention.account_id, "text": f"{MENTION_PREFIX}{mention.name}"}
+        nodes.append({"type": ADF_MENTION_TYPE, "attrs": attrs})
+        nodes.append({"type": ADF_TEXT_TYPE, "text": MENTION_SEPARATOR})
+    return nodes
+
+
+def comment_adf(text: str, mentions: tuple[CommentMention, ...]) -> dict[str, Any]:
+    """Build the ADF document of a comment with mentions at the start of its first paragraph.
+
+    Without mentions the result equals ``plain_text_adf(text)``. The text is still literal: no
+    node carries ``marks``.
+
+    Args:
+        text: Cleaned comment text.
+        mentions: People to mention, in the order they are written.
+
+    Returns:
+        The document; each mention is a ``mention`` node followed by a space.
+    """
+    document = plain_text_adf(text)
+    if mentions:
+        first = document["content"][0]
+        first["content"] = [*_mention_nodes(mentions), *first["content"]]
+    return document

@@ -1,11 +1,13 @@
-"""Jira Cloud client: reads, plus three bounded writes.
+"""Jira Cloud client: reads, plus four bounded writes.
 
-The client reads (searches, the lookup of the account behind the API token and the transitions
-available for an issue) and has three writes (decisions of 2026-11-26 and 2026-11-27):
+The client reads (searches, the lookup of the account behind the API token, the transitions
+available for an issue and its newest comments) and has four writes (decisions of 2026-11-26,
+2026-11-27 and 2026-12-02):
 ``JiraClient.set_label`` adds or removes one validated label on one issue,
 ``JiraClient.transition_issue`` moves one issue through a transition, optionally with a
 plain-text comment in the same request, and ``JiraClient.assign_issue`` assigns one issue to one
-account. The transition is never retried. The API token is never logged, shown in an error
+account, and ``JiraClient.add_comment`` adds one plain-text comment with optional mentions. The
+transition and the comment are never retried. The API token is never logged, shown in an error
 message or included in a ``repr``.
 """
 
@@ -25,12 +27,19 @@ from radar_equipo.config import (
     LABEL_PATTERN,
     Settings,
 )
-from radar_equipo.jira.comment_text import adf_plain_text, clean_comment_text, plain_text_adf
+from radar_equipo.jira.comment_text import (
+    CommentMention,
+    adf_plain_text,
+    clean_comment_text,
+    comment_adf,
+    plain_text_adf,
+)
 from radar_equipo.jira.jql import build_project_assignees_jql
 from radar_equipo.messages import (
     INVALID_ACCOUNT_ID_MESSAGE,
     INVALID_COMMENT_MESSAGE,
     INVALID_FIELD_KEY_MESSAGE,
+    INVALID_MENTION_MESSAGE,
     INVALID_TRANSITION_ID_MESSAGE,
     JIRA_AUTH_MESSAGE,
     JIRA_FORBIDDEN_MESSAGE,
@@ -54,6 +63,7 @@ ISSUE_TRANSITIONS_PATH = "/rest/api/3/issue/{issue_key}/transitions?expand=trans
 ISSUE_FIELDS_PATH = "/rest/api/3/issue/{issue_key}?fields={fields}"
 ISSUE_TRANSITION_PATH = "/rest/api/3/issue/{issue_key}/transitions"
 ISSUE_ASSIGNEE_PATH = "/rest/api/3/issue/{issue_key}/assignee"
+ISSUE_COMMENT_PATH = "/rest/api/3/issue/{issue_key}/comment"
 ISSUE_COMMENTS_PATH = "/rest/api/3/issue/{issue_key}/comment?orderBy=-created&maxResults={size}"
 COMMENTS_PAGE_SIZE = 10
 ACCOUNT_ID_PATTERN = re.compile(r"[A-Za-z0-9:_-]{1,128}")
@@ -294,6 +304,16 @@ def _require_clean_comment(text: str) -> None:
     """
     if not text or clean_comment_text(text) != text:
         raise ValueError(INVALID_COMMENT_MESSAGE)
+
+
+def _require_valid_mention(mention: CommentMention) -> None:
+    """Check that a mention has a valid account id and a non-empty name.
+
+    Raises:
+        ValueError: If the account id does not match ``ACCOUNT_ID_PATTERN`` or the name is empty.
+    """
+    if not ACCOUNT_ID_PATTERN.fullmatch(mention.account_id) or not mention.name:
+        raise ValueError(INVALID_MENTION_MESSAGE)
 
 
 def _json_body(response: httpx.Response) -> Any:
@@ -980,3 +1000,48 @@ class JiraClient:
             ISSUE_ASSIGNEE_PATH.format(issue_key=issue_key),
             json={"accountId": account_id},
         )
+
+    def add_comment(
+        self, issue_key: str, text: str, mentions: tuple[CommentMention, ...] = ()
+    ) -> JiraComment | None:
+        """Add one comment to an issue (``POST /rest/api/3/issue/{issue_key}/comment``).
+
+        The body is only ``{"body": <ADF>}`` built by ``comment_adf``: the text is never read as
+        markup and the mentions use exactly the account ids given. The request is not retried:
+        repeating it could duplicate the comment, and after a network error or a ``5xx`` it is
+        unknown whether Jira saved it.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+            text: Comment text already cleaned with ``clean_comment_text`` and not empty.
+            mentions: People to mention; each needs an account id matching
+                ``ACCOUNT_ID_PATTERN`` and a non-empty name.
+
+        Returns:
+            The comment Jira created, or ``None`` if the response cannot be read (the comment
+            was saved anyway).
+
+        Raises:
+            ValueError: If ``issue_key``, ``text`` or any mention is invalid, checked in that
+                order (no request is made); the message never contains the text.
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission to comment.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraQueryError: If Jira rejects the comment.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected status.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        _require_clean_comment(text)
+        for mention in mentions:
+            _require_valid_mention(mention)
+        response = self._request(
+            "POST",
+            ISSUE_COMMENT_PATH.format(issue_key=issue_key),
+            json={"body": comment_adf(text, mentions)},
+            retry=False,
+        )
+        try:
+            return _parse_full_comment(response.json())
+        except ValueError:
+            return None
