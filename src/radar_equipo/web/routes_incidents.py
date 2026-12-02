@@ -552,66 +552,6 @@ def _actions_enabled(settings: Settings) -> bool:
     return settings.jira_configured
 
 
-def _close_ticket_response(
-    request: Request,
-    issue_key: str,
-    action: TicketAction,
-    service: IncidentService,
-    settings: Settings,
-    *,
-    observation: str,
-    raw_filter: str,
-    raw_tab: str,
-) -> Response:
-    """Finish or dismiss a ticket and answer with the page, a redirect or an HTTP error.
-
-    The route does not exist without Jira (404). The key, the filter and the observation are
-    validated first (400). A ticket that left the view (404) or no longer accepts the action
-    (409) gives those codes without HTMX and, with HTMX, the page with a danger alert, because
-    htmx does not swap 4xx answers. Any other failure gives the page with a danger alert that
-    says which step failed and whether Jira was written. A success answers the page with a
-    success alert for HTMX and a 303 otherwise; if the local cache could not be updated the page
-    is always drawn, with a warning.
-    """
-    if not _actions_enabled(settings):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=ui_messages.ACTION_NOT_AVAILABLE_TEXT)
-    _validated_key(issue_key)
-    jira_filter = _validated_filter(raw_filter)
-    cleaned = _validated_observation(action, observation)
-    outcome = service.close_ticket(issue_key, action, cleaned, jira_filter)
-    is_htmx = HTMX_REQUEST_HEADER in request.headers
-    kind = outcome.error_kind
-    if kind is TicketActionErrorKind.NOT_CONFIGURED or (
-        kind in CONFLICT_ACTION_KINDS and not is_htmx
-    ):
-        code = CONFLICT_ACTION_KINDS.get(kind, status.HTTP_404_NOT_FOUND)
-        raise HTTPException(code, detail=action_error_text(outcome, action))
-    page: dict[str, Any] = {
-        "raw_filter": raw_filter,
-        "raw_tab": raw_tab,
-        "priority_enabled": _priority_enabled(settings),
-    }
-    if kind is TicketActionErrorKind.VIEW_ERROR:
-        return _render(
-            request,
-            view=None,
-            error=action_error_text(outcome, action),
-            status_code=status.HTTP_200_OK,
-            **page,
-        )
-    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
-    if not outcome.ok:
-        return _render(request, view=view, error=action_error_text(outcome, action), **page)
-    return _success_response(
-        request,
-        view,
-        jira_filter,
-        notice=ACTION_DONE_TEXTS[action].format(key=issue_key),
-        cache_updated=outcome.cache_updated,
-        **page,
-    )
-
-
 def _checked_dialog_request(
     settings: Settings,
     issue_key: str,
@@ -642,6 +582,60 @@ def _checked_dialog_request(
         "priority_enabled": _priority_enabled(settings),
     }
     return jira_filter, page
+
+
+def _close_ticket_response(
+    request: Request,
+    issue_key: str,
+    action: TicketAction,
+    service: IncidentService,
+    settings: Settings,
+    *,
+    observation: str,
+    raw_filter: str,
+    raw_tab: str,
+) -> Response:
+    """Finish or dismiss a ticket and answer with the page, a redirect or an HTTP error.
+
+    The route does not exist without Jira (404). The key, the filter and the observation are
+    validated first (400). A ticket that left the view (404) or no longer accepts the action
+    (409) gives those codes without HTMX and, with HTMX, the page with a danger alert, because
+    htmx does not swap 4xx answers. Any other failure gives the page with a danger alert that
+    says which step failed and whether Jira was written. A success answers the page with a
+    success alert for HTMX and a 303 otherwise; if the local cache could not be updated the page
+    is always drawn, with a warning.
+    """
+    jira_filter, page = _checked_dialog_request(
+        settings, issue_key, raw_filter=raw_filter, raw_tab=raw_tab
+    )
+    cleaned = _validated_observation(action, observation)
+    outcome = service.close_ticket(issue_key, action, cleaned, jira_filter)
+    is_htmx = HTMX_REQUEST_HEADER in request.headers
+    kind = outcome.error_kind
+    if kind is TicketActionErrorKind.NOT_CONFIGURED or (
+        kind in CONFLICT_ACTION_KINDS and not is_htmx
+    ):
+        code = CONFLICT_ACTION_KINDS.get(kind, status.HTTP_404_NOT_FOUND)
+        raise HTTPException(code, detail=action_error_text(outcome, action))
+    if kind is TicketActionErrorKind.VIEW_ERROR:
+        return _render(
+            request,
+            view=None,
+            error=action_error_text(outcome, action),
+            status_code=status.HTTP_200_OK,
+            **page,
+        )
+    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    if not outcome.ok:
+        return _render(request, view=view, error=action_error_text(outcome, action), **page)
+    return _success_response(
+        request,
+        view,
+        jira_filter,
+        notice=ACTION_DONE_TEXTS[action].format(key=issue_key),
+        cache_updated=outcome.cache_updated,
+        **page,
+    )
 
 
 def _dialog_response(
