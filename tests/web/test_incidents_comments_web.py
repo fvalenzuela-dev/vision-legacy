@@ -48,6 +48,10 @@ RECEIVED_COMMENTS = 10
 THREE_COMMENTS = 3
 BROWSE_URL = "https://acme.atlassian.net/browse/OPS-1"
 SANTIAGO_TIME = "02-12-2026 07:15"
+REPORTER_ACCOUNT = "acc-vicente"
+REPORTER_MARKER = "reporter"
+REPORTER_LABEL = "Vicente Rojas (creador)"
+NO_MENTIONABLE_TEXT = "No hay personas activas con cuenta de Jira para mencionar."
 
 
 @pytest.fixture
@@ -311,6 +315,110 @@ def test_the_closed_dialog_is_empty_on_the_regular_page(
 
     assert dialog_html(html).strip() == ""
     assert fake_jira.comment_list_requests == []
+
+
+# --- the reporter checkbox ---------------------------------------------------------------------
+
+
+def reporter_json(
+    account_id: str = REPORTER_ACCOUNT,
+    name: str = "Vicente Rojas",
+    account_type: str = "atlassian",
+) -> dict[str, str]:
+    return {"accountId": account_id, "displayName": name, "accountType": account_type}
+
+
+def serve_reporter(fake_jira: FakeJira, reporter: dict | None) -> None:
+    fake_jira.search_body = {"issues": [issue_json(KEY_ANA, reporter=reporter)]}
+    fake_jira.comments_body = {"comments": [], "total": 0}
+
+
+def mention_boxes(html: str) -> list[str]:
+    return [
+        box["attrs"]["value"]
+        for box in parse_elements(dialog_html(html), "input")
+        if box["attrs"].get("name") == "mention"
+    ]
+
+
+def chip_labels(html: str) -> list[str]:
+    return [
+        html_lib.unescape(re.sub(r"<[^>]+>", "", label).strip())
+        for label in re.findall(r'<label class="c-chip">.*?</label>', dialog_html(html), re.DOTALL)
+    ]
+
+
+def test_a_reporter_outside_the_catalog_gets_the_last_checkbox_without_its_account(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve_reporter(fake_jira, reporter_json())
+
+    response = get_comments(new_jira_client())
+
+    assert response.status_code == OK_STATUS
+    assert mention_boxes(response.text)[-1] == REPORTER_MARKER
+    assert len(mention_boxes(response.text)) == 2
+    assert chip_labels(response.text) == ["Ana Gómez", REPORTER_LABEL]
+    assert REPORTER_ACCOUNT not in response.text
+
+
+def test_a_reporter_that_is_a_catalog_person_has_no_extra_checkbox(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve_reporter(fake_jira, reporter_json(ANA_ACCOUNT, "Ana Gómez"))
+
+    response = get_comments(new_jira_client())
+
+    assert REPORTER_MARKER not in mention_boxes(response.text)
+    assert chip_labels(response.text) == ["Ana Gómez"]
+
+
+@pytest.mark.parametrize(
+    "reporter",
+    [pytest.param(reporter_json(account_type="app"), id="app"), pytest.param(None, id="none")],
+)
+def test_an_app_or_missing_reporter_has_no_checkbox(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None, reporter: dict | None
+):
+    serve_reporter(fake_jira, reporter)
+
+    response = get_comments(new_jira_client())
+
+    assert REPORTER_MARKER not in mention_boxes(response.text)
+
+
+def test_without_people_the_reporter_is_still_offered_and_the_empty_text_is_not_shown(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    serve_reporter(fake_jira, reporter_json())
+
+    response = get_comments(new_jira_client())
+
+    assert mention_boxes(response.text) == [REPORTER_MARKER]
+    assert NO_MENTIONABLE_TEXT not in response.text
+
+
+def test_the_name_of_the_reporter_is_escaped_in_its_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve_reporter(fake_jira, reporter_json(name=SCRIPT_PAYLOAD))
+
+    response = get_comments(new_jira_client())
+
+    assert chip_labels(response.text)[-1] == f"{SCRIPT_PAYLOAD} (creador)"
+    assert html_lib.escape(SCRIPT_PAYLOAD) in response.text
+    assert "<script>alert" not in response.text
+
+
+def test_opening_the_dialog_with_a_reporter_makes_no_extra_request(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve_reporter(fake_jira, reporter_json())
+
+    get_comments(new_jira_client())
+
+    assert len(fake_jira.requests) == 1
+    assert len(fake_jira.comment_list_requests) == 1
 
 
 # --- validations -------------------------------------------------------------------------------
