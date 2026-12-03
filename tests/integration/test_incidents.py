@@ -1552,7 +1552,7 @@ def test_the_action_flags_are_not_stored_in_the_snapshot(session: Session):
     stored = stored_payload(session)["issues"][0]
     assert "can_finish" not in stored
     assert "can_dismiss" not in stored
-    assert stored_payload(session)["version"] == 7
+    assert stored_payload(session)["version"] == incidents.PAYLOAD_VERSION
 
 
 def test_the_flags_survive_a_stale_snapshot_served_when_jira_fails(session: Session):

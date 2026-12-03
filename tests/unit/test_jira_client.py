@@ -74,6 +74,7 @@ EXPECTED_FIELDS = [
     "comment",
     "parent",
     "labels",
+    "reporter",
 ]
 MAX_PAGES = 20
 PAGE_SIZE = 100
