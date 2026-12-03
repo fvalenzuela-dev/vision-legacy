@@ -118,6 +118,18 @@ def test_an_id_that_is_not_an_offered_person_is_rejected(raw_id: str):
     assert str(error.value) == messages.INVALID_MENTION_PERSON_MESSAGE
 
 
+def test_an_id_of_the_maximum_digits_is_accepted_and_one_more_digit_is_rejected():
+    longest = int("9" * ticket_comments.MAX_PERSON_ID_DIGITS)
+    too_long = int("1" + "0" * ticket_comments.MAX_PERSON_ID_DIGITS)
+    people = [person(longest, "Big", "acc-big"), person(too_long, "Huge", "acc-huge")]
+
+    accepted = ticket_comments.resolve_mentions(people, [str(longest)])
+
+    assert accepted == (CommentMention(account_id="acc-big", name="Big"),)
+    with pytest.raises(ticket_comments.InvalidMentionError):
+        ticket_comments.resolve_mentions(people, [str(too_long)])
+
+
 @pytest.mark.parametrize("digits", [4301, 5000])
 def test_an_id_too_long_to_convert_is_an_invalid_mention_not_a_value_error(digits: int):
     with pytest.raises(ticket_comments.InvalidMentionError) as error:
@@ -262,8 +274,10 @@ def test_a_new_comment_changes_nothing_else_of_the_ticket():
         (ticket_comments.MentionOption(person_id=1, name="Ana"), "name"),
         (ticket_comments.TicketComments(), "total"),
         (ticket_comments.CommentOutcome(), "cache_updated"),
+        (ticket_comments.MentionChoices(people=(), reporter=None), "reporter"),
+        (ticket_comments.MentionRequest(people=(), reporter=False), "reporter"),
     ],
-    ids=["option", "comments", "outcome"],
+    ids=["option", "comments", "outcome", "choices", "request"],
 )
 def test_the_result_types_are_immutable(instance: object, field: str):
     with pytest.raises(dataclasses.FrozenInstanceError):
