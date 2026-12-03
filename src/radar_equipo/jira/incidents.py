@@ -72,7 +72,7 @@ from radar_equipo.models import JiraSnapshot, utc_now
 from radar_equipo.web import ui_messages
 
 MAX_CACHED_KEYS = 20
-PAYLOAD_VERSION = 7
+PAYLOAD_VERSION = 8
 ASSIGNEE_FIELD = ASSIGNEE_FIELDS[0]
 BROWSE_URL = "{base_url}/browse/{issue_key}"
 WARNING_TIME_FORMAT = "%d-%m-%Y %H:%M"
