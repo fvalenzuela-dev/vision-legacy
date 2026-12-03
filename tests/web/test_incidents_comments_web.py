@@ -409,3 +409,92 @@ def test_a_service_that_reports_no_configuration_is_a_404(
 
     assert response.status_code == NOT_FOUND_STATUS
     assert response.json() == {"detail": NOT_AVAILABLE_TEXT}
+
+
+# --- the Comentarios button in the Acciones column --------------------------------------------
+
+HX_INCLUDE = "#incident-results input[name='incidents-tab']:checked"
+MONTH_FILTER = "current_month"
+COMMENTS_ICON = "message"
+SLOT_CLASSES = ["c-action-slot-1", "c-action-slot-2", "c-action-slot-3"]
+EMPTY_CELL = "—"
+
+
+def actions_cell(html: str, issue_key: str) -> str:
+    row = next(
+        match
+        for match in re.findall(r"<tr>(.*?)</tr>", html, re.DOTALL)
+        if f'/{issue_key}"' in match
+    )
+    return re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)[-1]
+
+
+def test_a_ticket_in_deploy_lists_finish_dismiss_and_comments_in_their_fixed_slots(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+    html = new_jira_client().get("/incidents").text
+
+    links = parse_elements(actions_cell(html, KEY_ANA), "a")
+
+    assert [link["attrs"]["class"].split()[-1] for link in links] == SLOT_CLASSES
+
+
+def test_a_ticket_without_finish_or_dismiss_only_has_the_comments_slot(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+    fake_jira.search_body = {
+        "issues": [issue_json(KEY_ANA, status="Finalizado", status_category="done")]
+    }
+    html = new_jira_client().get("/incidents", params={"filter": MONTH_FILTER}).text
+
+    cell = actions_cell(html, KEY_ANA)
+
+    assert [link["attrs"]["class"].split()[-1] for link in parse_elements(cell, "a")] == [
+        SLOT_CLASSES[-1]
+    ]
+    assert EMPTY_CELL not in cell
+
+
+def test_the_comments_link_opens_the_dialog_with_the_same_htmx_pattern_as_the_other_actions(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+    html = new_jira_client().get("/incidents", params={"filter": MONTH_FILTER}).text
+
+    cell = actions_cell(html, KEY_ANA)
+    link = parse_elements(cell, "a")[-1]
+    href = f"/incidents/{KEY_ANA}/comments?filter={MONTH_FILTER}"
+    anchor = re.findall(r"<a .*?</a>", cell, re.DOTALL)[-1]
+
+    assert link["attrs"] == {
+        "class": "c-btn c-btn--info-soft c-btn--icon c-action-slot-3",
+        "href": href,
+        "hx-get": href,
+        "hx-target": "#incident-dialog",
+        "hx-select": "#incident-dialog",
+        "hx-swap": "outerHTML",
+        "hx-push-url": "false",
+        "hx-include": HX_INCLUDE,
+        "aria-label": "Comentarios de OPS-1",
+        "title": "Comentarios de OPS-1",
+    }
+    assert parse_elements(cell, "svg")[-1]["attrs"]["data-icon"] == COMMENTS_ICON
+    assert re.sub(r"<svg.*?</svg>|<[^>]+>", "", anchor).strip() == ""
+
+
+def test_without_jira_there_is_no_comments_link(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+
+    assert "/comments" not in new_jira_client(configured=False).get("/incidents").text
+
+
+def test_history_has_no_comments_link(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
+    serve(fake_jira)
+
+    html = new_jira_client(history_jql="project = HIS").get("/history").text
+
+    assert "/comments" not in html

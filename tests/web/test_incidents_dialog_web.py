@@ -54,6 +54,9 @@ JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
 NOT_AVAILABLE_TEXT = "Finalizar y desestimar tickets no está disponible con esta configuración."
 CANCEL_FORM_ID = "incident-dialog-cancel"
 EXPECTED_LINKS = 2
+EXPECTED_CELL_LINKS = 3
+COMMENTS_SEGMENT = "/comments"
+COMMENTS_ICON = "message"
 BASE_COLUMNS = 9
 PRIORITY_COLUMNS = 10
 
@@ -102,7 +105,7 @@ def action_links(html: str, issue_key: str) -> list[dict]:
     return [
         link
         for link in parse_elements(actions_cell(html, issue_key), "a")
-        if link["attrs"].get("hx-get")
+        if link["attrs"].get("hx-get") and COMMENTS_SEGMENT not in link["attrs"]["hx-get"]
     ]
 
 
@@ -208,10 +211,11 @@ def test_the_links_are_icon_only_and_follow_the_selected_filter(
     assert [
         re.sub(r"<[^>]+>", "", re.sub(r"<svg.*?</svg>", "", item, flags=re.DOTALL)).strip()
         for item in re.findall(r"<a .*?</a>", cell, re.DOTALL)
-    ] == ["", ""]
+    ] == ["", "", ""]
     assert [svg["attrs"]["data-icon"] for svg in parse_elements(cell, "svg")] == [
         FINISH_ICON,
         DISMISS_ICON,
+        COMMENTS_ICON,
     ]
     assert [link["attrs"]["href"] for link in action_links(html, KEY_ANA)] == [
         action_url(KEY_ANA, FINISH, MONTH_FILTER),
@@ -231,14 +235,16 @@ def test_a_ticket_in_progress_only_offers_dismiss(
     assert links[0]["attrs"]["class"].split()[-1] == "c-action-slot-2"
 
 
-def test_a_finished_ticket_shows_the_empty_text_instead_of_buttons(
+def test_a_finished_ticket_only_has_the_comments_link_and_no_empty_text(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
     html = new_jira_client().get(INCIDENTS_PATH, params={"filter": MONTH_FILTER}).text
 
     assert action_links(html, KEY_DONE) == []
-    assert actions_cell(html, KEY_DONE).strip() == EMPTY_CELL
+    links = parse_elements(actions_cell(html, KEY_DONE), "a")
+    assert [link["attrs"]["class"].split()[-1] for link in links] == ["c-action-slot-3"]
+    assert EMPTY_CELL not in actions_cell(html, KEY_DONE)
 
 
 def test_the_actions_cell_is_centered_and_does_not_wrap(
@@ -592,7 +598,7 @@ def test_when_the_view_cannot_be_loaded_the_page_shows_the_error_without_a_dialo
     assert writes(fake_jira) == 0
 
 
-def test_the_two_links_share_one_row_actions_container_inside_the_centered_cell(
+def test_the_links_share_one_row_actions_container_inside_the_centered_cell(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
@@ -603,5 +609,5 @@ def test_the_two_links_share_one_row_actions_container_inside_the_centered_cell(
     links = parse_elements(cell, "a")
 
     assert [c["attrs"] for c in containers] == [{"class": "c-icon-actions"}]
-    assert len(links) == EXPECTED_LINKS
+    assert len(links) == EXPECTED_CELL_LINKS
     assert all(link["parent"][1] == {"class": "c-icon-actions"} for link in links)
