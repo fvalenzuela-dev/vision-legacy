@@ -41,6 +41,13 @@ JIRA_DETAILS = "Comment is not valid"
 NEW_COMMENT_DATE = "2026-12-02T10:15:00.000+0000"
 OLD_COMMENT_DATE = "2026-11-30T10:00:00.000+0000"
 TEXT = "hola equipo"
+REPORTER_ACCOUNT = "acc-vicente"
+REPORTER = {
+    "accountId": REPORTER_ACCOUNT,
+    "displayName": "Vicente Rojas",
+    "accountType": "atlassian",
+}
+STALE_VERSION = 7
 CONTROL_TEXT = "hola\x00"
 
 
@@ -194,10 +201,37 @@ def test_the_mention_options_are_the_active_people_with_an_account(session: Sess
 
     options = service.comment_mention_options()
 
-    assert options == (
-        ticket_comments.MentionOption(person_id=ana_id, name="Ana"),
-        ticket_comments.MentionOption(person_id=zoe_id, name="Zoe"),
+    assert options == ticket_comments.MentionChoices(
+        people=(
+            ticket_comments.MentionOption(person_id=ana_id, name="Ana"),
+            ticket_comments.MentionOption(person_id=zoe_id, name="Zoe"),
+        ),
+        reporter=None,
     )
+
+
+def view_ticket(service: IncidentService, issue_key: str = KEY) -> incidents.IncidentTicket:
+    ticket = incidents.find_in_view(service.get_incidents(OPEN, None, None), issue_key)
+    assert ticket is not None
+    return ticket
+
+
+def test_the_mention_choices_add_the_reporter_of_the_ticket_outside_the_catalog(session: Session):
+    ana_id, zoe_id = add_people(session)
+    service = make_service(session, make_fake(issue_json(KEY, reporter=REPORTER)))
+
+    choices = service.comment_mention_options(view_ticket(service))
+
+    assert [option.person_id for option in choices.people] == [ana_id, zoe_id]
+    assert choices.reporter == CommentMention(REPORTER_ACCOUNT, "Vicente Rojas")
+
+
+def test_the_mention_choices_without_a_ticket_have_no_reporter(session: Session):
+    add_people(session)
+    service = make_service(session, make_fake(issue_json(KEY, reporter=REPORTER)))
+
+    assert service.comment_mention_options(None).reporter is None
+    assert service.comment_mention_options().reporter is None
 
 
 # ---- reading ---------------------------------------------------------------------------------
@@ -441,6 +475,109 @@ def test_a_text_the_client_rejects_is_not_sent(session: Session):
         service.add_ticket_comment(KEY, CONTROL_TEXT, [], OPEN)
 
     assert fake.comment_requests == []
+
+
+# ---- writing: the reporter ---------------------------------------------------------------------
+
+
+def test_the_reporter_marker_mentions_the_reporter_read_from_the_view(session: Session):
+    fake = make_fake(issue_json(KEY, reporter=REPORTER))
+    service = make_service(session, fake)
+
+    outcome = service.add_ticket_comment(KEY, TEXT, [ticket_comments.REPORTER_MENTION_VALUE], OPEN)
+
+    assert outcome.ok is True
+    assert len(fake.comment_requests) == 1
+    assert mention_ids(fake) == [REPORTER_ACCOUNT]
+    nodes = post_body(fake)["body"]["content"][0]["content"]
+    assert [n["attrs"]["text"] for n in nodes if n["type"] == "mention"] == ["@Vicente Rojas"]
+
+
+def test_a_person_and_the_reporter_are_mentioned_with_the_person_first(session: Session):
+    ana_id, _ = add_people(session)
+    fake = make_fake(issue_json(KEY, reporter=REPORTER))
+    service = make_service(session, fake)
+
+    service.add_ticket_comment(KEY, TEXT, ["reporter", str(ana_id)], OPEN)
+
+    assert mention_ids(fake) == [ANA_ACCOUNT, REPORTER_ACCOUNT]
+
+
+@pytest.mark.parametrize(
+    "reporter",
+    [
+        pytest.param(None, id="no-reporter"),
+        pytest.param({**REPORTER, "accountType": "app"}, id="app"),
+        pytest.param({**REPORTER, "accountId": "bad id/1"}, id="invalid-account-id"),
+    ],
+)
+def test_the_reporter_marker_without_a_mentionable_reporter_is_invalid_and_writes_nothing(
+    session: Session, reporter: dict[str, Any] | None
+):
+    fake = make_fake(issue_json(KEY, reporter=reporter))
+    service = make_service(session, fake)
+
+    with pytest.raises(ticket_comments.InvalidMentionError):
+        service.add_ticket_comment(KEY, TEXT, ["reporter"], OPEN)
+
+    assert fake.comment_requests == []
+
+
+def test_the_reporter_marker_with_a_stale_v7_snapshot_is_invalid_and_writes_nothing(
+    session: Session,
+):
+    fake = make_fake(issue_json(KEY, reporter=REPORTER))
+    service = make_service(session, fake)
+    service.get_incidents(OPEN, None, None)
+    for row in snapshots(session).values():
+        payload = json.loads(row.issues_json or "{}")
+        payload["version"] = STALE_VERSION
+        for issue in payload["issues"]:
+            for field in ("reporter_account_id", "reporter_name", "reporter_account_type"):
+                issue.pop(field, None)
+        row.issues_json = json.dumps(payload)
+    session.commit()
+    fake.search_status = 500
+    fake.requests.clear()
+
+    with pytest.raises(ticket_comments.InvalidMentionError):
+        service.add_ticket_comment(KEY, TEXT, ["reporter"], OPEN)
+
+    assert fake.comment_requests == []
+
+
+@pytest.mark.parametrize("raw", ["Reporter", " reporter", "reporter\x00"])
+def test_a_marker_that_is_not_exact_stops_before_any_request(session: Session, raw: str):
+    fake = make_fake(issue_json(KEY, reporter=REPORTER))
+    service = make_service(session, fake)
+
+    with pytest.raises(ticket_comments.InvalidMentionError):
+        service.add_ticket_comment(KEY, TEXT, [raw], OPEN)
+
+    assert fake.requests == []
+    assert fake.myself_requests == []
+    assert fake.comment_requests == []
+
+
+def test_a_ticket_outside_the_view_wins_over_the_reporter_validation(session: Session):
+    fake = make_fake(issue_json("OPS-1", reporter=None))
+    service = make_service(session, fake)
+
+    outcome = service.add_ticket_comment("OPS-9", TEXT, ["reporter"], OPEN)
+
+    assert outcome.error_kind == ticket_comments.CommentErrorKind.NOT_IN_VIEW
+    assert fake.comment_requests == []
+
+
+def test_a_reporter_that_is_a_catalog_person_is_mentioned_once(session: Session):
+    ana_id, _ = add_people(session)
+    ana_reporter = {"accountId": ANA_ACCOUNT, "displayName": "Ana", "accountType": "atlassian"}
+    fake = make_fake(issue_json(KEY, reporter=ana_reporter))
+    service = make_service(session, fake)
+
+    service.add_ticket_comment(KEY, TEXT, [str(ana_id), "reporter"], OPEN)
+
+    assert mention_ids(fake) == [ANA_ACCOUNT]
 
 
 # ---- writing: success ------------------------------------------------------------------------

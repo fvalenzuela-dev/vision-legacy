@@ -46,6 +46,7 @@ from radar_equipo.jira.incidents import (
 from radar_equipo.jira.jql import LABELS, JiraFilter
 from radar_equipo.jira.ticket_actions import TicketAction, require_observation
 from radar_equipo.jira.ticket_comments import (
+    REPORTER_MENTION_VALUE,
     CommentErrorKind,
     CommentOutcome,
     CommentsErrorKind,
@@ -172,12 +173,13 @@ class CommentView:
 class CommentForm:
     """The comment form of the dialog: who can be mentioned and what it already holds.
 
-    ``mention_choices`` are ``(person id, short label)`` pairs; the browser only ever sees person
-    ids. ``text`` and ``selected`` keep what the user wrote when a save failed.
+    ``mention_choices`` are ``(value, short label)`` pairs: a person id, or the closed ``reporter``
+    marker for the reporter of the ticket; the browser never sees an account id.
+    ``text`` and ``selected`` keep what the user wrote when a save failed.
     """
 
     issue_key: str
-    mention_choices: tuple[tuple[int, str], ...]
+    mention_choices: tuple[tuple[int | str, str], ...]
     text: str = ""
     selected: tuple[str, ...] = ()
 
@@ -786,11 +788,25 @@ def _comment_view(comment: JiraComment) -> CommentView:
     )
 
 
-def _mention_choices(service: IncidentService) -> tuple[tuple[int, str], ...]:
-    """Return the people the form offers to mention as ``(person id, short label)`` pairs."""
-    options = service.comment_mention_options()
-    labels = short_person_labels([option.name for option in options])
-    return tuple((option.person_id, label) for option, label in zip(options, labels, strict=True))
+def _mention_choices(
+    service: IncidentService, ticket: IncidentTicket | None
+) -> tuple[tuple[int | str, str], ...]:
+    """Return what the form offers to mention as ``(value, short label)`` pairs.
+
+    The people come first (value: person id); the reporter of ``ticket``, when it is offered, comes
+    last with the closed ``reporter`` marker as value and never its account id.
+    """
+    choices = service.comment_mention_options(ticket)
+    labels = short_person_labels([option.name for option in choices.people])
+    pairs: list[tuple[int | str, str]] = [
+        (option.person_id, label) for option, label in zip(choices.people, labels, strict=True)
+    ]
+    if choices.reporter is not None:
+        label = ui_messages.REPORTER_MENTION_LABEL.format(
+            name=short_person_name(choices.reporter.name)
+        )
+        pairs.append((REPORTER_MENTION_VALUE, label))
+    return tuple(pairs)
 
 
 def _comments_dialog(
@@ -863,7 +879,7 @@ def _comments_response(
     if kind is CommentsErrorKind.NOT_IN_VIEW or result.ticket is None:
         return _comment_not_in_view_response(request, service, jira_filter, page)
     view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
-    form = CommentForm(result.ticket.issue_key, _mention_choices(service))
+    form = CommentForm(result.ticket.issue_key, _mention_choices(service, result.ticket))
     dialog = _comments_dialog(result, settings, form, notice=notice, caution=caution)
     return _render(request, view=view, comments=dialog, **page)
 
@@ -944,15 +960,20 @@ def _comment_failed_response(
     service: IncidentService,
     outcome: CommentOutcome,
     jira_filter: JiraFilter,
-    form: CommentForm,
+    issue_key: str,
+    typed: tuple[str, tuple[str, ...]],
     page: dict[str, Any],
 ) -> Response:
     """Answer a comment that was not saved: the dialog open with the alert and the form as typed.
 
-    The answer is always a 200 (htmx does not swap 4xx) and the list is not read again.
+    ``typed`` is the text and the mention values the user sent. The answer is always a 200 (htmx
+    does not swap 4xx) and the list is not read again. The reporter is only offered again when the
+    view still has the ticket.
     """
     text = comment_error_text(outcome)
+    comment, selected = typed
     if outcome.error_kind is CommentErrorKind.VIEW_ERROR:
+        form = CommentForm(issue_key, _mention_choices(service, None), comment, selected)
         return _render(
             request,
             view=None,
@@ -962,7 +983,9 @@ def _comment_failed_response(
             **page,
         )
     view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
-    dialog = CommentsDialog(ticket=find_in_view(view, form.issue_key), error=text, form=form)
+    ticket = find_in_view(view, issue_key)
+    form = CommentForm(issue_key, _mention_choices(service, ticket), comment, selected)
+    dialog = CommentsDialog(ticket=ticket, error=text, form=form)
     return _render(request, view=view, comments=dialog, **page)
 
 
@@ -1010,8 +1033,9 @@ def add_comment_to_ticket(
         return _comment_saved_response(
             request, service, settings, outcome, issue_key, jira_filter, page
         )
-    form = CommentForm(issue_key, _mention_choices(service), comment, chosen)
-    return _comment_failed_response(request, service, outcome, jira_filter, form, page)
+    return _comment_failed_response(
+        request, service, outcome, jira_filter, issue_key, (comment, chosen), page
+    )
 
 
 @router.post(FINISH_PATH, response_class=HTMLResponse)

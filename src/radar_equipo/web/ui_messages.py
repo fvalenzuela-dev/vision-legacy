@@ -229,6 +229,7 @@ COMMENT_HINT = (
     "Jira avisará a las personas mencionadas."
 )
 MENTION_LEGEND = "Mencionar a"
+REPORTER_MENTION_LABEL = "{name} (creador)"
 NO_MENTIONABLE_PEOPLE_TEXT = "No hay personas activas con cuenta de Jira para mencionar."
 CONFIRM_COMMENT_BUTTON = "Comentar"
 COMMENT_ADDED_TEXT = "Se agregó el comentario a {key}."

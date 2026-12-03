@@ -74,6 +74,7 @@ EXPECTED_FIELDS = [
     "comment",
     "parent",
     "labels",
+    "reporter",
 ]
 MAX_PAGES = 20
 PAGE_SIZE = 100
@@ -3271,3 +3272,78 @@ def test_add_comment_validation_errors_never_contain_the_comment_text():
         add_comment(fake, text=SECRET_TEXT, mentions=(bad_mention,))
 
     assert SECRET_TEXT not in str(error.value)
+
+
+REPORTER = {"accountId": "acc-9", "displayName": "Vicente Rojas", "accountType": "atlassian"}
+NO_REPORTER = (None, None, None)
+
+
+def reporter_fields(issue: Any) -> tuple[str | None, str | None, str | None]:
+    return (issue.reporter_account_id, issue.reporter_name, issue.reporter_account_type)
+
+
+def test_the_search_asks_for_the_reporter_field():
+    fake = FakeJira([httpx.Response(200, json={"issues": []})])
+
+    make_client(fake).search_issues(JQL)
+
+    assert "reporter" in fake.body(0)["fields"]
+
+
+def test_the_reporter_is_parsed_into_its_three_fields():
+    issue = parsed_issue(reporter=REPORTER)
+
+    assert reporter_fields(issue) == ("acc-9", "Vicente Rojas", "atlassian")
+
+
+def test_an_app_reporter_is_kept_with_its_account_type():
+    issue = parsed_issue(reporter={**REPORTER, "accountType": "app"})
+
+    assert reporter_fields(issue) == ("acc-9", "Vicente Rojas", "app")
+
+
+def test_an_issue_without_a_reporter_has_no_reporter_fields_and_keeps_the_rest():
+    issue = parsed_issue()
+
+    assert reporter_fields(issue) == NO_REPORTER
+    assert issue.issue_key == "OPS-1"
+    assert issue.assignee_name == "Ana"
+    assert issue.labels == ()
+
+
+def test_a_null_reporter_gives_no_reporter_fields_and_no_error():
+    raw = issue_json("OPS-1")
+    raw["fields"]["reporter"] = None
+    reply = httpx.Response(200, json={"issues": [raw]})
+
+    issue = make_client(FakeJira([reply])).search_issues(JQL).issues[0]
+
+    assert reporter_fields(issue) == NO_REPORTER
+
+
+@pytest.mark.parametrize(
+    "reporter", [["a"], "Vicente", 5, {}], ids=["list", "text", "number", "empty"]
+)
+def test_a_reporter_that_is_not_a_usable_object_gives_no_reporter_fields(reporter: Any):
+    issue = parsed_issue(reporter=reporter)
+
+    assert reporter_fields(issue) == NO_REPORTER
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected"),
+    [
+        ("accountId", 9, (None, "Vicente Rojas", "atlassian")),
+        ("accountId", "", (None, "Vicente Rojas", "atlassian")),
+        ("displayName", "", ("acc-9", None, "atlassian")),
+        ("displayName", ["x"], ("acc-9", None, "atlassian")),
+        ("accountType", None, ("acc-9", "Vicente Rojas", None)),
+        ("accountType", 3, ("acc-9", "Vicente Rojas", None)),
+    ],
+)
+def test_a_reporter_part_that_is_not_non_empty_text_is_none_and_the_others_are_kept(
+    field: str, value: Any, expected: tuple[str | None, str | None, str | None]
+):
+    issue = parsed_issue(reporter={**REPORTER, field: value})
+
+    assert reporter_fields(issue) == expected

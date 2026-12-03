@@ -84,6 +84,7 @@ SEARCH_FIELDS = [
     "comment",
     "parent",
     "labels",
+    "reporter",
 ]
 ASSIGNEE_FIELDS = ["assignee"]
 PAGE_SIZE = 100
@@ -233,6 +234,9 @@ class JiraIssue(BaseModel):
     epic_key: str | None = None
     epic_summary: str | None = None
     labels: tuple[str, ...] = ()
+    reporter_account_id: str | None = None
+    reporter_name: str | None = None
+    reporter_account_type: str | None = None
 
 
 class JiraUser(BaseModel):
@@ -495,6 +499,26 @@ def _parse_labels(raw: Any) -> tuple[str, ...]:
     return tuple(label for label in raw if isinstance(label, str) and label)
 
 
+def _non_empty_text(value: Any) -> str | None:
+    """Return ``value`` if it is non-empty text, otherwise ``None``."""
+    text = _optional_text(value)
+    return text or None
+
+
+def _parse_reporter(raw: Any) -> tuple[str | None, str | None, str | None]:
+    """Read the account id, display name and account type of a raw ``reporter``.
+
+    The reporter is optional and is stored without judging it: a missing or odd shape, or a part
+    that is not non-empty text, gives ``None`` for that part and never an error.
+    """
+    reporter = _mapping(raw)
+    return (
+        _non_empty_text(reporter.get("accountId")),
+        _non_empty_text(reporter.get("displayName")),
+        _non_empty_text(reporter.get("accountType")),
+    )
+
+
 def _parse_issue(raw: Any) -> JiraIssue:
     """Convert a raw Jira issue, raising ``JiraUnavailableError`` if it is malformed."""
     try:
@@ -504,6 +528,9 @@ def _parse_issue(raw: Any) -> JiraIssue:
         last_comment, comments_incomplete = _parse_last_comment(fields.get("comment"))
         epic_key, epic_summary = _parse_epic(fields.get("parent"))
         category = _mapping(fields["status"].get("statusCategory"))
+        reporter_account_id, reporter_name, reporter_account_type = _parse_reporter(
+            fields.get("reporter")
+        )
         return JiraIssue(
             issue_key=raw["key"],
             summary=fields["summary"],
@@ -521,6 +548,9 @@ def _parse_issue(raw: Any) -> JiraIssue:
             epic_key=epic_key,
             epic_summary=epic_summary,
             labels=_parse_labels(fields.get("labels")),
+            reporter_account_id=reporter_account_id,
+            reporter_name=reporter_name,
+            reporter_account_type=reporter_account_type,
         )
     except (KeyError, TypeError, AttributeError, ValidationError) as error:
         raise _unavailable(JIRA_MALFORMED_REASON) from error

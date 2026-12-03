@@ -61,6 +61,13 @@ REJECTED_UNKNOWN_TEXT = "Jira rechazó el cambio sin dar detalles. No se guardó
 JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
 SCRIPT_PAYLOAD = "<script>alert(1)</script>"
 TWO_MENTIONS = 2
+REPORTER_ACCOUNT = "acc-vicente"
+REPORTER_MARKER = "reporter"
+REPORTER = {
+    "accountId": REPORTER_ACCOUNT,
+    "displayName": "Vicente Rojas",
+    "accountType": "atlassian",
+}
 
 
 @pytest.fixture
@@ -304,6 +311,106 @@ def test_a_ticket_outside_the_view_with_htmx_shows_the_alert_and_no_form(
     assert [f["attrs"].get("method") for f in parse_elements(html, "form")] == ["dialog"]
     assert "Cerrar" in html
     assert fake_jira.comment_requests == []
+
+
+# --- the reporter -----------------------------------------------------------------------------
+
+
+def serve_reporter(fake_jira: FakeJira, reporter: dict | None) -> None:
+    serve(fake_jira)
+    fake_jira.search_body = {
+        "issues": [issue_json(KEY_ANA, reporter=reporter), issue_json(KEY_UNASSIGNED)]
+    }
+
+
+def test_the_reporter_marker_mentions_the_reporter_read_by_the_server(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, people: dict
+):
+    serve_reporter(fake_jira, REPORTER)
+
+    response = post_comment(new_jira_client(), mentions=[REPORTER_MARKER])
+    nodes = posted_body(fake_jira)["body"]["content"][0]["content"]
+
+    assert response.status_code == OK_STATUS
+    assert alerts(dialog_html(response.text)) == {"success": [ADDED_TEXT]}
+    assert [n["attrs"] for n in nodes if n["type"] == "mention"] == [
+        {"id": REPORTER_ACCOUNT, "text": "@Vicente Rojas"}
+    ]
+    assert REPORTER_ACCOUNT not in response.text
+
+
+@pytest.mark.parametrize(
+    "reporter",
+    [pytest.param(None, id="none"), pytest.param({**REPORTER, "accountType": "app"}, id="app")],
+)
+def test_the_marker_for_a_ticket_without_a_mentionable_reporter_is_a_400_and_writes_nothing(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, people: dict, reporter: dict | None
+):
+    serve_reporter(fake_jira, reporter)
+
+    response = post_comment(new_jira_client(), mentions=[REPORTER_MARKER])
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert response.json() == {"detail": INVALID_MENTION_TEXT}
+    assert fake_jira.comment_requests == []
+
+
+def test_a_marker_that_is_not_exact_is_a_400_and_nothing_is_called(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, people: dict
+):
+    serve_reporter(fake_jira, REPORTER)
+
+    response = post_comment(new_jira_client(), mentions=["REPORTER"])
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert nothing_sent(fake_jira)
+
+
+def test_a_failed_write_keeps_the_text_and_the_reporter_checked(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, people: dict
+):
+    serve_reporter(fake_jira, REPORTER)
+    fake_jira.comment_post_status = FORBIDDEN_STATUS
+    fake_jira.comment_post_body = {}
+
+    response = post_comment(new_jira_client(), mentions=[REPORTER_MARKER])
+
+    assert response.status_code == OK_STATUS
+    assert alerts(dialog_html(response.text)) == {"danger": [FORBIDDEN_TEXT]}
+    assert textarea_value(response.text) == COMMENT_TEXT
+    assert [
+        b["attrs"]["value"] for b in mention_boxes(response.text) if "checked" in b["attrs"]
+    ] == [REPORTER_MARKER]
+    assert REPORTER_ACCOUNT not in response.text
+
+
+def test_a_failed_view_keeps_the_text_and_the_people_but_offers_no_reporter(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, people: dict
+):
+    fake_jira.search_status = SERVICE_UNAVAILABLE
+    fake_jira.search_body = {}
+    chosen = str(people["Luis Pérez"])
+
+    response = post_comment(new_jira_client(), mentions=[chosen])
+
+    assert alerts(dialog_html(response.text)) == {"danger": [JIRA_UNAVAILABLE_TEXT]}
+    assert textarea_value(response.text) == COMMENT_TEXT
+    values = [b["attrs"]["value"] for b in mention_boxes(response.text)]
+    assert REPORTER_MARKER not in values
+    assert [
+        b["attrs"]["value"] for b in mention_boxes(response.text) if "checked" in b["attrs"]
+    ] == [chosen]
+
+
+def test_the_marker_without_origin_is_a_403_and_nothing_is_written(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, people: dict
+):
+    serve_reporter(fake_jira, REPORTER)
+
+    response = post_comment(new_jira_client(), mentions=[REPORTER_MARKER], origin=None)
+
+    assert response.status_code == FORBIDDEN_STATUS
+    assert nothing_sent(fake_jira)
 
 
 # --- success ----------------------------------------------------------------------------------

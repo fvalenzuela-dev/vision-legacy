@@ -10,10 +10,17 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from radar_equipo.jira.client import JiraComment, JiraError, JiraIssue, LastComment
+from radar_equipo.jira.client import (
+    ACCOUNT_ID_PATTERN,
+    ATLASSIAN_ACCOUNT_TYPE,
+    JiraComment,
+    JiraError,
+    JiraIssue,
+    LastComment,
+)
 from radar_equipo.jira.comment_text import CommentMention
 from radar_equipo.jira.write_errors import jira_write_error_details, jira_write_error_kind
-from radar_equipo.messages import INVALID_MENTION_PERSON_MESSAGE
+from radar_equipo.messages import INVALID_MENTION_PERSON_MESSAGE, INVALID_REPORTER_MENTION_MESSAGE
 from radar_equipo.models import Person
 
 if TYPE_CHECKING:
@@ -21,6 +28,7 @@ if TYPE_CHECKING:
 
 
 MAX_PERSON_ID_DIGITS = 18
+REPORTER_MENTION_VALUE = "reporter"
 
 
 class InvalidMentionError(ValueError):
@@ -88,6 +96,115 @@ def resolve_mentions(
             raise InvalidMentionError(INVALID_MENTION_PERSON_MESSAGE)
         chosen.setdefault(person_id, candidates[person_id])
     return tuple(chosen.values())
+
+
+def reporter_mention(issue: JiraIssue) -> CommentMention | None:
+    """Return the mention of the reporter of ``issue``, or ``None`` if it cannot be mentioned.
+
+    Only a person account (``atlassian``) with a valid account id and a non-blank name can be
+    mentioned; the Jira display name is used as is.
+    """
+    account_id = issue.reporter_account_id
+    name = issue.reporter_name
+    if (
+        issue.reporter_account_type != ATLASSIAN_ACCOUNT_TYPE
+        or not account_id
+        or not ACCOUNT_ID_PATTERN.fullmatch(account_id)
+        or not name
+        or not name.strip()
+    ):
+        return None
+    return CommentMention(account_id=account_id, name=name)
+
+
+def offered_reporter(people: Iterable[Person], issue: JiraIssue) -> CommentMention | None:
+    """Return the reporter to offer as an extra choice, or ``None`` if there is none.
+
+    A reporter that is already an active person with a Jira account has a choice of its own.
+    """
+    reporter = reporter_mention(issue)
+    if reporter is None:
+        return None
+    catalog_accounts = {mention.account_id for mention in _mentionable(people).values()}
+    return None if reporter.account_id in catalog_accounts else reporter
+
+
+@dataclass(frozen=True)
+class MentionChoices:
+    """What the comment form offers to mention.
+
+    Attributes:
+        people: Mentionable people of the catalog, in catalog order.
+        reporter: The reporter of the ticket when it is offered, else ``None``.
+    """
+
+    people: tuple[MentionOption, ...]
+    reporter: CommentMention | None
+
+
+def mention_choices(people: Iterable[Person], issue: JiraIssue | None) -> MentionChoices:
+    """Return the people and the reporter that the form offers (no reporter without a ticket)."""
+    catalog = tuple(people)
+    reporter = None if issue is None else offered_reporter(catalog, issue)
+    return MentionChoices(people=mention_options(catalog), reporter=reporter)
+
+
+@dataclass(frozen=True)
+class MentionRequest:
+    """The mentions the browser asked for, before the reporter is known.
+
+    Attributes:
+        people: Mentions of the catalog people asked for, once each, in the order sent.
+        reporter: Whether the closed ``reporter`` marker was sent.
+    """
+
+    people: tuple[CommentMention, ...]
+    reporter: bool
+
+
+def parse_mention_values(people: Iterable[Person], raw_values: Iterable[str]) -> MentionRequest:
+    """Split the exact reporter marker from the person ids and validate the ids.
+
+    Args:
+        people: People of the catalog.
+        raw_values: Values of the form as the browser sent them.
+
+    Returns:
+        The catalog mentions and whether the reporter was asked for.
+
+    Raises:
+        InvalidMentionError: If a value other than the exact marker is not a mentionable person.
+    """
+    values = list(raw_values)
+    others = [value for value in values if value != REPORTER_MENTION_VALUE]
+    return MentionRequest(
+        people=resolve_mentions(people, others),
+        reporter=len(others) < len(values),
+    )
+
+
+def final_mentions(
+    request: MentionRequest, reporter: CommentMention | None
+) -> tuple[CommentMention, ...]:
+    """Return the mentions to write: the people first and the reporter last if asked for.
+
+    Args:
+        request: What the browser asked for.
+        reporter: The mentionable reporter of the ticket, if any.
+
+    Returns:
+        The mentions, with no account repeated.
+
+    Raises:
+        InvalidMentionError: If the reporter was asked for and the ticket has none.
+    """
+    if not request.reporter:
+        return request.people
+    if reporter is None:
+        raise InvalidMentionError(INVALID_REPORTER_MENTION_MESSAGE)
+    if any(mention.account_id == reporter.account_id for mention in request.people):
+        return request.people
+    return (*request.people, reporter)
 
 
 class CommentsErrorKind(StrEnum):

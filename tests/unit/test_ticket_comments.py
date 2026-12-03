@@ -118,6 +118,18 @@ def test_an_id_that_is_not_an_offered_person_is_rejected(raw_id: str):
     assert str(error.value) == messages.INVALID_MENTION_PERSON_MESSAGE
 
 
+def test_an_id_of_the_maximum_digits_is_accepted_and_one_more_digit_is_rejected():
+    longest = int("9" * ticket_comments.MAX_PERSON_ID_DIGITS)
+    too_long = int("1" + "0" * ticket_comments.MAX_PERSON_ID_DIGITS)
+    people = [person(longest, "Big", "acc-big"), person(too_long, "Huge", "acc-huge")]
+
+    accepted = ticket_comments.resolve_mentions(people, [str(longest)])
+
+    assert accepted == (CommentMention(account_id="acc-big", name="Big"),)
+    with pytest.raises(ticket_comments.InvalidMentionError):
+        ticket_comments.resolve_mentions(people, [str(too_long)])
+
+
 @pytest.mark.parametrize("digits", [4301, 5000])
 def test_an_id_too_long_to_convert_is_an_invalid_mention_not_a_value_error(digits: int):
     with pytest.raises(ticket_comments.InvalidMentionError) as error:
@@ -262,9 +274,198 @@ def test_a_new_comment_changes_nothing_else_of_the_ticket():
         (ticket_comments.MentionOption(person_id=1, name="Ana"), "name"),
         (ticket_comments.TicketComments(), "total"),
         (ticket_comments.CommentOutcome(), "cache_updated"),
+        (ticket_comments.MentionChoices(people=(), reporter=None), "reporter"),
+        (ticket_comments.MentionRequest(people=(), reporter=False), "reporter"),
     ],
-    ids=["option", "comments", "outcome"],
+    ids=["option", "comments", "outcome", "choices", "request"],
 )
 def test_the_result_types_are_immutable(instance: object, field: str):
     with pytest.raises(dataclasses.FrozenInstanceError):
         setattr(instance, field, None)
+
+
+ACCOUNT_ID_MAX_LENGTH = 128
+CREATOR = CommentMention(account_id="acc-vicente", name="Vicente Rojas")
+
+
+def with_reporter(
+    account_id: str | None = "acc-vicente",
+    name: str | None = "Vicente Rojas",
+    account_type: str | None = "atlassian",
+) -> JiraIssue:
+    return issue().model_copy(
+        update={
+            "reporter_account_id": account_id,
+            "reporter_name": name,
+            "reporter_account_type": account_type,
+        }
+    )
+
+
+def test_reporter_marker_is_the_closed_value_reporter():
+    assert ticket_comments.REPORTER_MENTION_VALUE == "reporter"
+
+
+def test_atlassian_reporter_is_mentioned_with_the_jira_name_as_is():
+    mention = ticket_comments.reporter_mention(with_reporter(name=" Vicente  Rojas "))
+
+    assert mention == CommentMention(account_id="acc-vicente", name=" Vicente  Rojas ")
+
+
+@pytest.mark.parametrize("account_type", ["app", "customer", None, "Atlassian", "", "atlassian "])
+def test_reporter_that_is_not_an_atlassian_account_is_not_mentionable(account_type):
+    assert ticket_comments.reporter_mention(with_reporter(account_type=account_type)) is None
+
+
+@pytest.mark.parametrize(
+    "account_id",
+    [None, "", "acc vicente", "acc/vicente", "a" * (ACCOUNT_ID_MAX_LENGTH + 1), "acc\n"],
+)
+def test_reporter_with_an_invalid_account_id_is_not_mentionable(account_id):
+    assert ticket_comments.reporter_mention(with_reporter(account_id=account_id)) is None
+
+
+def test_reporter_with_the_longest_valid_account_id_is_mentionable():
+    account_id = "a" * ACCOUNT_ID_MAX_LENGTH
+
+    mention = ticket_comments.reporter_mention(with_reporter(account_id=account_id))
+
+    assert mention == CommentMention(account_id=account_id, name="Vicente Rojas")
+
+
+@pytest.mark.parametrize("name", [None, "", "   ", "\t\n"])
+def test_reporter_without_a_name_is_not_mentionable(name):
+    assert ticket_comments.reporter_mention(with_reporter(name=name)) is None
+
+
+def test_issue_without_reporter_data_has_no_mentionable_reporter():
+    assert ticket_comments.reporter_mention(issue()) is None
+
+
+def test_reporter_outside_the_catalog_is_offered():
+    assert ticket_comments.offered_reporter(PEOPLE, with_reporter()) == CREATOR
+
+
+def test_reporter_that_is_an_active_person_of_the_catalog_is_not_offered_again():
+    assert ticket_comments.offered_reporter(PEOPLE, with_reporter("acc-ana", "Ana")) is None
+
+
+def test_reporter_that_is_an_inactive_person_is_offered():
+    assert ticket_comments.offered_reporter(PEOPLE, with_reporter("acc-bea", "Bea")) == (
+        CommentMention(account_id="acc-bea", name="Bea")
+    )
+
+
+def test_reporter_is_offered_when_there_is_no_catalog():
+    assert ticket_comments.offered_reporter([], with_reporter()) == CREATOR
+
+
+def test_reporter_that_is_not_mentionable_is_not_offered():
+    assert ticket_comments.offered_reporter(PEOPLE, with_reporter(account_type="app")) is None
+
+
+def test_choices_hold_the_catalog_options_and_the_offered_reporter():
+    choices = ticket_comments.mention_choices(PEOPLE, with_reporter())
+
+    assert choices == ticket_comments.MentionChoices(
+        people=ticket_comments.mention_options(PEOPLE), reporter=CREATOR
+    )
+    assert [option.person_id for option in choices.people] == [1, 5]
+
+
+def test_choices_without_a_ticket_have_no_reporter():
+    choices = ticket_comments.mention_choices(PEOPLE, None)
+
+    assert choices.reporter is None
+    assert choices.people == ticket_comments.mention_options(PEOPLE)
+
+
+def test_choices_skip_a_reporter_already_in_the_catalog():
+    assert ticket_comments.mention_choices(PEOPLE, with_reporter("acc-eva", "Eva")).reporter is None
+
+
+def test_request_with_only_the_marker_asks_for_the_reporter():
+    request = ticket_comments.parse_mention_values(PEOPLE, ["reporter"])
+
+    assert request == ticket_comments.MentionRequest(people=(), reporter=True)
+
+
+def test_request_without_values_asks_for_nobody():
+    request = ticket_comments.parse_mention_values(PEOPLE, [])
+
+    assert request == ticket_comments.MentionRequest(people=(), reporter=False)
+
+
+def test_request_separates_the_marker_and_keeps_each_person_once():
+    request = ticket_comments.parse_mention_values(PEOPLE, ["5", "reporter", "5", "reporter", "1"])
+
+    assert request.reporter is True
+    assert request.people == (
+        CommentMention(account_id="acc-eva", name="Eva"),
+        CommentMention(account_id="acc-ana", name="Ana"),
+    )
+
+
+@pytest.mark.parametrize(
+    "raw", ["Reporter", " reporter", "reporter ", "reporter\x00", "", "reporter,1", "REPORTER"]
+)
+def test_marker_variants_are_invalid_mentions(raw):
+    with pytest.raises(ticket_comments.InvalidMentionError):
+        ticket_comments.parse_mention_values(PEOPLE, [raw])
+
+
+@pytest.mark.parametrize("bad_id", ["99", "2", "3", "x"])
+def test_invalid_person_id_next_to_the_marker_is_still_rejected(bad_id):
+    with pytest.raises(ticket_comments.InvalidMentionError):
+        ticket_comments.parse_mention_values(PEOPLE, ["reporter", bad_id])
+
+
+def test_many_repetitions_collapse_to_one_mention_of_each():
+    request = ticket_comments.parse_mention_values(PEOPLE, ["reporter", "1"] * 1000)
+
+    assert request == ticket_comments.MentionRequest(
+        people=(CommentMention(account_id="acc-ana", name="Ana"),), reporter=True
+    )
+
+
+ANA = CommentMention(account_id="acc-ana", name="Ana")
+
+
+def test_final_mentions_put_the_reporter_last():
+    request = ticket_comments.MentionRequest(people=(ANA,), reporter=True)
+
+    assert ticket_comments.final_mentions(request, CREATOR) == (ANA, CREATOR)
+
+
+def test_final_mentions_reject_a_requested_reporter_that_is_missing():
+    request = ticket_comments.MentionRequest(people=(ANA,), reporter=True)
+
+    with pytest.raises(ticket_comments.InvalidMentionError) as error:
+        ticket_comments.final_mentions(request, None)
+
+    assert str(error.value) == messages.INVALID_REPORTER_MENTION_MESSAGE
+    assert "acc-" not in str(error.value)
+
+
+def test_final_mentions_without_the_reporter_keep_only_the_people():
+    request = ticket_comments.MentionRequest(people=(ANA,), reporter=False)
+
+    assert ticket_comments.final_mentions(request, None) == (ANA,)
+
+
+def test_final_mentions_do_not_add_a_reporter_nobody_marked():
+    request = ticket_comments.MentionRequest(people=(), reporter=False)
+
+    assert ticket_comments.final_mentions(request, CREATOR) == ()
+
+
+def test_final_mentions_mention_an_account_only_once():
+    request = ticket_comments.MentionRequest(people=(ANA,), reporter=True)
+    reporter_is_ana = CommentMention(account_id="acc-ana", name="Ana Jira")
+
+    assert ticket_comments.final_mentions(request, reporter_is_ana) == (ANA,)
+
+
+def test_reporter_message_is_plain_english_text():
+    assert messages.INVALID_REPORTER_MENTION_MESSAGE
+    assert messages.INVALID_REPORTER_MENTION_MESSAGE.isascii()
