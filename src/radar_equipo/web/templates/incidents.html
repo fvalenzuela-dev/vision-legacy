@@ -45,6 +45,8 @@
 {% endmacro %}
 {% macro comments_dialog(dialog) %}
 {% call dialog_frame(ui.COMMENTS_DIALOG_TITLE, dialog.ticket) %}
+  {% if dialog.notice %}{{ forms.alert("success", dialog.notice) }}{% endif %}
+  {% if dialog.caution %}{{ forms.alert("warning", dialog.caution) }}{% endif %}
   {% if dialog.error %}
   {{ forms.alert("danger", dialog.error) }}
   {% elif dialog.comments %}
@@ -63,7 +65,23 @@
   <p class="text-muted">{{ dialog.more_text }}
     <a href="{{ dialog.jira_url }}" target="_blank" rel="noopener noreferrer">{{ ui.COMMENTS_VIEW_ALL_LINK }}</a></p>
   {% endif %}
+  {% if dialog.form %}
+  {% set path = comments_path(dialog.form.issue_key) %}
+  <form method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#incident-dialog" hx-select="#incident-dialog"
+        hx-select-oob="#incident-results" hx-swap="outerHTML" hx-push-url="false"
+        hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
+    {{ forms.hidden_fields([("filter", selected_filter)]) }}
+    {{ forms.field(ui.COMMENT_FIELD_LABEL, "comment", value=dialog.form.text, control="textarea", required=true, attrs={"maxlength": max_comment_length, "autofocus": ""}) }}
+    {{ forms.chips(ui.MENTION_LEGEND, "mention", dialog.form.mention_choices, selected=dialog.form.selected, columns="auto", empty_text=ui.NO_MENTIONABLE_PEOPLE_TEXT) }}
+    <p class="text-muted">{{ ui.COMMENT_HINT }}</p>
+    {% call forms.actions() %}
+    {{ forms.button(ui.CONFIRM_COMMENT_BUTTON, "primary") }}
+    {{ forms.button(ui.CLOSE_BUTTON, "secondary", attrs={"form": cancel_form_id}) }}
+    {% endcall %}
+  </form>
+  {% else %}
   {{ close_actions() }}
+  {% endif %}
 {% endcall %}
 {% endmacro %}
 {% macro ticket_rows(tickets) %}

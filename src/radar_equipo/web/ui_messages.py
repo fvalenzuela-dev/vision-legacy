@@ -222,6 +222,25 @@ COMMENTS_DIALOG_TITLE = "Comentarios del ticket"
 NO_COMMENTS_TEXT = "Este ticket aún no tiene comentarios."
 COMMENTS_MORE_TEXT = "Se muestran los últimos {shown} de {total} comentarios."
 COMMENTS_VIEW_ALL_LINK = "Ver todos en Jira"
+COMMENT_FIELD_LABEL = "Escriba un comentario"
+COMMENT_HINT = (
+    "El comentario se publicará en Jira como texto plano, a nombre de la cuenta configurada; "
+    "Jira avisará a las personas mencionadas."
+)
+MENTION_LEGEND = "Mencionar a"
+NO_MENTIONABLE_PEOPLE_TEXT = "No hay personas activas con cuenta de Jira para mencionar."
+CONFIRM_COMMENT_BUTTON = "Comentar"
+COMMENT_ADDED_TEXT = "Se agregó el comentario a {key}."
+COMMENT_EMPTY_TEXT = "El comentario no puede estar vacío."
+COMMENT_TOO_LONG_TEXT = f"El comentario puede tener hasta {MAX_COMMENT_LENGTH} caracteres."
+COMMENT_CONTROL_TEXT = "El comentario contiene caracteres no permitidos."
+INVALID_MENTION_TEXT = "La persona elegida para mencionar no es válida."
+COMMENT_FORBIDDEN_TEXT = "El usuario de Jira no tiene permiso para comentar este ticket."
+COMMENT_NOT_SAVED_SUFFIX = " No se guardó el comentario."
+COMMENT_SAVE_UNKNOWN_TEXT = (
+    "Jira no respondió al guardar el comentario; puede haberse guardado. "
+    "Revise el ticket antes de reintentar."
+)
 INVALID_OBSERVATION_EMPTY_TEXT = "La observación es obligatoria para desestimar."
 INVALID_OBSERVATION_TOO_LONG_TEXT = (
     f"La observación puede tener hasta {MAX_COMMENT_LENGTH} caracteres."
