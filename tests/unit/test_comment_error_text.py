@@ -62,7 +62,7 @@ def test_a_failed_view_with_an_auth_error_shows_the_auth_text():
 def test_a_failed_view_without_its_kind_falls_back_to_unavailable():
     outcome = CommentOutcome(error_kind=KIND.VIEW_ERROR)
 
-    assert connection.comment_error_text(outcome) == UNKNOWN
+    assert connection.comment_error_text(outcome) == VIEW_UNAVAILABLE
 
 
 @pytest.mark.parametrize("kind", [KIND.FORBIDDEN, KIND.AUTH, KIND.NOT_FOUND, KIND.UNAVAILABLE])
