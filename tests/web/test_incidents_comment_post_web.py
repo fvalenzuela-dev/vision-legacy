@@ -15,6 +15,8 @@ from jira_fakes import JIRA_TOKEN, FakeJira, comment_json, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
 from radar_equipo.jira.comment_text import MAX_COMMENT_LENGTH
+from radar_equipo.jira.incidents import IncidentService
+from radar_equipo.jira.ticket_comments import CommentErrorKind, CommentOutcome
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -577,3 +579,22 @@ def test_a_ticket_outside_the_view_on_get_still_shows_no_form(
     )
 
     assert parse_elements(dialog_html(response.text), "textarea") == []
+
+
+def test_a_service_that_reports_no_configuration_is_a_404(
+    new_jira_client: JiraClientFactory,
+    fake_jira: FakeJira,
+    people: dict,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    serve(fake_jira)
+    monkeypatch.setattr(
+        IncidentService,
+        "add_ticket_comment",
+        lambda *_args: CommentOutcome(error_kind=CommentErrorKind.NOT_CONFIGURED),
+    )
+
+    response = post_comment(new_jira_client())
+
+    assert response.status_code == NOT_FOUND_STATUS
+    assert response.json() == {"detail": NOT_AVAILABLE_TEXT}
