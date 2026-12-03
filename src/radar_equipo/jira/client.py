@@ -1,11 +1,13 @@
-"""Jira Cloud client: reads, plus three bounded writes.
+"""Jira Cloud client: reads, plus four bounded writes.
 
-The client reads (searches, the lookup of the account behind the API token and the transitions
-available for an issue) and has three writes (decisions of 2026-11-26 and 2026-11-27):
+The client reads (searches, the lookup of the account behind the API token, the transitions
+available for an issue and its newest comments) and has four writes (decisions of 2026-11-26,
+2026-11-27 and 2026-12-02):
 ``JiraClient.set_label`` adds or removes one validated label on one issue,
 ``JiraClient.transition_issue`` moves one issue through a transition, optionally with a
 plain-text comment in the same request, and ``JiraClient.assign_issue`` assigns one issue to one
-account. The transition is never retried. The API token is never logged, shown in an error
+account, and ``JiraClient.add_comment`` adds one plain-text comment with optional mentions. The
+transition and the comment are never retried. The API token is never logged, shown in an error
 message or included in a ``repr``.
 """
 
@@ -25,12 +27,19 @@ from radar_equipo.config import (
     LABEL_PATTERN,
     Settings,
 )
-from radar_equipo.jira.comment_text import clean_comment_text, plain_text_adf
+from radar_equipo.jira.comment_text import (
+    CommentMention,
+    adf_plain_text,
+    clean_comment_text,
+    comment_adf,
+    plain_text_adf,
+)
 from radar_equipo.jira.jql import build_project_assignees_jql
 from radar_equipo.messages import (
     INVALID_ACCOUNT_ID_MESSAGE,
     INVALID_COMMENT_MESSAGE,
     INVALID_FIELD_KEY_MESSAGE,
+    INVALID_MENTION_MESSAGE,
     INVALID_TRANSITION_ID_MESSAGE,
     JIRA_AUTH_MESSAGE,
     JIRA_FORBIDDEN_MESSAGE,
@@ -54,6 +63,9 @@ ISSUE_TRANSITIONS_PATH = "/rest/api/3/issue/{issue_key}/transitions?expand=trans
 ISSUE_FIELDS_PATH = "/rest/api/3/issue/{issue_key}?fields={fields}"
 ISSUE_TRANSITION_PATH = "/rest/api/3/issue/{issue_key}/transitions"
 ISSUE_ASSIGNEE_PATH = "/rest/api/3/issue/{issue_key}/assignee"
+ISSUE_COMMENT_PATH = "/rest/api/3/issue/{issue_key}/comment"
+ISSUE_COMMENTS_PATH = "/rest/api/3/issue/{issue_key}/comment?orderBy=-created&maxResults={size}"
+COMMENTS_PAGE_SIZE = 10
 ACCOUNT_ID_PATTERN = re.compile(r"[A-Za-z0-9:_-]{1,128}")
 TRANSITION_ID_PATTERN = re.compile(r"[0-9]{1,10}")
 FIELD_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
@@ -175,6 +187,31 @@ class LastComment(BaseModel):
     created: str | None
 
 
+class JiraComment(BaseModel):
+    """One comment read from Jira with its text flattened by ``adf_plain_text``.
+
+    Unlike ``LastComment``, comments of ``app`` accounts are kept and flagged.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    comment_id: str
+    author_account_id: str | None
+    author_name: str | None
+    author_is_app: bool
+    created: str | None
+    text: str
+
+
+class CommentPage(BaseModel):
+    """Comments of an issue, newest first, and how many the issue has in total."""
+
+    model_config = ConfigDict(frozen=True)
+
+    comments: tuple[JiraComment, ...]
+    total: int
+
+
 class JiraIssue(BaseModel):
     """Issue fields used by the application."""
 
@@ -269,6 +306,16 @@ def _require_clean_comment(text: str) -> None:
         raise ValueError(INVALID_COMMENT_MESSAGE)
 
 
+def _require_valid_mention(mention: CommentMention) -> None:
+    """Check that a mention has a valid account id and a non-empty name.
+
+    Raises:
+        ValueError: If the account id does not match ``ACCOUNT_ID_PATTERN`` or the name is empty.
+    """
+    if not ACCOUNT_ID_PATTERN.fullmatch(mention.account_id) or not mention.name:
+        raise ValueError(INVALID_MENTION_MESSAGE)
+
+
 def _json_body(response: httpx.Response) -> Any:
     """Decode a JSON body, raising ``JiraUnavailableError`` when it is not valid JSON."""
     try:
@@ -353,6 +400,22 @@ def _parse_links(raw: Any) -> tuple[LinkedIssue, ...]:
     return tuple(link for link in map(_parse_link, raw) if link is not None)
 
 
+def _optional_text(value: Any) -> str | None:
+    """Return ``value`` if it is text, otherwise ``None``."""
+    return value if isinstance(value, str) else None
+
+
+def _comment_parts(comment: dict[str, Any]) -> tuple[str | None, str | None, str | None, bool]:
+    """Read the author account id, author name, date and ``app`` flag of a raw comment."""
+    author = _mapping(comment.get("author"))
+    return (
+        _optional_text(author.get("accountId")),
+        _optional_text(author.get("displayName")),
+        _optional_text(comment.get("created")),
+        author.get("accountType") == APP_ACCOUNT_TYPE,
+    )
+
+
 def _parse_comment(raw: Any) -> LastComment | None:
     """Convert a raw comment keeping only its author and date.
 
@@ -360,17 +423,27 @@ def _parse_comment(raw: Any) -> LastComment | None:
     """
     if not isinstance(raw, dict):
         return None
-    comment = raw
-    author = _mapping(comment.get("author"))
-    if author.get("accountType") == APP_ACCOUNT_TYPE:
+    account_id, name, created, is_app = _comment_parts(raw)
+    if is_app:
         return None
-    account_id = author.get("accountId")
-    name = author.get("displayName")
-    created = comment.get("created")
-    return LastComment(
-        author_account_id=account_id if isinstance(account_id, str) else None,
-        author_name=name if isinstance(name, str) else None,
-        created=created if isinstance(created, str) else None,
+    return LastComment(author_account_id=account_id, author_name=name, created=created)
+
+
+def _parse_full_comment(raw: Any) -> JiraComment | None:
+    """Convert a raw comment keeping its author, date and plain text; a non-object gives ``None``.
+
+    Comments of ``app`` accounts are kept, flagged by ``author_is_app``.
+    """
+    if not isinstance(raw, dict):
+        return None
+    account_id, name, created, is_app = _comment_parts(raw)
+    return JiraComment(
+        comment_id=_text(raw.get("id")),
+        author_account_id=account_id,
+        author_name=name,
+        author_is_app=is_app,
+        created=created,
+        text=adf_plain_text(raw.get("body")),
     )
 
 
@@ -830,6 +903,39 @@ class JiraClient:
             raise _unavailable(JIRA_MALFORMED_REASON)
         return {key: fields[key] for key in field_keys if key in fields}
 
+    def get_comments(self, issue_key: str) -> CommentPage:
+        """Read the newest comments of an issue (``GET .../comment``, one request).
+
+        It is a read, so it uses the normal retry. The query is fixed: newest first and at most
+        ``COMMENTS_PAGE_SIZE`` comments. Comments of ``app`` accounts are included.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+
+        Returns:
+            The comments in the order Jira reports them and the total the issue has (the number
+            received when Jira gives no usable total).
+
+        Raises:
+            ValueError: If ``issue_key`` is invalid (no request is made).
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        path = ISSUE_COMMENTS_PATH.format(issue_key=issue_key, size=COMMENTS_PAGE_SIZE)
+        data = _json_body(self._request("GET", path))
+        raw_comments = data.get("comments") if isinstance(data, dict) else None
+        if not isinstance(raw_comments, list):
+            raise _unavailable(JIRA_MALFORMED_REASON)
+        parsed = (_parse_full_comment(raw) for raw in raw_comments)
+        comments = tuple(comment for comment in parsed if comment is not None)
+        total = data.get("total")
+        usable_total = isinstance(total, int) and not isinstance(total, bool)
+        return CommentPage(comments=comments, total=total if usable_total else len(comments))
+
     def transition_issue(
         self, issue_key: str, transition_id: str, *, comment: str | None = None
     ) -> None:
@@ -899,3 +1005,48 @@ class JiraClient:
             ISSUE_ASSIGNEE_PATH.format(issue_key=issue_key),
             json={"accountId": account_id},
         )
+
+    def add_comment(
+        self, issue_key: str, text: str, mentions: tuple[CommentMention, ...] = ()
+    ) -> JiraComment | None:
+        """Add one comment to an issue (``POST /rest/api/3/issue/{issue_key}/comment``).
+
+        The body is only ``{"body": <ADF>}`` built by ``comment_adf``: the text is never read as
+        markup and the mentions use exactly the account ids given. The request is not retried:
+        repeating it could duplicate the comment, and after a network error or a ``5xx`` it is
+        unknown whether Jira saved it.
+
+        Args:
+            issue_key: Key of the issue; must match ``ISSUE_KEY_PATTERN``.
+            text: Comment text already cleaned with ``clean_comment_text`` and not empty.
+            mentions: People to mention; each needs an account id matching
+                ``ACCOUNT_ID_PATTERN`` and a non-empty name.
+
+        Returns:
+            The comment Jira created, or ``None`` if the response cannot be read (the comment
+            was saved anyway).
+
+        Raises:
+            ValueError: If ``issue_key``, ``text`` or any mention is invalid, checked in that
+                order (no request is made); the message never contains the text.
+            JiraAuthError: If Jira rejects the login.
+            JiraForbiddenError: If Jira denies permission to comment.
+            JiraNotFoundError: If the issue does not exist or is not visible.
+            JiraQueryError: If Jira rejects the comment.
+            JiraUnavailableError: If Jira is unavailable or answers an unexpected status.
+        """
+        if not ISSUE_KEY_PATTERN.fullmatch(issue_key):
+            raise ValueError(INVALID_ISSUE_KEY_MESSAGE)
+        _require_clean_comment(text)
+        for mention in mentions:
+            _require_valid_mention(mention)
+        response = self._request(
+            "POST",
+            ISSUE_COMMENT_PATH.format(issue_key=issue_key),
+            json={"body": comment_adf(text, mentions)},
+            retry=False,
+        )
+        try:
+            return _parse_full_comment(response.json())
+        except ValueError:
+            return None

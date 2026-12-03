@@ -241,7 +241,7 @@ cuando venza `JIRA_CACHE_TTL_MIN`. Sin la variable, la columna y el botón no ap
 cualquiera que alcance la app puede marcar y quitar prioridades.
 
 **Finalizar o desestimar un ticket.** La columna **Acciones** (la última) ofrece **Finalizar** (ícono de check en círculo, verde) solo en los tickets en estado
-«En Deploy» y **Desestimar** (ícono de equis en círculo, rojo) en cualquier ticket que no esté finalizado; en uno ya cerrado muestra «—». Los botones son solo ícono (el nombre aparece al pasar el cursor) y cada uno tiene su lugar fijo, así que las filas quedan alineadas aunque falte uno. Al pulsar un botón se abre un
+«En Deploy» y **Desestimar** (ícono de equis en círculo, rojo) en cualquier ticket que no esté finalizado; y **Comentarios** (globo, azul) en todas las filas. Los botones son solo ícono (el nombre aparece al pasar el cursor) y cada uno tiene su lugar fijo (Comentarios siempre en el tercero), así que las filas quedan alineadas aunque falte uno. Al pulsar Finalizar o Desestimar se abre un
 cuadro de confirmación sobre la tabla (no oculta la página ni se cierra con la recarga automática, así que puede escribir con calma)
 con la clave, el resumen y un campo **Observación**: opcional al finalizar y obligatoria al desestimar (hasta 2000 caracteres).
 **Cancelar** lo cierra sin tocar Jira. Al confirmar, la app cambia el estado a «Finalizado» o «Desestimado» y envía la observación como **comentario en Jira, a nombre de la
@@ -256,6 +256,11 @@ formulario. El ticket sale de la tabla de inmediato (en «Abiertos»; un desesti
 **Tickets pendientes** de Estadísticas baja al instante; **Tickets resueltos** y **Tickets desestimados** suben cuando vence
 `JIRA_CACHE_TTL_MIN`. Con la app abierta a la red (Docker) no hay inicio de sesión: cualquiera que la alcance puede finalizar o
 desestimar tickets y comentar a nombre del token.
+
+**Ver y escribir comentarios.** El botón **Comentarios** abre un cuadro con los últimos 10 comentarios del ticket, leídos de Jira al abrirlo, del más nuevo al más antiguo, con autor y fecha y hora de Santiago;
+si hay más, un enlace «Ver todos en Jira» abre el ticket en otra pestaña. Debajo puede escribir un comentario (hasta 2000 caracteres, texto literal, sin formato) y marcar a personas del catálogo
+que estén activas y tengan cuenta de Jira para **mencionarlas**: Jira les envía la notificación (si la persona no ve el proyecto, Jira acepta la mención pero no notifica). El comentario se escribe a nombre de la cuenta del token, que necesita permiso
+para comentar; al guardar, el cuadro sigue abierto con la lista actualizada y el formulario vacío, y si Jira lo rechaza un aviso rojo lo dice y el texto queda en el formulario.
 
 Filtros
 (`/incidents?filter=<valor>`):

@@ -4,19 +4,27 @@
 {% import "components/jira_issues.html" as jira_issues %}
 {% import "components/icons.html" as icons %}
 {% block title %}{{ ui.INCIDENTS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
-{% macro action_link(ticket, action, button_class, icon_name, label) %}
-{% set href = action_href(ticket.issue_key, action, selected_filter) %}
+{% macro action_link(ticket, href, button_class, icon_name, label) %}
 <a class="{{ button_class }}" href="{{ href }}" hx-get="{{ href }}" hx-target="#incident-dialog" hx-select="#incident-dialog"
    hx-swap="outerHTML" hx-push-url="false" hx-include="#incident-results input[name='incidents-tab']:checked"
    aria-label="{{ label.format(key=ticket.issue_key) }}" title="{{ label.format(key=ticket.issue_key) }}">{{ icons.icon(icon_name) }}</a>
 {%- endmacro %}
+{% macro dialog_frame(title, ticket) %}
+<dialog open class="c-dialog" aria-labelledby="{{ dialog_heading_id }}">
+  <h2 id="{{ dialog_heading_id }}">{{ title }}</h2>
+  {% if ticket %}<p><strong>{{ ticket.issue_key }}</strong> · {{ ticket.summary }}</p>{% endif %}
+  {{ caller() }}
+  <form method="dialog" id="{{ cancel_form_id }}"></form>
+</dialog>
+{% endmacro %}
+{% macro close_actions() %}
+{% call forms.actions() %}{{ forms.button(ui.CLOSE_BUTTON, "secondary", attrs={"form": cancel_form_id}) }}{% endcall %}
+{% endmacro %}
 {% macro action_dialog(dialog) %}
 {% set spec = dialog_specs[dialog.action] %}
-<dialog open class="c-dialog" aria-labelledby="{{ dialog_heading_id }}">
-  <h2 id="{{ dialog_heading_id }}">{{ spec.title }}</h2>
+{% call dialog_frame(spec.title, dialog.ticket) %}
   {% if dialog.ticket %}
   {% set path = action_path(dialog.ticket.issue_key, dialog.action) %}
-  <p><strong>{{ dialog.ticket.issue_key }}</strong> · {{ dialog.ticket.summary }}</p>
   <form method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#incident-results" hx-select="#incident-results"
         hx-select-oob="#incident-dialog" hx-swap="outerHTML" hx-push-url="false"
         hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
@@ -30,10 +38,50 @@
   </form>
   {% else %}
   {{ forms.alert("danger", dialog.error) }}
-  {% call forms.actions() %}{{ forms.button(ui.CLOSE_BUTTON, "secondary", attrs={"form": cancel_form_id}) }}{% endcall %}
+  {{ close_actions() }}
   {% endif %}
-  <form method="dialog" id="{{ cancel_form_id }}"></form>
-</dialog>
+{% endcall %}
+{% endmacro %}
+{% macro comments_dialog(dialog) %}
+{% call dialog_frame(ui.COMMENTS_DIALOG_TITLE, dialog.ticket) %}
+  {% if dialog.notice %}{{ forms.alert("success", dialog.notice) }}{% endif %}
+  {% if dialog.caution %}{{ forms.alert("warning", dialog.caution) }}{% endif %}
+  {% if dialog.error %}
+  {{ forms.alert("danger", dialog.error) }}
+  {% elif dialog.comments %}
+  <ol class="m-0 flex list-none flex-col gap-4 p-0">
+    {% for comment in dialog.comments %}
+    <li>
+      <strong>{{ comment.author }}</strong> <span class="text-muted">{{ comment.when }}</span>
+      <p class="whitespace-pre-line">{{ comment.text }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p>{{ ui.NO_COMMENTS_TEXT }}</p>
+  {% endif %}
+  {% if dialog.has_more %}
+  <p class="text-muted">{{ dialog.more_text }}
+    <a href="{{ dialog.jira_url }}" target="_blank" rel="noopener noreferrer">{{ ui.COMMENTS_VIEW_ALL_LINK }}</a></p>
+  {% endif %}
+  {% if dialog.form %}
+  {% set path = comments_path(dialog.form.issue_key) %}
+  <form method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#incident-dialog" hx-select="#incident-dialog"
+        hx-select-oob="#incident-results" hx-swap="outerHTML" hx-push-url="false"
+        hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
+    {{ forms.hidden_fields([("filter", selected_filter)]) }}
+    {{ forms.field(ui.COMMENT_FIELD_LABEL, "comment", value=dialog.form.text, control="textarea", required=true, attrs={"maxlength": max_comment_length, "autofocus": ""}) }}
+    {{ forms.chips(ui.MENTION_LEGEND, "mention", dialog.form.mention_choices, selected=dialog.form.selected, columns="auto", empty_text=ui.NO_MENTIONABLE_PEOPLE_TEXT) }}
+    <p class="text-muted">{{ ui.COMMENT_HINT }}</p>
+    {% call forms.actions() %}
+    {{ forms.button(ui.CONFIRM_COMMENT_BUTTON, "primary") }}
+    {{ forms.button(ui.CLOSE_BUTTON, "secondary", attrs={"form": cancel_form_id}) }}
+    {% endcall %}
+  </form>
+  {% else %}
+  {{ close_actions() }}
+  {% endif %}
+{% endcall %}
 {% endmacro %}
 {% macro ticket_rows(tickets) %}
 {% set headers = [
@@ -77,10 +125,11 @@
       <td class="c-nowrap">{% for link in ticket.links %}<a class="c-badge {{ link_badge_class(link) }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer" title="{{ link_status_text(link) }}" aria-label="{{ link_aria_label(link) }}">{{ link.issue_key }}</a>{% if not loop.last %} {% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endfor %}</td>
       {{ jira_issues.comment_cell(ticket, ui) }}
       {% if actions_enabled %}<td class="c-nowrap c-cell-center">
-        {%- if ticket.can_finish or ticket.can_dismiss %}<div class="c-icon-actions">
-          {%- if ticket.can_finish %}{{ action_link(ticket, finish_action, "c-btn c-btn--success-soft c-btn--icon c-action-slot-1", "check-circle", ui.FINISH_BUTTON_LABEL) }}{% endif %}
-          {%- if ticket.can_dismiss %}{{ action_link(ticket, dismiss_action, "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2", "x-circle", ui.DISMISS_BUTTON_LABEL) }}{% endif %}
-        </div>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif -%}
+        <div class="c-icon-actions">
+          {%- if ticket.can_finish %}{{ action_link(ticket, action_href(ticket.issue_key, finish_action, selected_filter), "c-btn c-btn--success-soft c-btn--icon c-action-slot-1", "check-circle", ui.FINISH_BUTTON_LABEL) }}{% endif %}
+          {%- if ticket.can_dismiss %}{{ action_link(ticket, action_href(ticket.issue_key, dismiss_action, selected_filter), "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2", "x-circle", ui.DISMISS_BUTTON_LABEL) }}{% endif %}
+          {{- action_link(ticket, comments_href(ticket.issue_key, selected_filter), "c-btn c-btn--info-soft c-btn--icon c-action-slot-3", "message", ui.COMMENTS_BUTTON_LABEL) }}
+        </div>
       </td>{% endif %}
     </tr>
     {% endfor %}
@@ -96,7 +145,7 @@
        hx-trigger="every {{ refresh_seconds }}s [document.visibilityState === 'visible']"
        hx-include="#incidents-filter-form, #incident-results input[name='incidents-tab']:checked" hx-target="#incident-results" hx-select="#incident-results"
        hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .c-card-stack:drop"></div>
-  <div id="incident-dialog">{% if dialog %}{{ action_dialog(dialog) }}{% endif %}</div>
+  <div id="incident-dialog">{% if dialog %}{{ action_dialog(dialog) }}{% elif comments %}{{ comments_dialog(comments) }}{% endif %}</div>
   <section class="c-card" aria-labelledby="incidents-tickets-heading">
     <div class="c-card-header">
       <h2 id="incidents-tickets-heading">{{ ui.JIRA_TICKETS_CARD_TITLE }}</h2>

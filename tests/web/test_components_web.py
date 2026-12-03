@@ -572,6 +572,7 @@ ICON_NAMES = [
     "check",
     "check-circle",
     "x-circle",
+    "message",
 ]
 UNKNOWN_ICON_NAMES = [
     "refresh",
