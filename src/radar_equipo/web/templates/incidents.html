@@ -94,23 +94,21 @@
 <div class="c-card-stack">
   <div id="incidents-refresh" hidden hx-get="{{ incidents_path }}"
        hx-trigger="every {{ refresh_seconds }}s [document.visibilityState === 'visible']"
-       hx-include="#incidents-filter-form, #incident-results" hx-target="#incident-results" hx-select="#incident-results"
+       hx-include="#incidents-filter-form, #incident-results input[name='incidents-tab']:checked" hx-target="#incident-results" hx-select="#incident-results"
        hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .c-card-stack:drop"></div>
   <div id="incident-dialog">{% if dialog %}{{ action_dialog(dialog) }}{% endif %}</div>
-  <section class="c-card" aria-labelledby="incidents-filters-heading">
-    <h2 id="incidents-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
-    <form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar" id="incidents-filter-form"
-          hx-get="{{ incidents_path }}" hx-include="#incident-results" hx-trigger="change" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
-          hx-push-url="true" hx-sync="closest .c-card-stack:replace">
-      {% call forms.field_row("toolbar") %}
-      {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
-      <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
-      {% endcall %}
-    </form>
-  </section>
-
   <section class="c-card" aria-labelledby="incidents-tickets-heading">
-    <h2 id="incidents-tickets-heading">{{ ui.JIRA_TICKETS_CARD_TITLE }}</h2>
+    <div class="c-card-header">
+      <h2 id="incidents-tickets-heading">{{ ui.JIRA_TICKETS_CARD_TITLE }}</h2>
+      <form method="get" action="{{ incidents_path }}" class="c-form c-form--toolbar" id="incidents-filter-form"
+            hx-get="{{ incidents_path }}" hx-include="#incident-results input[name='incidents-tab']:checked" hx-trigger="change" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
+            hx-push-url="true" hx-sync="closest .c-card-stack:replace">
+        {% call forms.field_row("toolbar") %}
+        {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
+        <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
+        {% endcall %}
+      </form>
+    </div>
     <div id="incident-results">
     {% if notice %}{{ forms.alert("success", notice) }}{% endif %}
     {% if caution %}{{ forms.alert("warning", caution) }}{% endif %}

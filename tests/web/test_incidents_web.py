@@ -1683,7 +1683,7 @@ def alerts_of(html: str) -> list[dict]:
     return [p for p in parse_elements(html, "p") if has_class(p["attrs"], ALERT_CLASS)]
 
 
-def test_incidents_page_has_the_title_before_a_stack_of_two_cards(
+def test_incidents_page_has_the_title_before_a_stack_of_one_card(
     new_jira_client: JiraClientFactory,
 ):
     html = new_jira_client().get(INCIDENTS_PATH).text
@@ -1691,26 +1691,30 @@ def test_incidents_page_has_the_title_before_a_stack_of_two_cards(
     stacks = [d for d in parse_elements(html, "div") if has_class(d["attrs"], "c-card-stack")]
     assert len(stacks) == 1
     sections = page_sections(html)
-    assert len(sections) == 2
-    for section in sections:
-        assert section["parent"] == ("div", stacks[0]["attrs"])
-        assert section["attrs"]["class"] == "c-card"
+    assert len(sections) == 1
+    assert sections[0]["parent"] == ("div", stacks[0]["attrs"])
+    assert sections[0]["attrs"]["class"] == "c-card"
     assert html.index("<h1>") < html.index('class="c-card-stack"')
+    assert FILTERS_HEADING_ID not in html
+    assert f"<h2>{FILTERS_HEADING_TEXT}</h2>" not in html
 
 
-def test_the_first_card_holds_the_filter_form_under_the_filters_heading(
+def test_the_card_header_holds_the_filter_form_after_the_tickets_heading(
     new_jira_client: JiraClientFactory,
 ):
     html = new_jira_client().get(INCIDENTS_PATH).text
 
     section = page_sections(html)[0]
-    assert section["attrs"]["aria-labelledby"] == FILTERS_HEADING_ID
-    assert f'<h2 id="{FILTERS_HEADING_ID}">{FILTERS_HEADING_TEXT}</h2>' in html
+    assert section["attrs"]["aria-labelledby"] == TICKETS_HEADING_ID
     form = page_forms(html, "get")[0]
-    assert any(attrs == section["attrs"] for _, attrs in form["ancestors"])
+    headers = [d for d in parse_elements(html, "div") if has_class(d["attrs"], "c-card-header")]
+    assert len(headers) == 1
+    assert any(attrs == headers[0]["attrs"] for _, attrs in form["ancestors"])
     selects = [s for s in parse_elements(html, "select") if inside_form(s, form)]
     assert len(selects) == 1
-    assert html.index(f'id="{FILTERS_HEADING_ID}"') < html.index('<form method="get"')
+    assert html.index(f'id="{TICKETS_HEADING_ID}"') < html.index('<form method="get"')
+    assert html.index('<form method="get"') < html.index(f'id="{RESULTS_ID}"')
+    assert not any(a.get("id") == RESULTS_ID for _, a in form["ancestors"])
 
 
 def test_the_second_card_holds_the_only_results_block_under_the_tickets_heading(
@@ -1718,7 +1722,7 @@ def test_the_second_card_holds_the_only_results_block_under_the_tickets_heading(
 ):
     html = new_jira_client().get(INCIDENTS_PATH).text
 
-    section = page_sections(html)[1]
+    section = page_sections(html)[0]
     assert section["attrs"]["aria-labelledby"] == TICKETS_HEADING_ID
     assert f'<h2 id="{TICKETS_HEADING_ID}">{TICKETS_HEADING_TEXT}</h2>' in html
     results = [d for d in parse_elements(html, "div") if d["attrs"].get("id") == RESULTS_ID]
@@ -1907,7 +1911,7 @@ def test_without_jira_the_tickets_card_says_so_in_a_paragraph_and_has_no_tabs_or
     assert f"<p>{NOT_CONFIGURED_TEXT}</p>" in html
     assert "c-tabs" not in html
     assert form_action_buttons(html) == []
-    assert len(page_sections(html)) == 2
+    assert len(page_sections(html)) == 1
 
 
 def test_a_tab_without_tickets_says_so_and_draws_no_table(
@@ -1983,6 +1987,7 @@ def test_incidents_page_with_only_dismissed_keeps_zero_tab_and_no_outside_tab(
 TAB_PARAM = "incidents-tab"
 FILTER_FORM_ID = "incidents-filter-form"
 RESULTS_INCLUDE = "#incident-results"
+CHECKED_TAB_INCLUDE = "#incident-results input[name='incidents-tab']:checked"
 SCRIPT_MARKER = "zz9marker"
 UNKNOWN_TAB = "foo"
 
@@ -2161,7 +2166,7 @@ def test_incidents_filter_form_includes_the_results_and_has_an_id(
 
     attrs = page_forms(html, "get")[0]["attrs"]
     assert attrs["id"] == FILTER_FORM_ID
-    assert attrs["hx-include"] == RESULTS_INCLUDE
+    assert attrs["hx-include"] == CHECKED_TAB_INCLUDE
     assert attrs["hx-get"] == INCIDENTS_PATH
     assert attrs["hx-trigger"] == "change"
     assert attrs["hx-push-url"] == "true"
@@ -2226,7 +2231,20 @@ def test_incidents_refresh_sends_the_filter_form_and_the_results(
     html = new_jira_client().get(INCIDENTS_PATH).text
 
     include = refresh_attrs(html)["hx-include"]
-    assert include == f"#{FILTER_FORM_ID}, {RESULTS_INCLUDE}"
+    assert include == f"#{FILTER_FORM_ID}, {CHECKED_TAB_INCLUDE}"
+
+
+def test_filter_and_refresh_includes_never_carry_the_row_fields(
+    new_jira_client: JiraClientFactory,
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    filter_include = page_forms(html, "get")[0]["attrs"]["hx-include"]
+    refresh_include = refresh_attrs(html)["hx-include"]
+    for include in (filter_include, refresh_include):
+        assert include.endswith("input[name='incidents-tab']:checked")
+    assert filter_include != RESULTS_INCLUDE
+    assert not refresh_include.endswith(RESULTS_INCLUDE)
 
 
 def test_incidents_refresh_targets_the_results(new_jira_client: JiraClientFactory):
