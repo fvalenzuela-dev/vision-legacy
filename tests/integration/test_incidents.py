@@ -65,6 +65,7 @@ def issue_json(
     labels: list[str] | None = None,
     status: str = "Open",
     status_category: str | None = None,
+    reporter: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     assignee = None if account_id is None else {"accountId": account_id, "displayName": name}
     fields: dict[str, Any] = {
@@ -84,6 +85,8 @@ def issue_json(
         fields["comment"] = comment
     if labels is not None:
         fields["labels"] = labels
+    if reporter is not None:
+        fields["reporter"] = reporter
     return {
         "key": issue_key,
         "fields": fields,
@@ -767,7 +770,7 @@ def test_the_payload_version_is_stored_in_the_snapshot(session: Session):
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
-    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 7
+    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 8
 
 
 BLOCKS = "Blocks"
@@ -970,14 +973,14 @@ def stored_payload(session: Session) -> dict[str, Any]:
     return json.loads(only_snapshot(session).issues_json or "")
 
 
-def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_seven(session: Session):
+def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_eight(session: Session):
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
     assert fake.calls == ["myself", "search"]
     payload = stored_payload(session)
-    assert payload.get("version") == 7
+    assert payload.get("version") == 8
     assert payload.get("viewer_account_id") == LEAD_ACCOUNT
 
 
@@ -1261,8 +1264,62 @@ def downgrade_to_version_six(session: Session) -> None:
     session.commit()
 
 
-def test_the_payload_version_is_seven():
-    assert incidents.PAYLOAD_VERSION == 7
+def test_the_payload_version_is_eight():
+    assert incidents.PAYLOAD_VERSION == 8
+
+
+REPORTER = {"accountId": "acc-9", "displayName": "Vicente Rojas", "accountType": "atlassian"}
+
+
+def downgrade_to_version_seven(session: Session) -> None:
+    row = only_snapshot(session)
+    payload = json.loads(row.issues_json or "")
+    payload["version"] = 7
+    for issue in payload["issues"]:
+        for field in ("reporter_account_id", "reporter_name", "reporter_account_type"):
+            issue.pop(field, None)
+    row.issues_json = json.dumps(payload)
+    session.commit()
+
+
+def test_a_version_seven_snapshot_inside_the_ttl_is_fetched_again_with_the_reporter(
+    session: Session,
+):
+    fake = FakeJira(
+        [ok(issue_json("OPS-1", None)), ok(issue_json("OPS-2", None, reporter=REPORTER))]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_seven(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert len(fake.requests) == 2
+    assert first_ticket(view).issue_key == "OPS-2"
+    assert stored_payload(session)["issues"][0]["reporter_account_id"] == "acc-9"
+
+
+def test_a_version_seven_snapshot_served_as_stale_has_no_reporter(session: Session):
+    fake = FakeJira(
+        [
+            ok(issue_json("OPS-1", None, reporter=REPORTER)),
+            httpx.Response(503),
+            httpx.Response(503),
+        ]
+    )
+    clock = FakeClock()
+    service = make_service(session, fake, clock)
+    service.get_incidents(OPEN, None, None)
+    downgrade_to_version_seven(session)
+    clock.advance(1)
+
+    view = service.get_incidents(OPEN, None, None)
+
+    assert view.stale is True
+    stored = stored_payload(session)["issues"][0]
+    assert stored.get("reporter_account_id") is None
 
 
 def test_a_version_six_snapshot_inside_the_ttl_is_fetched_again_with_labels(session: Session):

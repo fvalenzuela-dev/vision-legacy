@@ -43,13 +43,15 @@ def issue_json(
     resolved: str | None = None,
     parent: dict[str, Any] | None = None,
     labels: Any = None,
+    reporter: Any = None,
 ) -> dict[str, Any]:
     """Build a Jira issue as returned by the search endpoint.
 
     ``account_type`` and ``email`` are left out of the assignee when they are ``None``; ``links``,
-    ``comment``, ``parent`` and ``labels`` are the raw ``issuelinks``, ``comment``, ``parent`` and
-    ``labels`` fields, left out when ``None``. ``status_category`` is the key of the status
-    category (``new``, ``indeterminate`` or ``done``) and ``resolved`` the raw ``resolutiondate``.
+    ``comment``, ``parent``, ``labels`` and ``reporter`` are the raw ``issuelinks``, ``comment``,
+    ``parent``, ``labels`` and ``reporter`` fields, left out when ``None``. ``status_category`` is
+    the key of the status category (``new``, ``indeterminate`` or ``done``) and ``resolved`` the
+    raw ``resolutiondate``.
     """
     assignee: dict[str, Any] | None = None
     if account_id is not None:
@@ -71,6 +73,8 @@ def issue_json(
         fields["parent"] = parent
     if labels is not None:
         fields["labels"] = labels
+    if reporter is not None:
+        fields["reporter"] = reporter
     if links is not None:
         fields["issuelinks"] = links
     if comment is not None:
