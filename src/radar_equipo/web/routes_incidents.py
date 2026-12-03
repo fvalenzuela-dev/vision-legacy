@@ -618,7 +618,9 @@ def _checked_dialog_request(
     raw_tab: str,
     unavailable_text: str = ui_messages.ACTION_NOT_AVAILABLE_TEXT,
 ) -> tuple[JiraFilter, dict[str, Any]]:
-    """Apply the checks every dialog ``GET`` shares and build the page arguments of ``_render``.
+    """Apply the checks every dialog route (``GET`` and ``POST``) shares.
+
+    Also builds the page arguments of ``_render``.
 
     Args:
         settings: Application settings.

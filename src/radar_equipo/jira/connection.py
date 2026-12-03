@@ -167,8 +167,9 @@ def comment_error_text(outcome: CommentOutcome) -> str:
         A text safe to show: it never includes the token, the comment or the raw body of Jira.
     """
     kind = outcome.error_kind
-    if kind is CommentErrorKind.VIEW_ERROR and outcome.view_error_kind is not None:
-        return error_text(outcome.view_error_kind, outcome.view_error_message)
+    if kind is CommentErrorKind.VIEW_ERROR:
+        view_kind = outcome.view_error_kind or IncidentErrorKind.UNAVAILABLE
+        return error_text(view_kind, outcome.view_error_message)
     if kind in COMMENT_STATIC_TEXTS:
         return COMMENT_STATIC_TEXTS[kind]
     if kind in COMMENT_NOTHING_SAVED_TEXTS:
