@@ -241,7 +241,7 @@ cuando venza `JIRA_CACHE_TTL_MIN`. Sin la variable, la columna y el botón no ap
 cualquiera que alcance la app puede marcar y quitar prioridades.
 
 **Finalizar o desestimar un ticket.** La columna **Acciones** (la última) ofrece **Finalizar** (ícono de check en círculo, verde) solo en los tickets en estado
-«En Deploy» y **Desestimar** (ícono de equis en círculo, rojo) en cualquier ticket que no esté finalizado; y **Comentarios** (globo, azul) en todas las filas. Los botones son solo ícono (el nombre aparece al pasar el cursor) y cada uno tiene su lugar fijo (Comentarios siempre en el tercero), así que las filas quedan alineadas aunque falte uno. Al pulsar un botón se abre un
+«En Deploy» y **Desestimar** (ícono de equis en círculo, rojo) en cualquier ticket que no esté finalizado; y **Comentarios** (globo, azul) en todas las filas. Los botones son solo ícono (el nombre aparece al pasar el cursor) y cada uno tiene su lugar fijo (Comentarios siempre en el tercero), así que las filas quedan alineadas aunque falte uno. Al pulsar Finalizar o Desestimar se abre un
 cuadro de confirmación sobre la tabla (no oculta la página ni se cierra con la recarga automática, así que puede escribir con calma)
 con la clave, el resumen y un campo **Observación**: opcional al finalizar y obligatoria al desestimar (hasta 2000 caracteres).
 **Cancelar** lo cierra sin tocar Jira. Al confirmar, la app cambia el estado a «Finalizado» o «Desestimado» y envía la observación como **comentario en Jira, a nombre de la
