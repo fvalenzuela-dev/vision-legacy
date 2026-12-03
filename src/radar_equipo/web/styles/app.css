@@ -452,7 +452,7 @@
 
   .c-icon-actions {
     display: grid;
-    grid-template-columns: repeat(2, 2rem);
+    grid-template-columns: repeat(3, 2rem);
     justify-content: center;
     gap: 0.75rem;
   }
@@ -463,6 +463,10 @@
 
   .c-icon-actions > .c-action-slot-2 {
     grid-column: 2;
+  }
+
+  .c-icon-actions > .c-action-slot-3 {
+    grid-column: 3;
   }
 
   .c-segmented,

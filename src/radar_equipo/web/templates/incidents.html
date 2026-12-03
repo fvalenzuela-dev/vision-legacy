@@ -4,8 +4,7 @@
 {% import "components/jira_issues.html" as jira_issues %}
 {% import "components/icons.html" as icons %}
 {% block title %}{{ ui.INCIDENTS_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
-{% macro action_link(ticket, action, button_class, icon_name, label) %}
-{% set href = action_href(ticket.issue_key, action, selected_filter) %}
+{% macro action_link(ticket, href, button_class, icon_name, label) %}
 <a class="{{ button_class }}" href="{{ href }}" hx-get="{{ href }}" hx-target="#incident-dialog" hx-select="#incident-dialog"
    hx-swap="outerHTML" hx-push-url="false" hx-include="#incident-results input[name='incidents-tab']:checked"
    aria-label="{{ label.format(key=ticket.issue_key) }}" title="{{ label.format(key=ticket.issue_key) }}">{{ icons.icon(icon_name) }}</a>
@@ -126,10 +125,11 @@
       <td class="c-nowrap">{% for link in ticket.links %}<a class="c-badge {{ link_badge_class(link) }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer" title="{{ link_status_text(link) }}" aria-label="{{ link_aria_label(link) }}">{{ link.issue_key }}</a>{% if not loop.last %} {% endif %}{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endfor %}</td>
       {{ jira_issues.comment_cell(ticket, ui) }}
       {% if actions_enabled %}<td class="c-nowrap c-cell-center">
-        {%- if ticket.can_finish or ticket.can_dismiss %}<div class="c-icon-actions">
-          {%- if ticket.can_finish %}{{ action_link(ticket, finish_action, "c-btn c-btn--success-soft c-btn--icon c-action-slot-1", "check-circle", ui.FINISH_BUTTON_LABEL) }}{% endif %}
-          {%- if ticket.can_dismiss %}{{ action_link(ticket, dismiss_action, "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2", "x-circle", ui.DISMISS_BUTTON_LABEL) }}{% endif %}
-        </div>{% else %}{{ ui.EMPTY_CELL_TEXT }}{% endif -%}
+        <div class="c-icon-actions">
+          {%- if ticket.can_finish %}{{ action_link(ticket, action_href(ticket.issue_key, finish_action, selected_filter), "c-btn c-btn--success-soft c-btn--icon c-action-slot-1", "check-circle", ui.FINISH_BUTTON_LABEL) }}{% endif %}
+          {%- if ticket.can_dismiss %}{{ action_link(ticket, action_href(ticket.issue_key, dismiss_action, selected_filter), "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2", "x-circle", ui.DISMISS_BUTTON_LABEL) }}{% endif %}
+          {{- action_link(ticket, comments_href(ticket.issue_key, selected_filter), "c-btn c-btn--info-soft c-btn--icon c-action-slot-3", "message", ui.COMMENTS_BUTTON_LABEL) }}
+        </div>
       </td>{% endif %}
     </tr>
     {% endfor %}
