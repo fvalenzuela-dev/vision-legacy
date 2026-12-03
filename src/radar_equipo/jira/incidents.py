@@ -56,11 +56,13 @@ from radar_equipo.jira.ticket_comments import (
     CommentErrorKind,
     CommentOutcome,
     CommentsErrorKind,
-    MentionOption,
+    MentionChoices,
     TicketComments,
     classify_comment_error,
-    mention_options,
-    resolve_mentions,
+    final_mentions,
+    mention_choices,
+    parse_mention_values,
+    reporter_mention,
     with_new_comment,
 )
 from radar_equipo.jira.write_errors import (
@@ -906,9 +908,17 @@ class IncidentService:
             )
         return TicketActionOutcome(target_status=transition.to_name, assigned=assigned)
 
-    def comment_mention_options(self) -> tuple[MentionOption, ...]:
-        """Return the people the comment form offers to mention (active, with a Jira account)."""
-        return mention_options(catalog.list_people(self._session, active_only=True))
+    def comment_mention_options(self, ticket: JiraIssue | None = None) -> MentionChoices:
+        """Return what the comment form offers to mention.
+
+        Args:
+            ticket: Ticket of the incidents view the form is for; without it no reporter is offered.
+
+        Returns:
+            The active people with a Jira account and, when ``ticket`` has a mentionable reporter
+            that is not one of them, that reporter.
+        """
+        return mention_choices(catalog.list_people(self._session, active_only=True), ticket)
 
     def get_ticket_comments(self, issue_key: str, jira_filter: JiraFilter) -> TicketComments:
         """Read the newest comments of a ticket of the incidents view, straight from Jira.
@@ -954,11 +964,13 @@ class IncidentService:
     ) -> CommentOutcome:
         """Add a comment, with mentions, to a ticket of the incidents view and patch the cache.
 
-        The mentions are resolved first against the active people of the catalog that have a
-        Jira account (``InvalidMentionError``, no request at all): the browser only sends person
-        ids and the account ids come from the catalog. Nothing is written unless Jira and the
-        base JQL are configured and the key is a ticket of the incidents view of ``jira_filter``
-        (dismissed ones are not shown). The comment is sent in a single request, without
+        The mentions are checked first against the active people of the catalog that have a Jira
+        account (``InvalidMentionError``, no request at all): the browser only sends person ids and
+        the closed ``reporter`` marker, and the account ids come from the catalog. Nothing is
+        written unless Jira and the base JQL are configured and the key is a ticket of the
+        incidents view of ``jira_filter`` (dismissed ones are not shown). Once the ticket is
+        found, the marker is resolved to the reporter the view holds (``InvalidMentionError`` if
+        it has no mentionable one). The comment is sent in a single request, without
         retries. If Jira returns the created comment, every successful snapshot of the current
         payload version that holds the ticket gets it as ``last_comment`` (without touching
         ``fetched_at`` and without new searches). A failure never changes the cache; if the
@@ -968,17 +980,17 @@ class IncidentService:
         Args:
             issue_key: Key of the ticket.
             text: Comment text already cleaned and not empty (the client checks it again).
-            raw_mention_ids: Person ids of the people to mention, as the browser sent them.
+            raw_mention_ids: Person ids and the ``reporter`` marker, as the browser sent them.
             jira_filter: Filter of the incidents view the ticket was chosen from.
 
         Returns:
             The outcome; ``error_kind`` is ``None`` when Jira saved the comment.
 
         Raises:
-            InvalidMentionError: If a mention is not an offered person.
+            InvalidMentionError: If a mention is not an offered person or reporter.
             ValueError: If the key or the text is invalid (no request is made).
         """
-        mentions = resolve_mentions(
+        request = parse_mention_values(
             catalog.list_people(self._session, active_only=True), raw_mention_ids
         )
         client = self._client
@@ -993,6 +1005,7 @@ class IncidentService:
             )
         if lookup.ticket is None:
             return CommentOutcome(error_kind=CommentErrorKind.NOT_IN_VIEW)
+        mentions = final_mentions(request, reporter_mention(lookup.ticket))
         try:
             comment = client.add_comment(issue_key, text, mentions)
         except JiraError as error:

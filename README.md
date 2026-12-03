@@ -259,7 +259,7 @@ desestimar tickets y comentar a nombre del token.
 
 **Ver y escribir comentarios.** El botón **Comentarios** abre un cuadro con los últimos 10 comentarios del ticket, leídos de Jira al abrirlo, del más nuevo al más antiguo, con autor y fecha y hora de Santiago;
 si hay más, un enlace «Ver todos en Jira» abre el ticket en otra pestaña. Debajo puede escribir un comentario (hasta 2000 caracteres, texto literal, sin formato) y marcar a personas del catálogo
-que estén activas y tengan cuenta de Jira para **mencionarlas**: Jira les envía la notificación (si la persona no ve el proyecto, Jira acepta la mención pero no notifica). El comentario se escribe a nombre de la cuenta del token, que necesita permiso
+que estén activas y tengan cuenta de Jira para **mencionarlas**: Jira les envía la notificación (si la persona no ve el proyecto, Jira acepta la mención pero no notifica). También puede mencionar al **creador del ticket** (casilla «Nombre (creador)», al final de la lista) aunque no esté en el catálogo; no aparece si ya es una persona del catálogo o si es una cuenta automática. El comentario se escribe a nombre de la cuenta del token, que necesita permiso
 para comentar; al guardar, el cuadro sigue abierto con la lista actualizada y el formulario vacío, y si Jira lo rechaza un aviso rojo lo dice y el texto queda en el formulario.
 
 Filtros
