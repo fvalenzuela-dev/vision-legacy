@@ -28,7 +28,7 @@
   <form method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#incident-results" hx-select="#incident-results"
         hx-select-oob="#incident-dialog" hx-swap="outerHTML" hx-push-url="false"
         hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
-    {{ forms.hidden_fields([("filter", selected_filter)]) }}
+    {{ forms.hidden_fields(filter_fields) }}
     {{ forms.field(spec.observation_label, "observation", control="textarea", required=spec.observation_required, attrs={"maxlength": max_comment_length, "autofocus": ""}) }}
     <p class="text-muted">{{ ui.OBSERVATION_HINT }}</p>
     {% call forms.actions() %}
@@ -69,7 +69,7 @@
   <form method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#incident-dialog" hx-select="#incident-dialog"
         hx-select-oob="#incident-results" hx-swap="outerHTML" hx-push-url="false"
         hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
-    {{ forms.hidden_fields([("filter", selected_filter)]) }}
+    {{ forms.hidden_fields(filter_fields) }}
     {{ forms.field(ui.COMMENT_FIELD_LABEL, "comment", value=dialog.form.text, control="textarea", required=true, attrs={"maxlength": max_comment_length, "autofocus": ""}) }}
     {{ forms.chips(ui.MENTION_LEGEND, "mention", dialog.form.mention_choices, selected=dialog.form.selected, columns="auto", empty_text=ui.NO_MENTIONABLE_PEOPLE_TEXT) }}
     <p class="text-muted">{{ ui.COMMENT_HINT }}</p>
@@ -107,7 +107,7 @@
         <form method="post" action="{{ priority_path(ticket.issue_key) }}" class="c-inline-form"
               hx-post="{{ priority_path(ticket.issue_key) }}" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
               hx-push-url="false" hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
-          {{ forms.hidden_fields([("filter", selected_filter), ("prioritized", "off" if ticket.prioritized else "on")]) }}
+          {{ forms.hidden_fields(filter_fields + [("prioritized", "off" if ticket.prioritized else "on")]) }}
           <button type="submit" class="c-priority-toggle {{ 'text-caution' if ticket.prioritized else 'text-muted' }}" aria-pressed="{{ 'true' if ticket.prioritized else 'false' }}" aria-label="{{ toggle_label }}" title="{{ toggle_label }}">{{ icons.icon("check") }}</button>
         </form>
       </td>{% endif %}
@@ -126,9 +126,9 @@
       {{ jira_issues.comment_cell(ticket, ui) }}
       {% if actions_enabled %}<td class="c-nowrap c-cell-center">
         <div class="c-icon-actions">
-          {%- if ticket.can_finish %}{{ action_link(ticket, action_href(ticket.issue_key, finish_action, selected_filter), "c-btn c-btn--success-soft c-btn--icon c-action-slot-1", "check-circle", ui.FINISH_BUTTON_LABEL) }}{% endif %}
-          {%- if ticket.can_dismiss %}{{ action_link(ticket, action_href(ticket.issue_key, dismiss_action, selected_filter), "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2", "x-circle", ui.DISMISS_BUTTON_LABEL) }}{% endif %}
-          {{- action_link(ticket, comments_href(ticket.issue_key, selected_filter), "c-btn c-btn--info-soft c-btn--icon c-action-slot-3", "message", ui.COMMENTS_BUTTON_LABEL) }}
+          {%- if ticket.can_finish %}{{ action_link(ticket, action_href(ticket.issue_key, finish_action, filters), "c-btn c-btn--success-soft c-btn--icon c-action-slot-1", "check-circle", ui.FINISH_BUTTON_LABEL) }}{% endif %}
+          {%- if ticket.can_dismiss %}{{ action_link(ticket, action_href(ticket.issue_key, dismiss_action, filters), "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2", "x-circle", ui.DISMISS_BUTTON_LABEL) }}{% endif %}
+          {{- action_link(ticket, comments_href(ticket.issue_key, filters), "c-btn c-btn--info-soft c-btn--icon c-action-slot-3", "message", ui.COMMENTS_BUTTON_LABEL) }}
         </div>
       </td>{% endif %}
     </tr>
@@ -137,8 +137,6 @@
 {% endmacro %}
 {% block content %}
 <h1>{{ ui.INCIDENTS_TITLE }}</h1>
-{% set filter_options = [] %}
-{% for item in filters %}{% set _ = filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
 
 <div class="c-card-stack">
   <div id="incidents-refresh" hidden hx-get="{{ incidents_path }}"
@@ -153,9 +151,12 @@
             hx-get="{{ incidents_path }}" hx-include="#incident-results input[name='incidents-tab']:checked" hx-trigger="change" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
             hx-push-url="true" hx-sync="closest .c-card-stack:replace">
         {% call forms.field_row("toolbar") %}
-        {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
+        {{ forms.field(ui.DATE_FROM_LABEL, date_from_field, value=date_from_value, type="date", width="date") }}
+        {{ forms.field(ui.DATE_TO_LABEL, date_to_field, value=date_to_value, type="date", width="date") }}
+        {{ forms.checkbox(ui.INCLUDE_CLOSED_LABEL, include_closed_field, checked=include_closed, value=include_closed_value) }}
         <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
         {% endcall %}
+        <p class="text-muted">{{ ui.DATES_APPLY_TO_CLOSED_HINT }}</p>
       </form>
     </div>
     <div id="incident-results">

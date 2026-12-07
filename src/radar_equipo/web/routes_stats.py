@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated, NamedTuple
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -17,8 +17,20 @@ from radar_equipo.domain import catalog, periods, records, stats, summary
 from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.jql import JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
-from radar_equipo.web import downloads, email_style, email_view, stats_jira_view, ui_messages
-from radar_equipo.web.deps import get_clock, get_incident_service, get_session, get_settings
+from radar_equipo.web import (
+    downloads,
+    email_style,
+    email_view,
+    issue_filters,
+    stats_jira_view,
+    ui_messages,
+)
+from radar_equipo.web.deps import (
+    ClockDep,
+    get_incident_service,
+    get_session,
+    get_settings,
+)
 from radar_equipo.web.routes_settings import templates
 
 STATS_PATH = "/stats"
@@ -35,17 +47,7 @@ email_templates.env.globals["email_style"] = email_style
 
 router = APIRouter()
 SessionDep = Annotated[Session, Depends(get_session)]
-ClockDep = Annotated[records.Clock, Depends(get_clock)]
-RawQuery = Annotated[str, Query()]
-STATS_PERIODS = (
-    periods.RecordPeriod.CURRENT_WEEK,
-    periods.RecordPeriod.CURRENT_MONTH,
-    periods.RecordPeriod.CURRENT_YEAR,
-)
-DEFAULT_PERIOD = periods.RecordPeriod.CURRENT_WEEK
-PERIOD_OPTIONS = [
-    (chosen.value, ui_messages.RECORD_PERIOD_LABELS[chosen]) for chosen in STATS_PERIODS
-]
+QueryFilters = Annotated[issue_filters.RawFilters, Depends(issue_filters.raw_query_filters)]
 STATS_JIRA_FILTER = JiraFilter.RANGE
 SCREEN_BAR_MAX_PERCENT = 100
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
@@ -66,48 +68,44 @@ class StatsRequestError(Exception):
     """Raised when the request of the statistics screen is not valid; the text is Spanish."""
 
 
-def _resolve_period(raw_period: str, clock: records.Clock) -> tuple[dt.date, dt.date]:
-    """Read the period of the request; blank means the current week (Santiago day).
-
-    Raises:
-        ValueError: If the period is not one of ``STATS_PERIODS``.
-        OverflowError: If the period reaches beyond the last calendar day.
-    """
-    chosen = periods.RecordPeriod(raw_period.strip() or DEFAULT_PERIOD)
-    bounds = periods.period_bounds(chosen, records.santiago_today(clock))
-    if chosen not in STATS_PERIODS or bounds is None:
-        raise ValueError(chosen)
-    return bounds
-
-
-def _run_for_period[T](
-    raw_period: str, clock: records.Clock, query: Callable[[dt.date, dt.date], T]
+def _run_for_range[T](
+    raw_from: str, raw_to: str, clock: records.Clock, query: Callable[[dt.date, dt.date], T]
 ) -> T:
-    """Run ``query`` over the requested period, translating its errors into Spanish texts.
+    """Run ``query`` over the requested dates, translating their errors into a Spanish text.
+
+    Blank dates mean the current week (Santiago day).
 
     Raises:
-        StatsRequestError: With a Spanish text if the period is not offered or reaches beyond the
-            last calendar day.
+        StatsRequestError: With a Spanish text if a date is not valid, the range is reversed or
+            too long.
     """
     try:
-        date_from, date_to = _resolve_period(raw_period, clock)
-    except (ValueError, OverflowError) as error:
-        raise StatsRequestError(ui_messages.INVALID_STATS_PERIOD_ERROR) from error
+        date_from, date_to = periods.parse_date_range(
+            raw_from, raw_to, records.santiago_today(clock)
+        )
+    except periods.InvalidPeriodError as error:
+        raise StatsRequestError(ui_messages.INVALID_DATE_RANGE_ERROR) from error
     return query(date_from, date_to)
 
 
-def _load_report(session: Session, clock: records.Clock, raw_period: str) -> stats.StatsReport:
-    """Compute the statistics of the requested period.
+def _load_report(
+    session: Session, clock: records.Clock, raw_from: str, raw_to: str
+) -> stats.StatsReport:
+    """Compute the statistics of the requested dates.
 
     Raises:
-        StatsRequestError: With a Spanish text if the period is not valid.
+        StatsRequestError: With a Spanish text if the dates are not valid.
     """
-    return _run_for_period(raw_period, clock, partial(stats.compute_stats, session))
+    return _run_for_range(raw_from, raw_to, clock, partial(stats.compute_stats, session))
 
 
-def _summary_url(period: str) -> str:
-    """Return the link that downloads the e-mail summary of the period on screen."""
-    return f"{SUMMARY_HTML_PATH}?{urlencode({'period': period})}"
+def _summary_url(date_from: dt.date, date_to: dt.date) -> str:
+    """Return the link that downloads the e-mail summary of the dates on screen."""
+    params = {
+        issue_filters.DATE_FROM_FIELD: date_from.isoformat(),
+        issue_filters.DATE_TO_FIELD: date_to.isoformat(),
+    }
+    return f"{SUMMARY_HTML_PATH}?{urlencode(params)}"
 
 
 def _resolved_bars(jira_summary: stats_jira_view.JiraSummaryView, max_width: int) -> ResolvedBars:
@@ -132,7 +130,8 @@ def _resolved_bars(jira_summary: stats_jira_view.JiraSummaryView, max_width: int
 def _context(
     report: stats.StatsReport | None,
     *,
-    period: str,
+    raw_from: str,
+    raw_to: str,
     error: str | None = None,
     jira_summary: stats_jira_view.JiraSummaryView | None = None,
     warroom: stats_jira_view.KindRecords | None = None,
@@ -146,10 +145,12 @@ def _context(
         "jira_summary": jira_summary,
         "warroom": warroom,
         "other_kind_records": other_kind_records or [],
-        "summary_url": _summary_url(period) if report else "",
+        "summary_url": _summary_url(report.date_from, report.date_to) if report else "",
         "report": report,
-        "period": period,
-        "period_options": PERIOD_OPTIONS,
+        "date_from_value": report.date_from.isoformat() if report else raw_from,
+        "date_to_value": report.date_to.isoformat() if report else raw_to,
+        "date_from_field": issue_filters.DATE_FROM_FIELD,
+        "date_to_field": issue_filters.DATE_TO_FIELD,
         "error": error,
         "stats_path": STATS_PATH,
         "ui": ui_messages,
@@ -160,7 +161,6 @@ class StatsPage(NamedTuple):
     """Everything the statistics views draw for one period, already formatted."""
 
     report: stats.StatsReport
-    period: periods.RecordPeriod
     jira_summary: stats_jira_view.JiraSummaryView
     warroom: stats_jira_view.KindRecords
     other_kind_records: list[stats_jira_view.KindRecords]
@@ -171,7 +171,8 @@ def load_stats_page(
     clock: records.Clock,
     service: IncidentService,
     settings: Settings,
-    raw_period: str,
+    raw_from: str,
+    raw_to: str,
 ) -> StatsPage:
     """Build the view of the statistics for the requested period.
 
@@ -180,17 +181,17 @@ def load_stats_page(
         clock: Clock that tells the Santiago day.
         service: Incident service that reads Jira through its cache.
         settings: Application settings (Jira base URL for the issue links and priority label).
-        raw_period: Period of the request; blank means the current week.
+        raw_from: First day of the request as received; blank means the Monday of this week.
+        raw_to: Last day of the request as received; blank means the Sunday of this week.
 
     Returns:
-        The statistics report, the Jira summary and the record cards of the period.
+        The statistics report, the Jira summary and the record cards of the dates.
 
     Raises:
-        StatsRequestError: With a Spanish text if the period is not valid.
+        StatsRequestError: With a Spanish text if the dates are not valid.
     """
-    report = _load_report(session, clock, raw_period)
+    report = _load_report(session, clock, raw_from, raw_to)
     issues = service.get_summary_issues(report.date_from, report.date_to)
-    chosen_period = periods.RecordPeriod(raw_period.strip() or DEFAULT_PERIOD)
     team = build_team_summary(
         issues,
         report.date_from,
@@ -206,11 +207,9 @@ def load_stats_page(
     )
     return StatsPage(
         report=report,
-        period=chosen_period,
         jira_summary=stats_jira_view.build_jira_summary(
             issues,
             team,
-            chosen_period,
             report.date_from,
             report.date_to,
             settings.jira_base_url or "",
@@ -230,28 +229,30 @@ def show_stats(
     clock: ClockDep,
     service: ServiceDep,
     settings: SettingsDep,
-    period: RawQuery = "",
+    raw: QueryFilters,
 ) -> HTMLResponse:
-    """Show the statistics of a period; HTMX requests get the full page too.
+    """Show the statistics of a date range; HTMX requests get the full page too.
 
     The page also shows the Jira summary of the period (resolved, finished, dismissed and pending
     figures, resolved by day and person) and three record cards: the Warroom (emergency records,
     inside the unplanned incidents section), Meeting and Unofficial task, each with the count and
     the newest records of its kind.
-    The period is one of ``STATS_PERIODS`` (blank means the current week); ``from``, ``to`` and
-    any other query parameter (such as ``jira_filter``) are ignored. An invalid period gives
-    status 400 with a Spanish message in the page.
+    The range is ``date_from`` and ``date_to`` (a blank end takes the current week's); every other
+    query parameter (``period``, ``jira_filter``, ``person_id``...) is ignored. An invalid range
+    gives status 400 with a Spanish message in the page, or 200 with the same message for HTMX
+    (which does not swap 4xx), and Jira is not asked.
     """
     try:
-        page = load_stats_page(session, clock, service, settings, period)
+        page = load_stats_page(session, clock, service, settings, raw.date_from, raw.date_to)
     except StatsRequestError as error:
-        context = _context(None, period=period, error=str(error))
+        context = _context(None, raw_from=raw.date_from, raw_to=raw.date_to, error=str(error))
         return templates.TemplateResponse(
-            request, STATS_TEMPLATE, context, status_code=status.HTTP_400_BAD_REQUEST
+            request, STATS_TEMPLATE, context, status_code=issue_filters.error_status_code(request)
         )
     context = _context(
         page.report,
-        period=page.period.value,
+        raw_from=raw.date_from,
+        raw_to=raw.date_to,
         jira_summary=page.jira_summary,
         warroom=page.warroom,
         other_kind_records=page.other_kind_records,
@@ -264,15 +265,16 @@ def export_summary(
     session: SessionDep,
     clock: ClockDep,
     service: ServiceDep,
-    period: RawQuery = "",
+    raw: QueryFilters,
 ) -> Response:
-    """Download the JSON summary of a period: statistics, records and the Jira snapshot.
+    """Download the JSON summary of a date range: statistics, records and the Jira snapshot.
 
-    Jira is always asked with the ``range`` filter over the period; ``jira_filter`` is ignored.
+    Jira is always asked with the ``range`` filter over the dates; ``jira_filter`` is ignored.
     """
     try:
-        result = _run_for_period(
-            period,
+        result = _run_for_range(
+            raw.date_from,
+            raw.date_to,
             clock,
             lambda date_from, date_to: summary.build_period_summary(
                 session, date_from, date_to, STATS_JIRA_FILTER, service, clock
@@ -297,16 +299,16 @@ def export_summary_html(
     clock: ClockDep,
     service: ServiceDep,
     settings: SettingsDep,
-    period: RawQuery = "",
+    raw: QueryFilters,
 ) -> HTMLResponse:
-    """Download the summary of a period as a standalone HTML file to paste into an e-mail.
+    """Download the summary of a date range as a standalone HTML file to paste into an e-mail.
 
-    The period rules are those of ``/stats``; every other query parameter is ignored. The file
+    The range rules are those of ``/stats``; every other query parameter is ignored. The file
     holds the blocks of the screen (Jira summary, resolved tickets by day and person, story
     summary and progress, Warroom, Meeting and Unofficial task), with inline styles only.
     """
     try:
-        page = load_stats_page(session, clock, service, settings, period)
+        page = load_stats_page(session, clock, service, settings, raw.date_from, raw.date_to)
     except StatsRequestError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     date_from, date_to = page.report.date_from, page.report.date_to
@@ -318,10 +320,7 @@ def export_summary_html(
         "resolved_by_person_bars": bars.by_person,
         "warroom": page.warroom,
         "other_kind_records": page.other_kind_records,
-        "period_text": ui_messages.EMAIL_SUMMARY_PERIOD_TEXT.format(
-            period=ui_messages.RECORD_PERIOD_LABELS[page.period],
-            range=email_view.date_range_text(date_from, date_to),
-        ),
+        "period_text": email_view.date_range_text(date_from, date_to),
     }
     filename = ui_messages.SUMMARY_HTML_FILENAME.format(date_from=date_from, date_to=date_to)
     return email_templates.TemplateResponse(

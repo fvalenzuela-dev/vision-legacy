@@ -62,7 +62,8 @@
           hx-trigger="change" hx-target="#stats-results" hx-select="#stats-results" hx-swap="outerHTML"
           hx-push-url="true">
       {% call forms.field_row("toolbar") %}
-      {{ forms.field(ui.PERIOD_FILTER_LABEL, "period", value=period, control="select", options=period_options) }}
+      {{ forms.field(ui.DATE_FROM_LABEL, date_from_field, value=date_from_value, type="date", width="date") }}
+      {{ forms.field(ui.DATE_TO_LABEL, date_to_field, value=date_to_value, type="date", width="date") }}
       <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
       {% endcall %}
     </form>

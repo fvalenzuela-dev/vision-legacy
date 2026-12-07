@@ -386,12 +386,17 @@ def _weekly_rows(
     return rows
 
 
+def is_weekly_range(date_from: dt.date, date_to: dt.date) -> bool:
+    """Whether a period is longer than ``MONTH_MAX_DAYS`` days and is counted by week."""
+    return (date_to - date_from).days + 1 > MONTH_MAX_DAYS
+
+
 def _resolved_by_day(
     resolved: Iterable[_Resolved], date_from: dt.date, date_to: dt.date, today: dt.date
 ) -> list[DayCount]:
     """Count resolved issues per day, or per week when the period is longer than a month."""
     counts = Counter(item.day for item in resolved)
-    if (date_to - date_from).days + 1 > MONTH_MAX_DAYS:
+    if is_weekly_range(date_from, date_to):
         return _weekly_rows(counts, date_from, date_to, today)
     return _daily_rows(counts, date_from, date_to, today)
 

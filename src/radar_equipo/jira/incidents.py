@@ -32,7 +32,7 @@ from radar_equipo.jira.client import (
 )
 from radar_equipo.jira.comment_text import clean_comment_text
 from radar_equipo.jira.jql import (
-    OPEN_CLAUSE,
+    IssueFilters,
     JiraFilter,
     build_filter_clause,
     build_final_jql,
@@ -40,6 +40,7 @@ from radar_equipo.jira.jql import (
     build_resolved_jql,
     cache_key,
     filter_label,
+    is_open_only_jql,
 )
 from radar_equipo.jira.ticket_actions import (
     TARGET_STATUS_NAMES,
@@ -657,8 +658,8 @@ class IncidentService:
 
         Args:
             jira_filter: Selected filter.
-            date_from: First day of the range (only for ``JiraFilter.RANGE``).
-            date_to: Last day of the range (only for ``JiraFilter.RANGE``).
+            date_from: First day of the range (only for the range filters).
+            date_to: Last day of the range (only for the range filters).
             hide_dismissed: Leave the dismissed issues out of the view (screens only).
 
         Returns:
@@ -688,8 +689,8 @@ class IncidentService:
 
         Args:
             jira_filter: Selected filter.
-            date_from: First day of the range (only for ``JiraFilter.RANGE``).
-            date_to: Last day of the range (only for ``JiraFilter.RANGE``).
+            date_from: First day of the range (only for the range filters).
+            date_to: Last day of the range (only for the range filters).
             hide_dismissed: Leave the dismissed issues out of the view (screens only).
 
         Returns:
@@ -744,24 +745,26 @@ class IncidentService:
             view.warnings.insert(0, _stale_text(cached.fetched_at))
         return view
 
-    def _ticket_in_view(self, issue_key: str, jira_filter: JiraFilter) -> _ViewLookup:
-        """Look the ticket up in the incidents view of ``jira_filter`` (dismissed ones hidden).
+    def _ticket_in_view(self, issue_key: str, filters: IssueFilters) -> _ViewLookup:
+        """Look the ticket up in the incidents view of ``filters`` (dismissed ones hidden).
 
         The view normally comes from the cache. The result holds the view when it could not be
         built, or the ticket, or neither when the key is not shown.
         """
-        view = self.get_incidents(jira_filter, None, None, hide_dismissed=True)
+        view = self.get_incidents(
+            filters.jira_filter, filters.date_from, filters.date_to, hide_dismissed=True
+        )
         if view.status is IncidentsStatus.ERROR:
             return _ViewLookup(failed_view=view)
         return _ViewLookup(ticket=find_in_view(view, issue_key))
 
     def set_priority(
-        self, issue_key: str, prioritized: bool, jira_filter: JiraFilter
+        self, issue_key: str, prioritized: bool, filters: IssueFilters
     ) -> PriorityOutcome:
         """Mark or unmark a ticket as prioritized in Jira and patch the cached snapshots.
 
         Jira is written only when Jira and ``JIRA_PRIORITY_LABEL`` are configured and the key is
-        a ticket of the incidents view of ``jira_filter`` (dismissed ones are not shown).
+        a ticket of the incidents view of ``filters`` (dismissed ones are not shown).
         Removing sends one ``remove`` per variant of the label the ticket has (see
         ``_label_variants``). After Jira accepts, every successful snapshot of the current
         payload version that holds the key gets the label added or removed, without touching
@@ -773,7 +776,7 @@ class IncidentService:
         Args:
             issue_key: Key of the ticket.
             prioritized: ``True`` to add the label, ``False`` to remove it.
-            jira_filter: Filter of the incidents view the ticket was chosen from.
+            filters: Filters of the incidents view the ticket was chosen from.
 
         Returns:
             The outcome; ``error_kind`` is ``None`` when Jira accepted the change.
@@ -781,7 +784,7 @@ class IncidentService:
         label = self._settings.jira_priority_label
         if self._client is None or label is None or self._settings.jira_jql is None:
             return PriorityOutcome(error_kind=PriorityErrorKind.NOT_CONFIGURED)
-        lookup = self._ticket_in_view(issue_key, jira_filter)
+        lookup = self._ticket_in_view(issue_key, filters)
         if lookup.failed_view is not None:
             return PriorityOutcome(
                 error_kind=PriorityErrorKind.VIEW_ERROR,
@@ -805,13 +808,13 @@ class IncidentService:
         return PriorityOutcome()
 
     def close_ticket(
-        self, issue_key: str, action: TicketAction, observation: str, jira_filter: JiraFilter
+        self, issue_key: str, action: TicketAction, observation: str, filters: IssueFilters
     ) -> TicketActionOutcome:
         """Finish or dismiss a ticket in Jira: read transitions, assign, transition, patch cache.
 
         The observation is validated first (``InvalidCommentError``, no request at all). Nothing
         is written unless Jira and the base JQL are configured, the key is a ticket of the
-        incidents view of ``jira_filter`` (dismissed ones are not shown) and the ticket accepts the
+        incidents view of ``filters`` (dismissed ones are not shown) and the ticket accepts the
         action (``can_finish`` / ``can_dismiss``). The transitions are read before any write: if
         none leads to the target status of the action, or the one that does asks for fields the
         ticket has empty, the outcome says so and Jira is not written. Those values are read once
@@ -834,7 +837,7 @@ class IncidentService:
             issue_key: Key of the ticket.
             action: ``finish`` or ``dismiss``.
             observation: Text as typed; optional for ``finish``, required for ``dismiss``.
-            jira_filter: Filter of the incidents view the ticket was chosen from.
+            filters: Filters of the incidents view the ticket was chosen from.
 
         Returns:
             The outcome; ``error_kind`` is ``None`` when Jira moved the ticket.
@@ -846,7 +849,7 @@ class IncidentService:
         client = self._client
         if client is None or self._settings.jira_jql is None:
             return TicketActionOutcome(error_kind=TicketActionErrorKind.NOT_CONFIGURED)
-        lookup = self._ticket_in_view(issue_key, jira_filter)
+        lookup = self._ticket_in_view(issue_key, filters)
         if lookup.failed_view is not None:
             return TicketActionOutcome(
                 error_kind=TicketActionErrorKind.VIEW_ERROR,
@@ -920,17 +923,17 @@ class IncidentService:
         """
         return mention_choices(catalog.list_people(self._session, active_only=True), ticket)
 
-    def get_ticket_comments(self, issue_key: str, jira_filter: JiraFilter) -> TicketComments:
+    def get_ticket_comments(self, issue_key: str, filters: IssueFilters) -> TicketComments:
         """Read the newest comments of a ticket of the incidents view, straight from Jira.
 
         Nothing is read unless Jira and the base JQL are configured and the key is a ticket of
-        the incidents view of ``jira_filter`` (dismissed ones are not shown; the view normally
+        the incidents view of ``filters`` (dismissed ones are not shown; the view normally
         comes from the cache). Then exactly one comments request is made; its result is never
         cached.
 
         Args:
             issue_key: Key of the ticket.
-            jira_filter: Filter of the incidents view the ticket was chosen from.
+            filters: Filters of the incidents view the ticket was chosen from.
 
         Returns:
             The ticket and its comments, newest first, or the reason they could not be read.
@@ -938,7 +941,7 @@ class IncidentService:
         client = self._client
         if client is None or self._settings.jira_jql is None:
             return TicketComments(error_kind=CommentsErrorKind.NOT_CONFIGURED)
-        lookup = self._ticket_in_view(issue_key, jira_filter)
+        lookup = self._ticket_in_view(issue_key, filters)
         if lookup.failed_view is not None:
             return TicketComments(
                 error_kind=CommentsErrorKind.VIEW_ERROR,
@@ -960,7 +963,7 @@ class IncidentService:
         return TicketComments(ticket=ticket, comments=page.comments, total=page.total)
 
     def add_ticket_comment(
-        self, issue_key: str, text: str, raw_mention_ids: Iterable[str], jira_filter: JiraFilter
+        self, issue_key: str, text: str, raw_mention_ids: Iterable[str], filters: IssueFilters
     ) -> CommentOutcome:
         """Add a comment, with mentions, to a ticket of the incidents view and patch the cache.
 
@@ -968,7 +971,7 @@ class IncidentService:
         account (``InvalidMentionError``, no request at all): the browser only sends person ids and
         the closed ``reporter`` marker, and the account ids come from the catalog. Nothing is
         written unless Jira and the base JQL are configured and the key is a ticket of the
-        incidents view of ``jira_filter`` (dismissed ones are not shown). Once the ticket is
+        incidents view of ``filters`` (dismissed ones are not shown). Once the ticket is
         found, the marker is resolved to the reporter the view holds (``InvalidMentionError`` if
         it has no mentionable one). The comment is sent in a single request, without
         retries. If Jira returns the created comment, every successful snapshot of the current
@@ -981,7 +984,7 @@ class IncidentService:
             issue_key: Key of the ticket.
             text: Comment text already cleaned and not empty (the client checks it again).
             raw_mention_ids: Person ids and the ``reporter`` marker, as the browser sent them.
-            jira_filter: Filter of the incidents view the ticket was chosen from.
+            filters: Filters of the incidents view the ticket was chosen from.
 
         Returns:
             The outcome; ``error_kind`` is ``None`` when Jira saved the comment.
@@ -996,7 +999,7 @@ class IncidentService:
         client = self._client
         if client is None or self._settings.jira_jql is None:
             return CommentOutcome(error_kind=CommentErrorKind.NOT_CONFIGURED)
-        lookup = self._ticket_in_view(issue_key, jira_filter)
+        lookup = self._ticket_in_view(issue_key, filters)
         if lookup.failed_view is not None:
             return CommentOutcome(
                 error_kind=CommentErrorKind.VIEW_ERROR,
@@ -1037,13 +1040,13 @@ class IncidentService:
         """Reflect a ticket that moved to ``target`` in every successful current snapshot.
 
         A ticket that reached a ``done`` status leaves the snapshots of the open filter (their
-        JQL has ``OPEN_CLAUSE``); in any other snapshot it keeps its place with the new status and
-        status category.
+        JQL is the open-only one, see ``is_open_only_jql``); in any other snapshot, including the
+        open-or-resolved one, it keeps its place with the new status and status category.
         """
         leaves_open = target.to_category == DONE_CATEGORY_KEY
         self._rewrite_snapshots(
             lambda snapshot, issues: _move_issue(
-                issues, issue_key, target, leaves_open and OPEN_CLAUSE in snapshot.final_jql
+                issues, issue_key, target, leaves_open and is_open_only_jql(snapshot.final_jql)
             )
         )
 

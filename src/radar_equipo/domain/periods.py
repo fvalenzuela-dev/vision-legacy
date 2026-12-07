@@ -3,8 +3,14 @@
 import calendar
 import datetime as dt
 import enum
+from collections.abc import Callable
 
-from radar_equipo.messages import INVALID_PERIOD_ORDER_MESSAGE, PERIOD_TOO_LONG_MESSAGE
+from radar_equipo.messages import (
+    INVALID_DATE_MESSAGE,
+    INVALID_PERIOD_ORDER_MESSAGE,
+    PERIOD_OUT_OF_RANGE_MESSAGE,
+    PERIOD_TOO_LONG_MESSAGE,
+)
 
 MAX_RANGE_DAYS = 731
 DAYS_PER_WEEK = 7
@@ -25,6 +31,10 @@ class RecordPeriod(enum.StrEnum):
 
 class InvalidPeriodError(ValueError):
     """Raised when a period is reversed or longer than ``MAX_RANGE_DAYS``."""
+
+
+class InvalidDateError(InvalidPeriodError):
+    """Raised when a date typed by the user is not an ISO ``YYYY-MM-DD`` date."""
 
 
 class PeriodOrderError(InvalidPeriodError):
@@ -89,3 +99,59 @@ def period_bounds(period: RecordPeriod, today: dt.date) -> tuple[dt.date, dt.dat
             dt.date(today.year, LAST_MONTH, LAST_DAY_OF_DECEMBER),
         )
     return None
+
+
+def current_week(today: dt.date) -> tuple[dt.date, dt.date]:
+    """Return the Monday and the Sunday of the week of ``today``.
+
+    Args:
+        today: Current day, already computed by the caller; no clock is read here.
+
+    Returns:
+        The inclusive ``(monday, sunday)`` of that week.
+    """
+    monday = week_start(today)
+    return monday, monday + dt.timedelta(days=DAYS_PER_WEEK - 1)
+
+
+def _parse_iso_date(raw: str, default: Callable[[], dt.date]) -> dt.date:
+    """Read an ISO date, or return ``default()`` when the text is blank.
+
+    Raises:
+        InvalidDateError: If the text is not a valid ISO date.
+    """
+    text = raw.strip()
+    if not text:
+        return default()
+    try:
+        return dt.date.fromisoformat(text)
+    except ValueError as error:
+        raise InvalidDateError(INVALID_DATE_MESSAGE) from error
+
+
+def parse_date_range(raw_from: str, raw_to: str, today: dt.date) -> tuple[dt.date, dt.date]:
+    """Read the ``From`` and ``To`` dates of a request; a blank end takes the current week's.
+
+    This is the only place that reads dates typed in the browser.
+
+    Args:
+        raw_from: First day as received (``YYYY-MM-DD``) or blank.
+        raw_to: Last day as received (``YYYY-MM-DD``) or blank.
+        today: Current day in Santiago, computed by the caller.
+
+    Returns:
+        The validated inclusive ``(date_from, date_to)``.
+
+    Raises:
+        InvalidDateError: If an end is not an ISO date.
+        PeriodOrderError: If ``date_from`` is after ``date_to``.
+        PeriodTooLongError: If the range spans more than ``MAX_RANGE_DAYS`` days.
+        InvalidPeriodError: If the current week of a blank end goes beyond the calendar.
+    """
+    try:
+        date_from = _parse_iso_date(raw_from, lambda: current_week(today)[0])
+        date_to = _parse_iso_date(raw_to, lambda: current_week(today)[1])
+    except OverflowError as error:
+        raise InvalidPeriodError(PERIOD_OUT_OF_RANGE_MESSAGE) from error
+    validate_period(date_from, date_to)
+    return date_from, date_to
