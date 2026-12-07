@@ -671,3 +671,32 @@ def test_button_with_an_icon_still_escapes_the_text():
     assert "<script>" not in html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;</button>" in html
     assert tags_of(html, "svg")[0]["data-icon"] == "trash"
+
+
+def test_checkbox_renders_a_chip_label_around_a_checked_box():
+    html = render('{{ forms.checkbox("Incluir cerrados", "include_closed", checked=true) }}')
+
+    boxes = tags_with_parent(html, "input")
+    assert len(boxes) == 1
+    attrs, parent = boxes[0]
+    assert parent["class"] == "c-chip"
+    assert attrs["type"] == "checkbox"
+    assert attrs["name"] == "include_closed"
+    assert attrs["value"] == "on"
+    assert "checked" in attrs
+    assert "Incluir cerrados" in html
+
+
+def test_checkbox_without_checked_does_not_carry_the_attribute():
+    html = render('{{ forms.checkbox("Incluir cerrados", "include_closed") }}')
+
+    assert "checked" not in tags_of(html, "input")[0]
+
+
+def test_checkbox_escapes_its_label_and_attrs():
+    html = render(
+        "{{ forms.checkbox(payload, 'c', attrs={'data-x': payload}) }}", payload=QUOTE_PAYLOAD
+    )
+
+    assert "<script>" not in html
+    assert tags_of(html, "input")[0]["data-x"] == QUOTE_PAYLOAD

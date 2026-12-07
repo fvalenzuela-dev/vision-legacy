@@ -35,7 +35,10 @@ TICKETS_OPEN = "(project = OPS) AND statusCategory"
 STORIES_RESOLVED = "(project = HIST) AND resolutiondate"
 STORIES_OPEN = "(project = HIST) AND statusCategory"
 RANGE_CLAUSE = "created >= "
-INVALID_PERIOD_TEXT = "El período elegido no es válido."
+INVALID_PERIOD_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
+WEEK = {"date_from": "2026-11-09", "date_to": "2026-11-15"}
+MONTH = {"date_from": "2026-11-01", "date_to": "2026-11-30"}
+YEAR = {"date_from": "2026-01-01", "date_to": "2026-12-31"}
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 UNAVAILABLE_TEXT = "Jira no respondió."
 NO_DATA_TEXT = "Sin datos en el período."
@@ -137,9 +140,9 @@ STYLE_SOURCE_PATTERN = re.compile(r'style="\{\{ email_style\.[A-Z][A-Z_]*(\[[a-z
 TABLE_TAG_PATTERN = re.compile(r"<table([^>]*)>")
 BRAND_TEXT = "LEGACY LEGEND TEAM · LLT"
 TITLE_TEXT = "Resumen del equipo"
-WEEK_SUBTITLE = "Semana actual · Lun 9 al dom 15 de noviembre de 2026"
-MONTH_SUBTITLE = "Mes actual · Dom 1 al lun 30 de noviembre de 2026"
-YEAR_SUBTITLE = "Año actual · Jue 1 de enero al jue 31 de diciembre de 2026"
+WEEK_SUBTITLE = "Lun 9 al dom 15 de noviembre de 2026"
+MONTH_SUBTITLE = "Dom 1 al lun 30 de noviembre de 2026"
+YEAR_SUBTITLE = "Jue 1 de enero al jue 31 de diciembre de 2026"
 DANGER_BORDER = "border-left: 4px solid #cc0000"
 HEX_PATTERN = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 CELL_STYLE_PATTERN = re.compile(r'<t[hd][^>]*style="([^"]*)"[^>]*>(.*?)</t[hd]>', re.DOTALL)
@@ -150,7 +153,7 @@ H1_STYLE_PATTERN = re.compile(r'<h1 style="([^"]*)"')
 H2_STYLE_PATTERN = re.compile(r'<h2 style="([^"]*)"')
 WEEK_FILENAME = 'attachment; filename="resumen_2026-11-09_2026-11-15.html"'
 CURRENT_WEEK_FILENAME = 'attachment; filename="resumen_2026-11-16_2026-11-22.html"'
-CURRENT_WEEK_SUBTITLE = "Semana actual · Lun 16 al dom 22 de noviembre de 2026"
+CURRENT_WEEK_SUBTITLE = "Lun 16 al dom 22 de noviembre de 2026"
 MONTH_FILENAME = 'attachment; filename="resumen_2026-11-01_2026-11-30.html"'
 SEARCHES_WITH_HISTORY = 4
 SEARCHES_WITHOUT_HISTORY = 2
@@ -240,7 +243,7 @@ def week_client(new_jira_client: JiraClientFactory, fake_jira: FakeJira) -> Test
 def test_month_download_has_type_attachment_and_dates_in_the_name(
     new_jira_client: JiraClientFactory,
 ):
-    response = get_email(new_jira_client(now=NOV_20), period="current_month")
+    response = get_email(new_jira_client(now=NOV_20), **MONTH)
 
     assert response.status_code == OK_STATUS
     assert response.headers.get("content-type") == "text/html; charset=utf-8"
@@ -248,37 +251,45 @@ def test_month_download_has_type_attachment_and_dates_in_the_name(
 
 
 def test_week_download_is_named_after_monday_and_sunday(week_client: TestClient):
-    response = get_email(week_client, period="current_week")
+    response = get_email(week_client, **WEEK)
 
     assert response.headers.get("content-disposition") == WEEK_FILENAME
 
 
 def test_blank_period_is_the_current_week(new_jira_client: JiraClientFactory):
-    response = get_email(new_jira_client(now=NOV_20), period="")
+    response = get_email(new_jira_client(now=NOV_20))
 
     assert response.status_code == OK_STATUS
     assert response.headers.get("content-disposition") == CURRENT_WEEK_FILENAME
     assert CURRENT_WEEK_SUBTITLE in response.text
 
 
-@pytest.mark.parametrize("period", ["all", "otro"])
-def test_a_period_that_is_not_offered_is_a_bad_request(
-    new_jira_client: JiraClientFactory, period: str
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"date_from": "otro"},
+        {"date_from": "2026-11-20", "date_to": "2026-11-19"},
+        {"date_from": "2024-01-01", "date_to": "2026-11-20"},
+    ],
+)
+def test_an_invalid_range_is_a_bad_request(
+    new_jira_client: JiraClientFactory, params: dict[str, str]
 ):
-    response = get_email(new_jira_client(now=NOV_20), period=period)
+    response = get_email(new_jira_client(now=NOV_20), **params)
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert INVALID_PERIOD_TEXT in response.text
 
 
 def test_other_parameters_are_ignored(week_client: TestClient):
-    plain = get_email(week_client, period="current_week")
+    plain = get_email(week_client, **WEEK)
 
     response = get_email(
         week_client,
-        period="current_week",
+        **WEEK,
         person_id="1",
         jira_filter="week",
+        period="current_year",
         **{"from": "2020-01-01", "to": "2020-01-31"},
     )
 
@@ -291,7 +302,7 @@ def test_other_parameters_are_ignored(week_client: TestClient):
 def test_cold_load_makes_the_four_searches_of_the_page_and_no_range_search(
     week_client: TestClient, fake_jira: FakeJira
 ):
-    get_email(week_client, period="current_week")
+    get_email(week_client, **WEEK)
 
     assert len(fake_jira.jqls()) == SEARCHES_WITH_HISTORY
     assert not any(RANGE_CLAUSE in jql for jql in fake_jira.jqls())
@@ -302,7 +313,7 @@ def test_cold_load_without_history_makes_two_searches(
 ):
     fake_jira.search_by_jql = summary_replies()
 
-    get_email(new_jira_client(now=FRIDAY), period="current_week")
+    get_email(new_jira_client(now=FRIDAY), **WEEK)
 
     assert len(fake_jira.jqls()) == SEARCHES_WITHOUT_HISTORY
 
@@ -320,7 +331,7 @@ def test_a_foreign_host_is_rejected(week_client: TestClient):
 
 
 def test_body_is_a_standalone_document(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     assert text.startswith("<!DOCTYPE html>")
     assert '<html lang="es">' in text
@@ -330,7 +341,7 @@ def test_body_is_a_standalone_document(week_client: TestClient):
 
 
 def test_every_style_attribute_is_a_constant_of_email_style(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     values = [html.unescape(value) for value in STYLE_ATTRIBUTE_PATTERN.findall(text)]
 
@@ -355,13 +366,13 @@ def test_template_lives_outside_the_directory_tailwind_scans():
 
 
 def test_document_title_names_the_summary(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     assert f"<title>{TITLE_TEXT}" in text
 
 
 def test_cards_show_the_figures_and_notes_of_the_screen(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     lines = text_lines(text)
     assert CARD_LABELS[0] in lines
@@ -383,7 +394,7 @@ def test_cards_show_the_figures_and_notes_of_the_screen(week_client: TestClient)
 def test_title_uses_the_title_style_and_every_section_the_smaller_section_style(
     week_client: TestClient,
 ):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     assert H1_STYLE_PATTERN.findall(text) == [email_style.TITLE]
     assert text.count(f">{TITLE_TEXT}</h1>") == 1
@@ -431,9 +442,7 @@ def test_resolved_by_day_draws_a_bar_per_working_day_scaled_to_the_largest(
 ):
     fake_jira.search_by_jql = resolved_with_two_on_monday()
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     expected = email_view.bar_rows([CountRow(label, amount) for label, amount in WEEK_COUNTS])
     assert [(row.label, row.width) for row in expected] == [
@@ -449,7 +458,7 @@ def test_resolved_by_day_draws_a_bar_per_working_day_scaled_to_the_largest(
 
 
 def test_a_day_without_resolved_tickets_has_label_and_zero_but_no_bar(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     rows = bar_rows_of(section_after(text, DAY_HEADING))
     assert ("mié 11/11", None, "0") in rows
@@ -461,9 +470,7 @@ def test_a_week_without_resolved_tickets_has_only_zero_figures_and_no_bar(
 ):
     fake_jira.search_by_jql = summary_replies(**{TICKETS_RESOLVED: body()})
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     block = section_after(text, DAY_HEADING)
     assert [amount for _, _, amount in bar_rows_of(block)] == ["0"] * WORKING_DAYS
@@ -471,7 +478,7 @@ def test_a_week_without_resolved_tickets_has_only_zero_figures_and_no_bar(
 
 
 def test_resolved_by_day_of_a_year_is_a_bar_per_iso_week(week_client: TestClient):
-    text = get_email(week_client, period="current_year").text
+    text = get_email(week_client, **YEAR).text
 
     rows = bar_rows_of(section_after(text, DAY_HEADING))
     assert rows
@@ -486,9 +493,7 @@ def test_resolved_by_person_draws_bars_most_first_scaled_to_the_largest(
     set_account(session, ana.id, ANA_ACCOUNT)
     fake_jira.search_by_jql = resolved_with_two_on_monday()
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     expected = email_view.bar_rows([CountRow("Ana Pérez", 3), CountRow("Zoe", 1)])
     assert bar_rows_of(section_after(text, PERSON_HEADING)) == [
@@ -498,7 +503,7 @@ def test_resolved_by_person_draws_bars_most_first_scaled_to_the_largest(
 
 
 def test_resolved_blocks_have_no_table_header_row(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     for heading in (DAY_HEADING, PERSON_HEADING):
         block = section_after(text, heading)
@@ -523,9 +528,7 @@ def test_resolved_bar_labels_are_escaped(new_jira_client: JiraClientFactory, fak
         }
     )
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     block = section_after(text, PERSON_HEADING)
     assert f'<td style="{email_style.BAR_ROW_LABEL}">{ESCAPED_NAME}</td>' in block
@@ -535,7 +538,7 @@ def test_resolved_bar_labels_are_escaped(new_jira_client: JiraClientFactory, fak
 def test_every_width_attribute_is_an_integer_or_a_percentage_and_bars_stay_in_range(
     week_client: TestClient,
 ):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     widths = re.findall(r'\swidth="([^"]*)"', text)
     assert widths
@@ -557,9 +560,7 @@ def test_a_failing_resolved_search_leaves_no_resolved_titles_and_no_bars(
         **{TICKETS_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})}
     )
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     assert f">{DAY_HEADING}</h2>" not in text
     assert f">{PERSON_HEADING}</h2>" not in text
@@ -571,9 +572,7 @@ def test_resolved_by_person_without_rows_says_there_is_no_data(
 ):
     fake_jira.search_by_jql = summary_replies(**{TICKETS_RESOLVED: body()})
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     block = section_after(text, PERSON_HEADING)
     assert f'<p style="{email_style.NOTE}">{NO_DATA_TEXT}</p>' in block
@@ -581,7 +580,7 @@ def test_resolved_by_person_without_rows_says_there_is_no_data(
 
 
 def test_without_jira_only_the_not_configured_text_shows(new_jira_client: JiraClientFactory):
-    response = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week")
+    response = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK)
 
     lines = text_lines(response.text)
     assert response.status_code == OK_STATUS
@@ -598,9 +597,7 @@ def test_jira_down_shows_the_danger_alert_and_empty_ticket_cards(
     fake_jira.search_status = SERVICE_UNAVAILABLE
     fake_jira.search_body = {}
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     assert UNAVAILABLE_TEXT in text
     assert f'style="{email_style.ALERT_STYLES["danger"]}"' in text
@@ -623,14 +620,12 @@ def test_stale_snapshot_shows_one_warning_alert(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     fake_jira.search_by_jql = summary_replies()
-    get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week")
+    get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK)
     fake_jira.search_status = SERVICE_UNAVAILABLE
     fake_jira.search_by_jql = {}
     fake_jira.search_body = {}
 
-    text = get_email(
-        new_jira_client(now=LATER, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=LATER, history_jql=HISTORY_JQL), **WEEK).text
 
     warning = f'style="{email_style.ALERT_STYLES["warning"]}"'
     assert text.count(warning) == 1
@@ -656,9 +651,7 @@ def test_person_names_from_jira_are_escaped(
         }
     )
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     assert ESCAPED_NAME in text
     assert "<b>Ana" not in text
@@ -671,9 +664,7 @@ def test_truncated_snapshot_shows_a_warning_alert(
         **{TICKETS_OPEN: {**body(issue_json("OPS-20")), "nextPageToken": "same"}}
     )
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     warning = f'style="{email_style.ALERT_STYLES["warning"]}"'
     assert text.count(warning) == 1
@@ -685,7 +676,7 @@ def test_without_history_jql_the_stories_card_has_the_notice_and_no_figure(
 ):
     fake_jira.search_by_jql = summary_replies()
 
-    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(now=FRIDAY), **WEEK).text
 
     lines = text_lines(text)
     start = lines.index(CARD_LABELS[1])
@@ -698,24 +689,21 @@ def test_without_history_jql_the_stories_card_has_the_notice_and_no_figure(
 
 
 @pytest.mark.parametrize(
-    ("period", "subtitle"),
-    [
-        ("current_week", WEEK_SUBTITLE),
-        ("current_month", MONTH_SUBTITLE),
-        ("current_year", YEAR_SUBTITLE),
-    ],
+    ("params", "subtitle"),
+    [(WEEK, WEEK_SUBTITLE), (MONTH, MONTH_SUBTITLE), (YEAR, YEAR_SUBTITLE)],
+    ids=["week", "month", "year"],
 )
-def test_subtitle_shows_the_period_and_its_date_range(
-    week_client: TestClient, period: str, subtitle: str
+def test_subtitle_shows_only_the_date_range(
+    week_client: TestClient, params: dict[str, str], subtitle: str
 ):
-    text = get_email(week_client, period=period).text
+    text = get_email(week_client, **params).text
 
     assert f'<div style="{email_style.SUBTITLE}">{subtitle}</div>' in text
     assert text_lines(text).count(subtitle) == 1
 
 
 def test_header_has_the_brand_before_the_title_inside_the_header_cell(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     opening = f'<td style="{email_style.HEADER_CELL}">'
     assert text.count(opening) == 1
@@ -731,7 +719,7 @@ def test_everything_lives_inside_the_640_px_container(
 ):
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     first_table = TABLE_TAG_PATTERN.search(text)
     assert first_table
@@ -749,7 +737,7 @@ def test_everything_lives_inside_the_640_px_container(
 
 
 def test_every_block_sits_in_its_own_row_of_the_container(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     block_cell = f'<td style="{email_style.BLOCK_CELL}">'
     assert text.count(block_cell) == EXPECTED_BLOCK_ROWS
@@ -760,7 +748,7 @@ def test_sections_use_the_section_heading_style_in_the_screen_order(
 ):
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     headings = re.findall(r'<h2 style="([^"]*)">([^<]*)</h2>', text)
     assert [name for _, name in headings] == SCREEN_HEADINGS
@@ -776,7 +764,7 @@ def test_sections_use_the_section_heading_style_in_the_screen_order(
 def test_without_jira_the_notice_uses_the_note_style_and_the_rest_stays(
     new_jira_client: JiraClientFactory,
 ):
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     assert f'<p style="{email_style.NOTE}">{NOT_CONFIGURED_TEXT}</p>' in text
     assert BRAND_TEXT in text
@@ -791,9 +779,7 @@ def test_a_failing_search_uses_the_danger_alert_with_its_red_border(
     fake_jira.search_status = SERVICE_UNAVAILABLE
     fake_jira.search_body = {}
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     assert f'<p style="{email_style.ALERT_STYLES["danger"]}">{UNAVAILABLE_TEXT}' in text
     assert DANGER_BORDER in email_style.ALERT_STYLES["danger"]
@@ -804,7 +790,7 @@ def test_without_history_jql_the_progress_notice_uses_the_note_style(
 ):
     fake_jira.search_by_jql = summary_replies()
 
-    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(now=FRIDAY), **WEEK).text
 
     notice = f'<p style="{email_style.NOTE}">{STORIES_NOT_CONFIGURED_TEXT}</p>'
     assert notice in text
@@ -820,7 +806,7 @@ def test_a_failing_open_stories_search_alerts_in_progress_with_the_danger_style(
         **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})},
     )
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     progress = section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
     assert f'<p style="{email_style.ALERT_STYLES["danger"]}">{UNAVAILABLE_TEXT}</p>' in progress
@@ -829,9 +815,7 @@ def test_a_failing_open_stories_search_alerts_in_progress_with_the_danger_style(
 def test_empty_blocks_use_the_note_style(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
     fake_jira.search_by_jql = summary_replies(**{TICKETS_RESOLVED: body()})
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     note = f'<p style="{email_style.NOTE}">{NO_DATA_TEXT}</p>'
     assert text.count(note) >= 1
@@ -912,7 +896,7 @@ def test_story_cards_show_the_five_cards_of_the_screen_in_order(
 ):
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     assert text_lines(section_after(text, STORIES_SUMMARY_HEADING)) == [
         "2",
@@ -934,7 +918,7 @@ def test_without_history_jql_the_five_cards_and_the_progress_say_so(
 ):
     fake_jira.search_by_jql = story_replies()
 
-    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(now=FRIDAY), **WEEK).text
 
     cards = text_lines(section_after(text, STORIES_SUMMARY_HEADING))
     expected_cards = [
@@ -954,7 +938,7 @@ def test_a_failing_open_stories_section_blanks_only_its_cards_and_alerts_in_prog
         **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})},
     )
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     cards = text_lines(section_after(text, STORIES_SUMMARY_HEADING))
     assert cards[:2] == ["2", "Finalizados"]
@@ -1002,7 +986,7 @@ def test_in_progress_draws_no_state_cards_only_the_breakdown(
 ):
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     block = progress_block(text)
     assert not CARD_PATTERN.findall(block)
@@ -1018,7 +1002,7 @@ def test_in_progress_breakdown_uses_the_uppercase_header_and_the_row_header_tota
     set_account(session, ana.id, ANA_ACCOUNT)
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     block = progress_block(text)
     rows = row_cells(block.rsplit("<table", 1)[1])
@@ -1045,7 +1029,7 @@ def test_the_total_row_puts_every_figure_in_bold(
 ):
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     total = row_cells(progress_block(text).rsplit("<table", 1)[1])[-1]
     assert [style for style, _ in total] == [
@@ -1067,7 +1051,7 @@ def test_in_progress_shows_zero_as_a_digit_and_missing_finished_as_the_empty_cel
         **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})},
     )
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     rows = row_cells(progress_block(text).rsplit("<table", 1)[1])
     zoe = next(row for row in rows if row[0][1] == "Zoe")
@@ -1094,7 +1078,7 @@ def test_in_progress_assignee_names_are_escaped(
         },
     )
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     block = progress_block(text)
     assert "&lt;b&gt;Ana&lt;/b&gt;" in block
@@ -1108,7 +1092,7 @@ def test_in_progress_without_rows_says_there_is_no_data(
         new_jira_client, fake_jira, **{STORIES_RESOLVED: body(), STORIES_OPEN: body()}
     )
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     progress = section_after(text, IN_PROGRESS_HEADING).split(UNPLANNED_HEADING)[0]
     assert f'<p style="{email_style.NOTE}">{NO_DATA_TEXT}</p>' in progress
@@ -1119,7 +1103,7 @@ def test_in_progress_without_rows_says_there_is_no_data(
 def test_without_jira_the_story_blocks_are_missing_and_the_record_blocks_stay(
     new_jira_client: JiraClientFactory,
 ):
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     assert STORIES_SUMMARY_HEADING not in text
     assert IN_PROGRESS_HEADING not in text
@@ -1140,7 +1124,7 @@ def test_warroom_shows_the_count_and_the_emergencies_with_people_date_duration_a
         description="Falla de pago",
     )
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     section = section_after(text, WARROOM_HEADING).split("<h2")[0]
     assert text_lines(section)[0] == "2"
@@ -1160,7 +1144,7 @@ def test_a_failing_resolved_stories_section_blanks_only_finished_and_keeps_in_pr
         **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})},
     )
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     cards = text_lines(section_after(text, STORIES_SUMMARY_HEADING))
     assert cards[:2] == [EMPTY_CELL_TEXT, "Finalizados"]
@@ -1177,7 +1161,7 @@ def test_a_record_with_two_people_shows_both_names_in_the_name_column(
     second = catalog.create_person(session, "Beto Dos")
     add_record(session, kind="emergency", person_ids=[first.id, second.id])
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     name_cell = table_after(text, f">{WARROOM_HEADING}</h2>")[1][0]
     assert "Ana Uno" in name_cell
@@ -1189,7 +1173,7 @@ def test_warroom_without_emergencies_shows_zero_and_no_data(
 ):
     add_record(session, kind="meeting")
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     notice = notice_of(text, WARROOM_HEADING)
     assert notice.figure == "0"
@@ -1204,7 +1188,7 @@ def test_more_than_a_page_of_meetings_lists_a_page_and_counts_the_rest(
     for _ in range(PAGE_LIMIT + EXTRA_MEETINGS):
         add_record(session, person_ids=[person.id])
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     section = section_after(text, MEETING_HEADING).split(f">{UNOFFICIAL_HEADING}</h2>")[0]
     assert text_lines(section)[0] == str(PAGE_LIMIT + EXTRA_MEETINGS)
@@ -1215,7 +1199,7 @@ def test_more_than_a_page_of_meetings_lists_a_page_and_counts_the_rest(
 def test_unofficial_task_card_closes_the_page(new_jira_client: JiraClientFactory, session: Session):
     add_record(session, kind="unofficial", description="Soporte interno")
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     rows = table_after(text, f">{UNOFFICIAL_HEADING}</h2>")
     assert rows[1][3] == "Soporte interno"
@@ -1227,7 +1211,7 @@ def test_headings_follow_the_order_of_the_screen(
 ):
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     positions = [text.find(f">{heading}</h2>") for heading in SCREEN_HEADINGS]
     assert min(positions) >= 0
@@ -1237,7 +1221,7 @@ def test_headings_follow_the_order_of_the_screen(
 def test_record_descriptions_are_escaped(new_jira_client: JiraClientFactory, session: Session):
     add_record(session, kind="emergency", description=SCRIPT_NAME)
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     assert SCRIPT_NAME not in text
     assert "<script" not in text
@@ -1251,7 +1235,7 @@ def test_every_block_drawn_keeps_the_standalone_and_style_rules(
     add_record(session, kind="unofficial")
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     for fragment in FORBIDDEN_FRAGMENTS:
         assert fragment not in text, fragment
@@ -1310,7 +1294,7 @@ def assert_tones(cards: list[Card], tones: list[str]) -> None:
 
 
 def test_jira_summary_cards_use_the_style_of_their_tone(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     cards = parse_cards(section_after(text, JIRA_SUMMARY_HEADING).split("<h2")[0])
 
@@ -1323,7 +1307,7 @@ def test_jira_summary_cards_use_the_style_of_their_tone(week_client: TestClient)
 
 
 def test_card_cells_have_a_common_height_and_a_fixed_row(week_client: TestClient):
-    text = get_email(week_client, period="current_week").text
+    text = get_email(week_client, **WEEK).text
 
     assert text.count(CARD_HEIGHT_ATTRIBUTE) == len(JIRA_TONES) + len(STORY_TONES)
     assert text.count(f'style="{email_style.CARD_ROW}"') == CARD_ROWS
@@ -1344,9 +1328,7 @@ def test_jira_down_keeps_the_tones_of_the_ticket_cards(
     fake_jira.search_status = SERVICE_UNAVAILABLE
     fake_jira.search_body = {}
 
-    text = get_email(
-        new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), period="current_week"
-    ).text
+    text = get_email(new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL), **WEEK).text
 
     cards = parse_cards(section_after(text, JIRA_SUMMARY_HEADING).split("<h2")[0])
     assert_tones(cards, JIRA_TONES)
@@ -1358,7 +1340,7 @@ def test_without_history_jql_the_stories_card_keeps_its_tone_and_has_no_figure(
 ):
     fake_jira.search_by_jql = summary_replies()
 
-    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(now=FRIDAY), **WEEK).text
 
     cards = parse_cards(section_after(text, JIRA_SUMMARY_HEADING).split("<h2")[0])
     assert_tones(cards, JIRA_TONES)
@@ -1368,7 +1350,7 @@ def test_without_history_jql_the_stories_card_keeps_its_tone_and_has_no_figure(
 
 
 def test_without_jira_no_card_is_drawn(new_jira_client: JiraClientFactory):
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     assert not parse_cards(text)
     for style in set(email_style.CARD_BOX_STYLES.values()):
@@ -1380,7 +1362,7 @@ def test_story_cards_use_the_style_of_their_tone_in_order(
 ):
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     cards = parse_cards(section_after(text, STORIES_SUMMARY_HEADING).split("<h2")[0])
     assert_tones(cards, STORY_TONES)
@@ -1395,7 +1377,7 @@ def test_without_history_jql_the_five_story_cards_keep_their_tones_and_say_so(
 ):
     fake_jira.search_by_jql = story_replies()
 
-    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(now=FRIDAY), **WEEK).text
 
     cards = parse_cards(section_after(text, STORIES_SUMMARY_HEADING).split("<h2")[0])
     assert_tones(cards, STORY_TONES)
@@ -1412,7 +1394,7 @@ def test_a_failing_open_stories_section_blanks_four_cards_and_keeps_the_tones(
         **{STORIES_OPEN: httpx.Response(SERVICE_UNAVAILABLE, json={})},
     )
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     cards = parse_cards(section_after(text, STORIES_SUMMARY_HEADING).split("<h2")[0])
     assert_tones(cards, STORY_TONES)
@@ -1428,7 +1410,7 @@ def test_a_failing_resolved_stories_section_blanks_only_the_finished_card_and_ke
         **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})},
     )
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     cards = parse_cards(section_after(text, STORIES_SUMMARY_HEADING).split("<h2")[0])
     assert_tones(cards, STORY_TONES)
@@ -1468,7 +1450,7 @@ def test_warroom_is_a_danger_notice_with_its_figure_and_two_rows(
     add_record(session, kind="emergency", description="Caída del servicio")
     add_record(session, kind="emergency", description="Falla de pago")
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     notice = notice_of(text, WARROOM_HEADING)
     assert notice.box == email_style.NOTICE_STYLES["danger"]
@@ -1482,7 +1464,7 @@ def test_warroom_is_a_danger_notice_with_its_figure_and_two_rows(
 def test_the_notice_headings_do_not_use_the_section_heading_style(
     new_jira_client: JiraClientFactory,
 ):
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     for heading in (WARROOM_HEADING, MEETING_HEADING, UNOFFICIAL_HEADING):
         assert notice_of(text, heading).heading_style != email_style.SECTION_HEADING
@@ -1491,7 +1473,7 @@ def test_the_notice_headings_do_not_use_the_section_heading_style(
 def test_a_notice_without_records_shows_zero_and_the_no_data_note_without_a_table(
     new_jira_client: JiraClientFactory,
 ):
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     notice = notice_of(text, WARROOM_HEADING)
     assert notice.figure == "0"
@@ -1506,7 +1488,7 @@ def test_more_than_a_page_of_meetings_keeps_the_rest_note_inside_the_accent_noti
     for _ in range(PAGE_LIMIT + EXTRA_MEETINGS):
         add_record(session, person_ids=[person.id])
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     notice = notice_of(text, MEETING_HEADING)
     assert notice.box == email_style.NOTICE_STYLES["accent"]
@@ -1523,7 +1505,7 @@ def test_a_record_of_two_people_lists_both_names_inside_the_notice(
     second = catalog.create_person(session, "Beto Dos")
     add_record(session, kind="unofficial", person_ids=[first.id, second.id])
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     notice = notice_of(text, UNOFFICIAL_HEADING)
     assert "Ana Uno, Beto Dos" in notice.rest or "Beto Dos, Ana Uno" in notice.rest
@@ -1534,7 +1516,7 @@ def test_the_unofficial_task_notice_is_a_warning_notice_and_closes_the_body(
 ):
     add_record(session, kind="unofficial")
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     notice = notice_of(text, UNOFFICIAL_HEADING)
     assert notice.box == email_style.NOTICE_STYLES["warning"]
@@ -1545,7 +1527,7 @@ def test_the_unofficial_task_notice_is_a_warning_notice_and_closes_the_body(
 
 
 def test_without_jira_the_three_notices_keep_their_tones(new_jira_client: JiraClientFactory):
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     tones = [
         (WARROOM_HEADING, "danger"),
@@ -1559,7 +1541,7 @@ def test_without_jira_the_three_notices_keep_their_tones(new_jira_client: JiraCl
 def test_the_unplanned_heading_comes_before_the_warroom_notice(
     new_jira_client: JiraClientFactory,
 ):
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     unplanned = text.index(f">{UNPLANNED_HEADING}</h2>")
     assert unplanned < text.index(email_style.NOTICE_STYLES["danger"])
@@ -1570,7 +1552,7 @@ def test_a_description_is_escaped_inside_its_notice(
 ):
     add_record(session, kind="unofficial", description=SCRIPT_NAME)
 
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     assert ESCAPED_SCRIPT in notice_of(text, UNOFFICIAL_HEADING).rest
     assert "<script" not in text
@@ -1623,7 +1605,7 @@ def labeled_jira_block(
     """Return the markup of the Jira summary block of the e-mail of the week."""
     fake_jira.search_by_jql = replies
     client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, **client_options)
-    return section_after(get_email(client, period="current_week").text, JIRA_SUMMARY_HEADING)
+    return section_after(get_email(client, **WEEK).text, JIRA_SUMMARY_HEADING)
 
 
 def prioritized_card(block: str) -> Card:
@@ -1677,7 +1659,7 @@ def test_without_the_variable_the_first_row_has_four_cells_and_no_prioritized_te
     fake_jira.search_by_jql = labeled_replies()
     client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     block = section_after(text, JIRA_SUMMARY_HEADING)
     assert block.count(f'style="{email_style.CARD_CELL}"') == len(JIRA_TONES)
@@ -1711,7 +1693,7 @@ def test_with_the_resolved_search_failing_the_fifth_cell_shows_a_dash(
 def test_without_jira_the_e_mail_has_no_prioritized_card(new_jira_client: JiraClientFactory):
     client = new_jira_client(configured=False, now=FRIDAY, priority_label=PRIORITY_LABEL)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     assert PRIORITIZED_TITLE not in text
     assert NOT_CONFIGURED_TEXT in text
@@ -1783,7 +1765,7 @@ def test_without_the_agent_variable_the_row_keeps_its_cells_and_has_no_agent_tit
     fake_jira.search_by_jql = agent_replies()
     client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, priority_label=PRIORITY_LABEL)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     block = section_after(text, JIRA_SUMMARY_HEADING)
     assert block.count(f'style="{email_style.CARD_CELL}"') == JIRA_CARDS_WITH_LABEL
@@ -1884,7 +1866,7 @@ def ai_person_rows(
         **{TICKETS_RESOLVED: body(*ai_issues(ana_total, ana_ai, ZOE_TICKETS))}
     )
     client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=agent_label)
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
     return text, bar_cells(section_after(text, PERSON_HEADING))
 
 
@@ -1999,7 +1981,7 @@ def agent_keys_block(
     client = new_jira_client(
         now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL, **options
     )
-    return section_after(get_email(client, period="current_week").text, AGENT_KEYS_HEADING)
+    return section_after(get_email(client, **WEEK).text, AGENT_KEYS_HEADING)
 
 
 def test_agent_keys_heading_follows_the_person_heading_with_the_section_style(
@@ -2008,7 +1990,7 @@ def test_agent_keys_heading_follows_the_person_heading_with_the_section_style(
     fake_jira.search_by_jql = agent_keys_replies(AGENT_KEY_DAYS)
     client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     headings = re.findall(r"<h2 style=\"([^\"]*)\">([^<]*)</h2>", text)
     names = [name for _, name in headings]
@@ -2068,7 +2050,7 @@ def test_agent_keys_are_absent_without_the_agent_label(
     fake_jira.search_by_jql = agent_keys_replies(AGENT_KEY_DAYS)
     client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     assert AGENT_KEYS_H2 not in text
 
@@ -2076,7 +2058,7 @@ def test_agent_keys_are_absent_without_the_agent_label(
 def test_agent_keys_are_absent_without_jira(new_jira_client: JiraClientFactory):
     client = new_jira_client(configured=False, now=FRIDAY, agent_label=AGENT_LABEL)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     assert AGENT_KEYS_H2 not in text
 
@@ -2088,7 +2070,7 @@ def test_agent_keys_are_absent_when_the_resolved_search_fails(
     fake_jira.search_by_jql = replies
     client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     assert AGENT_KEYS_H2 not in text
 
@@ -2099,7 +2081,7 @@ def test_the_block_with_keys_keeps_the_standalone_and_style_rules(
     fake_jira.search_by_jql = agent_keys_replies(AGENT_KEY_DAYS)
     client = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     assert AGENT_KEYS_H2 in text
     for fragment in FORBIDDEN_FRAGMENTS:
@@ -2113,7 +2095,7 @@ def test_finished_stories_follow_in_progress_as_key_title_assignee_table(
 ):
     client = story_client(new_jira_client, fake_jira)
 
-    text = get_email(client, period="current_week").text
+    text = get_email(client, **WEEK).text
 
     assert text.index(f">{IN_PROGRESS_HEADING}</h2>") < text.index(
         f">{FINISHED_STORIES_HEADING}</h2>"
@@ -2139,7 +2121,7 @@ def test_finished_story_key_links_to_jira_with_the_key_link_style(
 ):
     client = story_client(new_jira_client, fake_jira)
 
-    block = finished_block(get_email(client, period="current_week").text)
+    block = finished_block(get_email(client, **WEEK).text)
 
     expected = f'<a href="{JIRA_URL}/browse/HIST-1" style="{email_style.KEY_LINK}">HIST-1</a>'
     assert expected in block
@@ -2153,7 +2135,7 @@ def test_without_history_jql_the_finished_block_says_so(
 ):
     fake_jira.search_by_jql = story_replies()
 
-    text = get_email(new_jira_client(now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(now=FRIDAY), **WEEK).text
 
     block = finished_block(text)
     assert text_lines(block)[0] == STORIES_NOT_CONFIGURED_TEXT
@@ -2170,7 +2152,7 @@ def test_a_failing_finished_stories_search_uses_the_danger_alert(
         **{STORIES_RESOLVED: httpx.Response(SERVICE_UNAVAILABLE, json={})},
     )
 
-    block = finished_block(get_email(client, period="current_week").text)
+    block = finished_block(get_email(client, **WEEK).text)
 
     assert UNAVAILABLE_TEXT in block
     assert f'style="{email_style.DANGER_ALERT}"' in block
@@ -2182,7 +2164,7 @@ def test_finished_stories_without_rows_say_there_is_no_data(
 ):
     client = story_client(new_jira_client, fake_jira, **{STORIES_RESOLVED: body()})
 
-    block = finished_block(get_email(client, period="current_week").text)
+    block = finished_block(get_email(client, **WEEK).text)
 
     assert text_lines(block)[0] == ui_messages.NO_DATA_TEXT
     assert f'style="{email_style.NOTE}"' in block
@@ -2190,6 +2172,6 @@ def test_finished_stories_without_rows_say_there_is_no_data(
 
 
 def test_without_jira_there_is_no_finished_block(new_jira_client: JiraClientFactory):
-    text = get_email(new_jira_client(configured=False, now=FRIDAY), period="current_week").text
+    text = get_email(new_jira_client(configured=False, now=FRIDAY), **WEEK).text
 
     assert f">{FINISHED_STORIES_HEADING}</h2>" not in text

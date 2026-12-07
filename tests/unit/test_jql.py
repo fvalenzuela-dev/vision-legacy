@@ -127,6 +127,7 @@ def test_unknown_filter_value_is_rejected_by_the_enum():
 def test_filter_enum_values():
     assert [member.value for member in JiraFilter] == [
         "open",
+        "open_or_resolved",
         "week",
         "month",
         "year",
@@ -431,3 +432,70 @@ def test_open_jql_rejects_a_date_field_outside_the_closed_list(field: str):
 def test_resolved_jql_of_a_single_edge_day_overflows_only_when_widening(day: date):
     with pytest.raises(InvalidPeriodError, match=re.escape(PERIOD_OUT_OF_RANGE_MESSAGE)):
         jql.build_resolved_jql(OPS_BASE, day, day)
+
+
+COMBINED_FROM = date(2026, 12, 7)
+COMBINED_TO = date(2026, 12, 13)
+COMBINED_CLAUSE = (
+    '(statusCategory != Done OR (resolutiondate >= "2026-12-07" AND resolutiondate < "2026-12-14"))'
+)
+
+
+def test_open_or_resolved_combines_open_with_the_resolved_range():
+    result = clause(JiraFilter.OPEN_OR_RESOLVED, "created", COMBINED_FROM, COMBINED_TO)
+
+    assert result == COMBINED_CLAUSE
+
+
+def test_open_or_resolved_always_reads_the_resolution_date():
+    result = clause(JiraFilter.OPEN_OR_RESOLVED, "updated", COMBINED_FROM, COMBINED_TO)
+
+    assert result == COMBINED_CLAUSE
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to"),
+    [
+        (None, None),
+        (COMBINED_FROM, None),
+        (COMBINED_TO, COMBINED_FROM),
+        (JAN_1, JAN_1 + timedelta(days=MAX_DAYS)),
+    ],
+    ids=["missing", "half-missing", "reversed", "too-long"],
+)
+def test_open_or_resolved_rejects_an_invalid_range(date_from: date | None, date_to: date | None):
+    with pytest.raises(InvalidPeriodError):
+        clause(JiraFilter.OPEN_OR_RESOLVED, "created", date_from, date_to)
+
+
+def test_open_or_resolved_ending_at_the_last_supported_day_is_out_of_range():
+    with pytest.raises(InvalidPeriodError, match=PERIOD_OUT_OF_RANGE_MESSAGE):
+        clause(JiraFilter.OPEN_OR_RESOLVED, "created", date.max, date.max)
+
+
+def test_open_or_resolved_label_names_the_range():
+    label = jql.filter_label(JiraFilter.OPEN_OR_RESOLVED, COMBINED_FROM, COMBINED_TO)
+
+    assert label == "Abiertas y resueltas del 2026-12-07 al 2026-12-13"
+
+
+def test_only_the_open_jql_is_open_only():
+    open_jql = jql.build_open_jql(BASE_JQL, "created")
+    combined = jql.build_final_jql(BASE_JQL, COMBINED_CLAUSE, "created")
+    ranged = jql.build_final_jql(
+        BASE_JQL, clause(JiraFilter.RANGE, "created", COMBINED_FROM, COMBINED_TO), "created"
+    )
+
+    assert jql.is_open_only_jql(open_jql) is True
+    assert jql.is_open_only_jql(combined) is False
+    assert jql.is_open_only_jql(ranged) is False
+
+
+@pytest.mark.parametrize(
+    ("include_closed", "expected"),
+    [(False, JiraFilter.OPEN), (True, JiraFilter.OPEN_OR_RESOLVED)],
+)
+def test_issue_filters_pick_the_jira_filter(include_closed: bool, expected: JiraFilter):
+    filters = jql.IssueFilters(include_closed, COMBINED_FROM, COMBINED_TO)
+
+    assert filters.jira_filter is expected

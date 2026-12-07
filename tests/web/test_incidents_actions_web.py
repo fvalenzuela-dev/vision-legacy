@@ -18,7 +18,7 @@ from jira_fakes import JIRA_TOKEN, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
 from radar_equipo.jira.ticket_actions import TicketAction
-from radar_equipo.web import routes_incidents
+from radar_equipo.web import routes_incidents, ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -42,7 +42,16 @@ KEY_UNASSIGNED = "OPS-2"
 KEY_BUSY = "OPS-3"
 EN_DEPLOY = "En Deploy"
 OBSERVATION = "Desplegado"
-OPEN_FILTER = "open"
+OPEN_FILTER = {"date_from": "2026-11-16", "date_to": "2026-11-22"}
+MONTH_FILTER = {"include_closed": "on", "date_from": "2026-11-01", "date_to": "2026-11-30"}
+OPEN_QUERY = "date_from=2026-11-16&date_to=2026-11-22"
+MONTH_QUERY = "date_from=2026-11-01&date_to=2026-11-30&include_closed=on"
+BAD_FILTERS = [
+    {"date_from": "2026-02-30"},
+    {"date_from": "2026-12-10", "date_to": "2026-12-01"},
+    {"date_from": "2024-01-01", "date_to": "2026-11-20"},
+    {"date_from": "07/12/2026"},
+]
 FINISH = "finish"
 DISMISS = "dismiss"
 FINISH_ID = "31"
@@ -56,7 +65,7 @@ NOT_IN_VIEW_TEXT = "El ticket ya no está disponible en esta vista."
 FINISH_NOT_ALLOWED_TEXT = "El ticket ya no está en «En Deploy»; no se puede finalizar."
 DISMISS_NOT_ALLOWED_TEXT = "El ticket ya está cerrado; no se puede desestimar."
 INVALID_KEY_TEXT = "La clave del ticket no es válida."
-INVALID_FILTER_TEXT = "El filtro elegido no existe."
+INVALID_FILTER_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
 OBSERVATION_EMPTY_TEXT = "La observación es obligatoria para desestimar."
 OBSERVATION_TOO_LONG_TEXT = "La observación puede tener hasta 2000 caracteres."
 OBSERVATION_CONTROL_TEXT = "La observación contiene caracteres no permitidos."
@@ -131,12 +140,12 @@ def post_action(
     action: str = FINISH,
     *,
     observation: str | None = OBSERVATION,
-    filter_: str = OPEN_FILTER,
+    filters: dict[str, str] = OPEN_FILTER,
     tab: str | None = UNASSIGNED_TAB,
     htmx: bool = True,
     origin: str | None = APP_URL,
 ) -> httpx.Response:
-    data = {"filter": filter_}
+    data = dict(filters)
     if observation is not None:
         data["observation"] = observation
     if tab is not None:
@@ -264,7 +273,7 @@ def test_without_htmx_a_success_redirects_with_the_filter_and_the_tab(
     response = post_action(new_jira_client(), htmx=False)
 
     assert response.status_code == SEE_OTHER_STATUS
-    assert response.headers["location"] == "/incidents?filter=open&incidents-tab=unassigned"
+    assert response.headers["location"] == f"/incidents?{OPEN_QUERY}&incidents-tab=unassigned"
     assert len(fake_jira.transition_requests) == 1
 
 
@@ -275,7 +284,7 @@ def test_a_tab_that_is_not_in_the_view_stays_out_of_the_redirect(
 
     response = post_action(new_jira_client(), htmx=False, tab="person-999")
 
-    assert response.headers["location"] == "/incidents?filter=open"
+    assert response.headers["location"] == f"/incidents?{OPEN_QUERY}"
 
 
 def test_dismissing_sends_the_observation_inside_the_single_transition(
@@ -396,13 +405,13 @@ def test_a_key_with_an_encoded_slash_never_reaches_jira(
     assert writes(fake_jira) == 0
 
 
-@pytest.mark.parametrize("filter_", ["week", "month", "year", "range", "bogus"])
-def test_a_filter_the_screen_does_not_offer_is_a_400_and_nothing_is_called(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None, filter_: str
+@pytest.mark.parametrize("filters", BAD_FILTERS)
+def test_invalid_filters_are_a_400_and_nothing_is_called(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None, filters: dict[str, str]
 ):
     serve(fake_jira)
 
-    response = post_action(new_jira_client(), filter_=filter_)
+    response = post_action(new_jira_client(), filters=filters)
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert response.json() == {"detail": INVALID_FILTER_TEXT}
@@ -458,7 +467,7 @@ def test_an_observation_with_a_control_character_is_a_400_and_nothing_is_called(
 def test_a_missing_configuration_wins_over_an_invalid_key(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
-    response = post_action(new_jira_client(configured=False), "ops-1", filter_="bogus")
+    response = post_action(new_jira_client(configured=False), "ops-1", filters={"date_from": "x"})
 
     assert response.status_code == NOT_FOUND_STATUS
     assert response.json() == {"detail": NOT_AVAILABLE_TEXT}
@@ -739,7 +748,7 @@ def test_the_priority_route_still_works_and_its_get_is_still_405(
 
     posted = client.post(
         "/incidents/OPS-2/priority",
-        data={"prioritized": "on", "filter": OPEN_FILTER},
+        data={"prioritized": "on", **OPEN_FILTER},
         headers={**HTMX, "Origin": APP_URL},
     )
     got = client.get("/incidents/OPS-2/priority")
@@ -755,7 +764,7 @@ def test_action_path_builds_the_route_of_each_action():
 
 
 @pytest.mark.parametrize("action", [FINISH, DISMISS])
-def test_a_post_without_filter_nor_tab_means_open_and_redirects_without_a_tab(
+def test_a_post_without_dates_nor_tab_means_the_week_and_redirects_without_a_tab(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None, action: str
 ):
     serve(fake_jira)
@@ -769,15 +778,15 @@ def test_a_post_without_filter_nor_tab_means_open_and_redirects_without_a_tab(
     )
 
     assert response.status_code == SEE_OTHER_STATUS
-    assert response.headers["location"] == "/incidents?filter=open"
+    assert response.headers["location"] == f"/incidents?{OPEN_QUERY}"
 
 
-def test_the_page_after_dismissing_hides_the_dismissed_ticket_of_a_period_filter(
+def test_the_page_after_dismissing_hides_the_dismissed_ticket_of_a_closed_view(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
 
-    response = post_action(new_jira_client(), action=DISMISS, filter_="current_month")
+    response = post_action(new_jira_client(), action=DISMISS, filters=MONTH_FILTER)
 
     assert response.status_code == OK_STATUS
     assert only_alert(response.text, "success") == DISMISSED_TEXT

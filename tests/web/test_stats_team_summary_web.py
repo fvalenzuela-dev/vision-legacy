@@ -23,8 +23,8 @@ SERVICE_UNAVAILABLE = 503
 STATS_PATH = "/stats"
 FRIDAY = dt.datetime(2026, 11, 13, 15, 0)
 LATER = FRIDAY + dt.timedelta(minutes=10)
-WEEK = {"period": "current_week"}
-YEAR = {"period": "current_year"}
+WEEK = {"date_from": "2026-11-09", "date_to": "2026-11-15"}
+YEAR = {"date_from": "2026-01-01", "date_to": "2026-12-31"}
 HISTORY_JQL = "project = HIST"
 TICKETS_RESOLVED = "(project = OPS) AND resolutiondate"
 TICKETS_OPEN = "(project = OPS) AND statusCategory"
@@ -407,7 +407,7 @@ def test_with_an_invalid_period_the_page_answers_400_without_bars(
     fake_jira.search_by_jql = summary_replies()
 
     response = new_jira_client(now=FRIDAY, history_jql=HISTORY_JQL).get(
-        STATS_PATH, params={"period": "bogus"}
+        STATS_PATH, params={"date_from": "x"}
     )
 
     assert response.status_code == BAD_REQUEST
@@ -639,7 +639,7 @@ def test_changing_the_period_searches_only_what_depends_on_the_period(
     client.get(STATS_PATH, params=WEEK)
     first = len(fake_jira.requests)
 
-    client.get(STATS_PATH, params={"period": "current_month"})
+    client.get(STATS_PATH, params={"date_from": "2026-11-01", "date_to": "2026-11-30"})
 
     new_jqls = fake_jira.jqls()[first:]
     assert first == 4

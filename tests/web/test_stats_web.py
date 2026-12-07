@@ -1,5 +1,4 @@
 import datetime as dt
-import re
 from collections.abc import Callable
 
 import httpx
@@ -21,16 +20,11 @@ STATS_PATH = "/stats"
 EXPORT_PATH = "/stats/export.csv"
 HTMX_HEADERS = {"HX-Request": "true"}
 NOW = dt.datetime(2026, 11, 20, 15, 0)
-PERIOD = {"period": "current_month"}
+PERIOD = {"date_from": "2026-11-01", "date_to": "2026-11-30"}
+WEEK_FROM = "2026-11-16"
+WEEK_TO = "2026-11-22"
 END_OF_CALENDAR = dt.datetime(9999, 12, 30, 12, 0)
-INVALID_PERIOD_TEXT = "El período elegido no es válido."
-PERIOD_OPTIONS = [
-    ("current_week", "Semana actual"),
-    ("current_month", "Mes actual"),
-    ("current_year", "Año actual"),
-]
-PERIOD_SELECT_PATTERN = re.compile(r'<select[^>]*name="period"[^>]*>(.*?)</select>', re.DOTALL)
-OPTION_PATTERN = re.compile(r'<option value="([^"]*)"[^>]*>(.*?)</option>', re.DOTALL)
+INVALID_PERIOD_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
 MISSING_PERSON_ID = "999"
 SCRIPT = '"><script>x</script>'
 AREAS_HEADING_TEXT = "Áreas con más horas-persona"
@@ -80,53 +74,39 @@ def people(session: Session) -> dict[str, int]:
     return ids
 
 
+def date_values(html: str) -> dict[str, str]:
+    """Return the value of each date input of the stats filter."""
+    return {
+        element["attrs"]["name"]: element["attrs"]["value"]
+        for element in parse_elements(html, "input")
+        if element["attrs"].get("type") == "date" and inside_stats_filter(element)
+    }
+
+
 def test_stats_without_parameters_shows_the_current_week(
     new_client: ClientFactory, people: dict[str, int], session: Session
 ):
     add_record(session, [people["Ana"]], date=dt.date(2026, 10, 31))
 
-    client = client_at_now(new_client)
-    response = client.get(STATS_PATH)
+    response = client_at_now(new_client).get(STATS_PATH)
 
     assert response.status_code == OK_STATUS
-    assert selected_period(response.text) == "current_week"
+    assert date_values(response.text) == {"date_from": WEEK_FROM, "date_to": WEEK_TO}
+    assert parse_elements(response.text, "select") == []
 
 
-def selected_period(html: str) -> str | None:
-    """Return the value of the selected option of the period select, if any."""
-    selected = [
-        option["attrs"]["value"]
-        for option in parse_elements(html, "option")
-        if "selected" in option["attrs"]
-        and option["parent"][0] == "select"
-        and option["parent"][1].get("name") == "period"
-    ]
-    assert len(selected) <= 1
-    return selected[0] if selected else None
-
-
-def test_current_week_period_runs_from_monday_to_sunday(
-    new_client: ClientFactory, session: Session
-):
-    ana = catalog.create_person(session, "Ana").id
-    add_record(session, [ana], date=dt.date(2026, 11, 15))
-    add_record(session, [ana], date=dt.date(2026, 11, 16), duration_min=30)
-    client = client_at_now(new_client)
-
-    page = client.get(STATS_PATH, params={"period": "current_week"})
-
-    assert selected_period(page.text) == "current_week"
-
-
-def test_period_select_offers_the_three_calendar_periods_without_all(
-    new_client: ClientFactory,
-):
+def test_stats_repeats_the_dates_it_was_given(new_client: ClientFactory):
     response = client_at_now(new_client).get(STATS_PATH, params=PERIOD)
 
-    select = PERIOD_SELECT_PATTERN.search(response.text)
-    assert select is not None
-    options = [(value, label.strip()) for value, label in OPTION_PATTERN.findall(select.group(1))]
-    assert options == PERIOD_OPTIONS
+    assert date_values(response.text) == PERIOD
+
+
+def test_stats_a_blank_end_takes_the_one_of_the_current_week(new_client: ClientFactory):
+    response = client_at_now(new_client).get(
+        STATS_PATH, params={"date_from": "2026-11-10", "date_to": ""}
+    )
+
+    assert date_values(response.text) == {"date_from": "2026-11-10", "date_to": WEEK_TO}
 
 
 def test_stats_page_shows_the_title_kinds_and_people_without_decimal_points(
@@ -150,11 +130,11 @@ def test_stats_page_does_not_show_areas(new_client: ClientFactory, people: dict[
     assert "Support" not in response.text
 
 
-@pytest.mark.parametrize("period", ["current_month", "current_week", "current_year"])
+@pytest.mark.parametrize("params", [PERIOD, {}], ids=["range", "week"])
 def test_stats_page_has_no_link_to_the_csv_export(
-    new_client: ClientFactory, people: dict[str, int], period: str
+    new_client: ClientFactory, people: dict[str, int], params: dict[str, str]
 ):
-    response = client_at_now(new_client).get(STATS_PATH, params={"period": period})
+    response = client_at_now(new_client).get(STATS_PATH, params=params)
 
     assert response.status_code == OK_STATUS
     assert EXPORT_PATH not in response.text
@@ -186,43 +166,52 @@ def test_issue_texts_were_removed(name: str):
     assert not hasattr(ui_messages, name)
 
 
-@pytest.mark.parametrize("period", ["all", "last_week", "<script>"])
-def test_stats_rejects_periods_that_are_not_offered(new_client: ClientFactory, period: str):
-    response = client_at_now(new_client).get(STATS_PATH, params={"period": period})
+INVALID_RANGES = [
+    {"date_from": "2026-02-30"},
+    {"date_from": "07/12/2026"},
+    {"date_to": SCRIPT},
+    {"date_from": "2026-11-20", "date_to": "2026-11-19"},
+    {"date_from": "2024-01-01", "date_to": "2026-11-20"},
+]
+
+
+@pytest.mark.parametrize("params", INVALID_RANGES)
+def test_stats_rejects_invalid_ranges(new_client: ClientFactory, params: dict[str, str]):
+    response = client_at_now(new_client).get(STATS_PATH, params=params)
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert INVALID_PERIOD_TEXT in response.text
-    assert "<script>" not in response.text
+    assert SCRIPT not in response.text
     assert "<article" not in response.text
     assert "<html" in response.text
 
 
-def test_stats_blank_period_is_the_current_week(new_client: ClientFactory):
-    response = client_at_now(new_client).get(STATS_PATH, params={"period": ""})
+def test_stats_invalid_range_with_htmx_answers_200_with_the_alert_inside_the_results(
+    new_client: ClientFactory,
+):
+    response = client_at_now(new_client).get(
+        STATS_PATH,
+        params={"date_from": "2026-11-20", "date_to": "2026-11-19"},
+        headers=HTMX_HEADERS,
+    )
 
+    results = response.text.split('id="stats-results"', 1)[1]
     assert response.status_code == OK_STATUS
-    assert selected_period(response.text) == "current_week"
+    assert 'class="c-alert c-alert--danger"' in results
+    assert INVALID_PERIOD_TEXT in results
+    assert "<article" not in results
 
 
-def test_stats_still_lets_the_user_pick_the_current_month(new_client: ClientFactory):
-    response = client_at_now(new_client).get(STATS_PATH, params={"period": "current_month"})
-
-    assert response.status_code == OK_STATUS
-    assert selected_period(response.text) == "current_month"
-
-
-def test_stats_ignores_the_removed_from_and_to_parameters(new_client: ClientFactory):
+def test_stats_ignores_the_removed_period_from_and_to_parameters(new_client: ClientFactory):
     client = client_at_now(new_client)
 
-    garbage = client.get(STATS_PATH, params={"from": "hola", "to": "2020-01-01"})
-    with_period = client.get(STATS_PATH, params={"from": "2026-01-01", "period": "current_week"})
+    old = client.get(STATS_PATH, params={"period": "current_year", "from": "hola", "to": "x"})
+    invalid_period = client.get(STATS_PATH, params={"period": "all"})
 
-    assert garbage.status_code == OK_STATUS
-    assert selected_period(garbage.text) == "current_week"
-    assert with_period.status_code == OK_STATUS
-    assert selected_period(with_period.text) == "current_week"
-    assert 'name="from"' not in with_period.text
-    assert 'name="to"' not in with_period.text
+    assert old.status_code == invalid_period.status_code == OK_STATUS
+    assert date_values(old.text) == {"date_from": WEEK_FROM, "date_to": WEEK_TO}
+    assert 'name="period"' not in old.text
+    assert 'name="from"' not in old.text
 
 
 PERSON_SELECT_ID = "stats-person-filter"
@@ -251,8 +240,10 @@ def test_stats_page_has_no_person_filter(new_client: ClientFactory, people: dict
     assert 'name="person_id"' not in response.text
 
 
-def test_stats_invalid_period_is_not_changed_by_the_person_id(new_client: ClientFactory):
-    response = client_at_now(new_client).get(STATS_PATH, params={"period": "all", "person_id": "1"})
+def test_stats_invalid_range_is_not_changed_by_the_person_id(new_client: ClientFactory):
+    response = client_at_now(new_client).get(
+        STATS_PATH, params={"date_from": "x", "person_id": "1"}
+    )
 
     names = [control["attrs"]["name"] for control in filter_controls(response.text)]
     assert response.status_code == BAD_REQUEST_STATUS
@@ -289,26 +280,21 @@ def get_without_server_error(
         pytest.fail(f"{path} raised {type(error).__name__}: {error}")
 
 
-def test_period_that_overflows_the_calendar_is_a_400(new_client: ClientFactory):
+def test_a_range_that_reaches_the_end_of_the_calendar_is_a_400(new_client: ClientFactory):
     client = new_client()
     client.app.dependency_overrides[deps.get_clock] = fixed_clock(END_OF_CALENDAR)  # type: ignore[attr-defined]
 
-    response = get_without_server_error(client, STATS_PATH, {"period": "current_week"})
+    response = get_without_server_error(client, STATS_PATH, {"date_from": "9999-12-31"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert INVALID_PERIOD_TEXT in response.text
 
 
-def test_ui_messages_dropped_the_date_texts_and_routes_the_default_range():
-    for name in (
-        "DATE_FROM_LABEL",
-        "DATE_TO_LABEL",
-        "PERIOD_ORDER_ERROR",
-        "PERIOD_TOO_LONG_ERROR",
-        "INVALID_STATS_DATE_ERROR",
-    ):
-        assert not hasattr(ui_messages, name)
-    assert not hasattr(routes_stats, "DEFAULT_RANGE_DAYS")
+def test_stats_dropped_the_period_constants():
+    for name in ("STATS_PERIODS", "DEFAULT_PERIOD", "PERIOD_OPTIONS", "_resolve_period"):
+        assert not hasattr(routes_stats, name)
+    assert not hasattr(ui_messages, "INVALID_STATS_PERIOD_ERROR")
+    assert not hasattr(ui_messages, "EMAIL_SUMMARY_PERIOD_TEXT")
 
 
 def test_stats_has_no_jira_filter_constants_left():
@@ -319,7 +305,7 @@ def test_stats_has_no_jira_filter_constants_left():
     assert routes_stats.STATS_JIRA_FILTER.value == "range"
 
 
-FILTER_NAMES = ["period"]
+FILTER_NAMES = ["date_from", "date_to"]
 FORM_HTMX_ATTRIBUTES = {
     "hx-get": "/stats",
     "hx-trigger": "change",
@@ -422,26 +408,21 @@ def test_stats_filter_button_sits_inside_noscript_in_the_actions_of_the_same_row
     assert has_class(buttons[0]["ancestors"][-3][1], "c-row--toolbar")
 
 
-def test_stats_filter_marks_only_the_selected_period(
+def test_stats_filter_ignores_the_person_and_the_jira_filter_parameters(
     new_client: ClientFactory, people: dict[str, int]
 ):
     params = {**PERIOD, "person_id": str(people["Eva"]), "jira_filter": "week"}
 
     response = client_at_now(new_client).get(STATS_PATH, params=params)
 
-    selected = {
-        option["parent"][1]["name"]: option["attrs"]["value"]
-        for option in parse_elements(response.text, "option")
-        if "selected" in option["attrs"] and inside_stats_filter(option)
-    }
-    assert selected == {"period": "current_month"}
+    assert date_values(response.text) == PERIOD
     assert has_class(stats_filter_form(response.text)["attrs"], "c-form")
 
 
-def test_stats_filter_without_a_report_has_only_the_period_select(
+def test_stats_filter_without_a_report_has_only_the_date_fields(
     new_client: ClientFactory,
 ):
-    response = client_at_now(new_client).get(STATS_PATH, params={"period": "all"})
+    response = client_at_now(new_client).get(STATS_PATH, params={"date_from": "x"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     names = [control["attrs"]["name"] for control in filter_controls(response.text)]
@@ -453,17 +434,17 @@ def test_stats_filter_without_a_report_keeps_the_htmx_attributes_with_htmx(
     new_client: ClientFactory,
 ):
     response = client_at_now(new_client).get(
-        STATS_PATH, params={"period": "all"}, headers=HTMX_HEADERS
+        STATS_PATH, params={"date_from": "x"}, headers=HTMX_HEADERS
     )
 
     form = stats_filter_form(response.text)
-    assert response.status_code == BAD_REQUEST_STATUS
+    assert response.status_code == OK_STATUS
     for name, value in FORM_HTMX_ATTRIBUTES.items():
         assert form["attrs"].get(name) == value
 
 
-def test_stats_filter_escapes_the_invalid_period_value(new_client: ClientFactory):
-    response = client_at_now(new_client).get(STATS_PATH, params={"period": SCRIPT})
+def test_stats_filter_escapes_the_invalid_date_value(new_client: ClientFactory):
+    response = client_at_now(new_client).get(STATS_PATH, params={"date_from": SCRIPT})
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert SCRIPT not in response.text
@@ -483,7 +464,7 @@ def test_stats_page_has_no_members_table_template_or_muted_rows(
 
 @pytest.mark.parametrize(
     "query",
-    ["section=by_kind&period=current_month", "", "section=weekly"],
+    ["section=by_kind&date_from=2026-11-01", "", "section=weekly"],
     ids=["by_kind", "no_parameters", "weekly"],
 )
 def test_the_csv_export_route_was_removed(new_client: ClientFactory, query: str):
@@ -544,7 +525,7 @@ def test_ui_messages_dropped_the_orphan_stats_texts(name: str):
 
 
 def test_the_stats_context_does_not_publish_the_removed_keys():
-    context = routes_stats._context(None, period="current_month")  # noqa: SLF001
+    context = routes_stats._context(None, raw_from="", raw_to="")  # noqa: SLF001
 
     for key in ("members", "export_urls", "kinds", "kind_label", "format_decimal"):
         assert key not in context

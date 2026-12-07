@@ -51,7 +51,7 @@ def test_resolved_bars_of_empty_lists_are_empty():
 
 
 def test_the_context_without_a_report_has_empty_bar_lists():
-    context = routes_stats._context(None, period="bogus", error="Invalid period")
+    context = routes_stats._context(None, raw_from="bogus", raw_to="", error="Invalid range")
 
     assert context["resolved_by_day_bars"] == []
     assert context["resolved_by_person_bars"] == []
@@ -60,7 +60,7 @@ def test_the_context_without_a_report_has_empty_bar_lists():
 def test_the_context_with_a_summary_publishes_the_bars_at_the_screen_scale():
     view = summary_with(DAY_ROWS, PERSON_ROWS)
 
-    context = routes_stats._context(None, period="current_week", jira_summary=view)  # type: ignore[arg-type]
+    context = routes_stats._context(None, raw_from="", raw_to="", jira_summary=view)  # type: ignore[arg-type]
 
     assert [row.width for row in context["resolved_by_day_bars"]] == [100, 50, 0]  # type: ignore[attr-defined]
     assert [row.width for row in context["resolved_by_person_bars"]] == [100, 33]  # type: ignore[attr-defined]

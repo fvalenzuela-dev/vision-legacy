@@ -6,7 +6,6 @@ import pytest
 from sqlalchemy.orm import Session
 
 from radar_equipo.domain import records, stats
-from radar_equipo.domain.periods import RecordPeriod
 from radar_equipo.jira import team_summary
 from radar_equipo.jira.client import JiraIssue
 from radar_equipo.jira.incidents import (
@@ -28,7 +27,7 @@ def test_a_failed_section_without_a_kind_shows_the_generic_unavailable_text():
     )
     team = build_team_summary(issues, DAY, DAY, DAY, {})
 
-    view = stats_jira_view.build_jira_summary(issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, "")
+    view = stats_jira_view.build_jira_summary(issues, team, DAY, DAY, "")
 
     assert view.alerts == [("danger", ui_messages.JIRA_UNAVAILABLE_TEXT)]
     assert view.stories.progress_alert == ui_messages.JIRA_UNAVAILABLE_TEXT
@@ -47,7 +46,7 @@ def build_view(**sections: SummarySection):
     values.update(sections)
     issues = SummaryIssues(**values)
     team = build_team_summary(issues, DAY, DAY, DAY, {})
-    return stats_jira_view.build_jira_summary(issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, "")
+    return stats_jira_view.build_jira_summary(issues, team, DAY, DAY, "")
 
 
 def test_jira_summary_cards_carry_the_tones_of_the_design():
@@ -198,7 +197,7 @@ def build_labeled_view(label: str | None, **sections: SummarySection):
     values.update(sections)
     issues = SummaryIssues(**values)
     team = build_team_summary(issues, DAY, DAY, DAY, {}, priority_label=label)
-    return stats_jira_view.build_jira_summary(issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, "")
+    return stats_jira_view.build_jira_summary(issues, team, DAY, DAY, "")
 
 
 def prioritized_card(view: stats_jira_view.JiraSummaryView) -> stats_jira_view.SummaryCard:
@@ -312,7 +311,7 @@ def build_agent_view(
     ).model_copy(
         update={"agent_resolved_enabled": agent_enabled, "agent_resolved_count": agent_count}
     )
-    return stats_jira_view.build_jira_summary(issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, "")
+    return stats_jira_view.build_jira_summary(issues, team, DAY, DAY, "")
 
 
 def test_the_agent_title_is_the_agreed_text():
@@ -362,7 +361,7 @@ def build_person_view(*rows: tuple[str, int, int | None]):
     team = build_team_summary(issues, DAY, DAY, DAY, {}).model_copy(
         update={"resolved_by_person": people}
     )
-    return stats_jira_view.build_jira_summary(issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, "")
+    return stats_jira_view.build_jira_summary(issues, team, DAY, DAY, "")
 
 
 def test_by_person_subtracts_the_agent_tickets_and_adds_the_agent_row():
@@ -515,9 +514,7 @@ def agent_view(tickets_resolved: SummarySection, agent_label: str | None):
         tickets_resolved=tickets_resolved, tickets_open=ok, stories_resolved=ok, stories_open=ok
     )
     team = build_team_summary(issues, DAY, DAY, DAY, {}, agent_label=agent_label)
-    return stats_jira_view.build_jira_summary(
-        issues, team, RecordPeriod.CURRENT_WEEK, DAY, DAY, BASE_URL
-    )
+    return stats_jira_view.build_jira_summary(issues, team, DAY, DAY, BASE_URL)
 
 
 def test_agent_keys_are_hidden_when_the_resolved_tickets_are_unavailable():
@@ -549,3 +546,27 @@ def test_agent_keys_are_hidden_without_jira():
 
     assert view.show_agent_keys is False
     assert view.agent_key_rows == ()
+
+
+def _by_day_labels(date_from: dt.date, date_to: dt.date) -> list[str]:
+    ok = SummarySection(status=IncidentsStatus.OK)
+    issues = SummaryIssues(
+        tickets_resolved=ok, tickets_open=ok, stories_resolved=ok, stories_open=ok
+    )
+    team = build_team_summary(issues, date_from, date_to, date_to, {})
+    view = stats_jira_view.build_jira_summary(issues, team, date_from, date_to, "")
+    return [row.label for row in view.by_day]
+
+
+def test_a_range_of_forty_five_days_labels_its_rows_as_weeks():
+    labels = _by_day_labels(dt.date(2026, 11, 1), dt.date(2026, 12, 15))
+
+    assert labels
+    assert all(label.startswith("Semana del ") for label in labels)
+
+
+def test_a_range_of_seven_days_labels_its_rows_as_days():
+    labels = _by_day_labels(dt.date(2026, 12, 7), dt.date(2026, 12, 13))
+
+    assert labels
+    assert not any(label.startswith("Semana del ") for label in labels)

@@ -24,21 +24,34 @@ from radar_equipo.jira.client import (
 )
 from radar_equipo.jira.comment_text import CommentProblem, InvalidCommentError
 from radar_equipo.jira.connection import action_error_text
-from radar_equipo.jira.incidents import IncidentService
-from radar_equipo.jira.jql import JiraFilter
+from radar_equipo.jira.incidents import IncidentService, IncidentsView
+from radar_equipo.jira.jql import IssueFilters, JiraFilter
 from radar_equipo.jira.team_summary import build_team_summary
 from radar_equipo.jira.ticket_actions import TicketAction
 from radar_equipo.models import JiraSnapshot
 
 FINISH = TicketAction.FINISH
 DISMISS = TicketAction.DISMISS
-OPEN = JiraFilter.OPEN
-CURRENT_MONTH = JiraFilter.CURRENT_MONTH
-CURRENT_YEAR = JiraFilter.CURRENT_YEAR
 TTL_MIN = 5
-YEAR_FRAGMENT = "startOfYear()"
-MONTH_FRAGMENT = "startOfMonth()"
-OPEN_FRAGMENT = "statusCategory"
+RANGE_FROM = dt.date(2026, 12, 7)
+RANGE_TO = dt.date(2026, 12, 13)
+OTHER_FROM = dt.date(2025, 1, 1)
+OTHER_TO = dt.date(2025, 12, 31)
+OPEN_FILTERS = IssueFilters(False, RANGE_FROM, RANGE_TO)
+CLOSED_FILTERS = IssueFilters(True, RANGE_FROM, RANGE_TO)
+OTHER_CLOSED_FILTERS = IssueFilters(True, OTHER_FROM, OTHER_TO)
+RANGE_FRAGMENT = '"2026-12-07"'
+OTHER_FRAGMENT = '"2025-01-01"'
+OPEN_ONLY_FRAGMENT = ") AND statusCategory"
+
+
+def view_of(service: IncidentService, filters: IssueFilters) -> IncidentsView:
+    return service.get_incidents(filters.jira_filter, filters.date_from, filters.date_to)
+
+
+OPEN_FRAGMENT = OPEN_ONLY_FRAGMENT
+MONTH_FRAGMENT = RANGE_FRAGMENT
+YEAR_FRAGMENT = OTHER_FRAGMENT
 TICKETS_OPEN_FRAGMENT = "(project = OPS) AND statusCategory"
 TICKETS_RESOLVED_FRAGMENT = "(project = OPS) AND resolutiondate"
 DATE_FROM = dt.date(2026, 11, 9)
@@ -166,9 +179,9 @@ def write_count(fake: FakeJira) -> int:
     return len(fake.transition_requests)
 
 
-def warm(service: IncidentService, *filters: JiraFilter) -> None:
-    for jira_filter in filters:
-        service.get_incidents(jira_filter, None, None)
+def warm(service: IncidentService, *filters: IssueFilters) -> None:
+    for item in filters:
+        view_of(service, item)
 
 
 def comment_texts(fake: FakeJira) -> list[str]:
@@ -207,7 +220,7 @@ def test_finishing_with_an_observation_reads_transitions_and_writes_once_in_that
 
     service = make_service(session, fake, transport=httpx.MockTransport(handler))
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert order == [
         ("GET", "/rest/api/3/issue/OPS-1/transitions"),
@@ -229,7 +242,7 @@ def test_finishing_without_an_observation_sends_no_comment(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, "  \n ", OPEN)
+    outcome = service.close_ticket(KEY, FINISH, "  \n ", OPEN_FILTERS)
 
     assert [json.loads(r.content) for r in fake.transition_requests] == [
         {"transition": {"id": FINISH_ID}}
@@ -241,7 +254,7 @@ def test_the_observation_is_cleaned_before_it_is_sent(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
 
-    service.close_ticket(KEY, FINISH, f"  {OBSERVATION}\r\n", OPEN)
+    service.close_ticket(KEY, FINISH, f"  {OBSERVATION}\r\n", OPEN_FILTERS)
 
     assert comment_texts(fake) == [OBSERVATION]
     body = json.loads(fake.transition_requests[0].content)
@@ -254,7 +267,7 @@ def test_dismissing_with_an_observation_sends_it_inside_the_single_transition(se
     fake = make_fake()
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert [json.loads(r.content) for r in fake.transition_requests] == [
         {
@@ -270,7 +283,7 @@ def test_dismissing_ignores_the_ticket_status_name(session: Session):
     fake = make_fake(issue_json(KEY, status="Open", status_category="new"))
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.ok is True
 
@@ -292,7 +305,7 @@ def test_an_invalid_observation_raises_and_makes_no_request_at_all(
     service = make_service(session, fake)
 
     with pytest.raises(InvalidCommentError) as raised:
-        service.close_ticket(KEY, action, observation, OPEN)
+        service.close_ticket(KEY, action, observation, OPEN_FILTERS)
 
     assert raised.value.reason == problem
     assert fake.requests == []
@@ -306,11 +319,11 @@ def test_after_finishing_the_open_snapshot_no_longer_has_the_key_and_no_search_i
 ):
     fake = make_fake()
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     searches = len(fake.requests)
 
-    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
-    view = service.get_incidents(OPEN, None, None)
+    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
+    view = view_of(service, OPEN_FILTERS)
 
     keys = [ticket.issue_key for person in view.people for ticket in person.tickets]
     keys += [ticket.issue_key for ticket in view.unassigned]
@@ -326,11 +339,11 @@ def test_after_finishing_a_period_snapshot_keeps_the_ticket_with_the_new_status_
 ):
     fake = make_fake()
     service = make_service(session, fake)
-    warm(service, OPEN, CURRENT_MONTH)
+    warm(service, OPEN_FILTERS, CLOSED_FILTERS)
     before = cache_state(session)
     month_key = next(jql for jql in before if MONTH_FRAGMENT in jql)
 
-    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     stored = stored_issue_of(session, MONTH_FRAGMENT, KEY)
     assert stored["status"] == FINISHED_STATUS
@@ -343,11 +356,11 @@ def test_a_snapshot_without_the_key_stays_identical_byte_for_byte(session: Sessi
     fake = make_fake()
     fake.search_by_jql = {YEAR_FRAGMENT: {"issues": [issue_json("OPS-9")]}}
     service = make_service(session, fake)
-    warm(service, OPEN, CURRENT_YEAR)
+    warm(service, OPEN_FILTERS, OTHER_CLOSED_FILTERS)
     before = cache_state(session)
     year_key = next(jql for jql in before if YEAR_FRAGMENT in jql)
 
-    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert cache_state(session)[year_key] == before[year_key]
 
@@ -395,9 +408,9 @@ def test_failed_snapshots_and_other_versions_are_left_untouched(
         )
     )
     session.commit()
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
 
-    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     row = snapshots(session)[other]
     assert json.loads(row.issues_json or "")["issues"][0]["status"] == EN_DEPLOY
@@ -412,14 +425,14 @@ def test_dismissing_to_an_open_category_changes_the_status_in_the_open_snapshot(
         "transitions": [transition_json(DISMISS_ID, DISMISSED_STATUS, "indeterminate")]
     }
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
 
-    service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     stored = stored_issue_of(session, OPEN_FRAGMENT, KEY)
     assert stored["status"] == DISMISSED_STATUS
     assert stored["status_category"] == "indeterminate"
-    view = service.get_incidents(OPEN, None, None, hide_dismissed=True)
+    view = service.get_incidents(JiraFilter.OPEN, None, None, hide_dismissed=True)
     keys = [ticket.issue_key for group in view.outside for ticket in group.tickets]
     assert KEY not in keys
     assert "OPS-2" in keys
@@ -438,7 +451,7 @@ def test_the_stats_summary_loses_the_ticket_without_searching(session: Session):
     open_key = next(jql for jql in fake.jqls() if OPEN_FRAGMENT in jql)
     fetched_at = cache_state(session)[open_key][1]
 
-    outcome = service.close_ticket("OPS-3", FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket("OPS-3", FINISH, OBSERVATION, OPEN_FILTERS)
     summary = service.get_summary_issues(DATE_FROM, DATE_TO)
 
     team = build_team_summary(summary, DATE_FROM, DATE_TO, TODAY, {})
@@ -454,7 +467,7 @@ def test_the_stats_summary_loses_the_ticket_without_searching(session: Session):
 def test_without_jira_nothing_is_called_and_the_outcome_is_not_configured(session: Session):
     service = make_service(session, None, settings=jira_settings(configured=False))
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NOT_CONFIGURED
     assert outcome.ok is False
@@ -467,7 +480,7 @@ def test_without_the_base_jql_the_outcome_is_not_configured_and_nothing_is_calle
     service = make_service(session, fake)
     object.__setattr__(service._settings, "jira_jql", None)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NOT_CONFIGURED
     assert fake.requests == []
@@ -479,7 +492,7 @@ def test_a_key_that_is_not_in_the_view_is_not_written(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
 
-    outcome = service.close_ticket("OTHER-9", FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket("OTHER-9", FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NOT_IN_VIEW
     assert fake.transition_list_requests == []
@@ -490,7 +503,7 @@ def test_a_dismissed_ticket_is_not_in_the_view_and_is_not_written(session: Sessi
     fake = make_fake(issue_json(KEY, status=DISMISSED_STATUS, status_category="indeterminate"))
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NOT_IN_VIEW
     assert fake.transition_list_requests == []
@@ -502,7 +515,7 @@ def test_membership_is_checked_in_the_view_of_the_sent_filter(session: Session):
     fake.search_by_jql = {YEAR_FRAGMENT: {"issues": [issue_json("OPS-9")]}}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, CURRENT_YEAR)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OTHER_CLOSED_FILTERS)
 
     assert outcome.error_kind == NOT_IN_VIEW
     assert write_count(fake) == 0
@@ -513,7 +526,7 @@ def test_when_the_view_cannot_be_loaded_nothing_is_written(session: Session):
     fake.search_status = 500
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == VIEW_ERROR
     assert outcome.view_error_kind == incidents.IncidentErrorKind.UNAVAILABLE
@@ -526,11 +539,11 @@ def test_a_stale_view_still_allows_the_action(session: Session):
     fake = make_fake()
     clock = Clock()
     service = make_service(session, fake, clock)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     clock.now += dt.timedelta(minutes=TTL_MIN + 1)
     fake.search_status = 500
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.ok is True
 
@@ -539,7 +552,7 @@ def test_finishing_a_ticket_that_is_not_in_deploy_is_not_allowed(session: Sessio
     fake = make_fake(issue_json(KEY, status="En curso", status_category="indeterminate"))
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NOT_ALLOWED
     assert fake.transition_list_requests == []
@@ -550,7 +563,7 @@ def test_dismissing_a_done_ticket_is_not_allowed(session: Session):
     fake = make_fake(issue_json(KEY, status="Hecho", status_category="done"))
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, CURRENT_MONTH)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, CLOSED_FILTERS)
 
     assert outcome.error_kind == NOT_ALLOWED
     assert fake.transition_list_requests == []
@@ -562,7 +575,7 @@ def test_without_a_transition_to_the_target_only_the_listing_is_requested(sessio
     fake.transitions_body = {"transitions": [transition_json("21", "En QA", "indeterminate")]}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == TRANSITION_UNAVAILABLE
     assert outcome.target_status == FINISHED_STATUS
@@ -585,10 +598,10 @@ def test_a_transition_with_required_fields_is_reported_and_nothing_is_written(
         ]
     }
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     before = cache_state(session)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NEEDS_FIELDS
     assert outcome.required_fields == (REQUIRED_FIELD,)
@@ -610,12 +623,12 @@ def test_a_transition_with_required_fields_is_reported_and_nothing_is_written(
 def test_a_failure_reading_the_transitions_writes_nothing(session: Session, status: int, kind: str):
     fake = make_fake()
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     before = cache_state(session)
     fake.transitions_status = status
     fake.transitions_body = {"errorMessages": [JIRA_DETAILS]}
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == kind
     assert outcome.failed_step == STEP_TRANSITIONS
@@ -633,7 +646,7 @@ def test_a_network_failure_reading_the_transitions_writes_nothing(session: Sessi
 
     service = make_service(session, fake, transport=httpx.MockTransport(handler))
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == UNAVAILABLE
     assert outcome.failed_step == STEP_TRANSITIONS
@@ -655,12 +668,12 @@ def test_a_failed_transition_with_an_observation_writes_nothing_and_leaves_the_c
 ):
     fake = make_fake()
     service = make_service(session, fake)
-    warm(service, OPEN, CURRENT_MONTH)
+    warm(service, OPEN_FILTERS, CLOSED_FILTERS)
     before = cache_state(session)
     fake.transition_post_status = status
     fake.transition_post_body = {"errorMessages": [JIRA_DETAILS]}
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == kind
     assert outcome.failed_step == STEP_TRANSITION
@@ -674,7 +687,7 @@ def test_a_rejected_transition_without_an_observation_carries_jiras_details(sess
     fake.transition_post_body = {"errorMessages": [JIRA_DETAILS]}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, "", OPEN)
+    outcome = service.close_ticket(KEY, FINISH, "", OPEN_FILTERS)
 
     assert outcome.error_kind == REJECTED
     assert outcome.error_message == JIRA_DETAILS
@@ -693,7 +706,7 @@ def test_a_network_failure_on_the_transition_does_not_retry(session: Session):
 
     service = make_service(session, fake, transport=httpx.MockTransport(handler))
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == UNAVAILABLE
     assert outcome.failed_step == STEP_TRANSITION
@@ -713,11 +726,11 @@ def break_snapshot_updates(session: Session) -> None:
 def test_a_database_failure_after_jira_accepted_is_reported_as_a_stale_cache(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     before = cache_state(session)
     break_snapshot_updates(session)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert len(fake.transition_requests) == 1
     assert outcome.ok is True
@@ -729,17 +742,19 @@ def test_a_database_failure_after_jira_accepted_is_reported_as_a_stale_cache(ses
 def test_the_session_stays_usable_after_a_failed_patch(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     break_snapshot_updates(session)
-    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
-    view = service.get_incidents(OPEN, None, None)
+    view = view_of(service, OPEN_FILTERS)
 
     assert view.status == "ok"
 
 
 def test_a_successful_patch_reports_the_cache_as_updated(session: Session):
-    outcome = make_service(session, make_fake()).close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = make_service(session, make_fake()).close_ticket(
+        KEY, FINISH, OBSERVATION, OPEN_FILTERS
+    )
 
     assert outcome.cache_updated is True
 
@@ -812,10 +827,10 @@ def test_a_filled_required_field_does_not_block_finishing(session: Session):
         return fake(request)
 
     service = make_service(session, fake, transport=httpx.MockTransport(handler))
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     order.clear()
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.ok is True
     assert outcome.required_fields == ()
@@ -835,10 +850,10 @@ def test_an_empty_required_field_blocks_and_nothing_is_written(session: Session)
     fake.transitions_body = required_transitions(resolution=REQUIRED_FIELD)
     fake.issue_body = {"fields": {"resolution": None}}
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     before = cache_state(session)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NEEDS_FIELDS
     assert outcome.required_fields == (REQUIRED_FIELD,)
@@ -853,7 +868,7 @@ def test_only_the_empty_fields_are_reported_after_one_read_of_all_of_them(sessio
     fake.issue_body = {"fields": {"summary": "Algo", "resolution": None}}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NEEDS_FIELDS
     assert outcome.required_fields == (REQUIRED_FIELD,)
@@ -865,7 +880,7 @@ def test_without_required_fields_the_ticket_fields_are_not_read(session: Session
     fake = make_fake()
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.ok is True
     assert fake.issue_requests == []
@@ -888,10 +903,10 @@ def test_a_failure_reading_the_ticket_fields_writes_nothing(
     fake.issue_status = status
     fake.issue_body = body if body is not None else {"errorMessages": [JIRA_DETAILS]}
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     before = cache_state(session)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == kind
     assert outcome.failed_step == STEP_TRANSITIONS
@@ -906,7 +921,7 @@ def test_an_unreadable_field_key_is_never_requested_and_blocks(session: Session)
     fake.issue_body = {"fields": {"summary": "Algo"}}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NEEDS_FIELDS
     assert outcome.required_fields == ("Raro",)
@@ -919,7 +934,7 @@ def test_when_no_required_key_is_readable_the_ticket_fields_are_not_read(session
     fake.transitions_body = required_transitions(**{"a b": "Raro"})
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NEEDS_FIELDS
     assert outcome.required_fields == ("Raro",)
@@ -935,7 +950,7 @@ def test_a_rejected_transition_with_an_observation_carries_jiras_details_and_wri
     fake.transition_post_body = {"errorMessages": [JIRA_DETAILS]}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == REJECTED
     assert outcome.error_message == JIRA_DETAILS
@@ -978,7 +993,7 @@ def recording_service(
     return make_service(session, fake, transport=httpx.MockTransport(handler))
 
 
-def warm_apart(session: Session, fake: FakeJira, *filters: JiraFilter) -> None:
+def warm_apart(session: Session, fake: FakeJira, *filters: IssueFilters) -> None:
     """Fill the cache with another client, so the one under test has not asked ``/myself`` yet."""
     warm(make_service(session, fake), *filters)
 
@@ -989,11 +1004,11 @@ def assignee_bodies(fake: FakeJira) -> list[Any]:
 
 def test_dismissing_an_unassigned_ticket_assigns_it_before_the_transition(session: Session):
     fake = make_fake(unassigned_issue())
-    warm_apart(session, fake, OPEN)
+    warm_apart(session, fake, OPEN_FILTERS)
     order: list[tuple[str, str]] = []
     service = recording_service(session, fake, order)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert order == [
         ("GET", TRANSITIONS_URL),
@@ -1023,7 +1038,7 @@ def test_an_empty_fresh_assignee_is_assigned_whatever_its_shape(session: Session
     fake.issue_body = body
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert assignee_bodies(fake) == [{"accountId": LEAD_ACCOUNT}]
     assert outcome.assigned is True
@@ -1034,7 +1049,7 @@ def test_dismissing_a_ticket_that_has_an_assignee_does_not_assign_it(session: Se
     fake.issue_body = ASSIGNED_FIELDS
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert fake.assignee_requests == []
     assert requested_fields(fake) == ["assignee"]
@@ -1045,11 +1060,11 @@ def test_dismissing_a_ticket_that_has_an_assignee_does_not_assign_it(session: Se
 
 def test_a_stale_unassigned_cache_does_not_assign_a_ticket_somebody_took(session: Session):
     fake = make_fake(unassigned_issue())
-    warm_apart(session, fake, OPEN)
+    warm_apart(session, fake, OPEN_FILTERS)
     fake.issue_body = ASSIGNED_FIELDS
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert fake.assignee_requests == []
     assert outcome.ok is True
@@ -1058,11 +1073,11 @@ def test_a_stale_unassigned_cache_does_not_assign_a_ticket_somebody_took(session
 
 def test_a_stale_assigned_cache_still_assigns_when_jira_says_it_is_empty(session: Session):
     fake = make_fake(assigned_issue())
-    warm_apart(session, fake, OPEN)
+    warm_apart(session, fake, OPEN_FILTERS)
     fake.issue_body = {"fields": {"assignee": None}}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert assignee_bodies(fake) == [{"accountId": LEAD_ACCOUNT}]
     assert outcome.assigned is True
@@ -1074,7 +1089,7 @@ def test_a_required_field_and_the_assignee_are_read_together_once(session: Sessi
     fake.issue_body = {"fields": {"resolution": {"name": RESOLUTION_NAME}, "assignee": None}}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert requested_fields(fake) == ["resolution,assignee"]
     assert assignee_bodies(fake) == [{"accountId": LEAD_ACCOUNT}]
@@ -1089,7 +1104,7 @@ def test_an_assignee_required_by_the_transition_is_requested_only_once(session: 
     fake.issue_body = {"fields": {"assignee": None}}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert requested_fields(fake) == ["assignee"]
     assert outcome.error_kind == NEEDS_FIELDS
@@ -1102,10 +1117,10 @@ def test_an_empty_required_field_blocks_dismissing_without_assigning(session: Se
     fake.transitions_body = dismiss_transitions(resolution=REQUIRED_FIELD)
     fake.issue_body = {"fields": {"resolution": None, "assignee": None}}
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     before = cache_state(session)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == NEEDS_FIELDS
     assert outcome.required_fields == (REQUIRED_FIELD,)
@@ -1120,7 +1135,7 @@ def test_without_a_dismiss_transition_nothing_is_read_or_assigned(session: Sessi
     fake.transitions_body = {"transitions": [transition_json("21", "En QA", "indeterminate")]}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == TRANSITION_UNAVAILABLE
     assert outcome.assigned is False
@@ -1135,7 +1150,7 @@ def test_finishing_an_unassigned_ticket_never_reads_or_writes_the_assignee(sessi
     )
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.ok is True
     assert outcome.assigned is False
@@ -1149,7 +1164,7 @@ def test_finishing_with_a_required_field_does_not_ask_for_the_assignee(session: 
     fake.issue_body = {"fields": {"summary": "Algo"}}
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, FINISH, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.ok is True
     assert outcome.assigned is False
@@ -1161,10 +1176,10 @@ def test_a_failure_reading_the_fields_when_dismissing_writes_nothing(session: Se
     fake = make_fake(unassigned_issue())
     fake.issue_status = 503
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     before = cache_state(session)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == UNAVAILABLE
     assert outcome.failed_step == STEP_TRANSITIONS
@@ -1177,7 +1192,7 @@ def test_a_failure_reading_the_fields_when_dismissing_writes_nothing(session: Se
 
 def test_a_failure_asking_the_token_account_writes_nothing(session: Session):
     fake = make_fake(unassigned_issue())
-    warm_apart(session, fake, OPEN)
+    warm_apart(session, fake, OPEN_FILTERS)
     before = cache_state(session)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -1187,7 +1202,7 @@ def test_a_failure_asking_the_token_account_writes_nothing(session: Session):
 
     service = make_service(session, fake, transport=httpx.MockTransport(handler))
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == UNAVAILABLE
     assert outcome.failed_step == STEP_TRANSITIONS
@@ -1210,11 +1225,11 @@ def test_a_failed_assignment_stops_before_the_transition_and_leaves_the_cache(
 ):
     fake = make_fake(unassigned_issue())
     service = make_service(session, fake)
-    warm(service, OPEN, CURRENT_MONTH)
+    warm(service, OPEN_FILTERS, CLOSED_FILTERS)
     before = cache_state(session)
     fake.assignee_status = status
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == kind
     assert outcome.failed_step == STEP_ASSIGN
@@ -1235,7 +1250,7 @@ def test_a_rejected_assignment_carries_jiras_details_and_does_not_transition(ses
 
     service = make_service(session, fake, transport=httpx.MockTransport(refuse))
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == REJECTED
     assert outcome.error_message == JIRA_DETAILS
@@ -1249,7 +1264,7 @@ def test_an_assignment_without_answer_is_retried_once_and_does_not_transition(se
     fake.assignee_status = 503
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == UNAVAILABLE
     assert outcome.failed_step == STEP_ASSIGN
@@ -1261,12 +1276,12 @@ def test_an_assignment_without_answer_is_retried_once_and_does_not_transition(se
 def test_a_failed_transition_after_assigning_reports_the_assignment(session: Session):
     fake = make_fake(unassigned_issue())
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     before = cache_state(session)
     fake.transition_post_status = 400
     fake.transition_post_body = {"errorMessages": [JIRA_DETAILS]}
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.error_kind == REJECTED
     assert outcome.failed_step == STEP_TRANSITION
@@ -1281,7 +1296,7 @@ def test_a_failed_transition_without_assigning_does_not_claim_an_assignment(sess
     fake.transition_post_status = 400
     service = make_service(session, fake)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.failed_step == STEP_TRANSITION
     assert outcome.assigned is False
@@ -1292,10 +1307,10 @@ def test_a_database_failure_after_assigning_and_transitioning_keeps_the_assignme
 ):
     fake = make_fake(unassigned_issue())
     service = make_service(session, fake)
-    warm(service, OPEN)
+    warm(service, OPEN_FILTERS)
     break_snapshot_updates(session)
 
-    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN)
+    outcome = service.close_ticket(KEY, DISMISS, OBSERVATION, OPEN_FILTERS)
 
     assert outcome.ok is True
     assert outcome.assigned is True
