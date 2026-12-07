@@ -179,7 +179,7 @@ def test_page_head_loads_nothing_from_the_internet(new_client, path):
 def test_error_page_shows_the_alert_with_only_the_tailwind_bundle(new_client):
     client = new_client()
 
-    response = client.get("/stats?period=all")
+    response = client.get("/stats?date_from=x")
 
     assert response.status_code == 400
     assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', response.text) == [
@@ -397,7 +397,7 @@ def test_htmx_partial_of_records_has_no_menu_icons(new_client):
 TABLE_WRAPPER_CLASSES = ("overflow-auto", "c-table-wrap")
 HTMX_HEADERS = {"HX-Request": "true"}
 SEEDED_DATE = dt.date(2026, 11, 10)
-STATS_PERIOD = {"period": "current_month"}
+STATS_PERIOD = {"date_from": "2026-11-01", "date_to": "2026-11-30"}
 FILTER_HX_ATTRIBUTES = ("hx-get", "hx-target", "hx-trigger")
 SHORTCUT_COUNT_MIN = 1
 

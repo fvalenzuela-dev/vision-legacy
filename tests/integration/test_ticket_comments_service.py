@@ -26,14 +26,27 @@ from radar_equipo.domain import catalog
 from radar_equipo.jira import incidents, ticket_comments
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.jira.comment_text import CommentMention
-from radar_equipo.jira.incidents import IncidentService
-from radar_equipo.jira.jql import JiraFilter, cache_key
+from radar_equipo.jira.incidents import IncidentService, IncidentsView
+from radar_equipo.jira.jql import IssueFilters, cache_key
 from radar_equipo.models import JiraSnapshot
 
-OPEN = JiraFilter.OPEN
-CURRENT_YEAR = JiraFilter.CURRENT_YEAR
 TTL_MIN = 5
-YEAR_FRAGMENT = "startOfYear()"
+RANGE_FROM = dt.date(2026, 12, 7)
+RANGE_TO = dt.date(2026, 12, 13)
+OTHER_FROM = dt.date(2025, 1, 1)
+OTHER_TO = dt.date(2025, 12, 31)
+OPEN_FILTERS = IssueFilters(False, RANGE_FROM, RANGE_TO)
+CLOSED_FILTERS = IssueFilters(True, RANGE_FROM, RANGE_TO)
+OTHER_CLOSED_FILTERS = IssueFilters(True, OTHER_FROM, OTHER_TO)
+RANGE_FRAGMENT = '"2026-12-07"'
+OTHER_FRAGMENT = '"2025-01-01"'
+OPEN_ONLY_FRAGMENT = ") AND statusCategory"
+
+
+def view_of(service: IncidentService, filters: IssueFilters) -> IncidentsView:
+    return service.get_incidents(filters.jira_filter, filters.date_from, filters.date_to)
+
+
 KEY = "OPS-1"
 COMMENT_PATH = "/rest/api/3/issue/OPS-1/comment"
 OLD_VERSION = 6
@@ -211,7 +224,7 @@ def test_the_mention_options_are_the_active_people_with_an_account(session: Sess
 
 
 def view_ticket(service: IncidentService, issue_key: str = KEY) -> incidents.IncidentTicket:
-    ticket = incidents.find_in_view(service.get_incidents(OPEN, None, None), issue_key)
+    ticket = incidents.find_in_view(view_of(service, OPEN_FILTERS), issue_key)
     assert ticket is not None
     return ticket
 
@@ -240,7 +253,7 @@ def test_the_mention_choices_without_a_ticket_have_no_reporter(session: Session)
 def test_reading_without_jira_reports_not_configured(session: Session):
     service = make_service(session, None, settings=jira_settings(configured=False))
 
-    result = service.get_ticket_comments(KEY, OPEN)
+    result = service.get_ticket_comments(KEY, OPEN_FILTERS)
 
     assert result.error_kind == ticket_comments.CommentsErrorKind.NOT_CONFIGURED
     assert result.ticket is None
@@ -252,7 +265,7 @@ def test_a_view_that_cannot_be_loaded_is_reported_without_reading_comments(sessi
     fake.search_status = 500
     service = make_service(session, fake)
 
-    result = service.get_ticket_comments(KEY, OPEN)
+    result = service.get_ticket_comments(KEY, OPEN_FILTERS)
 
     assert result.error_kind == ticket_comments.CommentsErrorKind.VIEW_ERROR
     assert result.view_error_kind == incidents.IncidentErrorKind.UNAVAILABLE
@@ -270,7 +283,7 @@ def test_a_ticket_outside_the_view_is_reported_without_reading_comments(
     fake = make_fake(issue_json("OPS-1"), issue_json("OPS-3", status="Desestimado"))
     service = make_service(session, fake)
 
-    result = service.get_ticket_comments(issue_key, OPEN)
+    result = service.get_ticket_comments(issue_key, OPEN_FILTERS)
 
     assert result.error_kind == ticket_comments.CommentsErrorKind.NOT_IN_VIEW
     assert result.ticket is None
@@ -279,10 +292,10 @@ def test_a_ticket_outside_the_view_is_reported_without_reading_comments(
 
 def test_membership_is_checked_in_the_view_of_the_sent_filter_when_reading(session: Session):
     fake = make_fake()
-    fake.search_by_jql = {YEAR_FRAGMENT: {"issues": [issue_json("OPS-9")]}}
+    fake.search_by_jql = {OTHER_FRAGMENT: {"issues": [issue_json("OPS-9")]}}
     service = make_service(session, fake)
 
-    result = service.get_ticket_comments(KEY, CURRENT_YEAR)
+    result = service.get_ticket_comments(KEY, OTHER_CLOSED_FILTERS)
 
     assert result.error_kind == ticket_comments.CommentsErrorKind.NOT_IN_VIEW
     assert fake.comment_list_requests == []
@@ -300,7 +313,7 @@ def test_a_ticket_of_the_view_is_read_with_a_single_comments_request(session: Se
     }
     service = make_service(session, fake)
 
-    result = service.get_ticket_comments(KEY, OPEN)
+    result = service.get_ticket_comments(KEY, OPEN_FILTERS)
 
     assert result.ok is True
     assert result.error_kind is None
@@ -320,7 +333,7 @@ def test_more_comments_than_received_are_flagged(session: Session):
     fake.comments_body = {"comments": [comment_json("12", "nuevo")], "total": 25}
     service = make_service(session, fake)
 
-    result = service.get_ticket_comments(KEY, OPEN)
+    result = service.get_ticket_comments(KEY, OPEN_FILTERS)
 
     assert result.total == 25
     assert result.has_more is True
@@ -329,11 +342,11 @@ def test_more_comments_than_received_are_flagged(session: Session):
 def test_reading_comments_never_searches_again_or_changes_the_cache(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
+    view_of(service, OPEN_FILTERS)
     before = cache_state(session)
     searches = len(fake.requests)
 
-    service.get_ticket_comments(KEY, OPEN)
+    service.get_ticket_comments(KEY, OPEN_FILTERS)
 
     assert len(fake.requests) == searches
     assert cache_state(session) == before
@@ -359,7 +372,7 @@ def test_a_failed_comments_read_is_a_read_error_with_its_kind(
     fake.comments_body = body
     service = make_service(session, fake)
 
-    result = service.get_ticket_comments(KEY, OPEN)
+    result = service.get_ticket_comments(KEY, OPEN_FILTERS)
 
     assert result.error_kind == ticket_comments.CommentsErrorKind.READ_ERROR
     assert result.read_error_kind == kind
@@ -375,7 +388,7 @@ def test_a_rejected_read_keeps_only_the_details_of_jira(session: Session):
     fake.comments_body = {"errorMessages": [JIRA_DETAILS]}
     service = make_service(session, fake)
 
-    result = service.get_ticket_comments(KEY, OPEN)
+    result = service.get_ticket_comments(KEY, OPEN_FILTERS)
 
     assert result.error_message == JIRA_DETAILS
 
@@ -390,7 +403,7 @@ def test_an_invalid_mention_stops_before_any_request(session: Session, raw_id: s
     service = make_service(session, fake)
 
     with pytest.raises(ticket_comments.InvalidMentionError):
-        service.add_ticket_comment(KEY, TEXT, [raw_id], OPEN)
+        service.add_ticket_comment(KEY, TEXT, [raw_id], OPEN_FILTERS)
 
     assert fake.requests == []
     assert fake.myself_requests == []
@@ -407,7 +420,7 @@ def test_an_inactive_or_accountless_person_cannot_be_mentioned(session: Session)
 
     for person_id in (inactive.id, accountless.id):
         with pytest.raises(ticket_comments.InvalidMentionError):
-            service.add_ticket_comment(KEY, TEXT, [str(person_id)], OPEN)
+            service.add_ticket_comment(KEY, TEXT, [str(person_id)], OPEN_FILTERS)
 
     assert fake.requests == []
     assert fake.comment_requests == []
@@ -417,13 +430,13 @@ def test_the_mentions_are_checked_before_jira_is_known_to_be_configured(session:
     service = make_service(session, None, settings=jira_settings(configured=False))
 
     with pytest.raises(ticket_comments.InvalidMentionError):
-        service.add_ticket_comment(KEY, TEXT, ["99"], OPEN)
+        service.add_ticket_comment(KEY, TEXT, ["99"], OPEN_FILTERS)
 
 
 def test_writing_without_jira_reports_not_configured(session: Session):
     service = make_service(session, None, settings=jira_settings(configured=False))
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     assert outcome.error_kind == ticket_comments.CommentErrorKind.NOT_CONFIGURED
     assert outcome.ok is False
@@ -434,7 +447,7 @@ def test_a_view_that_cannot_be_loaded_is_reported_without_writing(session: Sessi
     fake.search_status = 500
     service = make_service(session, fake)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     assert outcome.error_kind == ticket_comments.CommentErrorKind.VIEW_ERROR
     assert outcome.view_error_kind == incidents.IncidentErrorKind.UNAVAILABLE
@@ -450,7 +463,7 @@ def test_a_ticket_outside_the_view_is_never_written(session: Session, issue_key:
     fake = make_fake(issue_json("OPS-1"), issue_json("OPS-3", status="Desestimado"))
     service = make_service(session, fake)
 
-    outcome = service.add_ticket_comment(issue_key, TEXT, [], OPEN)
+    outcome = service.add_ticket_comment(issue_key, TEXT, [], OPEN_FILTERS)
 
     assert outcome.error_kind == ticket_comments.CommentErrorKind.NOT_IN_VIEW
     assert fake.comment_requests == []
@@ -458,10 +471,10 @@ def test_a_ticket_outside_the_view_is_never_written(session: Session, issue_key:
 
 def test_membership_is_checked_in_the_view_of_the_sent_filter_when_writing(session: Session):
     fake = make_fake()
-    fake.search_by_jql = {YEAR_FRAGMENT: {"issues": [issue_json("OPS-9")]}}
+    fake.search_by_jql = {OTHER_FRAGMENT: {"issues": [issue_json("OPS-9")]}}
     service = make_service(session, fake)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [], CURRENT_YEAR)
+    outcome = service.add_ticket_comment(KEY, TEXT, [], OTHER_CLOSED_FILTERS)
 
     assert outcome.error_kind == ticket_comments.CommentErrorKind.NOT_IN_VIEW
     assert fake.comment_requests == []
@@ -472,7 +485,7 @@ def test_a_text_the_client_rejects_is_not_sent(session: Session):
     service = make_service(session, fake)
 
     with pytest.raises(ValueError):
-        service.add_ticket_comment(KEY, CONTROL_TEXT, [], OPEN)
+        service.add_ticket_comment(KEY, CONTROL_TEXT, [], OPEN_FILTERS)
 
     assert fake.comment_requests == []
 
@@ -484,7 +497,9 @@ def test_the_reporter_marker_mentions_the_reporter_read_from_the_view(session: S
     fake = make_fake(issue_json(KEY, reporter=REPORTER))
     service = make_service(session, fake)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [ticket_comments.REPORTER_MENTION_VALUE], OPEN)
+    outcome = service.add_ticket_comment(
+        KEY, TEXT, [ticket_comments.REPORTER_MENTION_VALUE], OPEN_FILTERS
+    )
 
     assert outcome.ok is True
     assert len(fake.comment_requests) == 1
@@ -498,7 +513,7 @@ def test_a_person_and_the_reporter_are_mentioned_with_the_person_first(session: 
     fake = make_fake(issue_json(KEY, reporter=REPORTER))
     service = make_service(session, fake)
 
-    service.add_ticket_comment(KEY, TEXT, ["reporter", str(ana_id)], OPEN)
+    service.add_ticket_comment(KEY, TEXT, ["reporter", str(ana_id)], OPEN_FILTERS)
 
     assert mention_ids(fake) == [ANA_ACCOUNT, REPORTER_ACCOUNT]
 
@@ -518,7 +533,7 @@ def test_the_reporter_marker_without_a_mentionable_reporter_is_invalid_and_write
     service = make_service(session, fake)
 
     with pytest.raises(ticket_comments.InvalidMentionError):
-        service.add_ticket_comment(KEY, TEXT, ["reporter"], OPEN)
+        service.add_ticket_comment(KEY, TEXT, ["reporter"], OPEN_FILTERS)
 
     assert fake.comment_requests == []
 
@@ -528,7 +543,7 @@ def test_the_reporter_marker_with_a_stale_v7_snapshot_is_invalid_and_writes_noth
 ):
     fake = make_fake(issue_json(KEY, reporter=REPORTER))
     service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
+    view_of(service, OPEN_FILTERS)
     for row in snapshots(session).values():
         payload = json.loads(row.issues_json or "{}")
         payload["version"] = STALE_VERSION
@@ -541,7 +556,7 @@ def test_the_reporter_marker_with_a_stale_v7_snapshot_is_invalid_and_writes_noth
     fake.requests.clear()
 
     with pytest.raises(ticket_comments.InvalidMentionError):
-        service.add_ticket_comment(KEY, TEXT, ["reporter"], OPEN)
+        service.add_ticket_comment(KEY, TEXT, ["reporter"], OPEN_FILTERS)
 
     assert fake.comment_requests == []
 
@@ -552,7 +567,7 @@ def test_a_marker_that_is_not_exact_stops_before_any_request(session: Session, r
     service = make_service(session, fake)
 
     with pytest.raises(ticket_comments.InvalidMentionError):
-        service.add_ticket_comment(KEY, TEXT, [raw], OPEN)
+        service.add_ticket_comment(KEY, TEXT, [raw], OPEN_FILTERS)
 
     assert fake.requests == []
     assert fake.myself_requests == []
@@ -563,7 +578,7 @@ def test_a_ticket_outside_the_view_wins_over_the_reporter_validation(session: Se
     fake = make_fake(issue_json("OPS-1", reporter=None))
     service = make_service(session, fake)
 
-    outcome = service.add_ticket_comment("OPS-9", TEXT, ["reporter"], OPEN)
+    outcome = service.add_ticket_comment("OPS-9", TEXT, ["reporter"], OPEN_FILTERS)
 
     assert outcome.error_kind == ticket_comments.CommentErrorKind.NOT_IN_VIEW
     assert fake.comment_requests == []
@@ -575,7 +590,7 @@ def test_a_reporter_that_is_a_catalog_person_is_mentioned_once(session: Session)
     fake = make_fake(issue_json(KEY, reporter=ana_reporter))
     service = make_service(session, fake)
 
-    service.add_ticket_comment(KEY, TEXT, [str(ana_id), "reporter"], OPEN)
+    service.add_ticket_comment(KEY, TEXT, [str(ana_id), "reporter"], OPEN_FILTERS)
 
     assert mention_ids(fake) == [ANA_ACCOUNT]
 
@@ -588,7 +603,9 @@ def test_a_comment_is_sent_once_with_the_mentions_of_the_catalog_in_order(sessio
     fake = make_fake()
     service = make_service(session, fake)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [str(zoe_id), str(ana_id), str(zoe_id)], OPEN)
+    outcome = service.add_ticket_comment(
+        KEY, TEXT, [str(zoe_id), str(ana_id), str(zoe_id)], OPEN_FILTERS
+    )
 
     assert outcome.ok is True
     assert outcome.cache_updated is True
@@ -604,7 +621,7 @@ def test_the_mention_text_is_the_name_of_the_catalog(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
 
-    service.add_ticket_comment(KEY, TEXT, [str(ana_id)], OPEN)
+    service.add_ticket_comment(KEY, TEXT, [str(ana_id)], OPEN_FILTERS)
 
     first = post_body(fake)["body"]["content"][0]["content"][0]
     assert first["attrs"] == {"id": ANA_ACCOUNT, "text": "@Ana"}
@@ -614,7 +631,7 @@ def test_a_comment_without_mentions_is_the_plain_text(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
 
-    service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     assert mention_ids(fake) == []
     assert TEXT in fake.comment_requests[0].content.decode()
@@ -623,16 +640,16 @@ def test_a_comment_without_mentions_is_the_plain_text(session: Session):
 def test_every_current_snapshot_with_the_ticket_gets_the_new_last_comment(session: Session):
     fake = make_fake()
     fake.search_by_jql = {
-        YEAR_FRAGMENT: {"issues": [issue_json(KEY, comment=old_comment()), issue_json("OPS-5")]}
+        OTHER_FRAGMENT: {"issues": [issue_json(KEY, comment=old_comment()), issue_json("OPS-5")]}
     }
     service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
-    service.get_incidents(CURRENT_YEAR, None, None)
+    view_of(service, OPEN_FILTERS)
+    view_of(service, OTHER_CLOSED_FILTERS)
     insert_snapshot(session, "hand made", raw_issue_payload(incidents.PAYLOAD_VERSION))
     before = cache_state(session)
     searches = len(fake.requests)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     assert outcome.cache_updated is True
     assert len(fake.requests) == searches
@@ -640,7 +657,7 @@ def test_every_current_snapshot_with_the_ticket_gets_the_new_last_comment(sessio
     assert {jql: fetched for jql, (_, fetched) in after.items()} == {
         jql: fetched for jql, (_, fetched) in before.items()
     }
-    for fragment in ("statusCategory", YEAR_FRAGMENT, "hand made"):
+    for fragment in (OPEN_ONLY_FRAGMENT, OTHER_FRAGMENT, "hand made"):
         issue = stored_issue(session, fragment, KEY)
         assert issue["last_comment"] == {
             "author_account_id": LEAD_ACCOUNT,
@@ -653,13 +670,13 @@ def test_every_current_snapshot_with_the_ticket_gets_the_new_last_comment(sessio
 def test_only_the_commented_ticket_changes_in_the_cache(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
-    before = stored_issue(session, "statusCategory", "OPS-2")
+    view_of(service, OPEN_FILTERS)
+    before = stored_issue(session, OPEN_ONLY_FRAGMENT, "OPS-2")
 
-    service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
-    assert stored_issue(session, "statusCategory", "OPS-2") == before
-    patched = stored_issue(session, "statusCategory", KEY)
+    assert stored_issue(session, OPEN_ONLY_FRAGMENT, "OPS-2") == before
+    patched = stored_issue(session, OPEN_ONLY_FRAGMENT, KEY)
     assert patched["summary"] == "Summary of OPS-1"
     assert patched["status"] == "Open"
 
@@ -667,12 +684,12 @@ def test_only_the_commented_ticket_changes_in_the_cache(session: Session):
 def test_the_new_comment_is_not_unseen_when_the_view_is_built_again(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
-    first = service.get_incidents(OPEN, None, None)
+    first = view_of(service, OPEN_FILTERS)
     assert incidents.find_in_view(first, KEY).comment_unseen is True  # type: ignore[union-attr]
 
-    service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
-    ticket = incidents.find_in_view(service.get_incidents(OPEN, None, None), KEY)
+    ticket = incidents.find_in_view(view_of(service, OPEN_FILTERS), KEY)
     assert ticket is not None
     assert ticket.comment_unseen is False
     assert ticket.last_comment is not None
@@ -691,11 +708,11 @@ def test_snapshots_that_are_not_current_successes_are_left_untouched(
     session: Session, success: bool, version: int, raw: str | None
 ):
     service = make_service(session, make_fake())
-    service.get_incidents(OPEN, None, None)
+    view_of(service, OPEN_FILTERS)
     issues_json = raw or raw_issue_payload(version)
     insert_snapshot(session, "other jql", issues_json, success=success)
 
-    service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     row = snapshots(session)["other jql"]
     assert row.issues_json == issues_json
@@ -722,10 +739,10 @@ def test_a_failed_write_is_classified_sent_once_and_leaves_the_cache_intact(
     fake.comment_post_status = status
     fake.comment_post_body = {}
     service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
+    view_of(service, OPEN_FILTERS)
     before = cache_state(session)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     assert outcome.error_kind == kind
     assert outcome.error_message is None
@@ -740,7 +757,7 @@ def test_a_rejected_write_keeps_the_details_of_jira(session: Session):
     fake.comment_post_body = {"errorMessages": [JIRA_DETAILS]}
     service = make_service(session, fake)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     assert outcome.error_kind == ticket_comments.CommentErrorKind.REJECTED
     assert outcome.error_message == JIRA_DETAILS
@@ -758,10 +775,10 @@ def test_a_network_failure_is_unavailable_with_a_single_request(session: Session
         return fake(request)
 
     service = make_service(session, fake, transport=httpx.MockTransport(handler))
-    service.get_incidents(OPEN, None, None)
+    view_of(service, OPEN_FILTERS)
     before = cache_state(session)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     assert outcome.error_kind == ticket_comments.CommentErrorKind.UNAVAILABLE
     assert len(seen) == 1
@@ -773,10 +790,10 @@ def test_an_unreadable_response_is_ok_but_leaves_the_cache_untouched(session: Se
     fake = make_fake()
     fake.comment_post_body = body
     service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
+    view_of(service, OPEN_FILTERS)
     before = cache_state(session)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     assert outcome.ok is True
     assert outcome.cache_updated is False
@@ -787,11 +804,11 @@ def test_an_unreadable_response_is_ok_but_leaves_the_cache_untouched(session: Se
 def test_a_database_failure_after_jira_accepted_is_reported_as_a_stale_cache(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
+    view_of(service, OPEN_FILTERS)
     before = cache_state(session)
     break_snapshot_updates(session)
 
-    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    outcome = service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
     assert outcome.ok is True
     assert outcome.cache_updated is False
@@ -802,11 +819,11 @@ def test_a_database_failure_after_jira_accepted_is_reported_as_a_stale_cache(ses
 def test_the_session_stays_usable_after_a_failed_patch(session: Session):
     fake = make_fake()
     service = make_service(session, fake)
-    service.get_incidents(OPEN, None, None)
+    view_of(service, OPEN_FILTERS)
     break_snapshot_updates(session)
-    service.add_ticket_comment(KEY, TEXT, [], OPEN)
+    service.add_ticket_comment(KEY, TEXT, [], OPEN_FILTERS)
 
-    view = service.get_incidents(OPEN, None, None)
+    view = view_of(service, OPEN_FILTERS)
 
     assert view.status == "ok"
 

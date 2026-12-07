@@ -96,3 +96,74 @@ def test_leap_year_bounds_pass_validate_period():
 
     assert bounds is not None
     periods.validate_period(*bounds)
+
+
+WEDNESDAY = date(2026, 12, 9)
+MONDAY = date(2026, 12, 7)
+SUNDAY = date(2026, 12, 13)
+
+
+def test_current_week_goes_from_monday_to_sunday():
+    assert periods.current_week(WEDNESDAY) == (MONDAY, SUNDAY)
+
+
+@pytest.mark.parametrize("today", [MONDAY, SUNDAY], ids=["monday", "sunday"])
+def test_current_week_of_its_own_edges_is_the_same_week(today: date):
+    assert periods.current_week(today) == (MONDAY, SUNDAY)
+
+
+def test_blank_dates_take_the_current_week():
+    assert periods.parse_date_range("", "", WEDNESDAY) == (MONDAY, SUNDAY)
+
+
+def test_given_dates_are_trimmed_and_used():
+    result = periods.parse_date_range(" 2026-12-01 ", "2026-12-05", WEDNESDAY)
+
+    assert result == (date(2026, 12, 1), date(2026, 12, 5))
+
+
+def test_a_blank_from_takes_the_monday_of_the_week_and_keeps_the_given_to():
+    result = periods.parse_date_range("  ", "2026-12-20", WEDNESDAY)
+
+    assert result == (MONDAY, date(2026, 12, 20))
+
+
+@pytest.mark.parametrize("raw", ["2026-13-01", "07/12/2026", "hoy"])
+def test_a_text_that_is_not_an_iso_date_is_rejected_without_echoing_it(raw: str):
+    with pytest.raises(periods.InvalidDateError) as caught:
+        periods.parse_date_range(raw, "", WEDNESDAY)
+
+    assert isinstance(caught.value, periods.InvalidPeriodError)
+    assert raw not in str(caught.value)
+
+
+def test_a_reversed_range_is_rejected():
+    with pytest.raises(periods.PeriodOrderError):
+        periods.parse_date_range("2026-12-10", "2026-12-09", WEDNESDAY)
+
+
+def test_the_longest_range_is_accepted_and_one_day_more_is_not():
+    last = START + timedelta(days=MAX_DAYS - 1)
+
+    assert periods.parse_date_range(START.isoformat(), last.isoformat(), WEDNESDAY) == (
+        START,
+        last,
+    )
+    with pytest.raises(periods.PeriodTooLongError):
+        periods.parse_date_range(
+            START.isoformat(), (last + timedelta(days=1)).isoformat(), WEDNESDAY
+        )
+
+
+def test_a_single_day_range_is_accepted():
+    assert periods.parse_date_range("2026-12-09", "2026-12-09", WEDNESDAY) == (
+        WEDNESDAY,
+        WEDNESDAY,
+    )
+
+
+def test_a_blank_end_whose_week_leaves_the_calendar_is_rejected():
+    last_days = date(9999, 12, 30)
+
+    with pytest.raises(periods.InvalidPeriodError):
+        periods.parse_date_range("9999-12-31", "", last_days)

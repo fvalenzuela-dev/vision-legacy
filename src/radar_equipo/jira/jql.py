@@ -9,6 +9,7 @@ JQL, besides the base JQL, is the ``JIRA_PROJECT`` key, and only through
 
 import datetime as dt
 import hashlib
+from dataclasses import dataclass
 from enum import StrEnum
 
 from radar_equipo.config import INVALID_PROJECT_KEY_MESSAGE, PROJECT_KEY_PATTERN
@@ -25,7 +26,9 @@ OPEN_CLAUSE = "statusCategory != Done"
 RELATIVE_CLAUSE = "{field} >= -{days}d"
 CALENDAR_CLAUSE = "{field} >= {start}"
 RANGE_CLAUSE = '{field} >= "{date_from}" AND {field} < "{date_to}"'
+OPEN_OR_RESOLVED_CLAUSE = f"({OPEN_CLAUSE} OR ({RANGE_CLAUSE}))"
 FINAL_JQL = "({base}) AND {clause} ORDER BY priority DESC, {field} DESC"
+FINAL_JQL_ORDER_MARK = " ORDER BY "
 PROJECT_PEOPLE_WINDOW_DAYS = 90
 PROJECT_ASSIGNEES_JQL = 'project = "{project_key}" AND assignee IS NOT EMPTY AND {clause}'
 PEOPLE_DATE_FIELD = "updated"
@@ -41,6 +44,7 @@ class JiraFilter(StrEnum):
     """Closed set of Jira filters; each screen offers its own subset."""
 
     OPEN = "open"
+    OPEN_OR_RESOLVED = "open_or_resolved"
     WEEK = "week"
     MONTH = "month"
     YEAR = "year"
@@ -68,6 +72,12 @@ LABELS = {
 }
 
 
+RANGE_LABELS = {
+    JiraFilter.RANGE: ui_messages.FILTER_LABEL_RANGE,
+    JiraFilter.OPEN_OR_RESOLVED: ui_messages.FILTER_LABEL_OPEN_OR_RESOLVED,
+}
+
+
 class InvalidDateFieldError(ValueError):
     """Raised when the date field is not one of the allowed Jira fields."""
 
@@ -90,6 +100,21 @@ def _checked_range(date_from: dt.date | None, date_to: dt.date | None) -> tuple[
     return date_from, date_to
 
 
+def _range_bounds(date_from: dt.date | None, date_to: dt.date | None) -> tuple[str, str]:
+    """Return the ISO first day and the exclusive end of a validated inclusive period.
+
+    Raises:
+        InvalidPeriodError: If a date is missing, the period is reversed or too long, or the end
+            is the last supported calendar day.
+    """
+    first, last = _checked_range(date_from, date_to)
+    try:
+        exclusive_end = last + ONE_DAY
+    except OverflowError as error:
+        raise InvalidPeriodError(PERIOD_OUT_OF_RANGE_MESSAGE) from error
+    return first.isoformat(), exclusive_end.isoformat()
+
+
 def build_filter_clause(
     jira_filter: JiraFilter,
     date_field: str,
@@ -101,11 +126,12 @@ def build_filter_clause(
     Args:
         jira_filter: Selected filter.
         date_field: Jira date field used by the period filters.
-        date_from: First day of the range; only used by ``JiraFilter.RANGE``.
-        date_to: Last day of the range (inclusive); only used by ``JiraFilter.RANGE``.
+        date_from: First day of the range; only used by ``RANGE`` and ``OPEN_OR_RESOLVED``.
+        date_to: Last day of the range (inclusive); only used by the same two filters.
 
     Returns:
-        The clause (the calendar filters ignore both dates) to combine with the base JQL.
+        The clause (the other filters ignore both dates) to combine with the base JQL. The
+        ``OPEN_OR_RESOLVED`` clause always reads ``resolutiondate``, whatever ``date_field`` is.
 
     Raises:
         InvalidDateFieldError: If ``date_field`` is not allowed.
@@ -116,13 +142,12 @@ def build_filter_clause(
     if jira_filter is JiraFilter.OPEN:
         return OPEN_CLAUSE
     if jira_filter is JiraFilter.RANGE:
-        first, last = _checked_range(date_from, date_to)
-        try:
-            exclusive_end = last + ONE_DAY
-        except OverflowError as error:
-            raise InvalidPeriodError(PERIOD_OUT_OF_RANGE_MESSAGE) from error
-        return RANGE_CLAUSE.format(
-            field=date_field, date_from=first.isoformat(), date_to=exclusive_end.isoformat()
+        first, end = _range_bounds(date_from, date_to)
+        return RANGE_CLAUSE.format(field=date_field, date_from=first, date_to=end)
+    if jira_filter is JiraFilter.OPEN_OR_RESOLVED:
+        first, end = _range_bounds(date_from, date_to)
+        return OPEN_OR_RESOLVED_CLAUSE.format(
+            field=RESOLVED_DATE_FIELD, date_from=first, date_to=end
         )
     if jira_filter in CALENDAR_STARTS:
         return CALENDAR_CLAUSE.format(field=date_field, start=CALENDAR_STARTS[jira_filter])
@@ -194,6 +219,38 @@ def build_open_jql(base_jql: str, date_field: str) -> str:
     return build_final_jql(base_jql, clause, date_field)
 
 
+def is_open_only_jql(final_jql: str) -> bool:
+    """Whether a final JQL filters only by ``OPEN_CLAUSE`` (the ``open`` filter).
+
+    The clause of ``OPEN_OR_RESOLVED`` contains ``OPEN_CLAUSE`` as text, so a substring test is
+    not enough: the clause must be exactly the open one.
+
+    Args:
+        final_jql: JQL produced by ``build_final_jql``.
+
+    Returns:
+        ``True`` only when the filter clause is exactly ``OPEN_CLAUSE``.
+    """
+    return f") AND {OPEN_CLAUSE}{FINAL_JQL_ORDER_MARK}" in final_jql
+
+
+@dataclass(frozen=True)
+class IssueFilters:
+    """The filter of the Jira issue screens: closed issues included or not, and the dates.
+
+    The dates only change the JQL when ``include_closed`` is set.
+    """
+
+    include_closed: bool
+    date_from: dt.date
+    date_to: dt.date
+
+    @property
+    def jira_filter(self) -> JiraFilter:
+        """The Jira filter to query: open issues, or open plus resolved in the dates."""
+        return JiraFilter.OPEN_OR_RESOLVED if self.include_closed else JiraFilter.OPEN
+
+
 def build_project_assignees_jql(project_key: str) -> str:
     """Build the JQL that finds the issues of a project updated in the people window.
 
@@ -227,8 +284,8 @@ def filter_label(
 
     Args:
         jira_filter: Selected filter.
-        date_from: First day of the range; only used by ``JiraFilter.RANGE``.
-        date_to: Last day of the range; only used by ``JiraFilter.RANGE``.
+        date_from: First day of the range; only used by the range filters.
+        date_to: Last day of the range; only used by the range filters.
 
     Returns:
         The human readable description.
@@ -236,9 +293,9 @@ def filter_label(
     Raises:
         InvalidPeriodError: If the range lacks a date.
     """
-    if jira_filter is JiraFilter.RANGE:
+    if jira_filter in RANGE_LABELS:
         first, last = _checked_range(date_from, date_to)
-        return ui_messages.FILTER_LABEL_RANGE.format(
+        return RANGE_LABELS[jira_filter].format(
             date_from=first.isoformat(), date_to=last.isoformat()
         )
     return LABELS[jira_filter]

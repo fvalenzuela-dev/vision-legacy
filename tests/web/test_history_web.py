@@ -10,6 +10,7 @@ from html_tree import has_class, parse_elements
 from jira_fakes import ZOE_ACCOUNT, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
+from radar_equipo.web import ui_messages
 from radar_equipo.web.routes_history import status_badge_class
 
 type JiraClientFactory = Callable[..., TestClient]
@@ -26,7 +27,7 @@ ANA_ACCOUNT = "acc-ana"
 OUTSIDE_ACCOUNT = "acc-out"
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
 NO_HISTORY_JQL_TEXT = "Defina JIRA_JQL_HISTORY para ver las historias."
-INVALID_FILTER_TEXT = "El filtro elegido no existe."
+INVALID_FILTER_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
 AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
 TOKEN_VALUE = "secret-token-xyz"
 STALE_TEXT = "Datos del 20-11-2026 12:00; Jira no respondió."
@@ -314,42 +315,94 @@ def test_person_without_stories_has_an_empty_tab_with_the_empty_text(
     assert "<table" not in zoe_panel
 
 
-PERIOD_CLAUSES = {"current_month": "startOfMonth()", "current_year": "startOfYear()"}
+CLOSED_CLAUSE = (
+    '(statusCategory != Done OR (resolutiondate >= "2026-12-01" AND resolutiondate < "2026-12-06"))'
+)
 
 
-@pytest.mark.parametrize("period", list(PERIOD_CLAUSES))
-def test_period_filters_add_their_clause_to_the_history_jql(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, period: str
+def test_closed_included_adds_the_combined_clause_to_the_history_jql(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
-    response = new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH, params={"filter": period})
+    params = {"include_closed": "on", "date_from": "2026-12-01", "date_to": "2026-12-05"}
+
+    response = new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH, params=params)
 
     assert response.status_code == OK_STATUS
-    assert fake_jira.jqls()
     jql = fake_jira.jqls()[0]
     assert HISTORY_JQL in jql
-    assert PERIOD_CLAUSES[period] in jql
+    assert CLOSED_CLAUSE in jql
+    assert 'value="2026-12-01"' in response.text
+    assert 'name="include_closed" value="on" checked' in response.text
 
 
-@pytest.mark.parametrize("raw_filter", ["week", "range", "xyz"])
-def test_filters_that_are_not_offered_answer_400_without_echoing_the_value(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, raw_filter: str
+def test_the_dates_alone_do_not_change_the_open_jql_and_the_hint_is_shown(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     response = new_jira_client(history_jql=HISTORY_JQL).get(
-        HISTORY_PATH, params={"filter": raw_filter}
+        HISTORY_PATH, params={"date_from": "2026-01-01", "date_to": "2026-01-31"}
     )
 
+    assert "resolutiondate" not in fake_jira.jqls()[0]
+    assert "statusCategory != Done ORDER BY" in fake_jira.jqls()[0]
+    assert "Las fechas se aplican a los tickets cerrados." in response.text
+    assert 'name="include_closed" value="on" checked' not in response.text
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"date_from": "2026-02-30"},
+        {"date_from": "2026-12-10", "date_to": "2026-12-01"},
+        {"date_from": "2024-01-01", "date_to": "2026-11-20"},
+        {"include_closed": "yes"},
+    ],
+    ids=["impossible", "reversed", "too-long", "bad-checkbox"],
+)
+def test_invalid_filters_answer_400_without_calling_jira(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, params: dict[str, str]
+):
+    response = new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH, params=params)
+
     assert response.status_code == BAD_REQUEST_STATUS
-    assert INVALID_FILTER_TEXT in response.text
-    assert f">{raw_filter}<" not in response.text
-    assert f'value="{raw_filter}"' not in response.text
     assert fake_jira.requests == []
 
 
-def test_without_a_filter_it_uses_open(new_jira_client: JiraClientFactory, fake_jira: FakeJira):
-    new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH)
+def test_invalid_dates_with_htmx_answer_200_with_the_alert_inside_the_results(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client(history_jql=HISTORY_JQL).get(
+        HISTORY_PATH,
+        params={"date_from": "2026-12-10", "date_to": "2026-12-01"},
+        headers={"HX-Request": "true"},
+    )
 
-    assert fake_jira.jqls()
+    assert response.status_code == OK_STATUS
+    results = response.text.split(f'id="{RESULTS_ID}"', 1)[1]
+    assert INVALID_FILTER_TEXT in results
+    assert 'class="c-alert c-alert--danger"' in results
+    assert fake_jira.requests == []
+
+
+def test_the_old_filter_parameter_is_ignored(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client(history_jql=HISTORY_JQL).get(
+        HISTORY_PATH, params={"filter": "current_year"}
+    )
+
+    assert response.status_code == OK_STATUS
+    assert "startOfYear()" not in fake_jira.jqls()[0]
+
+
+def test_without_a_filter_it_uses_open_and_shows_the_current_week(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    html = new_jira_client(history_jql=HISTORY_JQL).get(HISTORY_PATH).text
+
     assert "statusCategory != Done" in fake_jira.jqls()[0]
+    assert 'name="date_from" value="2026-11-16"' in html
+    assert 'name="date_to" value="2026-11-22"' in html
+    assert 'name="filter"' not in html
 
 
 def test_filter_form_uses_htmx_and_keeps_the_selector_outside_the_results(
@@ -371,7 +424,7 @@ def test_filter_form_uses_htmx_and_keeps_the_selector_outside_the_results(
     assert attrs["hx-push-url"] == "true"  # type: ignore[index]
     assert attrs["action"] == HISTORY_PATH  # type: ignore[index]
     assert html.count(f'id="{RESULTS_ID}"') == 1
-    assert html.index('name="filter"') < html.index(f'id="{RESULTS_ID}"')
+    assert html.index('name="date_from"') < html.index(f'id="{RESULTS_ID}"')
     assert re.search(r"<noscript>.*?<button[^>]*>Filtrar</button>.*?</noscript>", html, re.DOTALL)
 
 

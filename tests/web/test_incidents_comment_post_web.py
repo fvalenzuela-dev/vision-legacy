@@ -17,6 +17,7 @@ from radar_equipo.domain import catalog
 from radar_equipo.jira.comment_text import MAX_COMMENT_LENGTH
 from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.ticket_comments import CommentErrorKind, CommentOutcome
+from radar_equipo.web import ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -29,7 +30,8 @@ SERVICE_UNAVAILABLE = 503
 APP_URL = "http://127.0.0.1:8000"
 FOREIGN_ORIGIN = "http://evil.example"
 HTMX = {"HX-Request": "true"}
-OPEN_FILTER = "open"
+OPEN_FILTER = {"date_from": "2026-11-16", "date_to": "2026-11-22"}
+OPEN_QUERY = "date_from=2026-11-16&date_to=2026-11-22"
 UNASSIGNED_TAB = "unassigned"
 KEY_ANA = "OPS-1"
 KEY_UNASSIGNED = "OPS-2"
@@ -42,7 +44,7 @@ ADDED_TEXT = "Se agregó el comentario a OPS-1."
 NOT_AVAILABLE_TEXT = "Los comentarios de tickets no están disponibles con esta configuración."
 NOT_IN_VIEW_TEXT = "El ticket ya no está disponible en esta vista."
 INVALID_KEY_TEXT = "La clave del ticket no es válida."
-INVALID_FILTER_TEXT = "El filtro elegido no existe."
+INVALID_FILTER_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
 EMPTY_TEXT = "El comentario no puede estar vacío."
 TOO_LONG_TEXT = "El comentario puede tener hasta 2000 caracteres."
 CONTROL_TEXT = "El comentario contiene caracteres no permitidos."
@@ -107,12 +109,12 @@ def post_comment(
     *,
     comment: str | None = COMMENT_TEXT,
     mentions: list[str] | None = None,
-    filter_: str = OPEN_FILTER,
+    filters: dict[str, str] = OPEN_FILTER,
     tab: str | None = UNASSIGNED_TAB,
     htmx: bool = True,
     origin: str | None = APP_URL,
 ) -> httpx.Response:
-    data: dict[str, str | list[str]] = {"filter": filter_}
+    data: dict[str, str | list[str]] = dict(filters)
     if comment is not None:
         data["comment"] = comment
     if mentions is not None:
@@ -197,7 +199,7 @@ def test_the_get_of_the_same_route_still_opens_the_dialog_without_writing(
 ):
     serve(fake_jira)
 
-    response = new_jira_client().get(f"/incidents/{KEY_ANA}/comments", params={"filter": "open"})
+    response = new_jira_client().get(f"/incidents/{KEY_ANA}/comments", params=OPEN_FILTER)
 
     assert response.status_code == OK_STATUS
     assert "<dialog" in response.text
@@ -214,10 +216,10 @@ def test_an_invalid_key_is_a_400_and_nothing_is_called(
     assert nothing_sent(fake_jira)
 
 
-def test_a_filter_the_screen_does_not_offer_is_a_400_and_nothing_is_called(
+def test_invalid_dates_are_a_400_and_nothing_is_called(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, people: dict
 ):
-    response = post_comment(new_jira_client(), filter_="week")
+    response = post_comment(new_jira_client(), filters={"date_from": "2026-02-30"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert response.json() == {"detail": INVALID_FILTER_TEXT}
@@ -473,9 +475,9 @@ def test_the_form_without_mentions_posts_only_the_text(
 @pytest.mark.parametrize(
     ("tab", "expected_query"),
     [
-        (UNASSIGNED_TAB, "filter=open&incidents-tab=unassigned"),
-        ("person-999", "filter=open"),
-        (None, "filter=open"),
+        (UNASSIGNED_TAB, f"{OPEN_QUERY}&incidents-tab=unassigned"),
+        ("person-999", OPEN_QUERY),
+        (None, OPEN_QUERY),
     ],
 )
 def test_without_htmx_a_success_redirects_to_the_comments_dialog_of_the_ticket(
@@ -607,7 +609,7 @@ def test_a_failed_view_shows_its_error_in_the_dialog_and_keeps_the_text(
 
 
 def get_dialog(client: TestClient) -> str:
-    response = client.get(f"/incidents/{KEY_ANA}/comments", params={"filter": OPEN_FILTER})
+    response = client.get(f"/incidents/{KEY_ANA}/comments", params=OPEN_FILTER)
     assert response.status_code == OK_STATUS
     return response.text
 
@@ -667,7 +669,9 @@ def test_the_form_posts_to_the_comments_route_with_the_htmx_wiring(
     assert form["attrs"]["hx-push-url"] == "false"
     assert form["attrs"]["hx-include"] == "#incident-results input[name='incidents-tab']:checked"
     assert form["attrs"]["hx-sync"] == "closest .c-card-stack:replace"
-    assert {"name": "filter", "type": "hidden", "value": OPEN_FILTER} in hidden
+    for name, value in OPEN_FILTER.items():
+        assert {"name": name, "type": "hidden", "value": value} in hidden
+    assert "filter" not in [item["name"] for item in hidden]
     assert textarea["attrs"]["name"] == "comment"
     assert "required" in textarea["attrs"]
     assert textarea["attrs"]["maxlength"] == str(MAX_COMMENT_LENGTH)
@@ -681,9 +685,7 @@ def test_a_ticket_outside_the_view_on_get_still_shows_no_form(
 ):
     serve(fake_jira)
 
-    response = new_jira_client().get(
-        "/incidents/OPS-99/comments", params={"filter": OPEN_FILTER}, headers=HTMX
-    )
+    response = new_jira_client().get("/incidents/OPS-99/comments", params=OPEN_FILTER, headers=HTMX)
 
     assert parse_elements(dialog_html(response.text), "textarea") == []
 

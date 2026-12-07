@@ -20,7 +20,7 @@ OK_STATUS = 200
 BAD_REQUEST_STATUS = 400
 SERVICE_UNAVAILABLE = 503
 STATS_PATH = "/stats"
-PERIOD = {"period": "current_month"}
+PERIOD = {"date_from": "2026-11-01", "date_to": "2026-11-30"}
 LATER = NOW + dt.timedelta(minutes=10)
 SCRIPT_NAME = "<script>alert(1)</script>"
 ESCAPED_SCRIPT = "&lt;script&gt;alert(1)&lt;/script&gt;"
@@ -178,8 +178,9 @@ def test_filters_card_and_results_are_the_two_children_of_the_card_stack(
     assert heading.full_text() == "Filtros"
     form = filters.find("form")
     assert form.attrs["method"] == "get"
-    names = [select.attrs["name"] for select in form.find_all("select")]
-    assert names == ["period"]
+    assert form.find_all("select") == []
+    names = [item.attrs["name"] for item in form.find_all("input")]
+    assert names == ["date_from", "date_to"]
     assert results.tag == "div"
     assert results.attrs["id"] == "stats-results"
     assert has_class(results.attrs, "c-stats-results")
@@ -212,7 +213,7 @@ def test_results_hold_toolbar_and_cards_in_order_ending_with_the_unofficial_card
     toolbar = results.children[0]
     link = toolbar.find("a")
     assert link.classes() == ["c-btn", "c-btn--secondary", "c-btn--sm"]
-    assert link.attrs["href"] == f"{SUMMARY_PATH}?period=current_month"
+    assert link.attrs["href"] == f"{SUMMARY_PATH}?date_from=2026-11-01&date_to=2026-11-30"
     assert link.children[0].tag == "svg"
     assert link.children[0].attrs["data-icon"] == "download"
     assert results.find_all("article") == []
@@ -253,10 +254,10 @@ def test_inactive_person_with_records_leaves_no_muted_rows(
     assert "text-muted" not in response.text.split('id="stats-results"')[1]
 
 
-def test_invalid_period_shows_the_danger_alert_inside_the_results_and_nothing_else(
+def test_invalid_range_shows_the_danger_alert_inside_the_results_and_nothing_else(
     new_jira_client: JiraClientFactory,
 ):
-    response = new_jira_client(configured=False).get(STATS_PATH, params={"period": "all"})
+    response = new_jira_client(configured=False).get(STATS_PATH, params={"date_from": "x"})
 
     results = results_of(response.text)
     alert = results.find("p", "c-alert")

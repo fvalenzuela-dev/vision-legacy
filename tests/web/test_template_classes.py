@@ -324,7 +324,7 @@ def test_incidents_pages_render_no_raw_colors_or_pico_classes(
     pages = [
         client.get("/incidents").text,
         client.get("/incidents", headers={"HX-Request": "true"}).text,
-        client.get("/incidents", params={"filter": "range"}).text,
+        client.get("/incidents", params={"date_from": "x"}).text,
         new_jira_client(configured=False).get("/incidents").text,
         auth_error_page,
     ]
@@ -373,13 +373,13 @@ def test_stats_pages_render_no_raw_colors_or_pico_classes(
             lambda: STALE_NOW,
         )
     catalog.deactivate_person(session, beto.id)
-    params = {"period": "current_month"}
+    params = {"date_from": "2026-11-01", "date_to": "2026-11-30"}
     fake_jira.search_body = {"issues": [issue_json("OPS-1")]}
     client = new_jira_client()
     pages = [
         client.get("/stats", params=params).text,
         client.get("/stats", params=params, headers={"HX-Request": "true"}).text,
-        client.get("/stats", params={"period": "all"}).text,
+        client.get("/stats", params={"date_from": "x"}).text,
         new_jira_client(configured=False).get("/stats", params=params).text,
         new_jira_client(history_jql="project = HIST").get("/stats", params=params).text,
     ]

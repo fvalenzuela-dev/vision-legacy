@@ -3,10 +3,11 @@
 from functools import partial
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
 from radar_equipo.config import Settings
+from radar_equipo.domain.records import santiago_today
 from radar_equipo.jira.incidents import (
     IncidentService,
     IncidentsView,
@@ -14,6 +15,7 @@ from radar_equipo.jira.incidents import (
     SummaryReason,
     browse_url,
 )
+from radar_equipo.jira.jql import IssueFilters
 from radar_equipo.jira.team_summary import (
     BLOCKED_STATUS_NAMES,
     DEPLOY_STATUS_NAMES,
@@ -21,14 +23,15 @@ from radar_equipo.jira.team_summary import (
     QA_STATUS_NAMES,
 )
 from radar_equipo.web import ui_messages
-from radar_equipo.web.deps import get_incident_service, get_settings
-from radar_equipo.web.routes_incidents import (
-    INCIDENT_FILTERS,
+from radar_equipo.web.deps import ClockDep, get_incident_service, get_settings
+from radar_equipo.web.issue_filters import (
     JiraRequestError,
-    issues_page_context,
-    issues_status_code,
-    parse_offered_filter,
+    RawFilters,
+    error_status_code,
+    parse_issue_filters,
+    raw_query_filters,
 )
+from radar_equipo.web.routes_incidents import issues_page_context, issues_status_code
 from radar_equipo.web.routes_settings import templates
 
 HISTORY_PATH = "/history"
@@ -48,6 +51,7 @@ STATUS_BADGE_CLASSES = {name: badge for names, badge in STATUS_BADGE_GROUPS for 
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+QueryFilters = Annotated[RawFilters, Depends(raw_query_filters)]
 
 
 def epic_cell(ticket: IncidentTicket, base_url: str) -> tuple[str, str] | None:
@@ -94,21 +98,21 @@ def _render(
     settings: Settings,
     *,
     view: IncidentsView | None,
-    raw_filter: str,
+    filters: IssueFilters | RawFilters,
     error: str | None = None,
+    status_code: int | None = None,
 ) -> HTMLResponse:
     """Render the screen with a view or with an error message."""
     context = {
-        **issues_page_context(view, raw_filter, error),
+        **issues_page_context(view, filters, error),
         "tabs_name": TABS_NAME,
         "history_path": HISTORY_PATH,
         "not_configured_text": _not_configured_text(view),
         "epic_cell": partial(epic_cell, base_url=settings.jira_base_url or ""),
         "status_badge_class": status_badge_class,
     }
-    return templates.TemplateResponse(
-        request, HISTORY_TEMPLATE, context, status_code=issues_status_code(view)
-    )
+    code = issues_status_code(view) if status_code is None else status_code
+    return templates.TemplateResponse(request, HISTORY_TEMPLATE, context, status_code=code)
 
 
 @router.get(HISTORY_PATH, response_class=HTMLResponse)
@@ -116,12 +120,28 @@ def show_history(
     request: Request,
     service: ServiceDep,
     settings: SettingsDep,
-    filter_: Annotated[str, Query(alias="filter")] = "",
+    clock: ClockDep,
+    raw: QueryFilters,
 ) -> HTMLResponse:
-    """Show the Jira stories of a filter; a filter that is not offered gives status 400."""
+    """Show the open Jira stories, plus the ones resolved in the dates if closed are included.
+
+    Blank dates mean the current week. Dates that are not valid give status 400 (or 200 with the
+    danger alert for HTMX, which does not swap 4xx) and Jira is not asked.
+    """
     try:
-        jira_filter = parse_offered_filter(filter_, INCIDENT_FILTERS)
+        filters = parse_issue_filters(
+            raw.date_from, raw.date_to, raw.include_closed, santiago_today(clock)
+        )
     except JiraRequestError as error:
-        return _render(request, settings, view=None, raw_filter=filter_, error=str(error))
-    view = service.get_stories(jira_filter, None, None, hide_dismissed=True)
-    return _render(request, settings, view=view, raw_filter=filter_)
+        return _render(
+            request,
+            settings,
+            view=None,
+            filters=raw,
+            error=str(error),
+            status_code=error_status_code(request),
+        )
+    view = service.get_stories(
+        filters.jira_filter, filters.date_from, filters.date_to, hide_dismissed=True
+    )
+    return _render(request, settings, view=view, filters=filters)

@@ -16,7 +16,7 @@ BAD_REQUEST_STATUS = 400
 STATS_PATH = "/stats"
 HTMX_HEADERS = {"HX-Request": "true"}
 NOW = dt.datetime(2026, 11, 20, 15, 0)
-PERIOD = {"period": "current_month"}
+PERIOD = {"date_from": "2026-11-01", "date_to": "2026-11-30"}
 ARTICLE_PATTERN = re.compile(
     r'<article class="c-card c-stat c-stat--[a-z]+">(.*?)</article>', re.DOTALL
 )
@@ -148,7 +148,7 @@ def test_htmx_request_with_a_person_id_in_the_url_shows_the_jira_cards(
 
 
 def test_invalid_period_page_has_no_cards(new_jira_client: JiraClientFactory):
-    response = new_jira_client(configured=False).get(STATS_PATH, params={"period": "all"})
+    response = new_jira_client(configured=False).get(STATS_PATH, params={"date_from": "x"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert "<article" not in response.text

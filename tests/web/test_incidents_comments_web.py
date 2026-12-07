@@ -1,5 +1,6 @@
 """Incidents screen: the GET route that opens the comments dialog of a ticket."""
 
+import datetime as dt
 import html as html_lib
 import re
 from collections.abc import Callable
@@ -14,8 +15,9 @@ from jira_fakes import JIRA_TOKEN, FakeJira, comment_json, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
 from radar_equipo.jira.incidents import IncidentService
+from radar_equipo.jira.jql import IssueFilters
 from radar_equipo.jira.ticket_comments import CommentsErrorKind, TicketComments
-from radar_equipo.web import routes_incidents
+from radar_equipo.web import routes_incidents, ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -24,7 +26,7 @@ BAD_REQUEST_STATUS = 400
 NOT_FOUND_STATUS = 404
 SERVICE_UNAVAILABLE = 503
 HTMX = {"HX-Request": "true"}
-OPEN_FILTER = "open"
+OPEN_FILTER = {"date_from": "2026-11-16", "date_to": "2026-11-22"}
 UNASSIGNED_TAB = "unassigned"
 KEY_ANA = "OPS-1"
 KEY_UNASSIGNED = "OPS-2"
@@ -37,7 +39,7 @@ VIEW_ALL_TEXT = "Ver todos en Jira"
 NOT_IN_VIEW_TEXT = "El ticket ya no está disponible en esta vista."
 NOT_AVAILABLE_TEXT = "Los comentarios de tickets no están disponibles con esta configuración."
 INVALID_KEY_TEXT = "La clave del ticket no es válida."
-INVALID_FILTER_TEXT = "El filtro elegido no existe."
+INVALID_FILTER_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
 JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
 JIRA_AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
 UNKNOWN_AUTHOR_TEXT = "Autor desconocido"
@@ -76,11 +78,11 @@ def get_comments(
     client: TestClient,
     issue_key: str = KEY_ANA,
     *,
-    filter_: str = OPEN_FILTER,
+    filters: dict[str, str] = OPEN_FILTER,
     tab: str | None = UNASSIGNED_TAB,
     htmx: bool = False,
 ) -> httpx.Response:
-    params = {"filter": filter_}
+    params = dict(filters)
     if tab is not None:
         params["incidents-tab"] = tab
     response = client.get(
@@ -298,11 +300,18 @@ def test_the_dialog_is_outside_the_results_and_keeps_the_refresh_and_the_tab(
     assert checked == [UNASSIGNED_TAB]
 
 
-def test_the_comments_href_keeps_the_filter():
+def test_the_comments_href_keeps_the_filters():
+    open_filters = IssueFilters(False, dt.date(2026, 11, 16), dt.date(2026, 11, 22))
+    closed_filters = IssueFilters(True, dt.date(2026, 11, 1), dt.date(2026, 11, 30))
+
     assert routes_incidents.comments_path("OPS-1") == "/incidents/OPS-1/comments"
     assert (
-        routes_incidents.comments_href("OPS-1", "current_month")
-        == "/incidents/OPS-1/comments?filter=current_month"
+        routes_incidents.comments_href("OPS-1", open_filters)
+        == "/incidents/OPS-1/comments?date_from=2026-11-16&date_to=2026-11-22"
+    )
+    assert (
+        routes_incidents.comments_href("OPS-1", closed_filters)
+        == "/incidents/OPS-1/comments?date_from=2026-11-01&date_to=2026-11-30&include_closed=on"
     )
 
 
@@ -446,10 +455,10 @@ def test_an_invalid_key_is_a_400_and_nothing_is_called(
     assert fake_jira.comment_list_requests == []
 
 
-def test_a_filter_the_screen_does_not_offer_is_a_400_and_nothing_is_called(
+def test_invalid_dates_are_a_400_and_nothing_is_called(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
-    response = get_comments(new_jira_client(), filter_="week")
+    response = get_comments(new_jira_client(), filters={"date_from": "2026-02-30"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert response.json() == {"detail": INVALID_FILTER_TEXT}
@@ -522,7 +531,8 @@ def test_a_service_that_reports_no_configuration_is_a_404(
 # --- the Comentarios button in the Acciones column --------------------------------------------
 
 HX_INCLUDE = "#incident-results input[name='incidents-tab']:checked"
-MONTH_FILTER = "current_month"
+MONTH_FILTER = {"include_closed": "on", "date_from": "2026-11-01", "date_to": "2026-11-30"}
+MONTH_QUERY = "date_from=2026-11-01&date_to=2026-11-30&include_closed=on"
 COMMENTS_ICON = "message"
 SLOT_CLASSES = ["c-action-slot-1", "c-action-slot-2", "c-action-slot-3"]
 EMPTY_CELL = "—"
@@ -555,7 +565,7 @@ def test_a_ticket_without_finish_or_dismiss_only_has_the_comments_slot(
     fake_jira.search_body = {
         "issues": [issue_json(KEY_ANA, status="Finalizado", status_category="done")]
     }
-    html = new_jira_client().get("/incidents", params={"filter": MONTH_FILTER}).text
+    html = new_jira_client().get("/incidents", params=MONTH_FILTER).text
 
     cell = actions_cell(html, KEY_ANA)
 
@@ -569,11 +579,11 @@ def test_the_comments_link_opens_the_dialog_with_the_same_htmx_pattern_as_the_ot
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
-    html = new_jira_client().get("/incidents", params={"filter": MONTH_FILTER}).text
+    html = new_jira_client().get("/incidents", params=MONTH_FILTER).text
 
     cell = actions_cell(html, KEY_ANA)
     link = parse_elements(cell, "a")[-1]
-    href = f"/incidents/{KEY_ANA}/comments?filter={MONTH_FILTER}"
+    href = f"/incidents/{KEY_ANA}/comments?{MONTH_QUERY}"
     anchor = re.findall(r"<a .*?</a>", cell, re.DOTALL)[-1]
 
     assert link["attrs"] == {

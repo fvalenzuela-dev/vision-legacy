@@ -40,8 +40,10 @@ OFF = "off"
 KEY_ANA = "OPS-1"
 KEY_UNASSIGNED = "OPS-2"
 KEY_OUTSIDE = "OPS-3"
-OPEN_FILTER = "open"
-MONTH_FILTER = "current_month"
+OPEN_FILTER = {"date_from": "2026-11-16", "date_to": "2026-11-22"}
+MONTH_FILTER = {"include_closed": "on", "date_from": "2026-11-01", "date_to": "2026-11-30"}
+OPEN_QUERY = "date_from=2026-11-16&date_to=2026-11-22"
+MONTH_QUERY = "date_from=2026-11-01&date_to=2026-11-30&include_closed=on"
 FOREIGN_ORIGIN = "http://evil.example"
 ORIGIN_ERROR_BODY = {"detail": "Cross-origin request rejected"}
 JIRA_DETAILS = "Field 'labels' cannot be set"
@@ -59,7 +61,7 @@ HX_SYNC = "closest .c-card-stack:replace"
 RESULTS_ID = "#incident-results"
 JIRA_AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
 JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
-INVALID_FILTER_TEXT = "El filtro elegido no existe."
+INVALID_FILTER_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
 PRIORITY_SAVED_TEXT = "El cambio de prioridad se guardó en Jira."
 PRIORITY_FORBIDDEN_TEXT = "El usuario de Jira no tiene permiso para editar este ticket."
 PRIORITY_NOT_FOUND_TEXT = "El ticket no existe o el usuario de Jira no puede verlo."
@@ -101,12 +103,12 @@ def post_priority(
     issue_key: str = KEY_UNASSIGNED,
     *,
     prioritized: str = ON,
-    filter_: str = OPEN_FILTER,
+    filters: dict[str, str] = OPEN_FILTER,
     tab: str | None = UNASSIGNED_TAB,
     htmx: bool = True,
     origin: str | None = APP_URL,
 ) -> httpx.Response:
-    data = {"prioritized": prioritized, "filter": filter_}
+    data = {"prioritized": prioritized, **filters}
     if tab is not None:
         data[TAB_FIELD] = tab
     headers = {**(HTMX if htmx else {}), **({} if origin is None else {"Origin": origin})}
@@ -227,7 +229,7 @@ def test_without_htmx_a_success_redirects_to_the_screen_with_filter_and_tab(
     response = post_priority(new_jira_client(priority_label=LABEL), htmx=False)
 
     assert response.status_code == SEE_OTHER_STATUS
-    assert response.headers["location"] == "/incidents?filter=open&incidents-tab=unassigned"
+    assert response.headers["location"] == f"/incidents?{OPEN_QUERY}&incidents-tab=unassigned"
     assert len(fake_jira.label_requests) == 1
 
 
@@ -237,12 +239,10 @@ def test_the_redirect_keeps_the_filter_that_was_sent(
     serve(fake_jira)
 
     response = post_priority(
-        new_jira_client(priority_label=LABEL), htmx=False, filter_=MONTH_FILTER
+        new_jira_client(priority_label=LABEL), htmx=False, filters=MONTH_FILTER
     )
 
-    assert (
-        response.headers["location"] == "/incidents?filter=current_month&incidents-tab=unassigned"
-    )
+    assert response.headers["location"] == f"/incidents?{MONTH_QUERY}&incidents-tab=unassigned"
 
 
 def test_a_tab_of_the_view_stays_in_the_redirect(
@@ -252,7 +252,7 @@ def test_a_tab_of_the_view_stays_in_the_redirect(
 
     response = post_priority(new_jira_client(priority_label=LABEL), htmx=False, tab="outside")
 
-    assert response.headers["location"] == "/incidents?filter=open&incidents-tab=outside"
+    assert response.headers["location"] == f"/incidents?{OPEN_QUERY}&incidents-tab=outside"
 
 
 @pytest.mark.parametrize("tab", [None, "", "person-999", "<script>", "Outside"])
@@ -264,17 +264,17 @@ def test_the_redirect_leaves_out_a_tab_that_is_not_one_of_the_view(
     response = post_priority(new_jira_client(priority_label=LABEL), htmx=False, tab=tab)
 
     assert response.status_code == SEE_OTHER_STATUS
-    assert response.headers["location"] == "/incidents?filter=open"
+    assert response.headers["location"] == f"/incidents?{OPEN_QUERY}"
 
 
-def test_a_blank_filter_means_open_in_the_redirect(
+def test_blank_dates_mean_the_current_week_in_the_redirect(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
 
-    response = post_priority(new_jira_client(priority_label=LABEL), htmx=False, filter_="")
+    response = post_priority(new_jira_client(priority_label=LABEL), htmx=False, filters={})
 
-    assert response.headers["location"] == "/incidents?filter=open&incidents-tab=unassigned"
+    assert response.headers["location"] == f"/incidents?{OPEN_QUERY}&incidents-tab=unassigned"
 
 
 def test_unmarking_sends_a_remove_and_the_button_goes_back_to_unpressed(
@@ -301,16 +301,17 @@ def test_unmarking_removes_in_jira_the_variant_the_ticket_has(
     assert put_bodies(fake_jira) == [{"update": {"labels": [{"remove": "llt_priorizado"}]}}]
 
 
-def test_the_ticket_of_the_current_month_filter_can_be_marked(
+def test_a_ticket_of_the_closed_view_can_be_marked(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
 
-    response = post_priority(new_jira_client(priority_label=LABEL), filter_=MONTH_FILTER)
+    response = post_priority(new_jira_client(priority_label=LABEL), filters=MONTH_FILTER)
 
     assert response.status_code == OK_STATUS
     assert len(fake_jira.label_requests) == 1
-    assert hidden_values(response.text, KEY_UNASSIGNED)["filter"] == MONTH_FILTER
+    hidden = hidden_values(response.text, KEY_UNASSIGNED)
+    assert {name: hidden[name] for name in MONTH_FILTER} == MONTH_FILTER
 
 
 # --- guards ---------------------------------------------------------------------------------
@@ -401,17 +402,72 @@ def test_a_missing_state_field_is_rejected_with_400(
     assert fake_jira.label_requests == []
 
 
-@pytest.mark.parametrize("filter_", ["week", "month", "year", "range", "bogus"])
-def test_a_filter_the_screen_does_not_offer_is_rejected_with_400(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None, filter_: str
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"date_from": "2026-02-30"},
+        {"date_from": "2026-12-10", "date_to": "2026-12-01"},
+        {"date_from": "2024-01-01", "date_to": "2026-11-20"},
+    ],
+)
+def test_invalid_dates_are_rejected_with_400(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None, filters: dict[str, str]
 ):
     serve(fake_jira)
 
-    response = post_priority(new_jira_client(priority_label=LABEL), filter_=filter_)
+    response = post_priority(new_jira_client(priority_label=LABEL), filters=filters)
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert response.json() == {"detail": INVALID_FILTER_TEXT}
     assert fake_jira.label_requests == []
+    assert fake_jira.requests == []
+
+
+CLOSED_ONLY_KEY = "OPS-77"
+
+
+def serve_with_a_closed_ticket(fake_jira: FakeJira) -> None:
+    """Serve the usual tickets, plus a resolved one only the open-or-resolved search returns."""
+    serve(fake_jira)
+    resolved = issue_json(CLOSED_ONLY_KEY, status="Hecho", status_category="done")
+    fake_jira.search_by_jql = {"OR (resolutiondate": {"issues": [resolved]}}
+
+
+def test_a_ticket_only_in_the_closed_view_is_marked_when_the_checkbox_is_sent(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve_with_a_closed_ticket(fake_jira)
+
+    response = post_priority(
+        new_jira_client(priority_label=LABEL), CLOSED_ONLY_KEY, filters=MONTH_FILTER
+    )
+
+    assert response.status_code == OK_STATUS
+    assert len(fake_jira.label_requests) == 1
+
+
+def test_a_ticket_only_in_the_closed_view_is_a_404_without_the_checkbox(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve_with_a_closed_ticket(fake_jira)
+
+    response = post_priority(new_jira_client(priority_label=LABEL), CLOSED_ONLY_KEY)
+
+    assert response.status_code == NOT_FOUND_STATUS
+    assert fake_jira.label_requests == []
+
+
+def test_a_checkbox_value_other_than_on_is_rejected_with_400(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
+):
+    serve(fake_jira)
+
+    response = post_priority(
+        new_jira_client(priority_label=LABEL), filters={**OPEN_FILTER, "include_closed": "yes"}
+    )
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert response.json() == {"detail": ui_messages.INVALID_INCLUDE_CLOSED_ERROR}
     assert fake_jira.requests == []
 
 
@@ -639,18 +695,15 @@ def test_there_is_one_form_per_ticket_in_the_response(
     ]
 
 
-def test_the_hidden_fields_carry_the_filter_of_the_response_and_the_desired_state(
+def test_the_hidden_fields_carry_the_filters_of_the_response_and_the_desired_state(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira, ana_labels=[LABEL])
-    html = (
-        new_jira_client(priority_label=LABEL)
-        .get(INCIDENTS_PATH, params={"filter": MONTH_FILTER})
-        .text
-    )
+    html = new_jira_client(priority_label=LABEL).get(INCIDENTS_PATH, params=MONTH_FILTER).text
 
-    assert hidden_values(html, KEY_ANA) == {"filter": MONTH_FILTER, "prioritized": OFF}
-    assert hidden_values(html, KEY_UNASSIGNED) == {"filter": MONTH_FILTER, "prioritized": ON}
+    assert hidden_values(html, KEY_ANA) == {**MONTH_FILTER, "prioritized": OFF}
+    assert hidden_values(html, KEY_UNASSIGNED) == {**MONTH_FILTER, "prioritized": ON}
+    assert "filter" not in hidden_values(html, KEY_ANA)
 
 
 def test_a_prioritized_ticket_has_a_pressed_orange_icon_only_button(

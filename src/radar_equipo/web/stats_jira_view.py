@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from sqlalchemy.orm import Session
 
-from radar_equipo.domain import periods, records, stats
+from radar_equipo.domain import records, stats
 from radar_equipo.jira.connection import error_text
 from radar_equipo.jira.incidents import (
     IncidentsStatus,
@@ -23,6 +23,7 @@ from radar_equipo.jira.team_summary import (
     DayCount,
     StoryProgressRow,
     TeamSummary,
+    is_weekly_range,
     person_order_key,
 )
 from radar_equipo.web import ui_messages
@@ -44,7 +45,6 @@ class CardTone(StrEnum):
 
 ALERT_DANGER = "danger"
 ALERT_WARNING = "warning"
-WEEKLY_PERIOD = periods.RecordPeriod.CURRENT_YEAR
 KIND_CARD_HEADINGS = {
     records.RecordKind.EMERGENCY: ("stats-warroom-heading", ui_messages.WARROOM_HEADING),
     records.RecordKind.MEETING: (
@@ -411,7 +411,6 @@ def _person_rows(team: TeamSummary) -> list[CountRow]:
 def build_jira_summary(
     issues: SummaryIssues,
     team: TeamSummary,
-    period: periods.RecordPeriod,
     date_from: dt.date,
     date_to: dt.date,
     base_url: str,
@@ -421,7 +420,6 @@ def build_jira_summary(
     Args:
         issues: The four sections read from Jira (for their notices and failures).
         team: The classified summary computed from them.
-        period: Period on screen; a year is shown by week and the rest by day.
         date_from: First day of the period.
         date_to: Last day of the period.
         base_url: Jira site URL, used to link the finished stories.
@@ -429,7 +427,7 @@ def build_jira_summary(
     Returns:
         The block; without Jira it only carries ``problem``.
     """
-    weekly = period is WEEKLY_PERIOD
+    weekly = is_weekly_range(date_from, date_to)
     tickets_ok = team.tickets_resolved_state.available
     if issues.tickets_resolved.reason is SummaryReason.NO_JIRA:
         return JiraSummaryView(

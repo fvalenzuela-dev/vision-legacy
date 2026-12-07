@@ -1783,3 +1783,12 @@ def test_a_truncated_resolved_section_lists_the_labeled_tickets_received():
     )
 
     assert agent_summary(issues).agent_resolved_keys == ("OPS-1",)
+
+
+@pytest.mark.parametrize(("days", "expected"), [(31, False), (32, True), (1, False), (45, True)])
+def test_a_range_is_weekly_only_beyond_thirty_one_days(days: int, expected: bool):
+    date_from = dt.date(2026, 11, 1)
+
+    assert (
+        team_summary.is_weekly_range(date_from, date_from + dt.timedelta(days=days - 1)) is expected
+    )

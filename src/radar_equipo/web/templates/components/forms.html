@@ -58,6 +58,12 @@
 </fieldset>
 {%- endmacro -%}
 
+{#- A single checkbox styled as a `c-chip`. `name` and `value` come from code; extra attributes go
+    through `attrs` and `|xmlattr`. An unchecked box sends nothing. -#}
+{%- macro checkbox(label, name, checked=false, value="on", attrs={}) -%}
+<label class="c-chip"><input type="checkbox" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}{{ attrs|xmlattr }}> {{ label }}</label>
+{%- endmacro -%}
+
 {#- Radio-driven tabs without JS: `items` are `(key, label, payload)` triples and the caller block
     draws each panel from its payload. Keys must be safe (constants or integers): they build ids. -#}
 {%- macro tabs(legend, name, items, selected=none) -%}

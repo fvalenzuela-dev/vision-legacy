@@ -53,3 +53,6 @@ def get_incident_service(
 ) -> IncidentService:
     """Build the incident service of the request from the shared settings and client."""
     return IncidentService(session, settings, client, clock)
+
+
+ClockDep = Annotated[Clock, Depends(get_clock)]

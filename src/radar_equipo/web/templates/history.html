@@ -27,8 +27,6 @@
 {% endmacro %}
 {% block content %}
 <h1>{{ ui.HISTORY_TITLE }}</h1>
-{% set filter_options = [] %}
-{% for item in filters %}{% set _ = filter_options.append((item.value, filter_labels[item])) %}{% endfor %}
 
 <div class="c-card-stack">
   <section class="c-card" aria-labelledby="history-filters-heading">
@@ -37,9 +35,12 @@
           hx-trigger="change" hx-target="#history-results" hx-select="#history-results" hx-swap="outerHTML"
           hx-push-url="true">
       {% call forms.field_row("toolbar") %}
-      {{ forms.field(ui.FILTER_FIELD_LABEL, "filter", value=selected_filter, control="select", options=filter_options) }}
+      {{ forms.field(ui.DATE_FROM_LABEL, date_from_field, value=date_from_value, type="date", width="date") }}
+      {{ forms.field(ui.DATE_TO_LABEL, date_to_field, value=date_to_value, type="date", width="date") }}
+      {{ forms.checkbox(ui.INCLUDE_CLOSED_LABEL, include_closed_field, checked=include_closed, value=include_closed_value) }}
       <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
       {% endcall %}
+      <p class="text-muted">{{ ui.DATES_APPLY_TO_CLOSED_HINT }}</p>
     </form>
   </section>
 

@@ -116,12 +116,12 @@ pasos extra con configuración regional de Chile. Las celdas que empiezan con `=
 se prefijan con `'` para que no se ejecuten como fórmulas. El formato se cambia en las constantes
 de `src/radar_equipo/web/csv_export.py`.
 
-Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El período se elige con
-**Período** (Semana actual, Mes actual o Año actual, de calendario y según la hora de Santiago; por
-defecto, Semana actual): llega hasta el último día del mes o del año. `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Período**,
-que se aplica al cambiarlo, sin recargar la página (sin JavaScript aparece el botón Filtrar).
+Para ver las cifras del equipo, abra **Estadísticas** (`/stats`). El rango se elige con
+**Desde** y **Hasta** (fechas `AAAA-MM-DD`, ambas incluidas; por defecto, la semana en curso de lunes a domingo según el día de Santiago;
+un extremo en blanco toma el de esa semana). El rango puede durar hasta 731 días. `period`, `from`, `to` y `person_id` en la URL se ignoran: solo se filtra por **Desde** y **Hasta** (`date_from` y `date_to`),
+que se aplican al cambiarlos, sin recargar la página (sin JavaScript aparece el botón Filtrar).
 La pantalla abre con las tarjetas del Resumen de Jira (abajo) y termina con las tarjetas de registros
-**Reunión** y **Tarea no oficial**. Un período fuera de la lista (también `all`) responde `400` con un mensaje claro. La exportación `/stats/export.csv` ya no existe (responde `404`); los datos siguen disponibles como JSON y, para Registros, como CSV.
+**Reunión** y **Tarea no oficial**. Una fecha que no es `AAAA-MM-DD`, un rango invertido o de más de 731 días responde `400` con un mensaje claro (con HTMX, `200` con el aviso rojo dentro de los resultados y sin consultar Jira). La exportación `/stats/export.csv` ya no existe (responde `404`); los datos siguen disponibles como JSON y, para Registros, como CSV.
 
 Las tarjetas de los dos resúmenes muestran la cifra grande arriba, centrada, y su rótulo debajo, con el color del correo (azul, verde, gris, ámbar, violeta, o amarillo, verde y rojo para En Desarrollo, En QA y Bloqueados), y los títulos de sección van en azul con una línea fina debajo, como en el correo; con el tema oscuro usan colores propios.
 
@@ -133,8 +133,8 @@ tarjeta de historias lo dice y no se consulta Jira por ellas. Un ticket resuelto
 estado "Desestimado" o "Rechazado" no cuenta como resuelto: se cuenta en la tarjeta **Tickets desestimados**. Los pendientes son una foto del momento de la consulta, no del período, y no incluyen los tickets desestimados.
 Con `JIRA_PRIORITY_LABEL` definida se suma una quinta tarjeta, **Tickets priorizados**, al final: cuenta los tickets con esa etiqueta (sin distinguir mayúsculas) que están pendientes ahora más los resueltos en el período, sin los desestimados ni los rechazados, y cada ticket una sola vez. No lleva desglose y muestra "—" si falla la búsqueda de pendientes o la de resueltos; sin la variable no aparece, y sin Jira el bloque solo dice que no está configurado. La tarjeta viaja también en el correo de **Exportar resumen para correo**, pero no en `/stats/summary.json`.
 Con `JIRA_AGENT_LABEL` definida se suma una tarjeta, **Tickets resueltos por agentes**, al final (después de **Tickets priorizados** si existe): cuenta los tickets resueltos en el período con esa etiqueta (sin distinguir mayúsculas), sin los desestimados ni los rechazados, y cada ticket una sola vez. Muestra "—" si falla la búsqueda de resueltos; sin la variable no aparece, y sin Jira el bloque solo dice que no está configurado. También viaja en el correo, pero no en `/stats/summary.json`.
-Debajo van **Tickets resueltos por día** (semana: de lunes a viernes, más sábado y domingo si tienen
-resueltos; mes: días hábiles hasta hoy; año: una barra por semana ISO) y **Tickets resueltos por persona**,
+Debajo van **Tickets resueltos por día** (rango de hasta 7 días: de lunes a viernes, más sábado y domingo si tienen
+resueltos; hasta 31 días: días hábiles hasta hoy; más largo: una barra por semana ISO) y **Tickets resueltos por persona**,
 ambos como barras horizontales azules con el rótulo a la izquierda y la cifra al lado (sin fila de encabezado). Con `JIRA_AGENT_LABEL`, cada persona de **por persona** muestra solo lo que resolvió sin el agente (los tickets con esa etiqueta se descuentan) y el agente aparece como una fila más, «Agente», con su barra y su cifra verdes y la suma de esos tickets; las personas se ordenan por cantidad y «Agente» va siempre al final, y la suma de todas sigue siendo «Tickets resueltos». Sin la variable, o sin tickets del agente, no hay fila «Agente» y las barras no cambian.
 Con `JIRA_AGENT_LABEL`, justo debajo de **por persona** va **Tickets resueltos por agente**: una tabla sin encabezado con la clave de cada ticket que cuenta la tarjeta **Tickets resueltos por agentes** (por día de resolución y luego por clave), cinco por fila, cada una como enlace que abre el ticket en Jira en otra pestaña; las casillas que sobran en la última fila quedan en blanco y, sin tickets con esa etiqueta, dice «Sin datos en el período.». Sin la variable, sin Jira o si falla la búsqueda de resueltos no aparece.
 Y, justo debajo, el bloque **Resumen de Historias** con una fila de cinco tarjetas: **Finalizados** (las del período),
@@ -150,7 +150,7 @@ configurado el bloque lo dice, con Jira caído muestra el error y con datos viej
 
 Estadísticas no tiene filtro de Jira (un `jira_filter` en la URL se ignora) ni consulta el rango de Jira: solo lo hace `/stats/summary.json`.
 
-**Resumen JSON** (`/stats/summary.json?period=`) ya no tiene botón en la pantalla (queda para la fase 2): se
+**Resumen JSON** (`/stats/summary.json?date_from=&date_to=`) ya no tiene botón en la pantalla (queda para la fase 2): se
 descarga abriendo esa URL y trae `resumen_<desde>_<hasta>.json`, un objeto con cuatro partes:
 
 - `stats`: las cifras de registros del período (equipo por tipo, personas, solicitantes y serie
@@ -167,13 +167,13 @@ descarga abriendo esa URL y trae `resumen_<desde>_<hasta>.json`, un objeto con c
 El archivo nunca incluye el token ni el correo de Jira. Un `jira_filter` en la URL se ignora:
 Jira siempre se consulta por el período (`meta.jira_filter` vale `range`).
 
-El botón **Exportar resumen para correo** de Estadísticas (`/stats/summary.html?period=`, sigue el período elegido) descarga `resumen_<desde>_<hasta>.html`:
+El botón **Exportar resumen para correo** de Estadísticas (`/stats/summary.html?date_from=&date_to=`, sigue el rango elegido) descarga `resumen_<desde>_<hasta>.html`:
 ábralo en el navegador, seleccione todo (Ctrl+A o Cmd+A), copie y pegue en el correo. Usa las
-mismas reglas de período que Estadísticas y trae, en el orden de la pantalla, el Resumen de Jira,
+mismas reglas de fechas que Estadísticas y trae, en el orden de la pantalla, el Resumen de Jira,
 los tickets resueltos por día y por persona (barras horizontales con la cifra al lado; con `JIRA_AGENT_LABEL`, las barras por persona descuentan los tickets del agente y suman la fila «Agente» con su barra y su cifra en verde), con `JIRA_AGENT_LABEL` y la búsqueda de resueltos disponible, la grilla «Tickets resueltos por agente» (las claves de esos tickets, 5 por fila y enlazadas a Jira, o «Sin datos» si no hay ninguno), el Resumen de Historias, Historias en curso, Historias finalizadas (clave enlazada a Jira, resumen y asignado),
 Incidencias no planeadas con Warroom, Reunión y Tarea no oficial (cifra y tabla de registros, cada una como un aviso con borde de color: rojo, violeta y ámbar). El archivo es una tarjeta de 640 px de ancho que
-abre con una franja azul con la marca «LEGACY LEGEND TEAM · LLT», el título y el período con su
-rango de fechas (por ejemplo, «Semana actual · Lun 9 al dom 15 de noviembre de 2026»).
+abre con una franja azul con la marca «LEGACY LEGEND TEAM · LLT», el título y el
+rango de fechas (por ejemplo, «Lun 9 al dom 15 de noviembre de 2026»).
 
 ## Estilos
 
@@ -214,7 +214,7 @@ inactivas nunca tienen pestaña propia). No se muestran los tickets en estado «
 personas muestran nombre y apellido (con 3 o más palabras, la primera y la penúltima: «Fernando
 Andrés Valenzuela Soto» se ve «Fernando Valenzuela»). Al filtrar se conserva la pestaña elegida: la URL
 lleva `incidents-tab` y, al recargar el navegador, se vuelve a esa pestaña; si ya no existe, se muestra la primera.
-Hacer clic en otra pestaña no cambia la URL. La pantalla se recarga sola cada minuto mientras la pestaña del navegador está visible, conservando el filtro y la pestaña elegidos; no cambia la caché (los datos de Jira cambian al vencer `JIRA_CACHE_TTL_MIN`) y, si la recarga falla, se queda lo que se veía. El filtro se aplica al cambiar el selector, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
+Hacer clic en otra pestaña no cambia la URL. La pantalla se recarga sola cada minuto mientras la pestaña del navegador está visible, conservando las fechas, la casilla y la pestaña elegidas; no cambia la caché (los datos de Jira cambian al vencer `JIRA_CACHE_TTL_MIN`) y, si la recarga falla, se queda lo que se veía. El filtro se aplica al cambiar un campo, sin botón (sin JavaScript, el botón **Filtrar** aparece). Cada fila trae la clave del ticket con su enlace a Jira (se abre en otra pestaña), resumen,
 estado, **Prioridad** (solo con `JIRA_PRIORITY_LABEL` definida: un botón con un check, naranjo en los tickets que tienen esa etiqueta; ver «Priorizar un ticket»), creación (hora de Santiago), **Origen**, **Estado origen**, **Enlazados**, **Comentario** y **Acciones** (solo con Jira configurado; ver «Finalizar o desestimar un ticket»).
 **Comentario** muestra quién escribió el último comentario y **Último** cuando fue otra
 persona distinta de la cuenta configurada en `JIRA_EMAIL`; los comentarios automáticos se ignoran. No se guarda el texto de los comentarios ni qué se leyó: la marca desaparece cuando usted responde en Jira. «Sin datos» indica que Jira no
@@ -231,9 +231,9 @@ un check: naranjo, con borde y fondo naranjos, si el ticket ya tiene la etiqueta
 un clic lo cambia. La app agrega o quita esa etiqueta en Jira y no guarda nada propia: el cambio queda **a nombre
 de la cuenta del token** (`JIRA_EMAIL`), Jira puede notificar a los observadores del ticket y el token necesita el permiso
 «Editar issues» sobre el ticket (sin él aparece «El usuario de Jira no tiene permiso para editar este ticket.»).
-Solo se pueden cambiar los tickets que usted ve en esa pantalla con el filtro elegido. Al quitar la prioridad se quita
+Solo se pueden cambiar los tickets que usted ve en esa pantalla con el filtro elegido (fechas y «Incluir cerrados»). Al quitar la prioridad se quita
 también cualquier variante de mayúsculas de la etiqueta que tenga el ticket. La tabla se actualiza en su lugar, con un aviso de éxito y
-conservando el filtro y la pestaña; sin JavaScript se vuelve a la pantalla con el filtro (y la pestaña, si se envió). Si Jira falla, un aviso rojo en
+conservando el filtro y la pestaña; sin JavaScript se vuelve a la pantalla con el filtro (`date_from`, `date_to` e `include_closed`) y la pestaña, si se envió. Si Jira falla, un aviso rojo en
 español dice el motivo (permiso, ticket que no existe o no es visible, cambio rechazado con el detalle de Jira, credenciales o Jira
 sin respuesta) y la marca no cambia. Si Jira aceptó pero la base local falló, un aviso amarillo indica que la tabla lo mostrará al
 vencer la caché. Estadísticas (**Tickets priorizados**) refleja el cambio de inmediato si el ticket está en sus datos guardados, y si no,
@@ -252,7 +252,7 @@ un ticket que ya tiene asignado conserva a esa persona y finalizar nunca asigna.
 («El usuario de Jira no tiene permiso para asignarse este ticket.») y no se cambia nada; si la asignación se hizo y el cambio de estado falla, el aviso lo dice («El ticket quedó asignado a la cuenta del token.»). Si el flujo de Jira pide campos obligatorios en esa transición que el ticket tiene vacíos (por ejemplo «Resolución»), la app
 no puede enviarlos: avisa cuáles son y no cambia nada. Los campos que el ticket ya tiene completos (como el resumen) no bloquean. Si Jira rechaza el cambio, un aviso rojo lo dice (con los detalles de Jira) y no se hizo ningún cambio; si Jira no respondió, hay que revisar el ticket antes de reintentar, y no se reintenta nada solo. Si el ticket cambió
 mientras el cuadro estaba abierto (ya no está en la vista o ya no admite la acción), el cuadro muestra un aviso en lugar del
-formulario. El ticket sale de la tabla de inmediato (en «Abiertos»; un desestimado desaparece también en los demás filtros) y
+formulario. El ticket sale de la tabla de inmediato (de la vista de abiertos; con «Incluir cerrados» los finalizados se quedan con su estado nuevo y un desestimado desaparece de todas las vistas) y
 **Tickets pendientes** de Estadísticas baja al instante; **Tickets resueltos** y **Tickets desestimados** suben cuando vence
 `JIRA_CACHE_TTL_MIN`. Con la app abierta a la red (Docker) no hay inicio de sesión: cualquiera que la alcance puede finalizar o
 desestimar tickets y comentar a nombre del token.
@@ -262,18 +262,14 @@ si hay más, un enlace «Ver todos en Jira» abre el ticket en otra pestaña. De
 que estén activas y tengan cuenta de Jira para **mencionarlas**: Jira les envía la notificación (si la persona no ve el proyecto, Jira acepta la mención pero no notifica). También puede mencionar al **creador del ticket** (casilla «Nombre (creador)», al final de la lista) aunque no esté en el catálogo; no aparece si ya es una persona del catálogo o si es una cuenta automática. El comentario se escribe a nombre de la cuenta del token, que necesita permiso
 para comentar; al guardar, el cuadro sigue abierto con la lista actualizada y el formulario vacío, y si Jira lo rechaza un aviso rojo lo dice y el texto queda en el formulario.
 
-Filtros
-(`/incidents?filter=<valor>`):
+Filtros (`/incidents?date_from=&date_to=&include_closed=on`): **Desde** y **Hasta** (por defecto, la semana en curso de lunes a domingo) y la casilla
+**Incluir cerrados**. Sin marcar la casilla se ven los tickets **abiertos** (que no están en estado final), sin importar las fechas (bajo los campos se lee «Las fechas se aplican a los tickets cerrados.»);
+marcada, los abiertos más los **resueltos** con fecha de resolución (`resolutiondate`, no `JIRA_CAMPO_FECHA`) entre Desde y Hasta, ambos incluidos. `JIRA_CAMPO_FECHA` solo ordena. Las acciones sobre un ticket
+(prioridad, finalizar, desestimar, comentarios) y el refresco conservan el filtro. Una fecha que no es `AAAA-MM-DD`, un rango invertido o de más de 731 días, o un valor de la casilla distinto de `on`, responde `400` sin consultar Jira
+(con HTMX, `200` con un aviso rojo en los resultados); un `filter=` antiguo en la URL se ignora.
 
-| Filtro | Tickets |
-|---|---|
-| `open` (por defecto) | Que no están en estado final |
-| `current_month` («Mes en curso») | Del campo de fecha (`JIRA_CAMPO_FECHA`) desde el primer día del mes |
-| `current_year` («Año en curso») | Del campo de fecha desde el 1 de enero |
-
-Jira calcula el inicio del mes y del año con la zona horaria de la cuenta configurada, por lo que el
-corte puede diferir unas horas de la hora de Santiago. Un filtro fuera de esa lista (`week`,
-`month`, `year` y `range`, que Incidencias no ofrece) responde `400`. Los
+Jira lee las fechas de resolución con la zona horaria de la cuenta configurada, por lo que el
+corte puede diferir unas horas de la hora de Santiago. Los
 resultados se guardan en caché `JIRA_CACHE_TTL_MIN` minutos por filtro; pasado ese tiempo, la siguiente consulta vuelve a Jira. Si Jira falla, se muestran los últimos datos obtenidos con el aviso
 «Datos del <fecha>; Jira no respondió.»; si nunca hubo datos, se muestra el motivo (credenciales,
 JQL o Jira sin respuesta). Con más de 2000 tickets se avisa que se alcanzó el tope. El registro de
@@ -282,7 +278,7 @@ actividades y las estadísticas funcionan igual con Jira caído o sin configurar
 **Historias** (`/history`, en el menú después de Incidencias Jira) funciona como Incidencias pero con las historias de `JIRA_JQL_HISTORY`:
 pestañas por ingeniero activo, «Sin asignar» y «Otros», con las columnas Clave, Resumen, Épica
 (enlace a la épica, solo con su clave), Estado y Creación.
-No muestra las historias en estado «Desestimado» o «Rechazado». Ofrece los mismos filtros que Incidencias (otro valor responde `400`) y, con `open`, comparte la
+No muestra las historias en estado «Desestimado» o «Rechazado». Ofrece los mismos filtros que Incidencias (Desde, Hasta e «Incluir cerrados»; un valor inválido responde `400`) y, sin la casilla, comparte la
 caché con «Historias en curso» de Estadísticas. Sin Jira muestra «Jira no está configurado.» y sin
 `JIRA_JQL_HISTORY`, «Defina JIRA_JQL_HISTORY para ver las historias.»; en ambos casos no consulta Jira.
 

@@ -14,6 +14,7 @@ from jira_fakes import JIRA_TOKEN, FakeJira, issue_json
 from person_sql import set_account
 from radar_equipo.domain import catalog
 from radar_equipo.jira.comment_text import MAX_COMMENT_LENGTH
+from radar_equipo.web import ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -30,8 +31,10 @@ KEY_UNASSIGNED = "OPS-2"
 KEY_BUSY = "OPS-3"
 KEY_DONE = "OPS-4"
 EN_DEPLOY = "En Deploy"
-OPEN_FILTER = "open"
-MONTH_FILTER = "current_month"
+OPEN_FILTER = {"date_from": "2026-11-16", "date_to": "2026-11-22"}
+MONTH_FILTER = {"include_closed": "on", "date_from": "2026-11-01", "date_to": "2026-11-30"}
+OPEN_QUERY = "date_from=2026-11-16&date_to=2026-11-22"
+MONTH_QUERY = "date_from=2026-11-01&date_to=2026-11-30&include_closed=on"
 UNASSIGNED_TAB = "unassigned"
 PRIORITY_LABEL = "LLT_Priorizado"
 FINISH = "finish"
@@ -49,7 +52,7 @@ NOT_IN_VIEW_TEXT = "El ticket ya no está disponible en esta vista."
 FINISH_NOT_ALLOWED_TEXT = "El ticket ya no está en «En Deploy»; no se puede finalizar."
 DISMISS_NOT_ALLOWED_TEXT = "El ticket ya está cerrado; no se puede desestimar."
 INVALID_KEY_TEXT = "La clave del ticket no es válida."
-INVALID_FILTER_TEXT = "El filtro elegido no existe."
+INVALID_FILTER_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
 JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
 NOT_AVAILABLE_TEXT = "Finalizar y desestimar tickets no está disponible con esta configuración."
 CANCEL_FORM_ID = "incident-dialog-cancel"
@@ -83,8 +86,8 @@ def serve(fake_jira: FakeJira) -> None:
     }
 
 
-def action_url(issue_key: str, action: str, filter_: str = OPEN_FILTER) -> str:
-    return f"/incidents/{issue_key}/{action}?filter={filter_}"
+def action_url(issue_key: str, action: str, query: str = OPEN_QUERY) -> str:
+    return f"/incidents/{issue_key}/{action}?{query}"
 
 
 def row_cells(html: str, issue_key: str) -> list[str]:
@@ -114,11 +117,11 @@ def get_dialog(
     issue_key: str = KEY_UNASSIGNED,
     action: str = FINISH,
     *,
-    filter_: str = OPEN_FILTER,
+    filters: dict[str, str] = OPEN_FILTER,
     tab: str | None = UNASSIGNED_TAB,
     htmx: bool = False,
 ) -> httpx.Response:
-    params = {"filter": filter_}
+    params = dict(filters)
     if tab is not None:
         params["incidents-tab"] = tab
     response = client.get(
@@ -176,8 +179,8 @@ def test_a_ticket_in_deploy_has_a_finish_and_a_dismiss_link_with_the_htmx_attrib
 
     assert finish["attrs"] == {
         "class": "c-btn c-btn--success-soft c-btn--icon c-action-slot-1",
-        "href": "/incidents/OPS-1/finish?filter=open",
-        "hx-get": "/incidents/OPS-1/finish?filter=open",
+        "href": f"/incidents/OPS-1/finish?{OPEN_QUERY}",
+        "hx-get": f"/incidents/OPS-1/finish?{OPEN_QUERY}",
         "hx-target": "#incident-dialog",
         "hx-select": "#incident-dialog",
         "hx-swap": "outerHTML",
@@ -188,8 +191,8 @@ def test_a_ticket_in_deploy_has_a_finish_and_a_dismiss_link_with_the_htmx_attrib
     }
     assert dismiss["attrs"] == {
         "class": "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2",
-        "href": "/incidents/OPS-1/dismiss?filter=open",
-        "hx-get": "/incidents/OPS-1/dismiss?filter=open",
+        "href": f"/incidents/OPS-1/dismiss?{OPEN_QUERY}",
+        "hx-get": f"/incidents/OPS-1/dismiss?{OPEN_QUERY}",
         "hx-target": "#incident-dialog",
         "hx-select": "#incident-dialog",
         "hx-swap": "outerHTML",
@@ -204,7 +207,7 @@ def test_the_links_are_icon_only_and_follow_the_selected_filter(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
-    html = new_jira_client().get(INCIDENTS_PATH, params={"filter": MONTH_FILTER}).text
+    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_FILTER).text
 
     cell = actions_cell(html, KEY_ANA)
 
@@ -218,8 +221,8 @@ def test_the_links_are_icon_only_and_follow_the_selected_filter(
         COMMENTS_ICON,
     ]
     assert [link["attrs"]["href"] for link in action_links(html, KEY_ANA)] == [
-        action_url(KEY_ANA, FINISH, MONTH_FILTER),
-        action_url(KEY_ANA, DISMISS, MONTH_FILTER),
+        action_url(KEY_ANA, FINISH, MONTH_QUERY),
+        action_url(KEY_ANA, DISMISS, MONTH_QUERY),
     ]
 
 
@@ -239,7 +242,7 @@ def test_a_finished_ticket_only_has_the_comments_link_and_no_empty_text(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
     serve(fake_jira)
-    html = new_jira_client().get(INCIDENTS_PATH, params={"filter": MONTH_FILTER}).text
+    html = new_jira_client().get(INCIDENTS_PATH, params=MONTH_FILTER).text
 
     assert action_links(html, KEY_DONE) == []
     links = parse_elements(actions_cell(html, KEY_DONE), "a")
@@ -368,7 +371,7 @@ def test_the_finish_form_posts_with_the_htmx_attributes_and_the_hidden_filter(
         "hx-include": HX_INCLUDE,
         "hx-sync": HX_SYNC,
     }
-    assert hidden == [("filter", OPEN_FILTER)]
+    assert hidden == list(OPEN_FILTER.items())
 
 
 def test_the_finish_observation_is_optional_limited_and_focused(
@@ -506,10 +509,10 @@ def test_an_invalid_key_is_a_400_and_nothing_is_called(
     assert fake_jira.requests == []
 
 
-def test_a_filter_the_screen_does_not_offer_is_a_400_and_nothing_is_called(
+def test_invalid_dates_are_a_400_and_nothing_is_called(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, ana: None
 ):
-    response = get_dialog(new_jira_client(), filter_="week")
+    response = get_dialog(new_jira_client(), filters={"date_from": "2026-02-30"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert response.json() == {"detail": INVALID_FILTER_TEXT}
@@ -574,8 +577,8 @@ def test_dismissing_a_closed_ticket_is_a_409_without_htmx_and_an_alert_with_htmx
     serve(fake_jira)
     client = new_jira_client()
 
-    plain = get_dialog(client, KEY_DONE, DISMISS, filter_=MONTH_FILTER)
-    htmx = get_dialog(client, KEY_DONE, DISMISS, filter_=MONTH_FILTER, htmx=True)
+    plain = get_dialog(client, KEY_DONE, DISMISS, filters=MONTH_FILTER)
+    htmx = get_dialog(client, KEY_DONE, DISMISS, filters=MONTH_FILTER, htmx=True)
 
     assert plain.status_code == CONFLICT_STATUS
     assert plain.json() == {"detail": DISMISS_NOT_ALLOWED_TEXT}

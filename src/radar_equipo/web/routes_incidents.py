@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Res
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from radar_equipo.config import ISSUE_KEY_PATTERN, Settings
+from radar_equipo.domain.records import Clock, santiago_today
 from radar_equipo.jira.client import JiraComment
 from radar_equipo.jira.comment_text import (
     MAX_COMMENT_LENGTH,
@@ -43,7 +44,7 @@ from radar_equipo.jira.incidents import (
     local_time_text,
     ticket_accepts,
 )
-from radar_equipo.jira.jql import LABELS, JiraFilter
+from radar_equipo.jira.jql import IssueFilters
 from radar_equipo.jira.ticket_actions import TicketAction, require_observation
 from radar_equipo.jira.ticket_comments import (
     REPORTER_MENTION_VALUE,
@@ -54,7 +55,22 @@ from radar_equipo.jira.ticket_comments import (
     TicketComments,
 )
 from radar_equipo.web import ui_messages
-from radar_equipo.web.deps import HTMX_REQUEST_HEADER, get_incident_service, get_settings
+from radar_equipo.web.deps import (
+    HTMX_REQUEST_HEADER,
+    ClockDep,
+    get_incident_service,
+    get_settings,
+)
+from radar_equipo.web.issue_filters import (
+    JiraRequestError,
+    RawFilters,
+    error_status_code,
+    filter_context,
+    parse_issue_filters,
+    query_params,
+    raw_form_filters,
+    raw_query_filters,
+)
 from radar_equipo.web.names import short_person_labels, short_person_name
 from radar_equipo.web.routes_settings import templates
 
@@ -65,7 +81,6 @@ DISMISS_PATH = "/incidents/{issue_key}/dismiss"
 COMMENTS_PATH = "/incidents/{issue_key}/comments"
 ACTION_PATHS = {TicketAction.FINISH: FINISH_PATH, TicketAction.DISMISS: DISMISS_PATH}
 INCIDENTS_TEMPLATE = "incidents.html"
-DEFAULT_FILTER = JiraFilter.OPEN.value
 MISSING_VALUE = ""
 TABS_NAME = "incidents-tab"
 INCIDENTS_REFRESH_SECONDS = 60
@@ -123,7 +138,6 @@ DIALOG_SPECS = {
         True,
     ),
 }
-INCIDENT_FILTERS = (JiraFilter.OPEN, JiraFilter.CURRENT_MONTH, JiraFilter.CURRENT_YEAR)
 LINK_BADGE_CLASSES = {
     LinkState.DONE: "c-badge--success",
     LinkState.REJECTED: "c-badge--danger",
@@ -138,6 +152,8 @@ LINK_STATE_TEXTS = {
 router = APIRouter()
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+QueryFilters = Annotated[RawFilters, Depends(raw_query_filters)]
+FormFilters = Annotated[RawFilters, Depends(raw_form_filters)]
 
 
 class PriorityState(StrEnum):
@@ -206,32 +222,6 @@ class CommentsDialog:
     caution: str | None = None
 
 
-class JiraRequestError(Exception):
-    """Raised when the filter or the dates of a Jira request are not valid; the text is Spanish."""
-
-
-def parse_offered_filter(raw_filter: str, offered: tuple[JiraFilter, ...]) -> JiraFilter:
-    """Read the Jira filter of a request, accepting only the ones a screen offers.
-
-    Args:
-        raw_filter: Value of the filter parameter; blank means ``open``.
-        offered: Filters the screen offers.
-
-    Returns:
-        The matching member of ``offered``.
-
-    Raises:
-        JiraRequestError: With a Spanish text if the value is not one of ``offered``.
-    """
-    try:
-        jira_filter = JiraFilter(raw_filter or DEFAULT_FILTER)
-    except ValueError as error:
-        raise JiraRequestError(ui_messages.INVALID_INCIDENTS_FILTER_ERROR) from error
-    if jira_filter not in offered:
-        raise JiraRequestError(ui_messages.INVALID_INCIDENTS_FILTER_ERROR)
-    return jira_filter
-
-
 def format_ticket_date(raw: str | None) -> str:
     """Write a Jira timestamp in Santiago time, or the raw text if it has another format."""
     if raw is None:
@@ -289,13 +279,15 @@ def link_aria_label(link: IncidentLink) -> str:
 
 
 def issues_page_context(
-    view: IncidentsView | None, raw_filter: str, error: str | None = None
+    view: IncidentsView | None,
+    filters: IssueFilters | RawFilters,
+    error: str | None = None,
 ) -> dict[str, Any]:
     """Build the template context shared by the Jira issue screens.
 
     Args:
         view: The view to draw, or ``None`` when the request was not valid.
-        raw_filter: The filter parameter as received; blank means ``open``.
+        filters: The valid filter, or the raw fields as received when they did not validate.
         error: Error text to show when there is no view.
 
     Returns:
@@ -308,9 +300,7 @@ def issues_page_context(
     return {
         "view": view,
         "error": problem,
-        "selected_filter": raw_filter or DEFAULT_FILTER,
-        "filters": INCIDENT_FILTERS,
-        "filter_labels": LABELS,
+        **filter_context(filters),
         "has_data": view is not None and view.status is IncidentsStatus.OK,
         "tab_items": [(tab.key, tab_label(tab), tab) for tab in tabs],
         "outside_kind": IncidentTabKind.OUTSIDE,
@@ -340,7 +330,7 @@ def _render(
     request: Request,
     *,
     view: IncidentsView | None,
-    raw_filter: str,
+    filters: IssueFilters | RawFilters,
     raw_tab: str,
     priority_enabled: bool,
     error: str | None = None,
@@ -356,7 +346,7 @@ def _render(
     ``dialog`` is the open confirmation dialog and ``comments`` the open comments dialog, if
     any; ``status_code`` replaces the default one (400 without a view, otherwise 200).
     """
-    page_context = issues_page_context(view, raw_filter, error)
+    page_context = issues_page_context(view, filters, error)
     context = {
         **page_context,
         "selected_tab": selected_tab_key(page_context["tab_items"], raw_tab),
@@ -393,28 +383,41 @@ def show_incidents(
     request: Request,
     service: ServiceDep,
     settings: SettingsDep,
-    filter_: Annotated[str, Query(alias="filter")] = "",
+    clock: ClockDep,
+    raw: QueryFilters,
     tab: Annotated[str, Query(alias=TABS_NAME)] = "",
 ) -> HTMLResponse:
-    """Show the Jira incidents of a filter; a filter that is not offered gives status 400.
+    """Show the open Jira incidents, plus the ones resolved in the dates if closed are included.
 
-    The tab parameter only marks a tab of the response; an unknown one marks the first.
+    Blank dates mean the current week. Dates that are not valid give status 400 (or 200 with the
+    danger alert for HTMX, which does not swap 4xx) and Jira is not asked. The tab parameter only
+    marks a tab of the response; an unknown one marks the first.
     """
     priority_enabled = _priority_enabled(settings)
     try:
-        jira_filter = parse_offered_filter(filter_, INCIDENT_FILTERS)
+        filters = parse_issue_filters(
+            raw.date_from, raw.date_to, raw.include_closed, santiago_today(clock)
+        )
     except JiraRequestError as error:
         return _render(
             request,
             view=None,
-            raw_filter=filter_,
+            filters=raw,
             raw_tab=tab,
             priority_enabled=priority_enabled,
             error=str(error),
+            status_code=error_status_code(request),
         )
-    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    view = _filtered_view(service, filters)
     return _render(
-        request, view=view, raw_filter=filter_, raw_tab=tab, priority_enabled=priority_enabled
+        request, view=view, filters=filters, raw_tab=tab, priority_enabled=priority_enabled
+    )
+
+
+def _filtered_view(service: IncidentService, filters: IssueFilters) -> IncidentsView:
+    """Return the incidents view of a filter with the dismissed tickets left out."""
+    return service.get_incidents(
+        filters.jira_filter, filters.date_from, filters.date_to, hide_dismissed=True
     )
 
 
@@ -429,22 +432,24 @@ def _validated_key(issue_key: str) -> str:
     return issue_key
 
 
-def _validated_filter(raw_filter: str) -> JiraFilter:
-    """Read the filter of a change, accepting only the ones the screen offers.
+def _validated_filters(raw: RawFilters, clock: Clock) -> IssueFilters:
+    """Read the filter of a change.
 
     Raises:
-        HTTPException: With status 400 and a Spanish text if it is not offered.
+        HTTPException: With status 400 and a Spanish text if it is not valid.
     """
     try:
-        return parse_offered_filter(raw_filter, INCIDENT_FILTERS)
+        return parse_issue_filters(
+            raw.date_from, raw.date_to, raw.include_closed, santiago_today(clock)
+        )
     except JiraRequestError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
 def _validated_priority_request(
-    issue_key: str, prioritized: str, raw_filter: str
-) -> tuple[PriorityState, JiraFilter]:
-    """Validate the key, the desired state and the filter of a priority change.
+    issue_key: str, prioritized: str, raw: RawFilters, clock: Clock
+) -> tuple[PriorityState, IssueFilters]:
+    """Validate the key, the desired state and the filters of a priority change.
 
     Raises:
         HTTPException: With status 400 and a Spanish text if any value is not allowed.
@@ -456,7 +461,7 @@ def _validated_priority_request(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail=ui_messages.INVALID_PRIORITY_STATE_TEXT
         ) from error
-    return state, _validated_filter(raw_filter)
+    return state, _validated_filters(raw, clock)
 
 
 def _cleaned_text(
@@ -500,10 +505,10 @@ def _required_comment_text(raw: str) -> str:
 
 
 def _redirect_to_screen(
-    view: IncidentsView, jira_filter: JiraFilter, raw_tab: str, path: str = INCIDENTS_PATH
+    view: IncidentsView, filters: IssueFilters, raw_tab: str, path: str = INCIDENTS_PATH
 ) -> RedirectResponse:
-    """Redirect to ``path`` with the filter and, if it is one of the view's tabs, the tab."""
-    params = {"filter": jira_filter.value}
+    """Redirect to ``path`` with the filters and, if it is one of the view's tabs, the tab."""
+    params = query_params(filters)
     if raw_tab in [item.key for item in incident_tabs(view)]:
         params[TABS_NAME] = raw_tab
     return RedirectResponse(f"{path}?{urlencode(params)}", status_code=status.HTTP_303_SEE_OTHER)
@@ -512,11 +517,10 @@ def _redirect_to_screen(
 def _success_response(
     request: Request,
     view: IncidentsView,
-    jira_filter: JiraFilter,
     *,
+    filters: IssueFilters,
     notice: str,
     cache_updated: bool,
-    raw_filter: str,
     raw_tab: str,
     priority_enabled: bool,
 ) -> Response:
@@ -526,12 +530,12 @@ def _success_response(
     be updated, in which case the page is drawn with a warning next to the success.
     """
     if cache_updated and HTMX_REQUEST_HEADER not in request.headers:
-        return _redirect_to_screen(view, jira_filter, raw_tab)
+        return _redirect_to_screen(view, filters, raw_tab)
     caution = None if cache_updated else ui_messages.JIRA_CACHE_STALE_TEXT
     return _render(
         request,
         view=view,
-        raw_filter=raw_filter,
+        filters=filters,
         raw_tab=raw_tab,
         priority_enabled=priority_enabled,
         notice=notice,
@@ -545,8 +549,9 @@ def set_ticket_priority(
     issue_key: str,
     service: ServiceDep,
     settings: SettingsDep,
+    clock: ClockDep,
+    raw: FormFilters,
     prioritized: Annotated[str, Form()] = "",
-    filter_: Annotated[str, Form(alias="filter")] = "",
     tab: Annotated[str, Form(alias=TABS_NAME)] = "",
 ) -> Response:
     """Mark or unmark a ticket of the incidents view as prioritized in Jira.
@@ -561,11 +566,11 @@ def set_ticket_priority(
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, detail=ui_messages.PRIORITY_NOT_AVAILABLE_TEXT
         )
-    state, jira_filter = _validated_priority_request(issue_key, prioritized, filter_)
-    outcome = service.set_priority(issue_key, state is PriorityState.ON, jira_filter)
+    state, filters = _validated_priority_request(issue_key, prioritized, raw, clock)
+    outcome = service.set_priority(issue_key, state is PriorityState.ON, filters)
     if outcome.error_kind in NOT_FOUND_PRIORITY_KINDS:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=priority_error_text(outcome))
-    page: dict[str, Any] = {"raw_filter": filter_, "raw_tab": tab, "priority_enabled": True}
+    page: dict[str, Any] = {"filters": filters, "raw_tab": tab, "priority_enabled": True}
     if outcome.error_kind is PriorityErrorKind.VIEW_ERROR:
         return _render(
             request,
@@ -574,13 +579,12 @@ def set_ticket_priority(
             status_code=status.HTTP_200_OK,
             **page,
         )
-    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    view = _filtered_view(service, filters)
     if not outcome.ok:
         return _render(request, view=view, error=priority_error_text(outcome), **page)
     return _success_response(
         request,
         view,
-        jira_filter,
         notice=ui_messages.PRIORITY_SAVED_TEXT,
         cache_updated=outcome.cache_updated,
         **page,
@@ -592,9 +596,9 @@ def action_path(issue_key: str, action: TicketAction) -> str:
     return ACTION_PATHS[action].format(issue_key=issue_key)
 
 
-def action_href(issue_key: str, action: TicketAction, raw_filter: str) -> str:
-    """Return the URL that opens the confirmation dialog of an action, keeping the filter."""
-    return f"{action_path(issue_key, action)}?{urlencode({'filter': raw_filter})}"
+def action_href(issue_key: str, action: TicketAction, filters: IssueFilters) -> str:
+    """Return the URL that opens the confirmation dialog of an action, keeping the filters."""
+    return f"{action_path(issue_key, action)}?{urlencode(query_params(filters))}"
 
 
 def comments_path(issue_key: str) -> str:
@@ -602,9 +606,9 @@ def comments_path(issue_key: str) -> str:
     return COMMENTS_PATH.format(issue_key=issue_key)
 
 
-def comments_href(issue_key: str, raw_filter: str) -> str:
-    """Return the URL that opens the comments dialog of a ticket, keeping the filter."""
-    return f"{comments_path(issue_key)}?{urlencode({'filter': raw_filter})}"
+def comments_href(issue_key: str, filters: IssueFilters) -> str:
+    """Return the URL that opens the comments dialog of a ticket, keeping the filters."""
+    return f"{comments_path(issue_key)}?{urlencode(query_params(filters))}"
 
 
 def _actions_enabled(settings: Settings) -> bool:
@@ -616,10 +620,11 @@ def _checked_dialog_request(
     settings: Settings,
     issue_key: str,
     *,
-    raw_filter: str,
+    raw: RawFilters,
+    clock: Clock,
     raw_tab: str,
     unavailable_text: str = ui_messages.ACTION_NOT_AVAILABLE_TEXT,
-) -> tuple[JiraFilter, dict[str, Any]]:
+) -> tuple[IssueFilters, dict[str, Any]]:
     """Apply the checks every dialog route (``GET`` and ``POST``) shares.
 
     Also builds the page arguments of ``_render``.
@@ -627,23 +632,24 @@ def _checked_dialog_request(
     Args:
         settings: Application settings.
         issue_key: Key of the ticket as received.
-        raw_filter: Filter parameter as received.
+        raw: Filter fields as received.
+        clock: Clock that tells the Santiago day for blank dates.
         raw_tab: Tab parameter as received.
         unavailable_text: Text of the 404 given when Jira is not configured.
 
     Raises:
-        HTTPException: 404 without Jira, 400 for an invalid key or a filter that is not offered.
+        HTTPException: 404 without Jira, 400 for an invalid key or invalid filters.
     """
     if not _actions_enabled(settings):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=unavailable_text)
     _validated_key(issue_key)
-    jira_filter = _validated_filter(raw_filter)
+    filters = _validated_filters(raw, clock)
     page: dict[str, Any] = {
-        "raw_filter": raw_filter,
+        "filters": filters,
         "raw_tab": raw_tab,
         "priority_enabled": _priority_enabled(settings),
     }
-    return jira_filter, page
+    return filters, page
 
 
 def _close_ticket_response(
@@ -654,7 +660,8 @@ def _close_ticket_response(
     settings: Settings,
     *,
     observation: str,
-    raw_filter: str,
+    raw: RawFilters,
+    clock: Clock,
     raw_tab: str,
 ) -> Response:
     """Finish or dismiss a ticket and answer with the page, a redirect or an HTTP error.
@@ -667,11 +674,11 @@ def _close_ticket_response(
     success alert for HTMX and a 303 otherwise; if the local cache could not be updated the page
     is always drawn, with a warning.
     """
-    jira_filter, page = _checked_dialog_request(
-        settings, issue_key, raw_filter=raw_filter, raw_tab=raw_tab
+    filters, page = _checked_dialog_request(
+        settings, issue_key, raw=raw, clock=clock, raw_tab=raw_tab
     )
     cleaned = _validated_observation(action, observation)
-    outcome = service.close_ticket(issue_key, action, cleaned, jira_filter)
+    outcome = service.close_ticket(issue_key, action, cleaned, filters)
     is_htmx = HTMX_REQUEST_HEADER in request.headers
     kind = outcome.error_kind
     if kind is TicketActionErrorKind.NOT_CONFIGURED or (
@@ -687,13 +694,12 @@ def _close_ticket_response(
             status_code=status.HTTP_200_OK,
             **page,
         )
-    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    view = _filtered_view(service, filters)
     if not outcome.ok:
         return _render(request, view=view, error=action_error_text(outcome, action), **page)
     return _success_response(
         request,
         view,
-        jira_filter,
         notice=ACTION_DONE_TEXTS[action].format(key=issue_key),
         cache_updated=outcome.cache_updated,
         **page,
@@ -707,7 +713,8 @@ def _dialog_response(
     service: IncidentService,
     settings: Settings,
     *,
-    raw_filter: str,
+    raw: RawFilters,
+    clock: Clock,
     raw_tab: str,
 ) -> Response:
     """Answer the page with the confirmation dialog of an action open, without writing to Jira.
@@ -717,10 +724,10 @@ def _dialog_response(
     (404) or no longer accepts the action (409) gives those codes without HTMX and, with HTMX,
     the page with a danger alert inside the dialog, because htmx does not swap 4xx answers.
     """
-    jira_filter, page = _checked_dialog_request(
-        settings, issue_key, raw_filter=raw_filter, raw_tab=raw_tab
+    filters, page = _checked_dialog_request(
+        settings, issue_key, raw=raw, clock=clock, raw_tab=raw_tab
     )
-    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    view = _filtered_view(service, filters)
     if view.status is IncidentsStatus.ERROR:
         return _render(request, view=view, **page)
     ticket = find_in_view(view, issue_key)
@@ -743,7 +750,8 @@ def open_finish_dialog(
     issue_key: str,
     service: ServiceDep,
     settings: SettingsDep,
-    filter_: Annotated[str, Query(alias="filter")] = "",
+    clock: ClockDep,
+    raw: QueryFilters,
     tab: Annotated[str, Query(alias=TABS_NAME)] = "",
 ) -> Response:
     """Show the incidents page with the dialog that confirms finishing a ticket."""
@@ -753,7 +761,8 @@ def open_finish_dialog(
         TicketAction.FINISH,
         service,
         settings,
-        raw_filter=filter_,
+        raw=raw,
+        clock=clock,
         raw_tab=tab,
     )
 
@@ -764,7 +773,8 @@ def open_dismiss_dialog(
     issue_key: str,
     service: ServiceDep,
     settings: SettingsDep,
-    filter_: Annotated[str, Query(alias="filter")] = "",
+    clock: ClockDep,
+    raw: QueryFilters,
     tab: Annotated[str, Query(alias=TABS_NAME)] = "",
 ) -> Response:
     """Show the incidents page with the dialog that confirms dismissing a ticket."""
@@ -774,7 +784,8 @@ def open_dismiss_dialog(
         TicketAction.DISMISS,
         service,
         settings,
-        raw_filter=filter_,
+        raw=raw,
+        clock=clock,
         raw_tab=tab,
     )
 
@@ -836,7 +847,7 @@ def _comments_dialog(
 
 
 def _comment_not_in_view_response(
-    request: Request, service: IncidentService, jira_filter: JiraFilter, page: dict[str, Any]
+    request: Request, service: IncidentService, filters: IssueFilters, page: dict[str, Any]
 ) -> Response:
     """Answer a comments request for a ticket that is not in the view.
 
@@ -846,7 +857,7 @@ def _comment_not_in_view_response(
     text = ui_messages.ACTION_TICKET_NOT_IN_VIEW_TEXT
     if HTMX_REQUEST_HEADER not in request.headers:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=text)
-    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    view = _filtered_view(service, filters)
     return _render(request, view=view, comments=CommentsDialog(error=text), **page)
 
 
@@ -855,7 +866,7 @@ def _comments_response(
     service: IncidentService,
     settings: Settings,
     result: TicketComments,
-    jira_filter: JiraFilter,
+    filters: IssueFilters,
     page: dict[str, Any],
     *,
     notice: str | None = None,
@@ -877,8 +888,8 @@ def _comments_response(
         text = error_text(view_kind, result.view_error_message)
         return _render(request, view=None, error=text, status_code=status.HTTP_200_OK, **page)
     if kind is CommentsErrorKind.NOT_IN_VIEW or result.ticket is None:
-        return _comment_not_in_view_response(request, service, jira_filter, page)
-    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+        return _comment_not_in_view_response(request, service, filters, page)
+    view = _filtered_view(service, filters)
     form = CommentForm(result.ticket.issue_key, _mention_choices(service, result.ticket))
     dialog = _comments_dialog(result, settings, form, notice=notice, caution=caution)
     return _render(request, view=view, comments=dialog, **page)
@@ -890,7 +901,8 @@ def _comments_dialog_response(
     service: IncidentService,
     settings: Settings,
     *,
-    raw_filter: str,
+    raw: RawFilters,
+    clock: Clock,
     raw_tab: str,
 ) -> Response:
     """Answer the page with the comments dialog of a ticket open, reading Jira once.
@@ -898,15 +910,16 @@ def _comments_dialog_response(
     It applies the checks of the other dialogs: no Jira is a 404, an invalid key or filter a 400.
     The rest is the answer of ``_comments_response``.
     """
-    jira_filter, page = _checked_dialog_request(
+    filters, page = _checked_dialog_request(
         settings,
         issue_key,
-        raw_filter=raw_filter,
+        raw=raw,
+        clock=clock,
         raw_tab=raw_tab,
         unavailable_text=ui_messages.COMMENTS_NOT_AVAILABLE_TEXT,
     )
-    result = service.get_ticket_comments(issue_key, jira_filter)
-    return _comments_response(request, service, settings, result, jira_filter, page)
+    result = service.get_ticket_comments(issue_key, filters)
+    return _comments_response(request, service, settings, result, filters, page)
 
 
 @router.get(COMMENTS_PATH, response_class=HTMLResponse)
@@ -915,12 +928,13 @@ def open_comments_dialog(
     issue_key: str,
     service: ServiceDep,
     settings: SettingsDep,
-    filter_: Annotated[str, Query(alias="filter")] = "",
+    clock: ClockDep,
+    raw: QueryFilters,
     tab: Annotated[str, Query(alias=TABS_NAME)] = "",
 ) -> Response:
     """Show the incidents page with the dialog of the latest comments of a ticket."""
     return _comments_dialog_response(
-        request, issue_key, service, settings, raw_filter=filter_, raw_tab=tab
+        request, issue_key, service, settings, raw=raw, clock=clock, raw_tab=tab
     )
 
 
@@ -930,7 +944,7 @@ def _comment_saved_response(
     settings: Settings,
     outcome: CommentOutcome,
     issue_key: str,
-    jira_filter: JiraFilter,
+    filters: IssueFilters,
     page: dict[str, Any],
 ) -> Response:
     """Answer a comment Jira saved: a 303 to the dialog, or the page with it open and re-read.
@@ -940,15 +954,15 @@ def _comment_saved_response(
     form, plus a warning when the cache was not patched.
     """
     if outcome.cache_updated and HTMX_REQUEST_HEADER not in request.headers:
-        view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
-        return _redirect_to_screen(view, jira_filter, page["raw_tab"], comments_path(issue_key))
-    result = service.get_ticket_comments(issue_key, jira_filter)
+        view = _filtered_view(service, filters)
+        return _redirect_to_screen(view, filters, page["raw_tab"], comments_path(issue_key))
+    result = service.get_ticket_comments(issue_key, filters)
     return _comments_response(
         request,
         service,
         settings,
         result,
-        jira_filter,
+        filters,
         page,
         notice=ui_messages.COMMENT_ADDED_TEXT.format(key=issue_key),
         caution=None if outcome.cache_updated else ui_messages.JIRA_CACHE_STALE_TEXT,
@@ -959,7 +973,7 @@ def _comment_failed_response(
     request: Request,
     service: IncidentService,
     outcome: CommentOutcome,
-    jira_filter: JiraFilter,
+    filters: IssueFilters,
     issue_key: str,
     typed: tuple[str, tuple[str, ...]],
     page: dict[str, Any],
@@ -982,7 +996,7 @@ def _comment_failed_response(
             status_code=status.HTTP_200_OK,
             **page,
         )
-    view = service.get_incidents(jira_filter, None, None, hide_dismissed=True)
+    view = _filtered_view(service, filters)
     ticket = find_in_view(view, issue_key)
     form = CommentForm(issue_key, _mention_choices(service, ticket), comment, selected)
     dialog = CommentsDialog(ticket=ticket, error=text, form=form)
@@ -995,9 +1009,10 @@ def add_comment_to_ticket(
     issue_key: str,
     service: ServiceDep,
     settings: SettingsDep,
+    clock: ClockDep,
+    raw: FormFilters,
     comment: Annotated[str, Form()] = "",
     mention: Annotated[list[str] | None, Form()] = None,
-    filter_: Annotated[str, Form(alias="filter")] = "",
     tab: Annotated[str, Form(alias=TABS_NAME)] = "",
 ) -> Response:
     """Add a comment, with mentions, to a ticket of the incidents view in Jira.
@@ -1007,17 +1022,18 @@ def add_comment_to_ticket(
     the filter (404 without HTMX). Any later failure, and every success, answers a page with the
     comments dialog open (see ``_comment_failed_response`` and ``_comment_saved_response``).
     """
-    jira_filter, page = _checked_dialog_request(
+    filters, page = _checked_dialog_request(
         settings,
         issue_key,
-        raw_filter=filter_,
+        raw=raw,
+        clock=clock,
         raw_tab=tab,
         unavailable_text=ui_messages.COMMENTS_NOT_AVAILABLE_TEXT,
     )
     text = _cleaned_text(_required_comment_text, comment, COMMENT_PROBLEM_TEXTS)
     chosen = tuple(mention or ())
     try:
-        outcome = service.add_ticket_comment(issue_key, text, chosen, jira_filter)
+        outcome = service.add_ticket_comment(issue_key, text, chosen, filters)
     except InvalidMentionError as error:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail=ui_messages.INVALID_MENTION_TEXT
@@ -1028,13 +1044,13 @@ def add_comment_to_ticket(
             status.HTTP_404_NOT_FOUND, detail=ui_messages.COMMENTS_NOT_AVAILABLE_TEXT
         )
     if kind is CommentErrorKind.NOT_IN_VIEW:
-        return _comment_not_in_view_response(request, service, jira_filter, page)
+        return _comment_not_in_view_response(request, service, filters, page)
     if outcome.ok:
         return _comment_saved_response(
-            request, service, settings, outcome, issue_key, jira_filter, page
+            request, service, settings, outcome, issue_key, filters, page
         )
     return _comment_failed_response(
-        request, service, outcome, jira_filter, issue_key, (comment, chosen), page
+        request, service, outcome, filters, issue_key, (comment, chosen), page
     )
 
 
@@ -1044,8 +1060,9 @@ def finish_ticket(
     issue_key: str,
     service: ServiceDep,
     settings: SettingsDep,
+    clock: ClockDep,
+    raw: FormFilters,
     observation: Annotated[str, Form()] = "",
-    filter_: Annotated[str, Form(alias="filter")] = "",
     tab: Annotated[str, Form(alias=TABS_NAME)] = "",
 ) -> Response:
     """Move a ticket of the incidents view to Finalizado, with an optional observation comment."""
@@ -1056,7 +1073,8 @@ def finish_ticket(
         service,
         settings,
         observation=observation,
-        raw_filter=filter_,
+        raw=raw,
+        clock=clock,
         raw_tab=tab,
     )
 
@@ -1067,8 +1085,9 @@ def dismiss_ticket(
     issue_key: str,
     service: ServiceDep,
     settings: SettingsDep,
+    clock: ClockDep,
+    raw: FormFilters,
     observation: Annotated[str, Form()] = "",
-    filter_: Annotated[str, Form(alias="filter")] = "",
     tab: Annotated[str, Form(alias=TABS_NAME)] = "",
 ) -> Response:
     """Move a ticket of the incidents view to Desestimado; the observation comment is required."""
@@ -1079,6 +1098,7 @@ def dismiss_ticket(
         service,
         settings,
         observation=observation,
-        raw_filter=filter_,
+        raw=raw,
+        clock=clock,
         raw_tab=tab,
     )

@@ -1,6 +1,6 @@
 """Texts shown on screen, in formal Spanish (R-02, R-07)."""
 
-from radar_equipo.domain.periods import RecordPeriod
+from radar_equipo.domain.periods import MAX_RANGE_DAYS, RecordPeriod
 from radar_equipo.domain.records import (
     DESCRIPTION_MAX_LENGTH,
     IMPACT_MAX_LENGTH,
@@ -116,7 +116,15 @@ STATS_TITLE = "Estadísticas"
 MENU_STATS = "Estadísticas"
 MENU_INCIDENTS = "Incidencias Jira"
 MENU_HISTORY = "Historias"
-INVALID_STATS_PERIOD_ERROR = "El período elegido no es válido."
+INVALID_DATE_RANGE_ERROR = (
+    "Las fechas deben tener el formato AAAA-MM-DD, Desde no puede ser posterior a Hasta "
+    f"y el rango no puede superar los {MAX_RANGE_DAYS} días."
+)
+INVALID_INCLUDE_CLOSED_ERROR = "La opción «Incluir cerrados» no es válida."
+DATE_FROM_LABEL = "Desde"
+DATE_TO_LABEL = "Hasta"
+INCLUDE_CLOSED_LABEL = "Incluir cerrados"
+DATES_APPLY_TO_CLOSED_HINT = "Las fechas se aplican a los tickets cerrados."
 JIRA_TICKETS_CARD_TITLE = "Tickets de Jira"
 STORIES_CARD_TITLE = "Historias de Jira"
 STATE_HEADING = "Estado"
@@ -130,6 +138,7 @@ FILTER_LABEL_YEAR = "Últimos 365 días"
 FILTER_LABEL_CURRENT_MONTH = "Mes en curso"
 FILTER_LABEL_CURRENT_YEAR = "Año en curso"
 FILTER_LABEL_RANGE = "Del {date_from} al {date_to}"
+FILTER_LABEL_OPEN_OR_RESOLVED = "Abiertas y resueltas del {date_from} al {date_to}"
 
 STALE_WARNING = "Datos del {fetched_at}; Jira no respondió."
 TRUNCATED_WARNING = "Se alcanzó el tope de {max_tickets} tickets; es posible que falten resultados."
@@ -141,7 +150,6 @@ JIRA_AUTH_TEXT = "Revise `JIRA_EMAIL`/`JIRA_API_TOKEN`."
 JIRA_UNAVAILABLE_TEXT = "Jira no respondió."
 TICKET_DATE_FORMAT = "%d-%m-%Y %H:%M"
 JIRA_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S.%f%z"
-FILTER_FIELD_LABEL = "Filtro"
 UNASSIGNED_HEADING = "Sin asignar"
 OTHERS_TAB_LABEL = "Otros"
 TAB_LABEL_TEXT = "{name} ({count})"
@@ -258,7 +266,6 @@ LINKED_ISSUE_LABEL = "{key}, estado {status}"
 EMPTY_CELL_TEXT = "—"
 NO_TICKETS_TEXT = "Sin tickets."
 NO_STORIES_TEXT = "Sin historias."
-INVALID_INCIDENTS_FILTER_ERROR = "El filtro elegido no existe."
 
 JIRA_HEADING = "Jira"
 JIRA_STATE_INVALID_JQL = "La JQL no es válida: {details}"
@@ -281,7 +288,6 @@ SUMMARY_FILENAME = f"{SUMMARY_FILENAME_STEM}.json"
 SUMMARY_HTML_FILENAME = f"{SUMMARY_FILENAME_STEM}.html"
 EMAIL_SUMMARY_TITLE = "Resumen del equipo"
 EMAIL_BRAND_TEXT = "LEGACY LEGEND TEAM · LLT"
-EMAIL_SUMMARY_PERIOD_TEXT = "{period} · {range}"
 
 
 def pluralize(count: int, labels: tuple[str, str]) -> str:

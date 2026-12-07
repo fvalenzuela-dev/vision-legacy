@@ -58,12 +58,10 @@ COMMENT_COLUMN = 7
 EXPECTED_TAB_COUNT = 3
 NOT_FOUND = -1
 TABS_LEGEND = "Responsable"
-INVALID_FILTER_TEXT = "El filtro elegido no existe."
-FILTER_LABELS = [
-    "Incidencias abiertas",
-    "Mes en curso",
-    "Año en curso",
-]
+INVALID_FILTER_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
+WEEK_FROM = "2026-11-16"
+WEEK_TO = "2026-11-22"
+DATES_HINT = "Las fechas se aplican a los tickets cerrados."
 INACTIVE_ACCOUNT = "acc-old"
 SUMMARY_CLASS = "c-ticket-summary"
 TABLE_CLASS = "c-table"
@@ -169,27 +167,68 @@ def test_incidents_shows_summary_status_and_creation_date_of_each_row(
     assert "02-11-2026 10:00" not in text
 
 
-def test_incidents_rejects_a_filter_outside_the_enum(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    response = new_jira_client().get(INCIDENTS_PATH, params={"filter": "abiertas"})
+INVALID_RANGES = [
+    {"date_from": "2026-02-30"},
+    {"date_from": "07/12/2026"},
+    {"date_to": "hoy"},
+    {"date_from": "2026-11-20", "date_to": "2026-11-19"},
+    {"date_from": "2024-01-01", "date_to": "2026-11-20"},
+    {"include_closed": "x"},
+]
 
-    assert response.status_code == BAD_REQUEST_STATUS
-    assert fake_jira.requests == []
 
-
-def test_incidents_rejects_the_range_filter_with_the_invalid_filter_message(
+def test_incidents_rejects_invalid_dates_without_calling_jira(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     client = new_jira_client()
-    with_dates = {"filter": "range", "from": "2026-01-01", "to": "2026-01-31"}
 
-    for params in ({"filter": "range"}, with_dates):
+    for params in INVALID_RANGES:
         response = client.get(INCIDENTS_PATH, params=params)
 
         assert response.status_code == BAD_REQUEST_STATUS
-        assert INVALID_FILTER_TEXT in response.text
+        assert "AAAA-MM-DD" in response.text or "Incluir cerrados" in response.text
     assert fake_jira.requests == []
+
+
+def test_incidents_invalid_dates_with_htmx_answer_200_with_the_alert_inside_the_results(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client().get(
+        INCIDENTS_PATH,
+        params={"date_from": "2026-11-20", "date_to": "2026-11-19"},
+        headers=HTMX_REQUEST,
+    )
+
+    results = [
+        d
+        for d in parse_elements(response.text, "div")
+        if d["attrs"].get("id") == "incident-results"
+    ]
+    assert response.status_code == OK_STATUS
+    assert len(results) == 1
+    assert 'class="c-alert c-alert--danger"' in response.text
+    assert INVALID_FILTER_TEXT in response.text
+    assert fake_jira.requests == []
+
+
+def test_incidents_invalid_dates_are_drawn_back_as_typed_and_escaped(
+    new_jira_client: JiraClientFactory,
+):
+    response = new_jira_client().get(INCIDENTS_PATH, params={"date_from": SCRIPT})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert SCRIPT not in response.text
+    assert "&#34;&gt;&lt;script&gt;x&lt;/script&gt;" in response.text
+
+
+def test_incidents_ignores_the_old_filter_parameter(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    response = new_jira_client().get(INCIDENTS_PATH, params={"filter": "current_month"})
+
+    assert response.status_code == OK_STATUS
+    assert "startOfMonth()" not in fake_jira.jqls()[-1]
+    assert "statusCategory != Done ORDER BY" in fake_jira.jqls()[-1]
 
 
 def test_incidents_without_jira_configured_makes_no_requests(
@@ -357,9 +396,11 @@ def test_ticket_without_a_creation_date_shows_an_empty_creation_cell(
 
 
 SCRIPT = '"><script>x</script>'
-MONTH_PARAMS = {"filter": "current_month"}
-FILTER_NAMES = ["filter"]
-FILTER_VALUES = ["open", "current_month", "current_year"]
+MONTH_FROM = "2026-11-01"
+MONTH_TO = "2026-11-30"
+MONTH_PARAMS = {"include_closed": "on", "date_from": MONTH_FROM, "date_to": MONTH_TO}
+FILTER_NAMES = ["date_from", "date_to", "include_closed"]
+HTMX_REQUEST = {"HX-Request": "true"}
 
 
 def page_forms(html: str, method: str) -> list[dict]:
@@ -402,8 +443,9 @@ def test_incidents_filter_fields_sit_inside_one_toolbar_row(new_jira_client: Jir
     form = page_forms(response.text, "get")[0]
     labels = [label for label in parse_elements(response.text, "label") if inside_form(label, form)]
     assert len(labels) == len(FILTER_NAMES)
+    assert sorted(has_class(label["attrs"], "c-field") for label in labels) == [False, True, True]
+    assert [has_class(label["attrs"], "c-chip") for label in labels].count(True) == 1
     for label in labels:
-        assert has_class(label["attrs"], "c-field")
         assert label["parent"][0] == "div"
         assert has_class(label["parent"][1], "c-row")
         assert has_class(label["parent"][1], "c-row--toolbar")
@@ -411,34 +453,90 @@ def test_incidents_filter_fields_sit_inside_one_toolbar_row(new_jira_client: Jir
     assert sorted(controls) == sorted(FILTER_NAMES)
 
 
-def test_incidents_filter_marks_the_chosen_option(new_jira_client: JiraClientFactory):
-    response = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS)
+def date_inputs(html: str) -> dict[str, dict]:
+    """Return the date inputs of the filter form by name."""
+    form = page_forms(html, "get")[0]
+    return {
+        item["attrs"]["name"]: item["attrs"]
+        for item in parse_elements(html, "input")
+        if inside_form(item, form) and item["attrs"].get("type") == "date"
+    }
 
-    form = page_forms(response.text, "get")[0]
-    selected = [
-        option["attrs"]["value"]
-        for option in parse_elements(response.text, "option")
-        if "selected" in option["attrs"] and inside_form(option, form)
+
+def closed_checkbox(html: str) -> dict:
+    """Return the attributes of the include-closed checkbox."""
+    form = page_forms(html, "get")[0]
+    boxes = [
+        item["attrs"]
+        for item in parse_elements(html, "input")
+        if inside_form(item, form) and item["attrs"].get("type") == "checkbox"
     ]
-    assert selected == ["current_month"]
-    assert '<option value="current_month" selected>' in response.text
+    assert len(boxes) == 1
+    return boxes[0]
 
 
-def test_incidents_filter_offers_only_the_three_filters_and_no_date_fields(
+def test_incidents_without_parameters_show_the_current_week_and_no_closed(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    dates = date_inputs(html)
+    assert dates["date_from"]["value"] == WEEK_FROM
+    assert dates["date_to"]["value"] == WEEK_TO
+    assert "checked" not in closed_checkbox(html)
+    assert closed_checkbox(html)["name"] == "include_closed"
+    assert closed_checkbox(html)["value"] == "on"
+    assert parse_elements(html, "select") == []
+    assert "statusCategory != Done ORDER BY" in fake_jira.jqls()[-1]
+    assert "resolutiondate" not in fake_jira.jqls()[-1]
+
+
+def test_incidents_with_closed_included_send_the_combined_jql_and_repeat_the_fields(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    params = {"include_closed": "on", "date_from": "2026-12-01", "date_to": "2026-12-05"}
+
+    html = new_jira_client().get(INCIDENTS_PATH, params=params).text
+
+    assert (
+        '(statusCategory != Done OR (resolutiondate >= "2026-12-01" '
+        'AND resolutiondate < "2026-12-06"))'
+    ) in fake_jira.jqls()[-1]
+    assert date_inputs(html)["date_from"]["value"] == "2026-12-01"
+    assert date_inputs(html)["date_to"]["value"] == "2026-12-05"
+    assert "checked" in closed_checkbox(html)
+
+
+def test_incidents_dates_without_the_checkbox_do_not_change_the_jql_and_show_the_hint(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    client = new_jira_client()
+
+    first = client.get(INCIDENTS_PATH)
+    second = client.get(INCIDENTS_PATH, params={"date_from": "2026-01-01", "date_to": "2026-01-31"})
+
+    assert len(fake_jira.jqls()) == 1
+    assert DATES_HINT in first.text and DATES_HINT in second.text
+
+
+def test_the_dates_hint_sits_inside_the_filter_form(new_jira_client: JiraClientFactory):
+    html = new_jira_client().get(INCIDENTS_PATH).text
+
+    form = page_forms(html, "get")[0]
+    hints = [p for p in parse_elements(html, "p") if inside_form(p, form)]
+    assert [has_class(p["attrs"], "text-muted") for p in hints] == [True]
+
+
+def test_incidents_filter_has_no_filter_combo_and_no_old_labels(
     new_jira_client: JiraClientFactory,
 ):
     html = new_jira_client().get(INCIDENTS_PATH).text
 
-    form = page_forms(html, "get")[0]
-    options = [o for o in parse_elements(html, "option") if inside_form(o, form)]
-    assert [o["attrs"]["value"] for o in options] == FILTER_VALUES
-    assert OPTION_PATTERN.findall(html.split("</select>")[0]) == FILTER_LABELS
-    assert 'type="date"' not in html
-    assert 'name="from"' not in html
-    assert 'name="to"' not in html
-    assert "Rango de fechas" not in html
-    assert "Desde" not in html
-    assert "Hasta" not in html
+    assert 'name="filter"' not in html
+    assert "Mes en curso" not in html
+    assert ui_messages.DATE_FROM_LABEL in html
+    assert ui_messages.DATE_TO_LABEL in html
+    assert ui_messages.INCLUDE_CLOSED_LABEL in html
 
 
 RESULTS_ID = "incident-results"
@@ -496,6 +594,11 @@ def test_incidents_filter_form_applies_with_htmx_to_the_results_container(
     assert len(containers) == 1
 
 
+def date_inputs_all(html: str) -> list[dict]:
+    """Return every date input of the page."""
+    return [item for item in parse_elements(html, "input") if item["attrs"].get("type") == "date"]
+
+
 def test_incidents_results_container_holds_tabs_and_no_status_bar_but_not_the_selector(
     new_jira_client: JiraClientFactory,
 ):
@@ -509,7 +612,8 @@ def test_incidents_results_container_holds_tabs_and_no_status_bar_but_not_the_se
     selects = parse_elements(html, "select")
     assert bars == []
     assert len(tabs) == 1 and in_results(tabs[0])
-    assert len(selects) == 1 and not in_results(selects[0])
+    assert selects == []
+    assert not any(in_results(item) for item in date_inputs_all(html))
 
 
 def test_incidents_results_container_starts_after_the_selector(
@@ -518,8 +622,8 @@ def test_incidents_results_container_starts_after_the_selector(
     html = new_jira_client().get(INCIDENTS_PATH).text
 
     before, after = html.split(f'id="{RESULTS_ID}"', 1)
-    assert "</select>" in before
-    assert "</select>" not in after
+    assert 'type="date"' in before
+    assert 'type="date"' not in after
 
 
 def test_incidents_htmx_request_gets_the_same_full_page(new_jira_client: JiraClientFactory):
@@ -531,16 +635,8 @@ def test_incidents_htmx_request_gets_the_same_full_page(new_jira_client: JiraCli
     assert htmx.status_code == OK_STATUS
     assert f'id="{RESULTS_ID}"' in htmx.text
     assert "<html" in htmx.text
-    assert "</select>" in htmx.text
+    assert 'type="date"' in htmx.text
     assert htmx.text == plain.text
-
-
-def test_incidents_invalid_filter_value_is_not_echoed_raw(new_jira_client: JiraClientFactory):
-    response = new_jira_client().get(INCIDENTS_PATH, params={"filter": SCRIPT})
-
-    assert response.status_code == BAD_REQUEST_STATUS
-    assert SCRIPT not in response.text
-    assert has_class(page_forms(response.text, "get")[0]["attrs"], "c-form")
 
 
 def test_ticket_cells_do_not_wrap_except_summary(
@@ -805,20 +901,7 @@ def test_tab_label_shortens_only_person_names():
     assert routes_incidents.tab_label(person) == "Fernando Valenzuela (2)"
 
 
-NOT_OFFERED_FILTERS = ["week", "month", "year", "range", "foo"]
-CALENDAR_TAIL = "AND created >= {start} ORDER BY priority DESC, created DESC"
-
-
-def test_incidents_current_month_sends_the_calendar_jql(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    response = new_jira_client().get(INCIDENTS_PATH, params=MONTH_PARAMS)
-
-    assert response.status_code == OK_STATUS
-    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfMonth()"))
-
-
-def test_each_calendar_filter_has_its_own_cache_entry(
+def test_each_closed_range_has_its_own_cache_entry(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     client = new_jira_client()
@@ -826,22 +909,9 @@ def test_each_calendar_filter_has_its_own_cache_entry(
     client.get(INCIDENTS_PATH, params=MONTH_PARAMS)
     client.get(INCIDENTS_PATH, params=MONTH_PARAMS)
     assert len(fake_jira.jqls()) == 1
-    client.get(INCIDENTS_PATH, params={"filter": "current_year"})
+    client.get(INCIDENTS_PATH, params={**MONTH_PARAMS, "date_to": "2026-12-31"})
 
     assert len(fake_jira.jqls()) == 2
-
-
-def test_incidents_rejects_the_filters_it_does_not_offer(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    client = new_jira_client()
-
-    for value in NOT_OFFERED_FILTERS:
-        response = client.get(INCIDENTS_PATH, params={"filter": value})
-
-        assert response.status_code == BAD_REQUEST_STATUS
-        assert INVALID_FILTER_TEXT in response.text
-    assert fake_jira.requests == []
 
 
 def test_incidents_without_filter_still_uses_open(
@@ -1710,8 +1780,7 @@ def test_the_card_header_holds_the_filter_form_after_the_tickets_heading(
     headers = [d for d in parse_elements(html, "div") if has_class(d["attrs"], "c-card-header")]
     assert len(headers) == 1
     assert any(attrs == headers[0]["attrs"] for _, attrs in form["ancestors"])
-    selects = [s for s in parse_elements(html, "select") if inside_form(s, form)]
-    assert len(selects) == 1
+    assert sorted(date_inputs(html)) == ["date_from", "date_to"]
     assert html.index(f'id="{TICKETS_HEADING_ID}"') < html.index('<form method="get"')
     assert html.index('<form method="get"') < html.index(f'id="{RESULTS_ID}"')
     assert not any(a.get("id") == RESULTS_ID for _, a in form["ancestors"])
@@ -1778,7 +1847,7 @@ def test_no_state_of_the_page_offers_refresh_in_any_form(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     ok = new_jira_client().get(INCIDENTS_PATH).text
-    invalid = new_jira_client().get(INCIDENTS_PATH, params={"filter": "range"}).text
+    invalid = new_jira_client().get(INCIDENTS_PATH, params={"date_from": "x"}).text
     unconfigured = new_jira_client(configured=False).get(INCIDENTS_PATH).text
     fake_jira.search_status = 401
     fake_jira.search_body = {}
@@ -1834,15 +1903,6 @@ def test_two_incident_requests_inside_the_ttl_query_jira_once(
 
     assert first.status_code == second.status_code == OK_STATUS
     assert len(fake_jira.jqls()) == 1
-
-
-def test_incidents_current_year_sends_the_calendar_jql(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
-):
-    response = new_jira_client().get(INCIDENTS_PATH, params={"filter": "current_year"})
-
-    assert response.status_code == OK_STATUS
-    assert fake_jira.jqls()[-1].endswith(CALENDAR_TAIL.format(start="startOfYear()"))
 
 
 def test_the_filter_form_comes_before_the_tabs(
@@ -2134,11 +2194,11 @@ def test_incidents_jira_down_with_stale_data_keeps_the_requested_tab(
     assert checked_ids(response.text) == ["incidents-tab-unassigned"]
 
 
-def test_incidents_invalid_filter_with_a_tab_still_answers_400(
+def test_incidents_invalid_dates_with_a_tab_still_answer_400(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     response = new_jira_client().get(
-        INCIDENTS_PATH, params={"filter": "week", TAB_PARAM: "unassigned"}
+        INCIDENTS_PATH, params={"date_from": "x", TAB_PARAM: "unassigned"}
     )
 
     assert response.status_code == BAD_REQUEST_STATUS
@@ -2374,10 +2434,10 @@ def test_incidents_refresh_is_drawn_with_an_unknown_tab_marking_the_first(
     assert checked[0].startswith("incidents-tab-person-")
 
 
-def test_incidents_refresh_is_drawn_with_an_invalid_filter_answering_400(
+def test_incidents_refresh_is_drawn_with_invalid_dates_answering_400(
     new_jira_client: JiraClientFactory,
 ):
-    response = new_jira_client().get(INCIDENTS_PATH, params={"filter": "week"})
+    response = new_jira_client().get(INCIDENTS_PATH, params={"date_from": "x"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert len(refresh_divs(response.text)) == 1
@@ -2552,11 +2612,11 @@ def test_without_jira_there_is_no_priority_column_even_with_the_label(
     assert f'data-icon="{CHECK_ICON}"' not in html
 
 
-def test_the_priority_column_does_not_appear_with_an_invalid_filter(
+def test_the_priority_column_does_not_appear_with_invalid_dates(
     new_jira_client: JiraClientFactory,
 ):
     response = new_jira_client(priority_label=PRIORITY_LABEL).get(
-        INCIDENTS_PATH, params={"filter": "week"}
+        INCIDENTS_PATH, params={"date_from": "x"}
     )
 
     assert response.status_code == BAD_REQUEST_STATUS

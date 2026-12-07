@@ -20,7 +20,7 @@ SUMMARY_PATH = "/stats/summary.json"
 STATS_PATH = "/stats"
 NOW = dt.datetime(2026, 11, 20, 15, 0)
 LATER = NOW + dt.timedelta(hours=2)
-PERIOD = {"period": "current_month"}
+PERIOD = {"date_from": "2026-11-01", "date_to": "2026-11-30"}
 HTMX_HEADERS = {"HX-Request": "true"}
 TICKETS_HEADING = "Tickets de Jira por persona"
 NOT_CONFIGURED_TEXT = "Jira no está configurado."
@@ -31,13 +31,13 @@ SEARCHES_WITHOUT_HISTORY = 2  # the open snapshot and the resolved tickets
 MONTH_RANGE_JQL = 'created >= "2026-11-01" AND created < "2026-12-01"'
 WEEK_RANGE_JQL = 'created >= "2026-11-16" AND created < "2026-11-23"'
 YEAR_RANGE_JQL = 'created >= "2026-01-01" AND created < "2027-01-01"'
-STATS_FILTER_FIELDS = ["period"]
+STATS_FILTER_FIELDS = ["date_from", "date_to"]
 JIRA_FILTER_LABEL_TEXT = "Filtro de Jira"
 IGNORED_JIRA_FILTERS = ["open", "foo", "current_month", "current_year", "week", "month", "year"]
 EXPORT_LABEL = "Exportar resumen para correo"
 OLD_EXPORT_LABEL = "Exportar resumen (JSON)"
-EMAIL_HREF = 'href="/stats/summary.html?period={period}"'
-INVALID_PERIOD_TEXT = "El período elegido no es válido."
+EMAIL_HREF = 'href="/stats/summary.html?date_from={date_from}&amp;date_to={date_to}"'
+INVALID_PERIOD_TEXT = ui_messages.INVALID_DATE_RANGE_ERROR
 
 
 def add_record(session: Session, person_ids: list[int], **overrides: object) -> None:
@@ -128,11 +128,19 @@ def test_summary_json_ignores_the_jira_filter_and_always_asks_for_the_range(
     assert WEEK_RANGE_JQL in fake_jira.jqls()[0]
 
 
-@pytest.mark.parametrize("period", ["all", "last_week", "<script>"])
-def test_summary_json_rejects_periods_that_are_not_offered(
-    new_jira_client: JiraClientFactory, period: str
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"date_from": "2026-02-30"},
+        {"date_to": "<script>"},
+        {"date_from": "2026-11-20", "date_to": "2026-11-19"},
+        {"date_from": "2024-01-01", "date_to": "2026-11-20"},
+    ],
+)
+def test_summary_json_rejects_invalid_ranges(
+    new_jira_client: JiraClientFactory, params: dict[str, str]
 ):
-    response = new_jira_client().get(SUMMARY_PATH, params={"period": period})
+    response = new_jira_client().get(SUMMARY_PATH, params=params)
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert INVALID_PERIOD_TEXT in response.text
@@ -157,7 +165,7 @@ def test_summary_json_ignores_the_removed_from_and_to_parameters(
 def test_summary_json_for_the_current_week_has_its_monday_and_sunday(
     new_jira_client: JiraClientFactory,
 ):
-    params = {"period": "current_week"}
+    params = {"date_from": "2026-11-16", "date_to": "2026-11-22"}
 
     response = new_jira_client().get(SUMMARY_PATH, params=params)
 
@@ -167,7 +175,7 @@ def test_summary_json_for_the_current_week_has_its_monday_and_sunday(
     assert parsed.meta.date_to == dt.date(2026, 11, 22)
 
 
-def test_stats_page_links_the_email_export_with_only_the_period(
+def test_stats_page_links_the_email_export_with_only_the_dates(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_team(session)
@@ -175,29 +183,31 @@ def test_stats_page_links_the_email_export_with_only_the_period(
     text = new_jira_client().get(STATS_PATH, params=PERIOD).text
 
     assert EXPORT_LABEL in text
-    assert EMAIL_HREF.format(period="current_month") in text
+    assert EMAIL_HREF.format(date_from="2026-11-01", date_to="2026-11-30") in text
     assert "summary.json" not in text
     assert OLD_EXPORT_LABEL not in text
     assert "jira_filter" not in text
-    assert "from=" not in text
-    assert "&amp;to=" not in text
+    assert "period=" not in text
+    assert "include_closed" not in text
 
 
-def test_email_export_link_follows_the_period_chosen_with_htmx(
+def test_email_export_link_follows_the_dates_chosen_with_htmx(
     new_jira_client: JiraClientFactory, session: Session
 ):
     create_team(session)
 
     response = new_jira_client().get(
-        STATS_PATH, params={"period": "current_week"}, headers={"HX-Request": "true"}
+        STATS_PATH,
+        params={"date_from": "2026-11-16", "date_to": "2026-11-22"},
+        headers={"HX-Request": "true"},
     )
 
-    assert EMAIL_HREF.format(period="current_week") in response.text
+    assert EMAIL_HREF.format(date_from="2026-11-16", date_to="2026-11-22") in response.text
     assert "summary.json" not in response.text
 
 
-def test_period_all_is_rejected_and_has_no_export_button(new_jira_client: JiraClientFactory):
-    response = new_jira_client().get(STATS_PATH, params={"period": "all"})
+def test_an_invalid_range_is_rejected_and_has_no_export_button(new_jira_client: JiraClientFactory):
+    response = new_jira_client().get(STATS_PATH, params={"date_from": "x"})
 
     assert response.status_code == BAD_REQUEST_STATUS
     assert EXPORT_LABEL not in response.text
@@ -209,17 +219,17 @@ def test_export_summary_link_constant_was_removed():
 
 
 @pytest.mark.parametrize(
-    ("period", "range_jql"),
+    ("params", "range_jql"),
     [
-        ("current_week", WEEK_RANGE_JQL),
-        ("current_month", MONTH_RANGE_JQL),
-        ("current_year", YEAR_RANGE_JQL),
+        ({"date_from": "2026-11-16", "date_to": "2026-11-22"}, WEEK_RANGE_JQL),
+        ({"date_from": "2026-11-01", "date_to": "2026-11-30"}, MONTH_RANGE_JQL),
+        ({"date_from": "2026-01-01", "date_to": "2026-12-31"}, YEAR_RANGE_JQL),
     ],
 )
-def test_stats_page_does_not_search_the_ticket_range_of_the_selected_period(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira, period: str, range_jql: str
+def test_stats_page_does_not_search_the_ticket_range_of_the_selected_dates(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, params: dict[str, str], range_jql: str
 ):
-    response = new_jira_client().get(STATS_PATH, params={"period": period})
+    response = new_jira_client().get(STATS_PATH, params=params)
 
     assert response.status_code == OK_STATUS
     assert not any(range_jql in jql for jql in fake_jira.jqls())
@@ -275,10 +285,11 @@ def test_ignored_person_id_with_htmx_queries_jira_once_within_the_ttl(
     assert len(fake_jira.requests) == SEARCHES_WITHOUT_HISTORY
 
 
-def test_stats_form_has_only_the_period_field(new_jira_client: JiraClientFactory):
+def test_stats_form_has_only_the_two_date_fields(new_jira_client: JiraClientFactory):
     html = new_jira_client().get(STATS_PATH, params=PERIOD).text
 
-    names = re.findall(r'<select[^>]*name="([^"]*)"', html)
+    assert "<select" not in html
+    names = re.findall(r'<input type="date" name="([^"]*)"', html)
     assert names == STATS_FILTER_FIELDS
     assert JIRA_FILTER_LABEL_TEXT not in html
     assert "jira_filter" not in html
