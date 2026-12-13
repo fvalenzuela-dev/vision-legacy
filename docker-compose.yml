@@ -10,7 +10,8 @@ services:
     environment:
       RADAR_HOST: 0.0.0.0
       RADAR_DB_PATH: /data/radar.db
-    # Same port inside and outside: the Host and Origin checks compare against RADAR_PORT.
+    # Same port inside and outside by default. The Host check validates only the name and a write's
+    # Origin must equal its Host, so the published port may differ from RADAR_PORT.
     ports:
       - "${RADAR_PORT:-8000}:${RADAR_PORT:-8000}"
     volumes:

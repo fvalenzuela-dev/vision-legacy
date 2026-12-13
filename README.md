@@ -80,7 +80,7 @@ muestran «—» con el aviso; sin Jira se indica que no está configurado.
    `RADAR_ALLOWED_HOSTS=192.168.1.50`). Cualquier otra dirección en la barra del navegador recibe
    `400`.
 2. `docker compose up -d --build`. El contenedor escucha en `0.0.0.0`, publica `RADAR_PORT` (el mismo
-   puerto dentro y fuera) y guarda la base en `./data` (la misma `data/radar.db` de siempre). No corra
+   puerto dentro y fuera, la opción por defecto y no un requisito: la app valida el nombre del `Host`, IP o nombre de `RADAR_ALLOWED_HOSTS`, con cualquier puerto) y guarda la base en `./data` (la misma `data/radar.db` de siempre). No corra
    a la vez `uv run radar-equipo` sobre la misma base.
 3. Desde otro equipo de la red: `http://192.168.1.50:8000`. Si no responde, permita ese puerto en el
    firewall del equipo (en Windows, una regla de entrada TCP para el puerto).
