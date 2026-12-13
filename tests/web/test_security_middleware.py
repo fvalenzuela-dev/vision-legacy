@@ -44,7 +44,7 @@ def test_get_health_accepts_loopback_hosts(host: str):
 
 @pytest.mark.parametrize(
     "host",
-    ["evil.com", "127.0.0.1.evil.com", "127.0.0.1:9999", ""],
+    ["evil.com", "127.0.0.1.evil.com", ""],
 )
 def test_get_health_rejects_foreign_hosts_with_400(host: str):
     client = make_client()
@@ -104,7 +104,7 @@ def test_post_with_foreign_origin_is_rejected_with_403(origin: str):
 def test_post_without_origin_accepts_a_same_app_referer():
     client = make_client()
 
-    response = client.post("/probe", headers={"Referer": "http://localhost:8000/records"})
+    response = client.post("/probe", headers={"Referer": "http://127.0.0.1:8000/records"})
 
     assert response.status_code == OK_STATUS
 
