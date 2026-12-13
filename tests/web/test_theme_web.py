@@ -134,7 +134,7 @@ def test_get_theme_is_not_allowed(new_client):
 
 
 def test_post_works_without_session_factory():
-    client = TestClient(app_module.create_app(port=8000), base_url="http://127.0.0.1:8000")
+    client = TestClient(app_module.create_app(), base_url="http://127.0.0.1:8000")
 
     response = post_theme(client)
 

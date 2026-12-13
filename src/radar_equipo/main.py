@@ -12,5 +12,5 @@ def run() -> None:
     settings = load_settings()
     upgrade_to_head(settings.db_path)
     session_factory = create_session_factory(create_engine_for(settings.db_path))
-    app = create_app(port=settings.port, session_factory=session_factory, settings=settings)
+    app = create_app(session_factory=session_factory, settings=settings)
     uvicorn.run(app, host=settings.host, port=settings.port)

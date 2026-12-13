@@ -11,7 +11,6 @@ from radar_equipo import app as app_module
 from radar_equipo.jira.client import JiraClient
 from radar_equipo.web import deps
 
-PORT = 8000
 APP_URL = "http://127.0.0.1:8000"
 
 type ClientFactory = Callable[[], TestClient]
@@ -29,7 +28,7 @@ def new_client(session: Session) -> ClientFactory:
     factory = sessionmaker(bind=session.get_bind())
 
     def build() -> TestClient:
-        app = app_module.create_app(port=PORT, session_factory=factory)
+        app = app_module.create_app(session_factory=factory)
         return TestClient(app, base_url=APP_URL)
 
     return build
@@ -74,7 +73,7 @@ def new_jira_client(session: Session, fake_jira: FakeJira) -> JiraClientFactory:
             else None
         )
         app = app_module.create_app(
-            port=PORT, session_factory=factory, settings=settings, jira_client=jira_client
+            session_factory=factory, settings=settings, jira_client=jira_client
         )
         app.dependency_overrides[deps.get_clock] = lambda: lambda: now
         return TestClient(app, base_url=APP_URL)

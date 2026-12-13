@@ -18,33 +18,49 @@ ORIGIN_HEADER = "origin"
 REFERER_HEADER = "referer"
 BAD_REQUEST_STATUS = 400
 FORBIDDEN_STATUS = 403
+PORT_SEPARATOR = ":"
+MIN_PORT = 1
+MAX_PORT = 65535
 
 
-def _allowed_hosts(port: int, extra_names: Iterable[str] = ()) -> frozenset[str]:
-    """Return the lowercase ``Host`` values that identify this application."""
-    names = (*LOOPBACK_NAMES, *(name.lower() for name in extra_names))
-    return frozenset(f"{name}:{port}" for name in names)
+def _valid_port(raw_port: str) -> bool:
+    """Check that a port text is ASCII digits within the valid TCP port range."""
+    return raw_port.isascii() and raw_port.isdigit() and MIN_PORT <= int(raw_port) <= MAX_PORT
 
 
-def _allowed_origins(port: int, extra_names: Iterable[str] = ()) -> frozenset[str]:
-    """Return the lowercase origins that identify this application."""
-    return frozenset(f"{APP_SCHEME}://{host}" for host in _allowed_hosts(port, extra_names))
+def _host_name(host: str) -> str | None:
+    """Return the lowercase name of a ``Host`` value, or ``None`` if it is malformed.
+
+    The port is optional; when present it must be a valid number. Anything with
+    spaces or an empty name is malformed.
+    """
+    name, separator, raw_port = host.rpartition(PORT_SEPARATOR)
+    if not separator:
+        name = raw_port
+    elif not _valid_port(raw_port):
+        return None
+    if not name or any(char.isspace() for char in name):
+        return None
+    return name.lower()
 
 
-def is_allowed_host(host: str | None, port: int, extra_names: Iterable[str] = ()) -> bool:
-    """Check that a ``Host`` header names this application and its port.
+def is_allowed_host(host: str | None, extra_names: Iterable[str] = ()) -> bool:
+    """Check that a ``Host`` header names this application, on any port.
 
     Args:
         host: Raw ``Host`` header value, or ``None`` if absent.
-        port: Port the application listens on.
         extra_names: Host names or IPs accepted besides the loopback names
             (``RADAR_ALLOWED_HOSTS``).
 
     Returns:
-        True only for ``127.0.0.1:<port>``, ``localhost:<port>`` or ``<extra name>:<port>``
-        (case-insensitive).
+        True only when the name is ``127.0.0.1``, ``localhost`` or an extra name
+        (case-insensitive), with no port or a numeric one between 1 and 65535.
     """
-    return host is not None and host.lower() in _allowed_hosts(port, extra_names)
+    if host is None:
+        return False
+    name = _host_name(host)
+    allowed = (*LOOPBACK_NAMES, *(extra.lower() for extra in extra_names))
+    return name is not None and name in allowed
 
 
 def _referer_origin(referer: str) -> str:
@@ -56,10 +72,8 @@ def _referer_origin(referer: str) -> str:
     return f"{parts.scheme}://{parts.netloc}".lower()
 
 
-def is_allowed_origin(
-    origin: str | None, referer: str | None, port: int, extra_names: Iterable[str] = ()
-) -> bool:
-    """Check that a state-changing request comes from this application.
+def is_allowed_origin(origin: str | None, referer: str | None, host: str) -> bool:
+    """Check that a state-changing request comes from the page served by this ``Host``.
 
     The ``Origin`` header decides when present; the ``Referer`` is used only when
     ``Origin`` is missing.
@@ -67,45 +81,41 @@ def is_allowed_origin(
     Args:
         origin: Raw ``Origin`` header value, or ``None`` if absent.
         referer: Raw ``Referer`` header value, or ``None`` if absent.
-        port: Port the application listens on.
-        extra_names: Host names or IPs accepted besides the loopback names.
+        host: The ``Host`` header of the same request, already validated.
 
     Returns:
-        True when the request origin is ``http://127.0.0.1:<port>``,
-        ``http://localhost:<port>`` or ``http://<extra name>:<port>``.
+        True when the request origin is ``http://<host>`` (case-insensitive).
     """
-    allowed = _allowed_origins(port, extra_names)
+    expected = f"{APP_SCHEME}://{host}".lower()
     if origin is not None:
-        return origin.lower() in allowed
+        return origin.lower() == expected
     if referer is None:
         return False
-    return _referer_origin(referer) in allowed
+    return _referer_origin(referer) == expected
 
 
 class HostOriginMiddleware(BaseHTTPMiddleware):
     """Reject requests with a foreign ``Host`` (400) or a foreign ``Origin`` on writes (403)."""
 
-    def __init__(self, app: ASGIApp, port: int, allowed_hosts: Iterable[str] = ()) -> None:
+    def __init__(self, app: ASGIApp, allowed_hosts: Iterable[str] = ()) -> None:
         """Wrap an ASGI application.
 
         Args:
             app: The application to protect.
-            port: Port the application listens on.
             allowed_hosts: Host names or IPs accepted besides the loopback names.
         """
         super().__init__(app)
-        self._port = port
         self._allowed_hosts = tuple(allowed_hosts)
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         """Validate ``Host`` for every request and ``Origin`` for state-changing ones."""
-        if not is_allowed_host(request.headers.get(HOST_HEADER), self._port, self._allowed_hosts):
+        host = request.headers.get(HOST_HEADER)
+        if host is None or not is_allowed_host(host, self._allowed_hosts):
             return JSONResponse({"detail": INVALID_HOST_MESSAGE}, status_code=BAD_REQUEST_STATUS)
         if request.method in UNSAFE_METHODS and not is_allowed_origin(
             request.headers.get(ORIGIN_HEADER),
             request.headers.get(REFERER_HEADER),
-            self._port,
-            self._allowed_hosts,
+            host,
         ):
             return JSONResponse(
                 {"detail": CROSS_ORIGIN_REJECTED_MESSAGE}, status_code=FORBIDDEN_STATUS

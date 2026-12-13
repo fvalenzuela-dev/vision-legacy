@@ -483,8 +483,8 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `main.run` la pasa a uvicorn. `RADAR_ALLOWED_HOSTS` (`Settings.allowed_hosts`, nombres o IPv4 sin
   esquema ni puerto, en minúsculas, validados con `HOST_NAME_PATTERN`) suma `Host` aceptados.
   Docker: `Dockerfile` (python 3.15-slim + uv, proyecto instalado en `/app` junto a `migrations/`,
-  usuario sin privilegios, `RADAR_HOST=0.0.0.0`, base en `/data`), `docker-compose.yml` (mismo puerto
-  dentro y fuera, `env_file: .env`, `./data:/data`) y `.dockerignore` (el `.env` nunca entra a la
+  usuario sin privilegios, `RADAR_HOST=0.0.0.0`, base en `/data`), `docker-compose.yml` (por defecto el mismo puerto
+  dentro y fuera, aunque los chequeos de Host y Origin no lo exigen; `RADAR_PORT` solo lo usa uvicorn, `env_file: .env`, `./data:/data`) y `.dockerignore` (el `.env` nunca entra a la
   imagen). Abierta a la red, la app no tiene login: decisión del usuario (noviembre de 2026).
 - Los agentes no leen ni crean el archivo de entorno real; solo `.env.example`.
 
@@ -788,7 +788,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   llegó cortada (`total` mayor que lo recibido) no hay "último" y `comments_incomplete` queda en
   verdadero. Los dobles de prueba responden `/myself` aparte de las búsquedas (`myself_calls`,
   `myself_requests`), así que `requests` sigue contando solo búsquedas.
-- `create_app(port, session_factory, settings, jira_client)` arma el cliente real si Jira está
+- `create_app(session_factory, settings, jira_client)` arma el cliente real si Jira está
   configurado; las pruebas web inyectan un `JiraClient` sobre `httpx.MockTransport` (ver
   `tests/jira_fakes.py`). El arranque no llama a Jira (sin `lifespan`); un error de la JQL base se
   muestra al consultarla (`connection.error_text`).
@@ -813,10 +813,10 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
 
 ## Seguridad
 
-- `security.py` aplica `HostOriginMiddleware` en `create_app(port)` con `settings.allowed_hosts`: un
-  `Host` que no sea `127.0.0.1:<puerto>`, `localhost:<puerto>` ni `<RADAR_ALLOWED_HOSTS>:<puerto>`
-  recibe `400`; un `POST`/`PUT`/`PATCH`/`DELETE` cuyo
-  `Origin` (o `Referer`, si falta `Origin`) no sea la propia app (con esos mismos nombres) recibe `403`. Las lecturas (`GET`)
+- `security.py` aplica `HostOriginMiddleware` en `create_app` con `settings.allowed_hosts`: el `Host` se valida
+  solo por nombre (`127.0.0.1`, `localhost` o `<RADAR_ALLOWED_HOSTS>`, sin distinguir mayúsculas), con cualquier puerto
+  numérico de 1 a 65535 o sin puerto, así que la app responde aunque se publique en otro puerto que `RADAR_PORT`; otro nombre o un puerto inválido recibe `400`.
+  Un `POST`/`PUT`/`PATCH`/`DELETE` cuyo `Origin` (o `Referer`, si falta `Origin`) no sea `http://<Host de la misma petición>` recibe `403`. Las lecturas (`GET`)
   no exigen `Origin`.
 - `POST /incidents/{issue_key}/priority` escribe en Jira la etiqueta de prioridad (a nombre del token; las otras rutas que escriben son finalizar, desestimar y comentar, más abajo): queda detrás de
   `HostOriginMiddleware` (`Origin` ajeno o ausente → `403` sin escribir; `GET` → `405`), exige Jira y `JIRA_PRIORITY_LABEL` (si no, `404`),

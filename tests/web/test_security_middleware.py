@@ -1,10 +1,12 @@
+import inspect
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from radar_equipo import app as app_module
+from radar_equipo import security
 
-PORT = 8000
 APP_URL = "http://127.0.0.1:8000"
 OK_STATUS = 200
 BAD_REQUEST_STATUS = 400
@@ -17,7 +19,7 @@ UNSAFE_METHODS = ["POST", "PUT", "PATCH", "DELETE"]
 
 def build_app() -> FastAPI:
     """Create the app with extra handlers for every state-changing method."""
-    app = app_module.create_app(port=PORT)
+    app = app_module.create_app()
 
     @app.api_route("/probe", methods=[*UNSAFE_METHODS, "GET"])
     def probe() -> dict[str, str]:
@@ -42,7 +44,7 @@ def test_get_health_accepts_loopback_hosts(host: str):
 
 @pytest.mark.parametrize(
     "host",
-    ["evil.com", "127.0.0.1.evil.com", "127.0.0.1:9999", ""],
+    ["evil.com", "127.0.0.1.evil.com", ""],
 )
 def test_get_health_rejects_foreign_hosts_with_400(host: str):
     client = make_client()
@@ -102,7 +104,7 @@ def test_post_with_foreign_origin_is_rejected_with_403(origin: str):
 def test_post_without_origin_accepts_a_same_app_referer():
     client = make_client()
 
-    response = client.post("/probe", headers={"Referer": "http://localhost:8000/records"})
+    response = client.post("/probe", headers={"Referer": "http://127.0.0.1:8000/records"})
 
     assert response.status_code == OK_STATUS
 
@@ -158,14 +160,66 @@ def test_get_with_foreign_origin_and_valid_host_is_allowed():
     assert response.status_code == OK_STATUS
 
 
-def test_middleware_uses_the_port_given_to_create_app():
-    other_port = 9999
-    client = TestClient(
-        app_module.create_app(port=other_port), base_url=f"http://127.0.0.1:{other_port}"
+def test_neither_create_app_nor_the_middleware_take_a_port():
+    assert "port" not in inspect.signature(app_module.create_app).parameters
+    assert "port" not in inspect.signature(security.HostOriginMiddleware.__init__).parameters
+
+
+@pytest.mark.parametrize(
+    "host", ["127.0.0.1:50949", "localhost:7777", "127.0.0.1", "LOCALHOST:9000"]
+)
+def test_get_accepts_loopback_hosts_on_any_port(host: str):
+    response = make_client().get("/health", headers={"Host": host})
+
+    assert response.status_code == OK_STATUS
+
+
+@pytest.mark.parametrize("host", ["malo.com:8000", "malo.com", "127.0.0.1:abc", "127.0.0.1:0"])
+def test_get_rejects_foreign_hosts_and_invalid_ports(host: str):
+    response = make_client().get("/health", headers={"Host": host})
+
+    assert response.status_code == BAD_REQUEST_STATUS
+    assert response.json() == HOST_ERROR_BODY
+
+
+def test_post_with_origin_equal_to_the_host_on_another_port_reaches_the_handler():
+    response = make_client().post(
+        "/probe", headers={"Host": "127.0.0.1:50949", "Origin": "http://127.0.0.1:50949"}
     )
 
-    accepted = client.get("/health")
-    rejected = client.get("/health", headers={"Host": "127.0.0.1:8000"})
+    assert response.status_code == OK_STATUS
 
-    assert accepted.status_code == OK_STATUS
-    assert rejected.status_code == BAD_REQUEST_STATUS
+
+def test_post_with_a_same_host_referer_on_another_port_reaches_the_handler():
+    headers = {"Host": "127.0.0.1:50949", "Referer": "http://127.0.0.1:50949/incidents"}
+
+    response = make_client().post("/probe", headers=headers)
+
+    assert response.status_code == OK_STATUS
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["http://127.0.0.1:8000", "http://localhost:50949", "http://malo.com:50949"],
+)
+def test_post_with_origin_different_from_the_host_is_rejected(origin: str):
+    response = make_client().post("/probe", headers={"Host": "127.0.0.1:50949", "Origin": origin})
+
+    assert response.status_code == FORBIDDEN_STATUS
+    assert response.json() == ORIGIN_ERROR_BODY
+
+
+def test_post_with_a_referer_on_another_port_is_rejected():
+    headers = {"Host": "127.0.0.1:50949", "Referer": "http://127.0.0.1:8000/x"}
+
+    response = make_client().post("/probe", headers=headers)
+
+    assert response.status_code == FORBIDDEN_STATUS
+
+
+def test_origin_comparison_ignores_case():
+    response = make_client().post(
+        "/probe", headers={"Host": "LOCALHOST:9000", "Origin": "http://localhost:9000"}
+    )
+
+    assert response.status_code == OK_STATUS
