@@ -30,7 +30,7 @@ src/radar_equipo/
            `history.html` (pantalla Historias, `/history`);
            `components/jira_issues.html`, macros de las tablas de Jira: celdas de clave y comentario y bloque de resultados con pestañas)
            navigation.py (menú y enlace activo) · routes_theme.py (tema claro/oscuro y cookie `theme`)
-           stats_jira_view.py (resumen de Jira y tarjetas por tipo de registro de Estadísticas, ya formateados para la plantilla)
+           routes_dashboard.py (`/dashboard`) · dashboard_view.py (tabla por persona, ya formateada) · stats_jira_view.py (resumen de Jira y tarjetas por tipo de registro de Estadísticas, ya formateados para la plantilla)
            names.py (nombres cortos de personas) · ui_messages.py (textos de pantalla) · deps.py (dependencia de sesión)
   web/styles/app.css          # Tailwind source (stamped build input)
   web/static/app.css          # compiled, minified, stamped CSS (committed)
@@ -113,7 +113,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `danger`, `success-soft`, `danger-soft`, `info-soft`) y `size` (`sm`) vienen del código, nunca del usuario, y
   los atributos extra pasan por `attrs`.
 - `web/templates/components/icons.html` define `icon(name)` (`{% import "components/icons.html" as icons %}`):
-  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear`, `radar`, `book`, `check`, `check-circle`, `x-circle` y `message` (globo de diálogo); un nombre desconocido no dibuja nada. Dibuja un SVG con
+  conjunto cerrado `pencil`, `trash`, `download`, `list`, `alert`, `chart`, `gear`, `radar`, `book`, `check`, `check-circle`, `x-circle` y `message` (globo de diálogo), `dashboard` (cuatro rectángulos); un nombre desconocido no dibuja nada. Dibuja un SVG con
   `class="c-icon"`, `data-icon`, `viewBox="0 0 24 24"`, `width`/`height` de `1em`, `fill="none"` y
   `stroke="currentColor"` (toma el color del botón, también en `:hover`), `aria-hidden="true"` y
   `focusable="false"`; sin colores fijos, sin `|safe` y sin CSS propio (el `gap` de `.c-btn` lo
@@ -279,10 +279,11 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   `settings.html` extiende `layout.html` (Tailwind): los mensajes salen de `forms.alert` (error →
   `danger`, aviso → `success`), los botones de `forms.button` (Activar/Desactivar son `secondary`
   `sm`), la tabla va en `c-table-wrap` > `c-table` y la fila de una persona inactiva lleva
-  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `history.html` y `stats.html`)
+  `text-muted`. Las plantillas migradas (`MIGRATED_TEMPLATES` en `tests/web/test_template_classes.py`, que suma `incidents.html`, `history.html`, `stats.html` y `dashboard.html`)
   solo usan colores semánticos: nada de colores crudos de Tailwind, valores arbitrarios de color,
   clases de Pico (`PICO_CLASSES`), `style=` ni `<style>`; esa prueba lo vigila. El título "Filtros" de las tarjetas de
   filtros (Registros y Estadísticas) es el texto compartido `ui_messages.FILTERS_HEADING`.
+- Dashboard (`GET /dashboard`, `routes_dashboard.show_dashboard`, `dashboard.html`, en el menú tras Estadísticas con el ícono `dashboard`): filtros Desde/Hasta con HTMX como `/stats` (`run_for_range` y `catalog_account_names` de `routes_stats`, públicas; fechas inválidas `400`, o `200` con `forms.alert("danger")` con `HX-Request`, sin consultar Jira). Lee `IncidentService.get_summary_issues` (misma caché, sin búsquedas con la caché caliente) y `dashboard_view.build_dashboard(issues, activity)` deja `DashboardView` (`problem`, `alerts` con `figure_text` y `section_alerts` de `stats_jira_view`, `rows` y `total`): «—» en la columna de una sección caída (también en Total), aviso `info` `STORIES_NOT_CONFIGURED_TEXT` sin `JIRA_JQL_HISTORY` y, sin Jira, solo `JIRA_NOT_CONFIGURED_TEXT`. La tabla usa `tables.table` y la fila Total es `tr.c-stats-total-row` con `th scope="row"`. Solo `GET`; no escribe en Jira.
 - `stats.html` extiende `layout.html` (Tailwind). `show_stats` arma la vista con `routes_stats.load_stats_page` (rango, resumen de Jira y tarjetas de registros, en un `StatsPage`, que ya no lleva `period`). Bajo el `h1`, un `div.c-card-stack` con la tarjeta de filtros
   (`section.c-card`, `stats-filters-heading`, formulario `GET` solo con Desde y Hasta (dos `forms.field(type="date", width="date")` de nombres `date_from` y `date_to`, por defecto el lunes y el domingo de la semana en curso), sin selector de Persona ni de Jira ni de período, y Filtrar
   como `forms.button` dentro de `<noscript>`, en `actions()`) y `div#stats-results.c-stats-results`, que contiene el error (`forms.alert("danger")`), la fila
@@ -627,6 +628,7 @@ Los módulos se crean etapa a etapa; ver `docs/plans/radar-equipo.md`.
   se ignoran. `STATS_PERIODS`, `DEFAULT_PERIOD` y `PERIOD_OPTIONS` ya no existen. Estadísticas siempre consulta Jira con `range` y los extremos del rango elegido: `/stats/summary.json`
   (`meta.jira_filter` vale `range`; el botón «Exportar resumen para correo» apunta a `/stats/summary.html` y lleva solo `date_from` y `date_to`; `/stats/summary.json` no tiene botón) es lo único que hace esa búsqueda de rango; la página no.
   «Resueltos por día» rotula por semana si y solo si `team_summary.is_weekly_range(date_from, date_to)` (el rango pasa de `MONTH_MAX_DAYS`, 31 días): la usan `_resolved_by_day` y `stats_jira_view.build_jira_summary`, que ya no recibe `period`.
+- `build_person_activity(issues, date_from, date_to, people)` (`jira/team_summary.py`, pura) devuelve `ActivityByPerson`: `PersonActivity` por persona con `tickets_open`, `tickets_resolved`, `stories_open` y `stories_resolved`, con las reglas de Estadísticas (resuelto en el rango en hora de Santiago con `_resolved_in_period`, sin desestimados con `_is_dismissed`, persona de `_person_name`); una sección no disponible no aporta y su `SectionState` viaja en el resultado. «Sin asignar» va aparte en `unassigned` (`None` sin datos) y el resto en `rows`, ordenado por `person_order_key` sobre la suma de sus cifras. Las sumas coinciden con «Tickets resueltos», «Historias finalizadas» y «Tickets pendientes» de Estadísticas.
 - `build_team_summary(issues, date_from, date_to, today, people)` (`jira/team_summary.py`, funciones puras)
   clasifica las cuatro secciones de `SummaryIssues` y devuelve `TeamSummary`. Ticket o historia lo decide
   la sección (la JQL de origen), nunca el tipo del issue. Los nombres de estado salen de listas cerradas

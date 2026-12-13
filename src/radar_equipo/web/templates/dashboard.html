@@ -1,0 +1,55 @@
+{% extends "layout.html" %}
+{% import "components/forms.html" as forms %}
+{% import "components/tables.html" as tables %}
+{% block title %}{{ ui.DASHBOARD_TITLE }} · {{ ui.APP_TITLE }}{% endblock %}
+{% block content %}
+<h1>{{ ui.DASHBOARD_TITLE }}</h1>
+
+<div class="c-card-stack">
+  <section class="c-card" aria-labelledby="dashboard-filters-heading">
+    <h2 id="dashboard-filters-heading">{{ ui.FILTERS_HEADING }}</h2>
+    <form method="get" action="{{ dashboard_path }}" class="c-form c-form--toolbar" hx-get="{{ dashboard_path }}"
+          hx-trigger="change" hx-target="#dashboard-results" hx-select="#dashboard-results" hx-swap="outerHTML"
+          hx-push-url="true">
+      {% call forms.field_row("toolbar") %}
+      {{ forms.field(ui.DATE_FROM_LABEL, date_from_field, value=date_from_value, type="date", width="date") }}
+      {{ forms.field(ui.DATE_TO_LABEL, date_to_field, value=date_to_value, type="date", width="date") }}
+      <noscript>{% call forms.actions() %}{{ forms.button(ui.FILTER_BUTTON) }}{% endcall %}</noscript>
+      {% endcall %}
+    </form>
+  </section>
+
+  <div id="dashboard-results" class="c-stats-results">
+    {% if error %}{{ forms.alert("danger", error) }}{% endif %}
+    {% if dashboard %}
+    {% if dashboard.problem %}
+    <p>{{ dashboard.problem }}</p>
+    {% else %}
+    {% for kind, text in dashboard.alerts %}{{ forms.alert(kind, text) }}{% endfor %}
+    <section class="c-card" aria-labelledby="dashboard-people-heading">
+      <h2 id="dashboard-people-heading" class="c-stats-heading">{{ ui.DASHBOARD_PEOPLE_HEADING }}</h2>
+      {% set headers = [ui.PERSON_COLUMN, ui.TICKETS_OPEN_COLUMN, ui.TICKETS_RESOLVED_COLUMN, ui.STORIES_OPEN_COLUMN, ui.STORIES_RESOLVED_COLUMN] %}
+      {% call tables.table(headers) %}
+        {% for row in dashboard.rows %}
+        <tr>
+          <td>{{ row.label }}</td>
+          <td>{{ row.tickets_open }}</td>
+          <td>{{ row.tickets_resolved }}</td>
+          <td>{{ row.stories_open }}</td>
+          <td>{{ row.stories_resolved }}</td>
+        </tr>
+        {% endfor %}
+        <tr class="c-stats-total-row">
+          <th scope="row">{{ dashboard.total.label }}</th>
+          <td>{{ dashboard.total.tickets_open }}</td>
+          <td>{{ dashboard.total.tickets_resolved }}</td>
+          <td>{{ dashboard.total.stories_open }}</td>
+          <td>{{ dashboard.total.stories_resolved }}</td>
+        </tr>
+      {% endcall %}
+    </section>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

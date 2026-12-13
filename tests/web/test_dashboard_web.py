@@ -66,7 +66,13 @@ def body(*issues: dict[str, Any]) -> dict[str, Any]:
 def replies() -> dict[str, Any]:
     return {
         TICKETS_RESOLVED: body(
-            issue_json("OPS-10", status="Done", status_category="done", resolved=resolved_on(9)),
+            issue_json(
+                "OPS-10",
+                account_id=None,
+                status="Done",
+                status_category="done",
+                resolved=resolved_on(9),
+            ),
             issue_json(
                 "OPS-11",
                 ANA_ACCOUNT,
@@ -89,11 +95,19 @@ def replies() -> dict[str, Any]:
         ),
         TICKETS_OPEN: body(
             issue_json("OPS-20", ANA_ACCOUNT, "Ana", status="En Deploy", status_category="new"),
-            issue_json("OPS-21", status="Bloqueado", status_category="indeterminate"),
+            issue_json(
+                "OPS-21", account_id=None, status="Bloqueado", status_category="indeterminate"
+            ),
             issue_json("OPS-22", ZOE_ACCOUNT, "Zoe", status="Weird", status_category=""),
         ),
         STORIES_RESOLVED: body(
-            issue_json("HIST-1", status="Done", status_category="done", resolved=resolved_on(12))
+            issue_json(
+                "HIST-1",
+                account_id=None,
+                status="Done",
+                status_category="done",
+                resolved=resolved_on(12),
+            )
         ),
         STORIES_OPEN: body(
             issue_json(
