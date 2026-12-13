@@ -27,7 +27,9 @@ def test_run_has_no_parameter_to_change_the_host():
     assert not inspect.signature(main.run).parameters
 
 
-def test_run_builds_the_app_with_the_configured_port(monkeypatch: pytest.MonkeyPatch):
+def test_run_builds_the_app_without_a_port_and_serves_on_the_configured_one(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setenv("RADAR_PORT", "8123")
 
     with (
@@ -38,7 +40,7 @@ def test_run_builds_the_app_with_the_configured_port(monkeypatch: pytest.MonkeyP
         main.run()
 
     create_app.assert_called_once()
-    assert create_app.call_args.kwargs["port"] == 8123
+    assert "port" not in create_app.call_args.kwargs
     assert isinstance(create_app.call_args.kwargs["session_factory"], sessionmaker)
 
 
