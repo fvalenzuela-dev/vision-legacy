@@ -573,6 +573,7 @@ ICON_NAMES = [
     "check-circle",
     "x-circle",
     "message",
+    "dashboard",
 ]
 UNKNOWN_ICON_NAMES = [
     "refresh",
