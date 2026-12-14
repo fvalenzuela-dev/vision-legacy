@@ -13,6 +13,7 @@ import statistics
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from enum import StrEnum
 
 from pydantic import BaseModel
 
@@ -598,18 +599,59 @@ class ResolutionGroup:
     mean: dt.timedelta | None
 
 
+class ResolutionKind(StrEnum):
+    """Kind of a resolved ticket, decided by its labels."""
+
+    DOCUMENTS = "documents"
+    MAIL = "mail"
+    OTHER = "other"
+
+
+DOCUMENTS_BLOCK_LABEL = "LLT_Bloqueo_Documentos"
+MAIL_BLOCK_LABEL = "LLT_Bloqueo_Mail"
+RESOLUTION_KIND_LABELS = (
+    (ResolutionKind.DOCUMENTS, DOCUMENTS_BLOCK_LABEL),
+    (ResolutionKind.MAIL, MAIL_BLOCK_LABEL),
+)
+
+
+def resolution_kind(issue: JiraIssue) -> ResolutionKind:
+    """Return the kind of a ticket: the first of ``RESOLUTION_KIND_LABELS`` it carries, else other.
+
+    The order of ``RESOLUTION_KIND_LABELS`` is the priority, so a ticket with both block labels
+    counts as documents.
+    """
+    for kind, label in RESOLUTION_KIND_LABELS:
+        if _has_label(issue, label):
+            return kind
+    return ResolutionKind.OTHER
+
+
 @dataclass(frozen=True)
-class ResolutionTimes:
-    """Resolution times of the tickets resolved by agents and by people.
+class ResolutionKindTimes:
+    """Resolution times of one kind of ticket, split between agents and people.
 
     Attributes:
-        agents: Tickets that carry the agent label.
-        people: The rest of the resolved tickets.
+        kind: The kind of the tickets.
+        agents: Tickets of the kind that carry the agent label.
+        people: The rest of the tickets of the kind.
+    """
+
+    kind: ResolutionKind
+    agents: ResolutionGroup
+    people: ResolutionGroup
+
+
+@dataclass(frozen=True)
+class ResolutionTimes:
+    """Resolution times of the resolved tickets by kind, then by agents and people.
+
+    Attributes:
+        kinds: One entry per ``ResolutionKind``, always all of them, in the order of the enum.
         tickets_resolved: State of the resolved tickets section.
     """
 
-    agents: ResolutionGroup
-    people: ResolutionGroup
+    kinds: tuple[ResolutionKindTimes, ...]
     tickets_resolved: SectionState
 
 
@@ -637,10 +679,11 @@ def _resolution_group(durations: list[dt.timedelta]) -> ResolutionGroup:
 def build_resolution_times(
     issues: SummaryIssues, date_from: dt.date, date_to: dt.date, agent_label: str
 ) -> ResolutionTimes:
-    """Compare how long agents and people took to resolve the tickets of the period.
+    """Compare how long agents and people took to resolve each kind of ticket of the period.
 
     Uses the base of "Tickets resueltos": resolved in the period in Santiago time, dismissed
-    ones left out, each key once. A ticket is the agents' if it carries ``agent_label``. Tickets
+    ones left out, each key once. Each ticket goes to its ``resolution_kind`` and, inside it, is the
+    agents' if it carries ``agent_label``. Tickets
     without usable ``created`` or ``resolved`` (or resolved before created) are left out of the
     group, count included. An unusable section adds nothing.
 
@@ -651,18 +694,24 @@ def build_resolution_times(
         agent_label: The configured Jira label of the agent.
 
     Returns:
-        The count, median and mean of each group, and the state of the section.
+        The count, median and mean of each group of each kind, and the state of the section.
     """
     candidates = _activity_issues(issues.tickets_resolved, date_from, date_to, resolved=True)
     unique = {issue.issue_key: issue for issue in candidates}
-    agents: list[dt.timedelta] = []
-    people: list[dt.timedelta] = []
+    durations: dict[ResolutionKind, tuple[list[dt.timedelta], list[dt.timedelta]]] = {
+        kind: ([], []) for kind in ResolutionKind
+    }
     for issue in unique.values():
         duration = _resolution_duration(issue)
         if duration is not None:
+            agents, people = durations[resolution_kind(issue)]
             (agents if _has_label(issue, agent_label) else people).append(duration)
     return ResolutionTimes(
-        _resolution_group(agents), _resolution_group(people), _state(issues.tickets_resolved)
+        tuple(
+            ResolutionKindTimes(kind, _resolution_group(agents), _resolution_group(people))
+            for kind, (agents, people) in durations.items()
+        ),
+        _state(issues.tickets_resolved),
     )
 
 

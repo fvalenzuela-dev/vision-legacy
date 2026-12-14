@@ -73,7 +73,7 @@ salen las personas activas de Configuración con cuenta de Jira (las de fuera de
 inactivas no tienen fila); se ordenan por su actividad total, «Sin asignar» va después y la última
 fila es el Total de las filas visibles, que coincide con las tarjetas de Estadísticas cuando no hay
 tickets de otras personas. Con `JIRA_AGENT_LABEL` (por ejemplo `llt_ai_resolved`), bajo «Por persona» va
-**Tiempos de resolución**: Tickets, Mediana y Promedio del tiempo entre la creación y la resolución de los
+**Tiempos de resolución**: por tipo de ticket (según su etiqueta: «Bloqueo de documentos» con `LLT_Bloqueo_Documentos`, «Bloqueo de mail» con `LLT_Bloqueo_Mail` y «Otros» el resto; si trae las dos, cuenta como documentos) y, en cada tipo, una fila de agentes y otra de personas (6 filas, columnas Tipo · Grupo): Tickets, Mediana y Promedio del tiempo entre la creación y la resolución de los
 tickets resueltos por agentes (con esa etiqueta) frente a los resueltos por personas, con la misma base que
 «Tickets resueltos» (sin desestimados); un grupo sin tickets muestra 0 y «—», y los tickets sin fechas
 utilizables no entran. Usa la misma caché de Jira que Estadísticas. Sin

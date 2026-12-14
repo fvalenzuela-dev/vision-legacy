@@ -1983,7 +1983,6 @@ def test_resolution_times_sums_match_the_team_summary():
         timed("M-2", 2, (MAIL_LABEL, agent)),
         timed("O-1", 3, (agent,)),
         timed("O-2", 3),
-        timed("O-2", 3),
         timed("X-1", 1, (agent,), status="Desestimado"),
     )
     issues = make_issues(tickets_resolved=section(*tickets))

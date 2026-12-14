@@ -14,6 +14,7 @@ from radar_equipo.jira.team_summary import (
     ActivityByPerson,
     PersonActivity,
     ResolutionGroup,
+    ResolutionKind,
     ResolutionTimes,
     SectionState,
 )
@@ -21,6 +22,11 @@ from radar_equipo.web import ui_messages
 from radar_equipo.web.stats_jira_view import figure_text, section_alerts, section_error_text
 
 ALERT_INFO = "info"
+KIND_LABELS = {
+    ResolutionKind.DOCUMENTS: ui_messages.DOCUMENTS_BLOCK_KIND_LABEL,
+    ResolutionKind.MAIL: ui_messages.MAIL_BLOCK_KIND_LABEL,
+    ResolutionKind.OTHER: ui_messages.OTHER_KIND_LABEL,
+}
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
 MINUTES_PER_DAY = 1440
@@ -41,6 +47,7 @@ class DashboardRow:
 class ResolutionRow:
     """One group of the resolution times table with every cell already written."""
 
+    kind: str
     label: str
     tickets: str
     median: str
@@ -117,25 +124,32 @@ def duration_text(value: dt.timedelta | None) -> str:
     )
 
 
-def _resolution_row(label: str, group: ResolutionGroup, available: bool) -> ResolutionRow:
+def _resolution_row(
+    kind: str, label: str, group: ResolutionGroup, available: bool
+) -> ResolutionRow:
     """Write a group row; an unavailable section shows the empty text in every cell."""
     if not available:
         empty = ui_messages.EMPTY_CELL_TEXT
-        return ResolutionRow(label, empty, empty, empty)
+        return ResolutionRow(kind, label, empty, empty, empty)
     return ResolutionRow(
-        label, str(group.count), duration_text(group.median), duration_text(group.mean)
+        kind, label, str(group.count), duration_text(group.median), duration_text(group.mean)
     )
 
 
 def _resolution_view(issues: SummaryIssues, times: ResolutionTimes) -> ResolutionTimesView:
-    """Format both groups and, when the resolved search failed, its error text."""
+    """Format the agents and people rows of every kind and, if the search failed, its error."""
     available = times.tickets_resolved.available
+    rows = []
+    for item in times.kinds:
+        kind = KIND_LABELS[item.kind]
+        rows.append(
+            _resolution_row(kind, ui_messages.AGENT_RESOLVED_GROUP_LABEL, item.agents, available)
+        )
+        rows.append(
+            _resolution_row(kind, ui_messages.PEOPLE_RESOLVED_GROUP_LABEL, item.people, available)
+        )
     return ResolutionTimesView(
-        rows=[
-            _resolution_row(ui_messages.AGENT_RESOLVED_GROUP_LABEL, times.agents, available),
-            _resolution_row(ui_messages.PEOPLE_RESOLVED_GROUP_LABEL, times.people, available),
-        ],
-        alert=None if available else section_error_text(issues.tickets_resolved),
+        rows=rows, alert=None if available else section_error_text(issues.tickets_resolved)
     )
 
 

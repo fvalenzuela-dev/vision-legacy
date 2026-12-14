@@ -59,6 +59,10 @@
 - `test-reviewer`: `` `duration_text` redondea a minutos, pero solo se prueba el caso de 30 s (que da "0 min"). Faltan casos de 59 s, 90 s y el cambio de unidad al redondear, como 59 min 40 s, que pasa a "1 h". — `tests/unit/test_dashboard_view.py`. ``
 - `test-reviewer`: ``Las pruebas web comprueban cantidades, pero no las celdas de mediana ni de promedio con tiempos reales. Esa parte queda cubierta solo por las pruebas unitarias. — `tests/web/test_dashboard_web.py`.``
 
+## Corrección: tipos de ticket
+- La tabla «Tiempos de resolución» reparte los tickets en «Bloqueo de documentos» (`LLT_Bloqueo_Documentos`), «Bloqueo de mail» (`LLT_Bloqueo_Mail`) y «Otros», con las filas «Resueltos por agentes» y «Resueltos por personas» en cada tipo (columna nueva «Tipo»).
+- Un ticket con las dos etiquetas de bloqueo cuenta solo en documentos; las etiquetas son constantes de `jira/team_summary.py`, sin variables de entorno.
+
 ## Problemas del cierre
 - `No se subió la versión: uv.lock: trae la versión '0.2.0' y el manifiesto la '0.3.0'`
 
