@@ -19,7 +19,7 @@ from pydantic import BaseModel
 
 from radar_equipo.domain.periods import DAYS_PER_WEEK, week_start
 from radar_equipo.domain.records import LOCAL_TIME_ZONE
-from radar_equipo.jira.client import EN_DEPLOY_STATUS_NAME, JiraIssue
+from radar_equipo.jira.client import EN_DEPLOY_STATUS_NAME, JiraIssue, aware_moment
 from radar_equipo.jira.incidents import (
     IncidentsStatus,
     SummaryIssues,
@@ -162,22 +162,9 @@ def _state(section: SummarySection) -> SectionState:
     )
 
 
-def _aware_moment(text: str | None) -> dt.datetime | None:
-    """Parse an ISO moment with a time zone; ``None`` if it is missing or unusable."""
-    if not text:
-        return None
-    try:
-        moment = dt.datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    if moment.tzinfo is None:
-        return None
-    return moment
-
-
 def _resolution_day(issue: JiraIssue) -> dt.date | None:
     """Return the Santiago day of ``resolutiondate``, or ``None`` if it is missing or unusable."""
-    moment = _aware_moment(issue.resolved)
+    moment = aware_moment(issue.resolved)
     if moment is None:
         return None
     return moment.astimezone(LOCAL_TIME_ZONE).date()
@@ -659,8 +646,8 @@ class ResolutionTimes:
 
 def _resolution_duration(issue: JiraIssue) -> dt.timedelta | None:
     """Return ``deployed - created``, or ``None`` if a date is unusable or goes backwards."""
-    created = _aware_moment(issue.created)
-    deployed = _aware_moment(issue.deployed)
+    created = aware_moment(issue.created)
+    deployed = aware_moment(issue.deployed)
     if created is None or deployed is None or deployed < created:
         return None
     return deployed - created
@@ -676,6 +663,14 @@ def _resolution_group(count: int, durations: list[dt.timedelta]) -> ResolutionGr
         dt.timedelta(seconds=statistics.median(seconds)),
         dt.timedelta(seconds=statistics.mean(seconds)),
     )
+
+
+def _tickets_group(tickets: list[JiraIssue]) -> ResolutionGroup:
+    """Summarize tickets as their count and the median and mean of their usable durations."""
+    durations = [
+        duration for duration in map(_resolution_duration, tickets) if duration is not None
+    ]
+    return _resolution_group(len(tickets), durations)
 
 
 def build_resolution_times(
@@ -710,16 +705,12 @@ def build_resolution_times(
     for issue in unique.values():
         agents, people = groups[resolution_kind(issue)]
         (agents if _has_label(issue, agent_label) else people).append(issue)
-        if _aware_moment(issue.deployed) is None:
+        if aware_moment(issue.deployed) is None:
             missing_deploy += 1
-
-    def group(tickets: list[JiraIssue]) -> ResolutionGroup:
-        durations = [d for d in map(_resolution_duration, tickets) if d is not None]
-        return _resolution_group(len(tickets), durations)
 
     return ResolutionTimes(
         tuple(
-            ResolutionKindTimes(kind, group(agents), group(people))
+            ResolutionKindTimes(kind, _tickets_group(agents), _tickets_group(people))
             for kind, (agents, people) in groups.items()
         ),
         _state(issues.tickets_resolved),

@@ -523,8 +523,10 @@ def _status_moved_to_deploy(history: Any) -> str | None:
     return None
 
 
-def _moment_or_none(text: str) -> dt.datetime | None:
-    """Parse an ISO moment with a time zone, or ``None`` if it is unusable."""
+def aware_moment(text: str | None) -> dt.datetime | None:
+    """Parse an ISO moment with a time zone; ``None`` if it is missing or unusable."""
+    if not text:
+        return None
     try:
         moment = dt.datetime.fromisoformat(text)
     except ValueError:
@@ -532,18 +534,27 @@ def _moment_or_none(text: str) -> dt.datetime | None:
     return moment if moment.tzinfo is not None else None
 
 
+def _changelog_is_truncated(raw: dict[str, Any], received: int) -> bool:
+    """Tell whether Jira reports more histories (``total``) than the ones it sent."""
+    total = raw.get("total")
+    return isinstance(total, int) and not isinstance(total, bool) and total > received
+
+
 def _parse_changelog_deployed(raw: Any) -> str | None:
     """Return the oldest moment the status moved to «En Deploy», or ``None`` if there is none.
 
     Only the ``created`` text of that history is kept, never the rest of the changelog. A
-    missing or malformed changelog gives ``None`` without an error.
+    missing, malformed or truncated changelog (``total`` above the histories received, so the
+    first move may be missing) gives ``None`` without an error.
     """
     if not isinstance(raw, dict) or not isinstance(raw.get("histories"), list):
+        return None
+    if _changelog_is_truncated(raw, len(raw["histories"])):
         return None
     moments = []
     for history in raw["histories"]:
         created = _status_moved_to_deploy(history)
-        moment = None if created is None else _moment_or_none(created)
+        moment = aware_moment(created)
         if created is not None and moment is not None:
             moments.append((moment, created))
     return min(moments)[1] if moments else None

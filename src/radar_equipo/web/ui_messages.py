@@ -126,6 +126,10 @@ DASHBOARD_RESOLUTION_MISSING_DEPLOY_TEXT = (
     "{count} tickets no tienen fecha de paso a «En Deploy»: "
     "se cuentan en Tickets, pero no en la mediana ni el promedio."
 )
+DASHBOARD_RESOLUTION_MISSING_DEPLOY_SINGULAR_TEXT = (
+    "{count} ticket no tiene fecha de paso a «En Deploy»: "
+    "se cuenta en Tickets, pero no en la mediana ni el promedio."
+)
 AGENT_RESOLVED_GROUP_LABEL = "Resueltos por agentes"
 PEOPLE_RESOLVED_GROUP_LABEL = "Resueltos por personas"
 DOCUMENTS_BLOCK_KIND_LABEL = "Bloqueo de documentos"

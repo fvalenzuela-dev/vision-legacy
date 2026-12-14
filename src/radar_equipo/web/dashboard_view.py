@@ -27,6 +27,7 @@ KIND_LABELS = {
     ResolutionKind.MAIL: ui_messages.MAIL_BLOCK_KIND_LABEL,
     ResolutionKind.OTHER: ui_messages.OTHER_KIND_LABEL,
 }
+SINGLE_TICKET = 1
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
 MINUTES_PER_DAY = 1440
@@ -157,12 +158,18 @@ def _resolution_view(issues: SummaryIssues, times: ResolutionTimes) -> Resolutio
     return ResolutionTimesView(
         rows=rows,
         alert=None if available else section_error_text(issues.tickets_resolved),
-        warning=(
-            ui_messages.DASHBOARD_RESOLUTION_MISSING_DEPLOY_TEXT.format(count=times.missing_deploy)
-            if warn
-            else None
-        ),
+        warning=(_missing_deploy_text(times.missing_deploy) if warn else None),
     )
+
+
+def _missing_deploy_text(count: int) -> str:
+    """Return the warning about tickets without a deploy date, singular for one ticket."""
+    template = (
+        ui_messages.DASHBOARD_RESOLUTION_MISSING_DEPLOY_SINGULAR_TEXT
+        if count == SINGLE_TICKET
+        else ui_messages.DASHBOARD_RESOLUTION_MISSING_DEPLOY_TEXT
+    )
+    return template.format(count=count)
 
 
 def build_dashboard(
