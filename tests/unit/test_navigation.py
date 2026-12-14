@@ -6,7 +6,7 @@ from jinja2 import Environment
 from radar_equipo.web import navigation, routes_settings
 
 ICON_IMPORT = '{% import "components/icons.html" as icons %}'
-EXPECTED_MENU_ICONS = ["list", "pencil", "alert", "book", "chart", "gear"]
+EXPECTED_MENU_ICONS = ["list", "pencil", "alert", "book", "chart", "dashboard", "gear"]
 LOGO_ICON = "radar"
 
 
@@ -50,6 +50,7 @@ def test_menu_items_keep_the_order_of_the_menu():
         "/incidents",
         "/history",
         "/stats",
+        "/dashboard",
         "/settings",
     ]
 
@@ -83,6 +84,7 @@ def test_menu_icon_names_come_from_the_navigation_constants():
         navigation.INCIDENTS_ICON,
         navigation.HISTORY_ICON,
         navigation.STATS_ICON,
+        navigation.DASHBOARD_ICON,
         navigation.SETTINGS_ICON,
     ]
 

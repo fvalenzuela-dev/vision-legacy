@@ -33,7 +33,7 @@ TOOLS_ROW = ".c-app-header .c-app-tools"
 ROW_GAP = re.compile(r"(?<![-\w])gap:\s*([\d.]+)rem")
 COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
 NAV_LIST_CLASSES = ["c-app-brand", "c-app-menu", "c-app-tools"]
-MENU_LINK_COUNT = 6
+MENU_LINK_COUNT = 7
 FONT_SIZE_PX_PATTERN = re.compile(r"font-size:\s*[\d.]+px")
 
 
@@ -282,7 +282,7 @@ def test_menu_marks_records_when_editing_a_record(new_client, session):
     assert current_hrefs(parse_nav(response.text)) == ["/records"]
 
 
-def test_menu_shows_title_without_link_and_six_links_in_order(new_client):
+def test_menu_shows_title_without_link_and_seven_links_in_order(new_client):
     client = new_client()
 
     parser = parse_nav(client.get("/stats").text)
@@ -297,6 +297,7 @@ def test_menu_shows_title_without_link_and_six_links_in_order(new_client):
         "Incidencias Jira",
         "Historias",
         "Estadísticas",
+        "Dashboard",
         "Configuración",
     ]
     assert [link["href"] for link in menu_list["links"]] == [
@@ -305,6 +306,7 @@ def test_menu_shows_title_without_link_and_six_links_in_order(new_client):
         "/incidents",
         "/history",
         "/stats",
+        "/dashboard",
         "/settings",
     ]
 

@@ -281,6 +281,11 @@ def _is_unassigned(issue: JiraIssue) -> bool:
     return not issue.assignee_account_id and not issue.assignee_name
 
 
+def _is_listed(issue: JiraIssue, people: Mapping[str, str]) -> bool:
+    """Tell whether an issue is unassigned or assigned to an account present in ``people``."""
+    return _is_unassigned(issue) or issue.assignee_account_id in people
+
+
 def _unassigned_todo_count(open_stories: SummarySection) -> int:
     """Count the open stories in the to-do category that nobody has taken."""
     return sum(
@@ -510,6 +515,116 @@ def _story_row(item: _Resolved, people: Mapping[str, str]) -> StoryRow:
         epic=item.issue.epic_summary or None,
         assignee=_person_name(item.issue, people),
         finished=item.day,
+    )
+
+
+@dataclass(frozen=True)
+class PersonActivity:
+    """Open and resolved tickets and stories of one person (or of the unassigned row)."""
+
+    name: str
+    tickets_open: int
+    tickets_resolved: int
+    stories_open: int
+    stories_resolved: int
+
+
+@dataclass(frozen=True)
+class ActivityByPerson:
+    """Per-person activity of the four sections, with the state of each section.
+
+    Attributes:
+        rows: People with data, most activity first and then by name (unassigned excluded).
+        unassigned: The row of the issues nobody has taken, or ``None`` if it has no data.
+        tickets_resolved: State of the resolved tickets section.
+        tickets_open: State of the open tickets section.
+        stories_resolved: State of the resolved stories section.
+        stories_open: State of the open stories section.
+    """
+
+    rows: list[PersonActivity]
+    unassigned: PersonActivity | None
+    tickets_resolved: SectionState
+    tickets_open: SectionState
+    stories_resolved: SectionState
+    stories_open: SectionState
+
+
+def _activity_issues(
+    section: SummarySection, date_from: dt.date, date_to: dt.date, *, resolved: bool
+) -> list[JiraIssue]:
+    """Return the issues of a section that count in the activity table.
+
+    Args:
+        section: One of the four summary sections; an unusable one adds nothing.
+        date_from: First day of the period.
+        date_to: Last day of the period.
+        resolved: Whether to keep only the issues resolved in the period, or take them all.
+
+    Returns:
+        The issues that are not dismissed (and, if ``resolved``, resolved in the period).
+    """
+    if section.status is not IncidentsStatus.OK:
+        return []
+    candidates = (
+        [item.issue for item in _resolved_in_period(section, date_from, date_to)]
+        if resolved
+        else section.issues
+    )
+    return [issue for issue in candidates if not _is_dismissed(issue)]
+
+
+def build_person_activity(
+    issues: SummaryIssues,
+    date_from: dt.date,
+    date_to: dt.date,
+    people: Mapping[str, str],
+) -> ActivityByPerson:
+    """Split the open and resolved tickets and stories by person.
+
+    Uses the same rules as ``build_team_summary``: resolved means resolved in the period in
+    Santiago time, dismissed issues never count, and the person is the catalog name. Issues
+    assigned to an account that is not in ``people`` (outside the catalog, inactive or with no
+    account) get no row and do not fall into "Sin asignar", which holds only the issues with
+    neither assignee account nor name. A section that is not usable adds nothing.
+
+    Args:
+        issues: The four summary sections.
+        date_from: First day of the period.
+        date_to: Last day of the period.
+        people: Names of the admitted people by Jira account id.
+
+    Returns:
+        The rows of the people ordered by ``person_order_key`` over the sum of their figures, the
+        unassigned row apart, and the state of each section.
+    """
+    columns = (
+        _activity_issues(issues.tickets_open, date_from, date_to, resolved=False),
+        _activity_issues(issues.tickets_resolved, date_from, date_to, resolved=True),
+        _activity_issues(issues.stories_open, date_from, date_to, resolved=False),
+        _activity_issues(issues.stories_resolved, date_from, date_to, resolved=True),
+    )
+    figures: dict[str, list[int]] = defaultdict(lambda: [0] * len(columns))
+    for index, column in enumerate(columns):
+        for issue in column:
+            if _is_listed(issue, people):
+                figures[_person_name(issue, people)][index] += 1
+    rows = [PersonActivity(name, *counts) for name, counts in figures.items()]
+    unassigned = next((row for row in rows if row.name == ui_messages.UNASSIGNED_HEADING), None)
+    named = sorted(
+        (row for row in rows if row is not unassigned),
+        key=lambda row: person_order_key(
+            row.name,
+            row.tickets_open + row.tickets_resolved + row.stories_open + row.stories_resolved,
+        ),
+    )
+    return ActivityByPerson(
+        rows=named,
+        unassigned=unassigned,
+        tickets_resolved=_state(issues.tickets_resolved),
+        tickets_open=_state(issues.tickets_open),
+        stories_resolved=_state(issues.stories_resolved),
+        stories_open=_state(issues.stories_open),
     )
 
 

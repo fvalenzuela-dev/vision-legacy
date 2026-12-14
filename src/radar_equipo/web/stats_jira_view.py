@@ -165,7 +165,7 @@ class KindRecords(NamedTuple):
     tone: CardTone = CardTone.PRIMARY
 
 
-def _figure(value: int | None) -> str:
+def figure_text(value: int | None) -> str:
     """Write a count, or the empty-cell text when its section has no data."""
     return ui_messages.EMPTY_CELL_TEXT if value is None else str(value)
 
@@ -179,7 +179,7 @@ def _error_alert(section: SummarySection) -> str | None:
     return ui_messages.JIRA_UNAVAILABLE_TEXT
 
 
-def _alerts(issues: SummaryIssues) -> list[tuple[str, str]]:
+def section_alerts(issues: SummaryIssues) -> list[tuple[str, str]]:
     """List the alerts of the four sections: failures first-come, then notices, without repeats."""
     sections: list[SummarySection] = [
         issues.tickets_resolved,
@@ -217,7 +217,7 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
         if stories_missing
         else SummaryCard(
             ui_messages.STORIES_FINISHED_CARD_TITLE,
-            _figure(team.finished_count),
+            figure_text(team.finished_count),
             tone=CardTone.SUCCESS,
         )
     )
@@ -225,7 +225,7 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     pending = team.pending
     if pending is None:
         pending_card = SummaryCard(
-            ui_messages.TICKETS_PENDING_CARD_TITLE, _figure(None), tone=CardTone.WARNING
+            ui_messages.TICKETS_PENDING_CARD_TITLE, figure_text(None), tone=CardTone.WARNING
         )
     else:
         note = ui_messages.PENDING_NOTE.format(
@@ -237,7 +237,7 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
         )
         pending_card = SummaryCard(
             ui_messages.TICKETS_PENDING_CARD_TITLE,
-            _figure(pending.total),
+            figure_text(pending.total),
             note,
             ui_messages.PENDING_SNAPSHOT_NOTE,
             tone=CardTone.WARNING,
@@ -245,12 +245,12 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
     cards = [
         SummaryCard(
             ui_messages.TICKETS_RESOLVED_CARD_TITLE,
-            _figure(team.resolved_count),
+            figure_text(team.resolved_count),
             tone=CardTone.PRIMARY,
         ),
         finished,
         SummaryCard(
-            ui_messages.TICKETS_DISMISSED_CARD_TITLE, _figure(dismissed), tone=CardTone.NEUTRAL
+            ui_messages.TICKETS_DISMISSED_CARD_TITLE, figure_text(dismissed), tone=CardTone.NEUTRAL
         ),
         pending_card,
     ]
@@ -258,7 +258,7 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
         cards.append(
             SummaryCard(
                 ui_messages.TICKETS_PRIORITIZED_CARD_TITLE,
-                _figure(team.prioritized_count),
+                figure_text(team.prioritized_count),
                 tone=CardTone.ACCENT,
             )
         )
@@ -266,7 +266,7 @@ def _cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
         cards.append(
             SummaryCard(
                 ui_messages.TICKETS_AGENT_RESOLVED_CARD_TITLE,
-                _figure(team.agent_resolved_count),
+                figure_text(team.agent_resolved_count),
                 tone=CardTone.PRIMARY,
             )
         )
@@ -304,20 +304,20 @@ def _story_cards(issues: SummaryIssues, team: TeamSummary) -> list[SummaryCard]:
         ]
     finished_tone, qa_tone, development_tone, pending_tone, blocked_tone = STORY_CARD_TONES
     return [
-        SummaryCard(finished_title, _figure(team.finished_count), tone=finished_tone),
-        SummaryCard(qa_title, _figure(in_progress.qa if in_progress else None), tone=qa_tone),
+        SummaryCard(finished_title, figure_text(team.finished_count), tone=finished_tone),
+        SummaryCard(qa_title, figure_text(in_progress.qa if in_progress else None), tone=qa_tone),
         SummaryCard(
             development_title,
-            _figure(in_progress.development if in_progress else None),
+            figure_text(in_progress.development if in_progress else None),
             tone=development_tone,
         ),
         SummaryCard(
             pending_title,
-            _figure(team.unassigned_todo_stories),
+            figure_text(team.unassigned_todo_stories),
             ui_messages.STORY_CARD_PENDING_NOTE,
             tone=pending_tone,
         ),
-        SummaryCard(blocked_title, _figure(team.blocked_stories), tone=blocked_tone),
+        SummaryCard(blocked_title, figure_text(team.blocked_stories), tone=blocked_tone),
     ]
 
 
@@ -329,7 +329,7 @@ def _progress_row(row: StoryProgressRow) -> ProgressRowView:
         str(row.qa),
         str(row.blocked),
         str(row.total),
-        _figure(row.finished),
+        figure_text(row.finished),
     )
 
 
@@ -442,7 +442,7 @@ def build_jira_summary(
         )
     return JiraSummaryView(
         problem=None,
-        alerts=_alerts(issues),
+        alerts=section_alerts(issues),
         cards=_cards(issues, team),
         by_day=[CountRow(_day_label(row, weekly), row.count) for row in team.resolved_by_day],
         by_person=_person_rows(team),

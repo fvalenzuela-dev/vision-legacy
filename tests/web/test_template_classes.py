@@ -24,6 +24,7 @@ MIGRATED_TEMPLATES = [
     "incidents.html",
     "history.html",
     "stats.html",
+    "dashboard.html",
 ]
 COLOR_CHECKED_TEMPLATES = [
     *MIGRATED_TEMPLATES,
@@ -32,7 +33,15 @@ COLOR_CHECKED_TEMPLATES = [
     "components/icons.html",
     "components/jira_issues.html",
 ]
-MIGRATED_PAGES = ["/settings", "/records", "/records/new", "/incidents", "/history", "/stats"]
+MIGRATED_PAGES = [
+    "/settings",
+    "/records",
+    "/records/new",
+    "/incidents",
+    "/history",
+    "/stats",
+    "/dashboard",
+]
 CLASS_ATTRIBUTE_PATTERN = re.compile(r'\bclass="([^"]*)"')
 JINJA_STRING_PATTERN = re.compile(r"""'([^']*)'|"([^"]*)\"""")
 JINJA_EXPRESSION_PATTERN = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.DOTALL)

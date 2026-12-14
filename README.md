@@ -63,6 +63,19 @@ uv run radar-equipo
 Abra `http://127.0.0.1:8000` (o el puerto configurado). Sin Docker, la aplicación escucha en
 `127.0.0.1` (`RADAR_HOST`).
 
+### Dashboard
+
+`/dashboard` (menú «Dashboard», después de Estadísticas) muestra una tabla por persona con
+Tickets abiertos, Tickets resueltos, Historias abiertas e Historias resueltas. Los filtros son
+Desde y Hasta (por defecto la semana en curso, como Estadísticas) y se aplican al cambiar un campo.
+Los abiertos son los de hoy; los resueltos, los del rango; los desestimados no cuentan. Solo
+salen las personas activas de Configuración con cuenta de Jira (las de fuera del catálogo y las
+inactivas no tienen fila); se ordenan por su actividad total, «Sin asignar» va después y la última
+fila es el Total de las filas visibles, que coincide con las tarjetas de Estadísticas cuando no hay
+tickets de otras personas. Usa la misma caché de Jira que Estadísticas. Sin
+`JIRA_JQL_HISTORY` las columnas de historias muestran «—»; si una búsqueda falla, solo sus columnas
+muestran «—» con el aviso; sin Jira se indica que no está configurado.
+
 ### Docker en la red local
 
 1. En su `.env`, defina `RADAR_ALLOWED_HOSTS` con la IP del equipo que corre Docker (por ejemplo

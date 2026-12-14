@@ -68,7 +68,7 @@ class StatsRequestError(Exception):
     """Raised when the request of the statistics screen is not valid; the text is Spanish."""
 
 
-def _run_for_range[T](
+def run_for_range[T](
     raw_from: str, raw_to: str, clock: records.Clock, query: Callable[[dt.date, dt.date], T]
 ) -> T:
     """Run ``query`` over the requested dates, translating their errors into a Spanish text.
@@ -88,6 +88,23 @@ def _run_for_range[T](
     return query(date_from, date_to)
 
 
+def catalog_account_names(session: Session, *, active_only: bool = False) -> dict[str, str]:
+    """Return the catalog names of the people linked to Jira, by Jira account id.
+
+    Args:
+        session: Database session.
+        active_only: When true, inactive people are left out.
+
+    Returns:
+        The catalog name of each person with a Jira account, by account id.
+    """
+    return {
+        person.jira_account_id: person.name
+        for person in catalog.list_people(session, active_only=active_only)
+        if person.jira_account_id
+    }
+
+
 def _load_report(
     session: Session, clock: records.Clock, raw_from: str, raw_to: str
 ) -> stats.StatsReport:
@@ -96,7 +113,7 @@ def _load_report(
     Raises:
         StatsRequestError: With a Spanish text if the dates are not valid.
     """
-    return _run_for_range(raw_from, raw_to, clock, partial(stats.compute_stats, session))
+    return run_for_range(raw_from, raw_to, clock, partial(stats.compute_stats, session))
 
 
 def _summary_url(date_from: dt.date, date_to: dt.date) -> str:
@@ -197,11 +214,7 @@ def load_stats_page(
         report.date_from,
         report.date_to,
         records.santiago_today(clock),
-        {
-            person.jira_account_id: person.name
-            for person in catalog.list_people(session)
-            if person.jira_account_id
-        },
+        catalog_account_names(session),
         priority_label=settings.jira_priority_label,
         agent_label=settings.jira_agent_label,
     )
@@ -272,7 +285,7 @@ def export_summary(
     Jira is always asked with the ``range`` filter over the dates; ``jira_filter`` is ignored.
     """
     try:
-        result = _run_for_range(
+        result = run_for_range(
             raw.date_from,
             raw.date_to,
             clock,
