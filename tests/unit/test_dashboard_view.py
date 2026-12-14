@@ -14,6 +14,8 @@ from radar_equipo.jira.team_summary import (
     ActivityByPerson,
     PersonActivity,
     ResolutionGroup,
+    ResolutionKind,
+    ResolutionKindTimes,
     ResolutionTimes,
     SectionState,
 )
@@ -154,9 +156,21 @@ def test_duration_text(value, expected):
 
 
 def resolution(available: bool = True) -> ResolutionTimes:
+    empty = ResolutionGroup(0, None, None)
     return ResolutionTimes(
-        agents=ResolutionGroup(3, dt.timedelta(hours=2), dt.timedelta(hours=3)),
-        people=ResolutionGroup(0, None, None),
+        kinds=(
+            ResolutionKindTimes(
+                ResolutionKind.DOCUMENTS,
+                agents=ResolutionGroup(3, dt.timedelta(hours=2), dt.timedelta(hours=3)),
+                people=empty,
+            ),
+            ResolutionKindTimes(ResolutionKind.MAIL, agents=empty, people=empty),
+            ResolutionKindTimes(
+                ResolutionKind.OTHER,
+                agents=empty,
+                people=ResolutionGroup(1, dt.timedelta(minutes=45), dt.timedelta(minutes=45)),
+            ),
+        ),
         tickets_resolved=SectionState(available=available),
     )
 
@@ -169,14 +183,24 @@ def test_build_dashboard_without_resolution_times_has_none():
 
 def test_build_dashboard_formats_the_resolution_rows():
     view = dashboard_view.build_dashboard(issues(), activity([]), resolution_times=resolution())
+    docs = ui_messages.DOCUMENTS_BLOCK_KIND_LABEL
+    mail = ui_messages.MAIL_BLOCK_KIND_LABEL
+    other = ui_messages.OTHER_KIND_LABEL
+    agents = ui_messages.AGENT_RESOLVED_GROUP_LABEL
+    people = ui_messages.PEOPLE_RESOLVED_GROUP_LABEL
 
     assert view.resolution_times is not None
     assert view.resolution_times.alert is None
     assert [
-        (row.label, row.tickets, row.median, row.mean) for row in view.resolution_times.rows
+        (row.kind, row.label, row.tickets, row.median, row.mean)
+        for row in view.resolution_times.rows
     ] == [
-        (ui_messages.AGENT_RESOLVED_GROUP_LABEL, "3", "2 h", "3 h"),
-        (ui_messages.PEOPLE_RESOLVED_GROUP_LABEL, "0", DASH, DASH),
+        (docs, agents, "3", "2 h", "3 h"),
+        (docs, people, "0", DASH, DASH),
+        (mail, agents, "0", DASH, DASH),
+        (mail, people, "0", DASH, DASH),
+        (other, agents, "0", DASH, DASH),
+        (other, people, "1", "45 min", "45 min"),
     ]
 
 
@@ -191,6 +215,7 @@ def test_build_dashboard_resolution_with_failed_section_shows_dashes_and_alert()
 
     assert view.resolution_times is not None
     assert view.resolution_times.alert
+    assert len(view.resolution_times.rows) == 6
     assert all(
         (row.tickets, row.median, row.mean) == (DASH, DASH, DASH)
         for row in view.resolution_times.rows

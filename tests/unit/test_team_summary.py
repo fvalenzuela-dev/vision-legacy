@@ -1818,6 +1818,31 @@ def resolution_times(*issues: JiraIssue) -> team_summary.ResolutionTimes:
     )
 
 
+DOCUMENTS_LABEL = "LLT_Bloqueo_Documentos"
+MAIL_LABEL = "LLT_Bloqueo_Mail"
+
+
+def kind_order() -> list[team_summary.ResolutionKind]:
+    return [
+        team_summary.ResolutionKind.DOCUMENTS,
+        team_summary.ResolutionKind.MAIL,
+        team_summary.ResolutionKind.OTHER,
+    ]
+
+
+EMPTY_GROUP = team_summary.ResolutionGroup(0, None, None)
+
+
+def kind_times(
+    result: team_summary.ResolutionTimes, kind: team_summary.ResolutionKind
+) -> team_summary.ResolutionKindTimes:
+    return next(item for item in result.kinds if item.kind is kind)
+
+
+def all_groups(result: team_summary.ResolutionTimes) -> list[team_summary.ResolutionGroup]:
+    return [group for item in result.kinds for group in (item.agents, item.people)]
+
+
 def test_resolution_times_split_agents_and_people_with_median_and_mean():
     agent = (AGENT_LABEL,)
     result = resolution_times(
@@ -1828,15 +1853,17 @@ def test_resolution_times_split_agents_and_people_with_median_and_mean():
         timed("P-2", 3),
     )
 
-    assert result.agents == team_summary.ResolutionGroup(3, 2 * HOUR, 3 * HOUR)
-    assert result.people == team_summary.ResolutionGroup(2, 2 * HOUR, 2 * HOUR)
+    other = kind_times(result, team_summary.ResolutionKind.OTHER)
+    assert other.agents == team_summary.ResolutionGroup(3, 2 * HOUR, 3 * HOUR)
+    assert other.people == team_summary.ResolutionGroup(2, 2 * HOUR, 2 * HOUR)
     assert result.tickets_resolved.available
 
 
 def test_resolution_times_single_ticket_group():
     result = resolution_times(timed("A-1", 0.75, (AGENT_LABEL,)))
 
-    assert result.agents == team_summary.ResolutionGroup(
+    other = kind_times(result, team_summary.ResolutionKind.OTHER)
+    assert other.agents == team_summary.ResolutionGroup(
         1, dt.timedelta(minutes=45), dt.timedelta(minutes=45)
     )
 
@@ -1844,18 +1871,22 @@ def test_resolution_times_single_ticket_group():
 def test_resolution_times_empty_group_has_no_figures():
     result = resolution_times(timed("P-1", 1))
 
-    assert result.agents == team_summary.ResolutionGroup(0, None, None)
+    assert kind_times(result, team_summary.ResolutionKind.OTHER).agents == EMPTY_GROUP
 
 
 def test_resolution_times_skip_tickets_without_usable_dates():
     no_created = issue("N-1", resolved=FRIDAY_RESOLVED)
     no_zone = issue("N-2", resolved="2026-11-13T15:00:00", created="2026-11-13T10:00:00+00:00")
-    backwards = issue("N-3", resolved=FRIDAY_RESOLVED, created="2026-11-14T15:00:00.000+0000")
+    backwards = issue(
+        "N-3",
+        resolved=FRIDAY_RESOLVED,
+        created="2026-11-14T15:00:00.000+0000",
+        labels=(MAIL_LABEL,),
+    )
 
     result = resolution_times(no_created, no_zone, backwards)
 
-    assert result.people == team_summary.ResolutionGroup(0, None, None)
-    assert result.agents.count == 0
+    assert all_groups(result) == [EMPTY_GROUP] * 6
 
 
 def test_resolution_times_leave_out_dismissed_outside_and_repeat_once():
@@ -1871,7 +1902,8 @@ def test_resolution_times_leave_out_dismissed_outside_and_repeat_once():
         timed("P-1", 2),
     )
 
-    assert result.people == team_summary.ResolutionGroup(1, 2 * HOUR, 2 * HOUR)
+    other = kind_times(result, team_summary.ResolutionKind.OTHER)
+    assert other.people == team_summary.ResolutionGroup(1, 2 * HOUR, 2 * HOUR)
 
 
 def test_resolution_times_match_the_label_normalized_and_never_by_substring():
@@ -1879,8 +1911,9 @@ def test_resolution_times_match_the_label_normalized_and_never_by_substring():
         timed("A-1", 1, (" LLT_AI_RESOLVED ",)), timed("P-1", 1, ("llt_ai_resolved_old",))
     )
 
-    assert result.agents.count == 1
-    assert result.people.count == 1
+    other = kind_times(result, team_summary.ResolutionKind.OTHER)
+    assert other.agents.count == 1
+    assert other.people.count == 1
 
 
 def test_resolution_times_of_a_failed_section_are_empty_and_unavailable():
@@ -1888,6 +1921,77 @@ def test_resolution_times_of_a_failed_section_are_empty_and_unavailable():
         make_issues(tickets_resolved=error_section()), WEEK_FROM, WEEK_TO, AGENT_LABEL
     )
 
-    assert result.agents == team_summary.ResolutionGroup(0, None, None)
-    assert result.people == team_summary.ResolutionGroup(0, None, None)
+    assert [item.kind for item in result.kinds] == kind_order()
+    assert all_groups(result) == [EMPTY_GROUP] * 6
     assert not result.tickets_resolved.available
+
+
+def test_resolution_kind_documents_label():
+    assert team_summary.resolution_kind(timed("K-1", 1, (DOCUMENTS_LABEL,))) is (
+        team_summary.ResolutionKind.DOCUMENTS
+    )
+
+
+def test_resolution_kind_mail_label_is_normalized():
+    assert team_summary.resolution_kind(timed("K-1", 1, (" llt_bloqueo_mail ",))) is (
+        team_summary.ResolutionKind.MAIL
+    )
+
+
+def test_resolution_kind_prefers_documents_over_mail():
+    ticket = timed("K-1", 1, (MAIL_LABEL, DOCUMENTS_LABEL))
+
+    assert team_summary.resolution_kind(ticket) is team_summary.ResolutionKind.DOCUMENTS
+
+
+@pytest.mark.parametrize("labels", [(), ("LLT_Bloqueo_Mail_Extra",), ("other",)])
+def test_resolution_kind_falls_back_to_other(labels):
+    assert team_summary.resolution_kind(timed("K-1", 1, labels)) is (
+        team_summary.ResolutionKind.OTHER
+    )
+
+
+def test_resolution_times_without_tickets_list_the_three_kinds_in_order():
+    result = resolution_times()
+
+    assert [item.kind for item in result.kinds] == kind_order()
+    assert all_groups(result) == [EMPTY_GROUP] * 6
+
+
+def test_resolution_times_split_each_kind_between_agents_and_people():
+    agent = AGENT_LABEL
+    result = resolution_times(
+        timed("D-1", 1, (DOCUMENTS_LABEL, agent)),
+        timed("D-2", 3, (DOCUMENTS_LABEL,)),
+        timed("M-1", 2, (MAIL_LABEL, agent)),
+        timed("B-1", 4, (MAIL_LABEL, DOCUMENTS_LABEL)),
+    )
+
+    documents = kind_times(result, team_summary.ResolutionKind.DOCUMENTS)
+    mail = kind_times(result, team_summary.ResolutionKind.MAIL)
+    assert documents.agents == team_summary.ResolutionGroup(1, HOUR, HOUR)
+    assert documents.people == team_summary.ResolutionGroup(2, 3.5 * HOUR, 3.5 * HOUR)
+    assert mail.agents == team_summary.ResolutionGroup(1, 2 * HOUR, 2 * HOUR)
+    assert mail.people == EMPTY_GROUP
+
+
+def test_resolution_times_sums_match_the_team_summary():
+    agent = AGENT_LABEL
+    tickets = (
+        timed("D-1", 1, (DOCUMENTS_LABEL, agent)),
+        timed("M-1", 2, (MAIL_LABEL,)),
+        timed("M-2", 2, (MAIL_LABEL, agent)),
+        timed("O-1", 3, (agent,)),
+        timed("O-2", 3),
+        timed("O-2", 3),
+        timed("X-1", 1, (agent,), status="Desestimado"),
+    )
+    issues = make_issues(tickets_resolved=section(*tickets))
+
+    result = team_summary.build_resolution_times(issues, WEEK_FROM, WEEK_TO, AGENT_LABEL)
+    summary = team_summary.build_team_summary(
+        issues, WEEK_FROM, WEEK_TO, WEEK_TO, {}, agent_label=AGENT_LABEL
+    )
+
+    assert sum(group.count for group in all_groups(result)) == summary.resolved_count
+    assert sum(item.agents.count for item in result.kinds) == summary.agent_resolved_count

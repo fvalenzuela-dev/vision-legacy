@@ -368,9 +368,16 @@ def test_resolution_section_compares_agents_and_people(
     html = get_dashboard(client).text
 
     rows = resolution_rows(html)
-    assert rows[0] == ["Grupo", "Tickets", "Mediana", "Promedio"]
-    assert rows[1][:2] == ["Resueltos por agentes", "1"]
-    assert rows[2][:2] == ["Resueltos por personas", "4"]
+    assert rows[0] == ["Tipo", "Grupo", "Tickets", "Mediana", "Promedio"]
+    assert [row[:2] for row in rows[1:]] == [
+        ["Bloqueo de documentos", "Resueltos por agentes"],
+        ["Bloqueo de documentos", "Resueltos por personas"],
+        ["Bloqueo de mail", "Resueltos por agentes"],
+        ["Bloqueo de mail", "Resueltos por personas"],
+        ["Otros", "Resueltos por agentes"],
+        ["Otros", "Resueltos por personas"],
+    ]
+    assert [row[2] for row in rows[1:]] == ["0", "0", "0", "0", "1", "4"]
     assert html.index("dashboard-people-heading") < html.index(RESOLUTION_ANCHOR)
     assert "Tiempos de resolución" in html
 
@@ -384,7 +391,7 @@ def test_resolution_counts_match_the_stats_cards(
     rows = resolution_rows(get_dashboard(client).text)
     stats = client.get(STATS_PATH, params=WEEK).text
 
-    assert int(rows[1][1]) + int(rows[2][1]) == 5
+    assert sum(int(row[2]) for row in rows[1:]) == 5
     assert re.search(r"c-stat__value[^>]*>5<", stats)
     assert re.search(r"c-stat__value[^>]*>1<", stats)
 
@@ -416,7 +423,8 @@ def test_resolution_section_shows_dashes_and_alert_when_resolved_search_fails(
     html = get_dashboard(client).text
 
     rows = resolution_rows(html)
-    assert rows[1][1:] == [ui_messages.EMPTY_CELL_TEXT] * 3
+    assert len(rows) == 7
+    assert all(row[2:] == [ui_messages.EMPTY_CELL_TEXT] * 3 for row in rows[1:])
     assert "c-alert c-alert--danger" in html.split(RESOLUTION_ANCHOR, 1)[1]
 
 
@@ -447,4 +455,24 @@ def test_resolution_section_is_inside_the_results_for_htmx(
 
     results = response.text.split('id="dashboard-results"', 1)[1]
     assert RESOLUTION_ANCHOR in results
-    assert resolution_rows(response.text)[1][:2] == ["Resueltos por agentes", "1"]
+    assert resolution_rows(response.text)[5][:3] == ["Otros", "Resueltos por agentes", "1"]
+
+
+def test_mail_ticket_resolved_by_an_agent_falls_in_the_mail_agents_row(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    data = label_replies()
+    mail_ticket = issue_json(
+        "OPS-32",
+        status="Done",
+        status_category="done",
+        resolved=resolved_on(10),
+        labels=[AGENT_LABEL, "LLT_Bloqueo_Mail"],
+    )
+    data[TICKETS_RESOLVED] = body(*data[TICKETS_RESOLVED]["issues"], mail_ticket)
+    fake_jira.search_by_jql = data
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    rows = resolution_rows(get_dashboard(client).text)
+
+    assert rows[3][:3] == ["Bloqueo de mail", "Resueltos por agentes", "1"]
