@@ -6,14 +6,24 @@ The rows are the admitted people (active in the catalog) and "Sin asignar"; the 
 those visible rows.
 """
 
+import datetime as dt
 from dataclasses import dataclass
 
 from radar_equipo.jira.incidents import SummaryIssues, SummaryReason
-from radar_equipo.jira.team_summary import ActivityByPerson, PersonActivity, SectionState
+from radar_equipo.jira.team_summary import (
+    ActivityByPerson,
+    PersonActivity,
+    ResolutionGroup,
+    ResolutionTimes,
+    SectionState,
+)
 from radar_equipo.web import ui_messages
-from radar_equipo.web.stats_jira_view import figure_text, section_alerts
+from radar_equipo.web.stats_jira_view import figure_text, section_alerts, section_error_text
 
 ALERT_INFO = "info"
+SECONDS_PER_MINUTE = 60
+MINUTES_PER_HOUR = 60
+MINUTES_PER_DAY = 1440
 
 
 @dataclass(frozen=True)
@@ -28,13 +38,35 @@ class DashboardRow:
 
 
 @dataclass(frozen=True)
+class ResolutionRow:
+    """One group of the resolution times table with every cell already written."""
+
+    label: str
+    tickets: str
+    median: str
+    mean: str
+
+
+@dataclass(frozen=True)
+class ResolutionTimesView:
+    """The resolution times table: its rows and, if the resolved search failed, the alert."""
+
+    rows: list[ResolutionRow]
+    alert: str | None
+
+
+@dataclass(frozen=True)
 class DashboardView:
-    """What the dashboard draws: a problem text, the alerts, the rows and the total row."""
+    """What the dashboard draws: a problem text, the alerts, the rows and the total row.
+
+    ``resolution_times`` is ``None`` when there is no agent label (or no Jira).
+    """
 
     problem: str | None
     alerts: list[tuple[str, str]]
     rows: list[DashboardRow]
     total: DashboardRow | None
+    resolution_times: ResolutionTimesView | None = None
 
 
 def _row(label: str, counts: tuple[int, int, int, int], states: list[SectionState]) -> DashboardRow:
@@ -61,12 +93,64 @@ def _totals(people: list[PersonActivity]) -> tuple[int, int, int, int]:
     )
 
 
-def build_dashboard(issues: SummaryIssues, activity: ActivityByPerson) -> DashboardView:
+def duration_text(value: dt.timedelta | None) -> str:
+    """Write a duration as ``2 d 4 h``, ``5 h 30 min`` or ``45 min`` (``—`` without data).
+
+    The value is rounded to minutes; the zero minor unit is left out.
+    """
+    if value is None:
+        return ui_messages.EMPTY_CELL_TEXT
+    minutes = round(value.total_seconds() / SECONDS_PER_MINUTE)
+    days, rest = divmod(minutes, MINUTES_PER_DAY)
+    hours, mins = divmod(rest, MINUTES_PER_HOUR)
+    if days:
+        units = [(days, ui_messages.DURATION_DAYS_UNIT), (hours, ui_messages.DURATION_HOURS_UNIT)]
+    elif hours:
+        units = [
+            (hours, ui_messages.DURATION_HOURS_UNIT),
+            (mins, ui_messages.DURATION_MINUTES_UNIT),
+        ]
+    else:
+        units = [(mins, ui_messages.DURATION_MINUTES_UNIT)]
+    return " ".join(
+        f"{amount} {unit}" for index, (amount, unit) in enumerate(units) if not index or amount
+    )
+
+
+def _resolution_row(label: str, group: ResolutionGroup, available: bool) -> ResolutionRow:
+    """Write a group row; an unavailable section shows the empty text in every cell."""
+    if not available:
+        empty = ui_messages.EMPTY_CELL_TEXT
+        return ResolutionRow(label, empty, empty, empty)
+    return ResolutionRow(
+        label, str(group.count), duration_text(group.median), duration_text(group.mean)
+    )
+
+
+def _resolution_view(issues: SummaryIssues, times: ResolutionTimes) -> ResolutionTimesView:
+    """Format both groups and, when the resolved search failed, its error text."""
+    available = times.tickets_resolved.available
+    return ResolutionTimesView(
+        rows=[
+            _resolution_row(ui_messages.AGENT_RESOLVED_GROUP_LABEL, times.agents, available),
+            _resolution_row(ui_messages.PEOPLE_RESOLVED_GROUP_LABEL, times.people, available),
+        ],
+        alert=None if available else section_error_text(issues.tickets_resolved),
+    )
+
+
+def build_dashboard(
+    issues: SummaryIssues,
+    activity: ActivityByPerson,
+    *,
+    resolution_times: ResolutionTimes | None = None,
+) -> DashboardView:
     """Format the per-person activity for the dashboard template.
 
     Args:
         issues: The four summary sections, for their failures, notices and reasons.
         activity: The per-person figures and the state of each section.
+        resolution_times: The resolution times of agents and people, or ``None`` to omit them.
 
     Returns:
         The view: without Jira only ``problem``; otherwise the alerts, the people rows followed by
@@ -93,4 +177,7 @@ def build_dashboard(issues: SummaryIssues, activity: ActivityByPerson) -> Dashbo
         alerts=alerts,
         rows=[_row(person.name, _counts(person), states) for person in people],
         total=_row(ui_messages.TOTAL_HEADING, _totals(people), states),
+        resolution_times=(
+            None if resolution_times is None else _resolution_view(issues, resolution_times)
+        ),
     )

@@ -170,7 +170,7 @@ def figure_text(value: int | None) -> str:
     return ui_messages.EMPTY_CELL_TEXT if value is None else str(value)
 
 
-def _error_alert(section: SummarySection) -> str | None:
+def section_error_text(section: SummarySection) -> str | None:
     """Return the failure text of a section, or ``None`` if it did not fail."""
     if section.status is not IncidentsStatus.ERROR:
         return None
@@ -189,7 +189,7 @@ def section_alerts(issues: SummaryIssues) -> list[tuple[str, str]]:
     ]
     alerts: list[tuple[str, str]] = []
     for section in sections:
-        failure = _error_alert(section)
+        failure = section_error_text(section)
         if failure:
             alerts.append((ALERT_DANGER, failure))
         alerts.extend((ALERT_WARNING, warning) for warning in section.warnings)
@@ -340,7 +340,7 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
     in_progress = team.in_progress
     return StoriesView(
         finished_problem=not_configured,
-        finished_alert=_error_alert(issues.stories_resolved),
+        finished_alert=section_error_text(issues.stories_resolved),
         finished_rows=[
             StoryRowView(
                 story.issue_key,
@@ -353,7 +353,7 @@ def _build_stories(issues: SummaryIssues, team: TeamSummary, base_url: str) -> S
             for story in team.finished_stories
         ],
         progress_problem=not_configured,
-        progress_alert=_error_alert(issues.stories_open),
+        progress_alert=section_error_text(issues.stories_open),
         progress_rows=[_progress_row(row) for row in in_progress.rows] if in_progress else [],
         progress_total=_progress_row(in_progress.total_row) if in_progress else None,
     )

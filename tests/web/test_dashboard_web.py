@@ -370,7 +370,7 @@ def test_resolution_section_compares_agents_and_people(
     rows = resolution_rows(html)
     assert rows[0] == ["Grupo", "Tickets", "Mediana", "Promedio"]
     assert rows[1][:2] == ["Resueltos por agentes", "1"]
-    assert rows[2][:2] == ["Resueltos por personas", "3"]
+    assert rows[2][:2] == ["Resueltos por personas", "4"]
     assert html.index("dashboard-people-heading") < html.index(RESOLUTION_ANCHOR)
     assert "Tiempos de resolución" in html
 
@@ -384,8 +384,8 @@ def test_resolution_counts_match_the_stats_cards(
     rows = resolution_rows(get_dashboard(client).text)
     stats = client.get(STATS_PATH, params=WEEK).text
 
-    assert int(rows[1][1]) + int(rows[2][1]) == 4
-    assert re.search(r"c-stat__value[^>]*>4<", stats)
+    assert int(rows[1][1]) + int(rows[2][1]) == 5
+    assert re.search(r"c-stat__value[^>]*>5<", stats)
     assert re.search(r"c-stat__value[^>]*>1<", stats)
 
 

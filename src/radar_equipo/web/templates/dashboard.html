@@ -48,6 +48,23 @@
         </tr>
       {% endcall %}
     </section>
+    {% if dashboard.resolution_times %}
+    <section class="c-card" aria-labelledby="dashboard-resolution-heading">
+      <h2 id="dashboard-resolution-heading" class="c-stats-heading">{{ ui.DASHBOARD_RESOLUTION_HEADING }}</h2>
+      {% if dashboard.resolution_times.alert %}{{ forms.alert("danger", dashboard.resolution_times.alert) }}{% endif %}
+      {% set resolution_headers = [ui.GROUP_COLUMN, ui.TICKETS_COLUMN, ui.MEDIAN_COLUMN, ui.MEAN_COLUMN] %}
+      {% call tables.table(resolution_headers) %}
+        {% for row in dashboard.resolution_times.rows %}
+        <tr>
+          <td>{{ row.label }}</td>
+          <td>{{ row.tickets }}</td>
+          <td>{{ row.median }}</td>
+          <td>{{ row.mean }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+    </section>
+    {% endif %}
     {% endif %}
     {% endif %}
   </div>

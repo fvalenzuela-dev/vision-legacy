@@ -9,6 +9,7 @@ are known.
 
 import datetime as dt
 import re
+import statistics
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -161,15 +162,23 @@ def _state(section: SummarySection) -> SectionState:
     )
 
 
-def _resolution_day(issue: JiraIssue) -> dt.date | None:
-    """Return the Santiago day of ``resolutiondate``, or ``None`` if it is missing or unusable."""
-    if not issue.resolved:
+def _aware_moment(text: str | None) -> dt.datetime | None:
+    """Parse an ISO moment with a time zone; ``None`` if it is missing or unusable."""
+    if not text:
         return None
     try:
-        moment = dt.datetime.fromisoformat(issue.resolved)
+        moment = dt.datetime.fromisoformat(text)
     except ValueError:
         return None
     if moment.tzinfo is None:
+        return None
+    return moment
+
+
+def _resolution_day(issue: JiraIssue) -> dt.date | None:
+    """Return the Santiago day of ``resolutiondate``, or ``None`` if it is missing or unusable."""
+    moment = _aware_moment(issue.resolved)
+    if moment is None:
         return None
     return moment.astimezone(LOCAL_TIME_ZONE).date()
 
@@ -572,6 +581,89 @@ def _activity_issues(
         else section.issues
     )
     return [issue for issue in candidates if not _is_dismissed(issue)]
+
+
+@dataclass(frozen=True)
+class ResolutionGroup:
+    """Resolution times of one group of tickets.
+
+    Attributes:
+        count: Tickets of the group with usable dates.
+        median: Median of ``resolved - created``, or ``None`` if the group is empty.
+        mean: Average of ``resolved - created``, or ``None`` if the group is empty.
+    """
+
+    count: int
+    median: dt.timedelta | None
+    mean: dt.timedelta | None
+
+
+@dataclass(frozen=True)
+class ResolutionTimes:
+    """Resolution times of the tickets resolved by agents and by people.
+
+    Attributes:
+        agents: Tickets that carry the agent label.
+        people: The rest of the resolved tickets.
+        tickets_resolved: State of the resolved tickets section.
+    """
+
+    agents: ResolutionGroup
+    people: ResolutionGroup
+    tickets_resolved: SectionState
+
+
+def _resolution_duration(issue: JiraIssue) -> dt.timedelta | None:
+    """Return ``resolved - created``, or ``None`` if a date is unusable or goes backwards."""
+    created = _aware_moment(issue.created)
+    resolved = _aware_moment(issue.resolved)
+    if created is None or resolved is None or resolved < created:
+        return None
+    return resolved - created
+
+
+def _resolution_group(durations: list[dt.timedelta]) -> ResolutionGroup:
+    """Summarize durations as count, median and mean (``None`` figures when empty)."""
+    if not durations:
+        return ResolutionGroup(0, None, None)
+    seconds = [duration.total_seconds() for duration in durations]
+    return ResolutionGroup(
+        len(durations),
+        dt.timedelta(seconds=statistics.median(seconds)),
+        dt.timedelta(seconds=statistics.mean(seconds)),
+    )
+
+
+def build_resolution_times(
+    issues: SummaryIssues, date_from: dt.date, date_to: dt.date, agent_label: str
+) -> ResolutionTimes:
+    """Compare how long agents and people took to resolve the tickets of the period.
+
+    Uses the base of "Tickets resueltos": resolved in the period in Santiago time, dismissed
+    ones left out, each key once. A ticket is the agents' if it carries ``agent_label``. Tickets
+    without usable ``created`` or ``resolved`` (or resolved before created) are left out of the
+    group, count included. An unusable section adds nothing.
+
+    Args:
+        issues: The four summary sections; only the resolved tickets are read.
+        date_from: First day of the period.
+        date_to: Last day of the period.
+        agent_label: The configured Jira label of the agent.
+
+    Returns:
+        The count, median and mean of each group, and the state of the section.
+    """
+    candidates = _activity_issues(issues.tickets_resolved, date_from, date_to, resolved=True)
+    unique = {issue.issue_key: issue for issue in candidates}
+    agents: list[dt.timedelta] = []
+    people: list[dt.timedelta] = []
+    for issue in unique.values():
+        duration = _resolution_duration(issue)
+        if duration is not None:
+            (agents if _has_label(issue, agent_label) else people).append(duration)
+    return ResolutionTimes(
+        _resolution_group(agents), _resolution_group(people), _state(issues.tickets_resolved)
+    )
 
 
 def build_person_activity(

@@ -39,7 +39,7 @@ Todas las variables son opcionales:
 | `JIRA_JQL_HISTORY` | JQL base de las historias (las usa la pantalla **Historias** y el resumen de Estadísticas), sin `ORDER BY`; opcional, fuera del grupo de cuatro | sin definir |
 | `JIRA_PROJECT` | Clave del proyecto de Jira cuyas personas asignadas a tickets recientes se sincronizan; mayúsculas, hasta 10 caracteres | sin definir |
 | `JIRA_PRIORITY_LABEL` | Etiqueta de Jira que marca los tickets priorizados, tal como está en Jira (sin espacios, hasta 255 caracteres); opcional, fuera del grupo de cuatro. Si no está, la tarjeta de tickets priorizados no aparece ni la columna **Prioridad** de Incidencias Jira | sin definir |
-| `JIRA_AGENT_LABEL` | Etiqueta de Jira que marca los tickets resueltos por agentes, tal como está en Jira (sin espacios, hasta 255 caracteres); opcional, fuera del grupo de cuatro. Si no está, la tarjeta de tickets resueltos por agentes no aparece | sin definir |
+| `JIRA_AGENT_LABEL` | Etiqueta de Jira que marca los tickets resueltos por agentes, tal como está en Jira (sin espacios, hasta 255 caracteres); opcional, fuera del grupo de cuatro. Si no está, la tarjeta de tickets resueltos por agentes y la tabla de tiempos de resolución del Dashboard no aparecen | sin definir |
 | `JIRA_CAMPO_FECHA` | Campo de fecha del período: `created`, `updated` o `resolutiondate` | `created` |
 | `JIRA_CACHE_TTL_MIN` | Minutos de vigencia del caché de Jira (mayor que 0) | `5` |
 | `JIRA_TIMEOUT_S` | Timeout por petición a Jira, en segundos (mayor que 0) | `10` |
@@ -72,7 +72,11 @@ Los abiertos son los de hoy; los resueltos, los del rango; los desestimados no c
 salen las personas activas de Configuración con cuenta de Jira (las de fuera del catálogo y las
 inactivas no tienen fila); se ordenan por su actividad total, «Sin asignar» va después y la última
 fila es el Total de las filas visibles, que coincide con las tarjetas de Estadísticas cuando no hay
-tickets de otras personas. Usa la misma caché de Jira que Estadísticas. Sin
+tickets de otras personas. Con `JIRA_AGENT_LABEL` (por ejemplo `llt_ai_resolved`), bajo «Por persona» va
+**Tiempos de resolución**: Tickets, Mediana y Promedio del tiempo entre la creación y la resolución de los
+tickets resueltos por agentes (con esa etiqueta) frente a los resueltos por personas, con la misma base que
+«Tickets resueltos» (sin desestimados); un grupo sin tickets muestra 0 y «—», y los tickets sin fechas
+utilizables no entran. Usa la misma caché de Jira que Estadísticas. Sin
 `JIRA_JQL_HISTORY` las columnas de historias muestran «—»; si una búsqueda falla, solo sus columnas
 muestran «—» con el aviso; sin Jira se indica que no está configurado.
 
