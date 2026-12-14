@@ -770,7 +770,7 @@ def test_the_payload_version_is_stored_in_the_snapshot(session: Session):
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
-    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 8
+    assert json.loads(only_snapshot(session).issues_json or "").get("version") == 9
 
 
 BLOCKS = "Blocks"
@@ -973,14 +973,14 @@ def stored_payload(session: Session) -> dict[str, Any]:
     return json.loads(only_snapshot(session).issues_json or "")
 
 
-def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_eight(session: Session):
+def test_fresh_data_reads_myself_first_and_stores_the_viewer_with_version_nine(session: Session):
     fake = FakeJira([ok(issue_json("OPS-1", None))])
 
     make_service(session, fake).get_incidents(OPEN, None, None)
 
     assert fake.calls == ["myself", "search"]
     payload = stored_payload(session)
-    assert payload.get("version") == 8
+    assert payload.get("version") == 9
     assert payload.get("viewer_account_id") == LEAD_ACCOUNT
 
 
@@ -1264,8 +1264,8 @@ def downgrade_to_version_six(session: Session) -> None:
     session.commit()
 
 
-def test_the_payload_version_is_eight():
-    assert incidents.PAYLOAD_VERSION == 8
+def test_the_payload_version_is_nine():
+    assert incidents.PAYLOAD_VERSION == 9
 
 
 REPORTER = {"accountId": "acc-9", "displayName": "Vicente Rojas", "accountType": "atlassian"}

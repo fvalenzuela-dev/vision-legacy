@@ -56,10 +56,15 @@ class ResolutionRow:
 
 @dataclass(frozen=True)
 class ResolutionTimesView:
-    """The resolution times table: its rows and, if the resolved search failed, the alert."""
+    """The resolution times table and its notices.
+
+    ``alert`` is set if the resolved search failed; ``warning`` counts the tickets without a
+    deploy date.
+    """
 
     rows: list[ResolutionRow]
     alert: str | None
+    warning: str | None = None
 
 
 @dataclass(frozen=True)
@@ -148,8 +153,15 @@ def _resolution_view(issues: SummaryIssues, times: ResolutionTimes) -> Resolutio
         rows.append(
             _resolution_row(kind, ui_messages.PEOPLE_RESOLVED_GROUP_LABEL, item.people, available)
         )
+    warn = available and times.missing_deploy > 0
     return ResolutionTimesView(
-        rows=rows, alert=None if available else section_error_text(issues.tickets_resolved)
+        rows=rows,
+        alert=None if available else section_error_text(issues.tickets_resolved),
+        warning=(
+            ui_messages.DASHBOARD_RESOLUTION_MISSING_DEPLOY_TEXT.format(count=times.missing_deploy)
+            if warn
+            else None
+        ),
     )
 
 

@@ -10,6 +10,7 @@ from typing import Any
 
 from radar_equipo.jira.client import (
     DONE_CATEGORY_KEY,
+    EN_DEPLOY_STATUS_NAME,
     FIELD_KEY_PATTERN,
     JiraRequiredField,
     JiraTransition,
@@ -28,7 +29,6 @@ TARGET_STATUS_NAMES = {
     TicketAction.FINISH: "Finalizado",
     TicketAction.DISMISS: "Desestimado",
 }
-EN_DEPLOY_STATUS_NAME = "en deploy"
 FINISHABLE_STATUS_NAMES = frozenset({EN_DEPLOY_STATUS_NAME})
 
 

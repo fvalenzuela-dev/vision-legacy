@@ -19,7 +19,7 @@ from pydantic import BaseModel
 
 from radar_equipo.domain.periods import DAYS_PER_WEEK, week_start
 from radar_equipo.domain.records import LOCAL_TIME_ZONE
-from radar_equipo.jira.client import JiraIssue
+from radar_equipo.jira.client import EN_DEPLOY_STATUS_NAME, JiraIssue
 from radar_equipo.jira.incidents import (
     IncidentsStatus,
     SummaryIssues,
@@ -28,7 +28,6 @@ from radar_equipo.jira.incidents import (
     has_label,
     is_dismissed_status,
 )
-from radar_equipo.jira.ticket_actions import EN_DEPLOY_STATUS_NAME
 from radar_equipo.web import ui_messages
 
 DEPLOY_STATUS_NAMES = frozenset({EN_DEPLOY_STATUS_NAME, "deploy"})
@@ -589,9 +588,9 @@ class ResolutionGroup:
     """Resolution times of one group of tickets.
 
     Attributes:
-        count: Tickets of the group with usable dates.
-        median: Median of ``resolved - created``, or ``None`` if the group is empty.
-        mean: Average of ``resolved - created``, or ``None`` if the group is empty.
+        count: Tickets of the group, whether or not they have a usable duration.
+        median: Median of ``deployed - created`` over the usable durations, or ``None`` if none.
+        mean: Average of ``deployed - created`` over the usable durations, or ``None`` if none.
     """
 
     count: int
@@ -649,28 +648,31 @@ class ResolutionTimes:
     Attributes:
         kinds: One entry per ``ResolutionKind``, always all of them, in the order of the enum.
         tickets_resolved: State of the resolved tickets section.
+        missing_deploy: Tickets of the base with no usable deploy date (0 if the section is
+            unavailable).
     """
 
     kinds: tuple[ResolutionKindTimes, ...]
     tickets_resolved: SectionState
+    missing_deploy: int
 
 
 def _resolution_duration(issue: JiraIssue) -> dt.timedelta | None:
-    """Return ``resolved - created``, or ``None`` if a date is unusable or goes backwards."""
+    """Return ``deployed - created``, or ``None`` if a date is unusable or goes backwards."""
     created = _aware_moment(issue.created)
-    resolved = _aware_moment(issue.resolved)
-    if created is None or resolved is None or resolved < created:
+    deployed = _aware_moment(issue.deployed)
+    if created is None or deployed is None or deployed < created:
         return None
-    return resolved - created
+    return deployed - created
 
 
-def _resolution_group(durations: list[dt.timedelta]) -> ResolutionGroup:
-    """Summarize durations as count, median and mean (``None`` figures when empty)."""
+def _resolution_group(count: int, durations: list[dt.timedelta]) -> ResolutionGroup:
+    """Summarize a group as its ticket count and the median and mean of its durations."""
     if not durations:
-        return ResolutionGroup(0, None, None)
+        return ResolutionGroup(count, None, None)
     seconds = [duration.total_seconds() for duration in durations]
     return ResolutionGroup(
-        len(durations),
+        count,
         dt.timedelta(seconds=statistics.median(seconds)),
         dt.timedelta(seconds=statistics.mean(seconds)),
     )
@@ -679,13 +681,15 @@ def _resolution_group(durations: list[dt.timedelta]) -> ResolutionGroup:
 def build_resolution_times(
     issues: SummaryIssues, date_from: dt.date, date_to: dt.date, agent_label: str
 ) -> ResolutionTimes:
-    """Compare how long agents and people took to resolve each kind of ticket of the period.
+    """Compare how long agents and people took to take each kind of ticket to «En Deploy».
 
     Uses the base of "Tickets resueltos": resolved in the period in Santiago time, dismissed
     ones left out, each key once. Each ticket goes to its ``resolution_kind`` and, inside it, is the
-    agents' if it carries ``agent_label``. Tickets
-    without usable ``created`` or ``resolved`` (or resolved before created) are left out of the
-    group, count included. An unusable section adds nothing.
+    agents' if it carries ``agent_label``. Every ticket counts in its group; the duration is
+    ``deployed - created`` (the first move to «En Deploy») and a ticket whose duration is not
+    usable stays out of the median and the mean. Tickets with no usable deploy date are counted in
+    ``missing_deploy``, unlike those whose deploy goes before their creation. An unusable section
+    adds nothing.
 
     Args:
         issues: The four summary sections; only the resolved tickets are read.
@@ -694,24 +698,32 @@ def build_resolution_times(
         agent_label: The configured Jira label of the agent.
 
     Returns:
-        The count, median and mean of each group of each kind, and the state of the section.
+        The count, median and mean of each group of each kind, the tickets without a deploy date
+        and the state of the section.
     """
     candidates = _activity_issues(issues.tickets_resolved, date_from, date_to, resolved=True)
     unique = {issue.issue_key: issue for issue in candidates}
-    durations: dict[ResolutionKind, tuple[list[dt.timedelta], list[dt.timedelta]]] = {
+    groups: dict[ResolutionKind, tuple[list[JiraIssue], list[JiraIssue]]] = {
         kind: ([], []) for kind in ResolutionKind
     }
+    missing_deploy = 0
     for issue in unique.values():
-        duration = _resolution_duration(issue)
-        if duration is not None:
-            agents, people = durations[resolution_kind(issue)]
-            (agents if _has_label(issue, agent_label) else people).append(duration)
+        agents, people = groups[resolution_kind(issue)]
+        (agents if _has_label(issue, agent_label) else people).append(issue)
+        if _aware_moment(issue.deployed) is None:
+            missing_deploy += 1
+
+    def group(tickets: list[JiraIssue]) -> ResolutionGroup:
+        durations = [d for d in map(_resolution_duration, tickets) if d is not None]
+        return _resolution_group(len(tickets), durations)
+
     return ResolutionTimes(
         tuple(
-            ResolutionKindTimes(kind, _resolution_group(agents), _resolution_group(people))
-            for kind, (agents, people) in durations.items()
+            ResolutionKindTimes(kind, group(agents), group(people))
+            for kind, (agents, people) in groups.items()
         ),
         _state(issues.tickets_resolved),
+        missing_deploy,
     )
 
 

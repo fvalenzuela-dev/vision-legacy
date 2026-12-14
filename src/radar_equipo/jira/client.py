@@ -11,6 +11,7 @@ transition and the comment are never retried. The API token is never logged, sho
 message or included in a ``repr``.
 """
 
+import datetime as dt
 import logging
 import re
 import time
@@ -88,6 +89,9 @@ SEARCH_FIELDS = [
 ]
 ASSIGNEE_FIELDS = ["assignee"]
 PAGE_SIZE = 100
+CHANGELOG_EXPAND = "changelog"
+STATUS_FIELD_NAME = "status"
+EN_DEPLOY_STATUS_NAME = "en deploy"
 MAX_PAGES = 20
 ATLASSIAN_ACCOUNT_TYPE = "atlassian"
 APP_ACCOUNT_TYPE = "app"
@@ -237,6 +241,7 @@ class JiraIssue(BaseModel):
     reporter_account_id: str | None = None
     reporter_name: str | None = None
     reporter_account_type: str | None = None
+    deployed: str | None = None
 
 
 class JiraUser(BaseModel):
@@ -499,6 +504,51 @@ def _parse_labels(raw: Any) -> tuple[str, ...]:
     return tuple(label for label in raw if isinstance(label, str) and label)
 
 
+def _status_moved_to_deploy(history: Any) -> str | None:
+    """Return the ``created`` text of a changelog history that moves the status to deploy."""
+    if not isinstance(history, dict):
+        return None
+    created = history.get("created")
+    items = history.get("items")
+    if not isinstance(created, str) or not isinstance(items, list):
+        return None
+    for item in items:
+        if (
+            isinstance(item, dict)
+            and item.get("field") == STATUS_FIELD_NAME
+            and isinstance(item.get("toString"), str)
+            and item["toString"].strip().casefold() == EN_DEPLOY_STATUS_NAME
+        ):
+            return created
+    return None
+
+
+def _moment_or_none(text: str) -> dt.datetime | None:
+    """Parse an ISO moment with a time zone, or ``None`` if it is unusable."""
+    try:
+        moment = dt.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def _parse_changelog_deployed(raw: Any) -> str | None:
+    """Return the oldest moment the status moved to «En Deploy», or ``None`` if there is none.
+
+    Only the ``created`` text of that history is kept, never the rest of the changelog. A
+    missing or malformed changelog gives ``None`` without an error.
+    """
+    if not isinstance(raw, dict) or not isinstance(raw.get("histories"), list):
+        return None
+    moments = []
+    for history in raw["histories"]:
+        created = _status_moved_to_deploy(history)
+        moment = None if created is None else _moment_or_none(created)
+        if created is not None and moment is not None:
+            moments.append((moment, created))
+    return min(moments)[1] if moments else None
+
+
 def _non_empty_text(value: Any) -> str | None:
     """Return ``value`` if it is non-empty text, otherwise ``None``."""
     text = _optional_text(value)
@@ -551,6 +601,7 @@ def _parse_issue(raw: Any) -> JiraIssue:
             reporter_account_id=reporter_account_id,
             reporter_name=reporter_name,
             reporter_account_type=reporter_account_type,
+            deployed=_parse_changelog_deployed(raw.get("changelog")),
         )
     except (KeyError, TypeError, AttributeError, ValidationError) as error:
         raise _unavailable(JIRA_MALFORMED_REASON) from error
@@ -727,11 +778,12 @@ class JiraClient:
             logger.warning(RETRY_LOG_MESSAGE, reason)
             self._sleep(_retry_wait(response))
 
-    def search_issues(self, jql: str) -> SearchResult:
+    def search_issues(self, jql: str, *, with_changelog: bool = False) -> SearchResult:
         """Search issues, following ``nextPageToken`` up to ``MAX_PAGES`` pages.
 
         Args:
             jql: Final JQL composed by the application.
+            with_changelog: Ask Jira to expand the changelog so ``JiraIssue.deployed`` is read.
 
         Returns:
             The issues found; ``truncated`` is true if the page cap was reached or a page token
@@ -742,9 +794,10 @@ class JiraClient:
             JiraQueryError: If Jira rejects the query.
             JiraUnavailableError: If Jira is unavailable or answers an unexpected format.
         """
-        issues, truncated = self._search_pages(
-            {"jql": jql, "fields": SEARCH_FIELDS, "maxResults": PAGE_SIZE}, _parse_issue
-        )
+        body: dict[str, Any] = {"jql": jql, "fields": SEARCH_FIELDS, "maxResults": PAGE_SIZE}
+        if with_changelog:
+            body["expand"] = CHANGELOG_EXPAND
+        issues, truncated = self._search_pages(body, _parse_issue)
         return SearchResult(issues=issues, truncated=truncated)
 
     def _search_pages[Parsed](

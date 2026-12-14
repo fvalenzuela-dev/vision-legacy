@@ -75,7 +75,7 @@ from radar_equipo.models import JiraSnapshot, utc_now
 from radar_equipo.web import ui_messages
 
 MAX_CACHED_KEYS = 20
-PAYLOAD_VERSION = 8
+PAYLOAD_VERSION = 9
 ASSIGNEE_FIELD = ASSIGNEE_FIELDS[0]
 BROWSE_URL = "{base_url}/browse/{issue_key}"
 WARNING_TIME_FORMAT = "%d-%m-%Y %H:%M"
@@ -1100,7 +1100,9 @@ class IncidentService:
                 stories_resolved=unavailable,
                 stories_open=unavailable,
             )
-        tickets_resolved, tickets_open = self._summary_pair(base_jql, date_from, date_to)
+        tickets_resolved, tickets_open = self._summary_pair(
+            base_jql, date_from, date_to, with_changelog=True
+        )
         history_jql = self._settings.jira_jql_history
         if history_jql is None:
             no_history = SummarySection(
@@ -1117,19 +1119,26 @@ class IncidentService:
         )
 
     def _summary_pair(
-        self, base_jql: str, date_from: dt.date, date_to: dt.date
+        self, base_jql: str, date_from: dt.date, date_to: dt.date, *, with_changelog: bool = False
     ) -> tuple[SummarySection, SummarySection]:
-        """Query the resolved and the open sections of one base JQL."""
+        """Query the resolved and the open sections of one base JQL.
+
+        ``with_changelog`` expands the changelog only in the resolved search.
+        """
         resolved_label = SUMMARY_RESOLVED_LABEL.format(date_from=date_from, date_to=date_to)
         resolved = self._summary_section(
-            build_resolved_jql(base_jql, date_from, date_to), resolved_label
+            build_resolved_jql(base_jql, date_from, date_to),
+            resolved_label,
+            with_changelog=with_changelog,
         )
         open_jql = build_open_jql(base_jql, self._settings.jira_date_field)
         return resolved, self._summary_section(open_jql, SUMMARY_OPEN_LABEL)
 
-    def _summary_section(self, final_jql: str, label: str) -> SummarySection:
+    def _summary_section(
+        self, final_jql: str, label: str, *, with_changelog: bool = False
+    ) -> SummarySection:
         """Query one summary section through the cache and describe its outcome."""
-        cached = self._cached_payload(final_jql, label)
+        cached = self._cached_payload(final_jql, label, with_changelog=with_changelog)
         if cached.payload is None or cached.fetched_at is None:
             return SummarySection(
                 status=IncidentsStatus.ERROR,
@@ -1149,7 +1158,9 @@ class IncidentService:
             warnings=warnings,
         )
 
-    def _cached_payload(self, final_jql: str, label: str) -> _CachedPayload:
+    def _cached_payload(
+        self, final_jql: str, label: str, *, with_changelog: bool = False
+    ) -> _CachedPayload:
         """Return the payload of a final JQL from the cache or from Jira.
 
         A successful snapshot of the current payload version younger than ``JIRA_CACHE_TTL_MIN``
@@ -1160,6 +1171,7 @@ class IncidentService:
         Args:
             final_jql: Complete JQL, with its ``ORDER BY``.
             label: Human label stored with the snapshot.
+            with_changelog: Expand the changelog in the search to read the deploy date.
 
         Returns:
             The payload with its fetch time, or ``None`` payload with the error of the failure.
@@ -1179,7 +1191,7 @@ class IncidentService:
                 return _CachedPayload(payload=payload, fetched_at=snapshot.fetched_at)
         try:
             viewer_account_id = client.current_account_id()
-            result = client.search_issues(final_jql)
+            result = client.search_issues(final_jql, with_changelog=with_changelog)
         except JiraError as error:
             return self._handle_failure(error, key, label, final_jql, now, snapshot, payload)
         stored = _Payload(

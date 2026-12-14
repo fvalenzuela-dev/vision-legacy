@@ -119,6 +119,13 @@ MENU_DASHBOARD = "Dashboard"
 DASHBOARD_PEOPLE_HEADING = "Por persona"
 PERSON_COLUMN = "Persona"
 DASHBOARD_RESOLUTION_HEADING = "Tiempos de resolución"
+DASHBOARD_RESOLUTION_HINT = (
+    "Tiempo desde la creación del ticket hasta su primer paso a «En Deploy»."
+)
+DASHBOARD_RESOLUTION_MISSING_DEPLOY_TEXT = (
+    "{count} tickets no tienen fecha de paso a «En Deploy»: "
+    "se cuentan en Tickets, pero no en la mediana ni el promedio."
+)
 AGENT_RESOLVED_GROUP_LABEL = "Resueltos por agentes"
 PEOPLE_RESOLVED_GROUP_LABEL = "Resueltos por personas"
 DOCUMENTS_BLOCK_KIND_LABEL = "Bloqueo de documentos"
