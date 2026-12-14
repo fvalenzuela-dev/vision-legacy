@@ -76,6 +76,11 @@ tickets de otras personas. Usa la misma caché de Jira que Estadísticas. Sin
 `JIRA_JQL_HISTORY` las columnas de historias muestran «—»; si una búsqueda falla, solo sus columnas
 muestran «—» con el aviso; sin Jira se indica que no está configurado.
 
+Bajo esa tabla, «Sin asignar» lista los tickets e historias abiertos que nadie tiene (sin
+desestimados; es una foto de hoy y no depende de Desde/Hasta), con Clave (enlace a Jira), Resumen,
+Tipo (Ticket o Historia), Estado y Creación. Va del más antiguo al más nuevo y sus cantidades
+coinciden con la fila «Sin asignar» de la tabla de arriba.
+
 ### Docker en la red local
 
 1. En su `.env`, defina `RADAR_ALLOWED_HOSTS` con la IP del equipo que corre Docker (por ejemplo

@@ -5,6 +5,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -379,10 +380,10 @@ def test_the_unassigned_section_lists_open_tickets_and_stories_with_links(
     rows = unassigned_rows(html)
     assert rows[0] == UNASSIGNED_HEADERS
     assert rows[1:] == [
-        ["OPS-30", "Summary of OPS-30", "Ticket", "Bloqueado", CREATED_TEXT],
         ["HIST-30", "Summary of HIST-30", "Historia", "En QA", CREATED_TEXT],
+        ["OPS-30", "Summary of OPS-30", "Ticket", "Bloqueado", CREATED_TEXT],
     ]
-    assert 'href="https://jira.example/browse/OPS-30"' in section
+    assert 'href="https://acme.atlassian.net/browse/OPS-30"' in section
     assert 'target="_blank"' in section
     assert 'rel="noopener noreferrer"' in section
     assert '<td class="c-ticket-summary">' in section
@@ -449,7 +450,7 @@ def test_a_failed_story_search_keeps_the_ticket_rows_and_alerts(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira
 ):
     replies_ = unassigned_replies()
-    del replies_[STORIES_OPEN]
+    replies_[STORIES_OPEN] = httpx.Response(500)
     fake_jira.search_by_jql = replies_
 
     html = get_dashboard(new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)).text

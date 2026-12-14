@@ -6,10 +6,11 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
+from radar_equipo.config import Settings
 from radar_equipo.jira.incidents import IncidentService
 from radar_equipo.jira.team_summary import build_person_activity
 from radar_equipo.web import dashboard_view, issue_filters, ui_messages
-from radar_equipo.web.deps import ClockDep, get_incident_service, get_session
+from radar_equipo.web.deps import ClockDep, get_incident_service, get_session, get_settings
 from radar_equipo.web.routes_settings import templates
 from radar_equipo.web.routes_stats import StatsRequestError, catalog_account_names, run_for_range
 
@@ -18,6 +19,7 @@ DASHBOARD_TEMPLATE = "dashboard.html"
 
 router = APIRouter()
 SessionDep = Annotated[Session, Depends(get_session)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 ServiceDep = Annotated[IncidentService, Depends(get_incident_service)]
 QueryFilters = Annotated[issue_filters.RawFilters, Depends(issue_filters.raw_query_filters)]
 
@@ -48,6 +50,7 @@ def show_dashboard(
     session: SessionDep,
     clock: ClockDep,
     service: ServiceDep,
+    settings: SettingsDep,
     raw: QueryFilters,
 ) -> HTMLResponse:
     """Show the per-person table of a date range; it only reads, it never writes to Jira.
@@ -78,6 +81,8 @@ def show_dashboard(
     context = _context(
         date_from=date_from.isoformat(),
         date_to=date_to.isoformat(),
-        dashboard=dashboard_view.build_dashboard(issues, activity),
+        dashboard=dashboard_view.build_dashboard(
+            issues, activity, base_url=settings.jira_base_url or ""
+        ),
     )
     return templates.TemplateResponse(request, DASHBOARD_TEMPLATE, context)

@@ -1,6 +1,5 @@
 """Jira incidents screen: tickets per team member, unassigned and outside the catalog."""
 
-import datetime as dt
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -41,7 +40,6 @@ from radar_equipo.jira.incidents import (
     browse_url,
     find_in_view,
     incident_tabs,
-    local_time_text,
     ticket_accepts,
 )
 from radar_equipo.jira.jql import IssueFilters
@@ -73,6 +71,7 @@ from radar_equipo.web.issue_filters import (
 )
 from radar_equipo.web.names import short_person_labels, short_person_name
 from radar_equipo.web.routes_settings import templates
+from radar_equipo.web.ticket_dates import format_ticket_date
 
 INCIDENTS_PATH = "/incidents"
 PRIORITY_PATH = "/incidents/{issue_key}/priority"
@@ -81,7 +80,6 @@ DISMISS_PATH = "/incidents/{issue_key}/dismiss"
 COMMENTS_PATH = "/incidents/{issue_key}/comments"
 ACTION_PATHS = {TicketAction.FINISH: FINISH_PATH, TicketAction.DISMISS: DISMISS_PATH}
 INCIDENTS_TEMPLATE = "incidents.html"
-MISSING_VALUE = ""
 TABS_NAME = "incidents-tab"
 INCIDENTS_REFRESH_SECONDS = 60
 FIXED_TAB_NAMES = {
@@ -220,18 +218,6 @@ class CommentsDialog:
     form: CommentForm | None = None
     notice: str | None = None
     caution: str | None = None
-
-
-def format_ticket_date(raw: str | None) -> str:
-    """Write a Jira timestamp in Santiago time, or the raw text if it has another format."""
-    if raw is None:
-        return MISSING_VALUE
-    try:
-        moment = dt.datetime.strptime(raw, ui_messages.JIRA_DATE_FORMAT)
-    except ValueError:
-        return raw
-    utc_moment = moment.astimezone(dt.UTC).replace(tzinfo=None)
-    return local_time_text(utc_moment, ui_messages.TICKET_DATE_FORMAT)
 
 
 def tab_label(tab: IncidentTab) -> str:

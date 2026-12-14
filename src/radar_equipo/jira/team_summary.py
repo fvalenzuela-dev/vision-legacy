@@ -550,6 +550,20 @@ class ActivityByPerson:
     stories_open: SectionState
 
 
+def _open_activity_issues(section: SummarySection) -> list[JiraIssue]:
+    """Return the issues of an open-issues section that are not dismissed.
+
+    Args:
+        section: ``tickets_open`` or ``stories_open``; an unusable one adds nothing.
+
+    Returns:
+        The issues of the section whose status is not dismissed.
+    """
+    if section.status is not IncidentsStatus.OK:
+        return []
+    return [issue for issue in section.issues if not _is_dismissed(issue)]
+
+
 def _activity_issues(
     section: SummarySection, date_from: dt.date, date_to: dt.date, *, resolved: bool
 ) -> list[JiraIssue]:
@@ -564,14 +578,55 @@ def _activity_issues(
     Returns:
         The issues that are not dismissed (and, if ``resolved``, resolved in the period).
     """
+    if not resolved:
+        return _open_activity_issues(section)
     if section.status is not IncidentsStatus.OK:
         return []
-    candidates = (
-        [item.issue for item in _resolved_in_period(section, date_from, date_to)]
-        if resolved
-        else section.issues
-    )
+    candidates = [item.issue for item in _resolved_in_period(section, date_from, date_to)]
     return [issue for issue in candidates if not _is_dismissed(issue)]
+
+
+@dataclass(frozen=True)
+class UnassignedIssue:
+    """An open issue nobody has taken and whether it comes from the stories section."""
+
+    issue: JiraIssue
+    story: bool
+
+
+def _created_order(issue: JiraIssue) -> tuple[bool, dt.datetime, tuple[str, int, str]]:
+    """Return a sort key: oldest ``created`` first, then natural key; unusable dates go last."""
+    key_order = _issue_key_order(issue.issue_key)
+    if issue.created:
+        try:
+            moment = dt.datetime.fromisoformat(issue.created)
+        except ValueError:
+            return (True, dt.datetime.max.replace(tzinfo=dt.UTC), key_order)
+        if moment.tzinfo is not None:
+            return (False, moment, key_order)
+    return (True, dt.datetime.max.replace(tzinfo=dt.UTC), key_order)
+
+
+def unassigned_open_issues(issues: SummaryIssues) -> tuple[UnassignedIssue, ...]:
+    """List the open tickets and stories without assignee, oldest first.
+
+    It uses the same base and rule as the "Sin asignar" row of ``build_person_activity``, so the
+    counts agree; a section that cannot be used adds nothing.
+
+    Args:
+        issues: The four summary sections; only ``tickets_open`` and ``stories_open`` are read.
+
+    Returns:
+        The issues ordered by ``created`` and then by natural key; a missing or unusable
+        ``created`` goes last. Each one says whether it comes from the stories section.
+    """
+    found = [
+        UnassignedIssue(issue, story)
+        for story, section in ((False, issues.tickets_open), (True, issues.stories_open))
+        for issue in _open_activity_issues(section)
+        if _is_unassigned(issue)
+    ]
+    return tuple(sorted(found, key=lambda item: _created_order(item.issue)))
 
 
 def build_person_activity(

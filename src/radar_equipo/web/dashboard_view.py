@@ -6,12 +6,19 @@ The rows are the admitted people (active in the catalog) and "Sin asignar"; the 
 those visible rows.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from radar_equipo.jira.incidents import SummaryIssues, SummaryReason
-from radar_equipo.jira.team_summary import ActivityByPerson, PersonActivity, SectionState
+from radar_equipo.jira.incidents import SummaryIssues, SummaryReason, browse_url
+from radar_equipo.jira.team_summary import (
+    ActivityByPerson,
+    PersonActivity,
+    SectionState,
+    UnassignedIssue,
+    unassigned_open_issues,
+)
 from radar_equipo.web import ui_messages
 from radar_equipo.web.stats_jira_view import figure_text, section_alerts
+from radar_equipo.web.ticket_dates import format_ticket_date
 
 ALERT_INFO = "info"
 
@@ -28,13 +35,26 @@ class DashboardRow:
 
 
 @dataclass(frozen=True)
+class UnassignedRow:
+    """One open ticket or story nobody has taken, with every cell already written."""
+
+    issue_key: str
+    url: str
+    summary: str
+    kind: str
+    status: str
+    created: str
+
+
+@dataclass(frozen=True)
 class DashboardView:
-    """What the dashboard draws: a problem text, the alerts, the rows and the total row."""
+    """What the dashboard draws: a problem text, the alerts, the rows, the total and unassigned."""
 
     problem: str | None
     alerts: list[tuple[str, str]]
     rows: list[DashboardRow]
     total: DashboardRow | None
+    unassigned_rows: list[UnassignedRow] = field(default_factory=list)
 
 
 def _row(label: str, counts: tuple[int, int, int, int], states: list[SectionState]) -> DashboardRow:
@@ -61,16 +81,34 @@ def _totals(people: list[PersonActivity]) -> tuple[int, int, int, int]:
     )
 
 
-def build_dashboard(issues: SummaryIssues, activity: ActivityByPerson) -> DashboardView:
+def _unassigned_row(item: UnassignedIssue, base_url: str) -> UnassignedRow:
+    """Write the row of an unassigned issue; the kind comes from its section, not its type."""
+    kind = ui_messages.UNASSIGNED_KIND_STORY if item.story else ui_messages.UNASSIGNED_KIND_TICKET
+    issue = item.issue
+    return UnassignedRow(
+        issue_key=issue.issue_key,
+        url=browse_url(base_url, issue.issue_key),
+        summary=issue.summary,
+        kind=kind,
+        status=issue.status,
+        created=format_ticket_date(issue.created),
+    )
+
+
+def build_dashboard(
+    issues: SummaryIssues, activity: ActivityByPerson, *, base_url: str = ""
+) -> DashboardView:
     """Format the per-person activity for the dashboard template.
 
     Args:
         issues: The four summary sections, for their failures, notices and reasons.
         activity: The per-person figures and the state of each section.
+        base_url: The Jira site URL, for the links of the unassigned issues.
 
     Returns:
         The view: without Jira only ``problem``; otherwise the alerts, the people rows followed by
-        the unassigned row, and the total row that sums every row by column.
+        the unassigned row, the total row that sums every row by column and the open issues
+        without assignee, oldest first.
     """
     if issues.tickets_resolved.reason is SummaryReason.NO_JIRA:
         return DashboardView(ui_messages.JIRA_NOT_CONFIGURED_TEXT, [], [], None)
@@ -93,4 +131,7 @@ def build_dashboard(issues: SummaryIssues, activity: ActivityByPerson) -> Dashbo
         alerts=alerts,
         rows=[_row(person.name, _counts(person), states) for person in people],
         total=_row(ui_messages.TOTAL_HEADING, _totals(people), states),
+        unassigned_rows=[
+            _unassigned_row(item, base_url) for item in unassigned_open_issues(issues)
+        ],
     )

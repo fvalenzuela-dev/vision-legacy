@@ -48,6 +48,25 @@
         </tr>
       {% endcall %}
     </section>
+    <section class="c-card" aria-labelledby="dashboard-unassigned-heading">
+      <h2 id="dashboard-unassigned-heading" class="c-stats-heading">{{ ui.UNASSIGNED_HEADING }}</h2>
+      {% if dashboard.unassigned_rows %}
+      {% set unassigned_headers = [ui.KEY_HEADING, {"text": ui.SUMMARY_HEADING, "class": "c-ticket-summary"}, ui.UNASSIGNED_KIND_COLUMN, ui.STATUS_COLUMN, ui.CREATED_HEADING] %}
+      {% call tables.table(unassigned_headers) %}
+        {% for row in dashboard.unassigned_rows %}
+        <tr>
+          <td class="c-nowrap"><a href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.issue_key }}</a></td>
+          <td class="c-ticket-summary">{{ row.summary }}</td>
+          <td class="c-nowrap">{{ row.kind }}</td>
+          <td class="c-nowrap">{{ row.status }}</td>
+          <td class="c-nowrap">{{ row.created }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+      {% else %}
+      <p>{{ ui.NO_UNASSIGNED_TEXT }}</p>
+      {% endif %}
+    </section>
     {% endif %}
     {% endif %}
   </div>

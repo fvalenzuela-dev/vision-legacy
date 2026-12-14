@@ -21,7 +21,7 @@ from radar_equipo.jira.incidents import (
     LinkState,
 )
 from radar_equipo.models import JiraSnapshot
-from radar_equipo.web import routes_incidents, ui_messages
+from radar_equipo.web import routes_incidents, ticket_dates, ui_messages
 
 type JiraClientFactory = Callable[..., TestClient]
 
@@ -392,7 +392,7 @@ def test_ticket_without_a_creation_date_shows_an_empty_creation_cell(
 
     cells = re.findall(r"<td[^>]*>(.*?)</td>", response.text, re.DOTALL)
     assert response.status_code == OK_STATUS
-    assert cells[CREATED_COLUMN_INDEX].strip() == routes_incidents.MISSING_VALUE
+    assert cells[CREATED_COLUMN_INDEX].strip() == ticket_dates.MISSING_VALUE
 
 
 SCRIPT = '"><script>x</script>'
@@ -1522,7 +1522,7 @@ def test_the_comment_texts_were_renamed_and_the_excerpt_names_removed():
         assert not hasattr(ui_messages, name)
     for name in REMOVED_COMMENT_NAMES:
         assert not hasattr(routes_incidents, name)
-    assert routes_incidents.format_ticket_date("2026-11-19T10:21:54.473-0500") == "19-11-2026 12:21"
+    assert ticket_dates.format_ticket_date("2026-11-19T10:21:54.473-0500") == "19-11-2026 12:21"
 
 
 ORIGIN_KEY = "COP-48087"
