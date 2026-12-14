@@ -1,12 +1,22 @@
 """Tests for ``dashboard_view.build_dashboard``: formatting, dashes, total and notices."""
 
+import datetime as dt
+
+import pytest
+
 from radar_equipo.jira.incidents import (
     IncidentsStatus,
     SummaryIssues,
     SummaryReason,
     SummarySection,
 )
-from radar_equipo.jira.team_summary import ActivityByPerson, PersonActivity, SectionState
+from radar_equipo.jira.team_summary import (
+    ActivityByPerson,
+    PersonActivity,
+    ResolutionGroup,
+    ResolutionTimes,
+    SectionState,
+)
 from radar_equipo.web import dashboard_view, ui_messages
 
 DASH = ui_messages.EMPTY_CELL_TEXT
@@ -125,3 +135,63 @@ def test_without_jira_there_is_only_the_problem_text():
     assert view.problem == ui_messages.JIRA_NOT_CONFIGURED_TEXT
     assert view.rows == []
     assert view.total is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, DASH),
+        (dt.timedelta(seconds=30), "0 min"),
+        (dt.timedelta(minutes=45), "45 min"),
+        (dt.timedelta(hours=5, minutes=30), "5 h 30 min"),
+        (dt.timedelta(hours=5), "5 h"),
+        (dt.timedelta(days=2, hours=4), "2 d 4 h"),
+        (dt.timedelta(days=2), "2 d"),
+    ],
+)
+def test_duration_text(value, expected):
+    assert dashboard_view.duration_text(value) == expected
+
+
+def resolution(available: bool = True) -> ResolutionTimes:
+    return ResolutionTimes(
+        agents=ResolutionGroup(3, dt.timedelta(hours=2), dt.timedelta(hours=3)),
+        people=ResolutionGroup(0, None, None),
+        tickets_resolved=SectionState(available=available),
+    )
+
+
+def test_build_dashboard_without_resolution_times_has_none():
+    view = dashboard_view.build_dashboard(issues(), activity([]))
+
+    assert view.resolution_times is None
+
+
+def test_build_dashboard_formats_the_resolution_rows():
+    view = dashboard_view.build_dashboard(issues(), activity([]), resolution_times=resolution())
+
+    assert view.resolution_times is not None
+    assert view.resolution_times.alert is None
+    assert [
+        (row.label, row.tickets, row.median, row.mean) for row in view.resolution_times.rows
+    ] == [
+        (ui_messages.AGENT_RESOLVED_GROUP_LABEL, "3", "2 h", "3 h"),
+        (ui_messages.PEOPLE_RESOLVED_GROUP_LABEL, "0", DASH, DASH),
+    ]
+
+
+def test_build_dashboard_resolution_with_failed_section_shows_dashes_and_alert():
+    failed = SummarySection(status=IncidentsStatus.ERROR, error_message="boom")
+
+    view = dashboard_view.build_dashboard(
+        issues(tickets_resolved=failed),
+        activity([], tickets_resolved=SectionState(available=False)),
+        resolution_times=resolution(available=False),
+    )
+
+    assert view.resolution_times is not None
+    assert view.resolution_times.alert
+    assert all(
+        (row.tickets, row.median, row.mean) == (DASH, DASH, DASH)
+        for row in view.resolution_times.rows
+    )

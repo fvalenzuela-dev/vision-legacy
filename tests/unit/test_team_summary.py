@@ -40,6 +40,7 @@ def issue(
     epic: str | None = None,
     summary: str = "Summary",
     labels: tuple[str, ...] = (),
+    created: str | None = None,
 ) -> JiraIssue:
     return JiraIssue(
         issue_key=key,
@@ -48,7 +49,7 @@ def issue(
         assignee_account_id=account,
         assignee_name=name,
         priority=None,
-        created=None,
+        created=created,
         updated=None,
         resolved=resolved,
         status_category=category,
@@ -1792,3 +1793,101 @@ def test_a_range_is_weekly_only_beyond_thirty_one_days(days: int, expected: bool
     assert (
         team_summary.is_weekly_range(date_from, date_from + dt.timedelta(days=days - 1)) is expected
     )
+
+
+AGENT_LABEL = "llt_ai_resolved"
+HOUR = dt.timedelta(hours=1)
+
+
+def timed(key: str, hours: float, labels: tuple[str, ...] = (), status: str = "Done") -> JiraIssue:
+    """Build a ticket resolved on Friday that took ``hours`` hours."""
+    resolved = dt.datetime(2026, 11, 13, 15, tzinfo=dt.UTC)
+    created = resolved - dt.timedelta(hours=hours)
+    return issue(
+        key,
+        status=status,
+        resolved=resolved.isoformat(),
+        created=created.isoformat(),
+        labels=labels,
+    )
+
+
+def resolution_times(*issues: JiraIssue) -> team_summary.ResolutionTimes:
+    return team_summary.build_resolution_times(
+        make_issues(tickets_resolved=section(*issues)), WEEK_FROM, WEEK_TO, AGENT_LABEL
+    )
+
+
+def test_resolution_times_split_agents_and_people_with_median_and_mean():
+    agent = (AGENT_LABEL,)
+    result = resolution_times(
+        timed("A-1", 1, agent),
+        timed("A-2", 2, agent),
+        timed("A-3", 6, agent),
+        timed("P-1", 1),
+        timed("P-2", 3),
+    )
+
+    assert result.agents == team_summary.ResolutionGroup(3, 2 * HOUR, 3 * HOUR)
+    assert result.people == team_summary.ResolutionGroup(2, 2 * HOUR, 2 * HOUR)
+    assert result.tickets_resolved.available
+
+
+def test_resolution_times_single_ticket_group():
+    result = resolution_times(timed("A-1", 0.75, (AGENT_LABEL,)))
+
+    assert result.agents == team_summary.ResolutionGroup(
+        1, dt.timedelta(minutes=45), dt.timedelta(minutes=45)
+    )
+
+
+def test_resolution_times_empty_group_has_no_figures():
+    result = resolution_times(timed("P-1", 1))
+
+    assert result.agents == team_summary.ResolutionGroup(0, None, None)
+
+
+def test_resolution_times_skip_tickets_without_usable_dates():
+    no_created = issue("N-1", resolved=FRIDAY_RESOLVED)
+    no_zone = issue("N-2", resolved="2026-11-13T15:00:00", created="2026-11-13T10:00:00+00:00")
+    backwards = issue("N-3", resolved=FRIDAY_RESOLVED, created="2026-11-14T15:00:00.000+0000")
+
+    result = resolution_times(no_created, no_zone, backwards)
+
+    assert result.people == team_summary.ResolutionGroup(0, None, None)
+    assert result.agents.count == 0
+
+
+def test_resolution_times_leave_out_dismissed_outside_and_repeat_once():
+    outside = issue(
+        "O-1",
+        resolved=SATURDAY_RESOLVED.replace("11-14", "11-20"),
+        created="2026-11-01T10:00:00.000+0000",
+    )
+    result = resolution_times(
+        timed("D-1", 1, status="Desestimado"),
+        outside,
+        timed("P-1", 2),
+        timed("P-1", 2),
+    )
+
+    assert result.people == team_summary.ResolutionGroup(1, 2 * HOUR, 2 * HOUR)
+
+
+def test_resolution_times_match_the_label_normalized_and_never_by_substring():
+    result = resolution_times(
+        timed("A-1", 1, (" LLT_AI_RESOLVED ",)), timed("P-1", 1, ("llt_ai_resolved_old",))
+    )
+
+    assert result.agents.count == 1
+    assert result.people.count == 1
+
+
+def test_resolution_times_of_a_failed_section_are_empty_and_unavailable():
+    result = team_summary.build_resolution_times(
+        make_issues(tickets_resolved=error_section()), WEEK_FROM, WEEK_TO, AGENT_LABEL
+    )
+
+    assert result.agents == team_summary.ResolutionGroup(0, None, None)
+    assert result.people == team_summary.ResolutionGroup(0, None, None)
+    assert not result.tickets_resolved.available

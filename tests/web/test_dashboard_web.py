@@ -5,6 +5,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -331,3 +332,119 @@ def test_post_is_not_allowed_and_a_foreign_host_is_rejected(new_jira_client: Jir
 
     assert posted.status_code == METHOD_NOT_ALLOWED
     assert foreign.status_code == BAD_REQUEST
+
+
+AGENT_LABEL = "llt_ai_resolved"
+RESOLUTION_ANCHOR = 'id="dashboard-resolution-heading"'
+
+
+def label_replies() -> dict[str, Any]:
+    data = replies()
+    resolved = [
+        issue_json(
+            "OPS-30",
+            status="Done",
+            status_category="done",
+            resolved=resolved_on(10),
+            labels=[AGENT_LABEL],
+        ),
+        issue_json("OPS-31", status="Done", status_category="done", resolved=resolved_on(11)),
+    ]
+    data[TICKETS_RESOLVED] = body(*data[TICKETS_RESOLVED]["issues"], *resolved)
+    return data
+
+
+def resolution_rows(html: str) -> list[list[str]]:
+    section = html.split(RESOLUTION_ANCHOR, 1)[1].split("</section>", 1)[0]
+    return table_rows(section)
+
+
+def test_resolution_section_compares_agents_and_people(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = label_replies()
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    html = get_dashboard(client).text
+
+    rows = resolution_rows(html)
+    assert rows[0] == ["Grupo", "Tickets", "Mediana", "Promedio"]
+    assert rows[1][:2] == ["Resueltos por agentes", "1"]
+    assert rows[2][:2] == ["Resueltos por personas", "3"]
+    assert html.index("dashboard-people-heading") < html.index(RESOLUTION_ANCHOR)
+    assert "Tiempos de resolución" in html
+
+
+def test_resolution_counts_match_the_stats_cards(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = label_replies()
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    rows = resolution_rows(get_dashboard(client).text)
+    stats = client.get(STATS_PATH, params=WEEK).text
+
+    assert int(rows[1][1]) + int(rows[2][1]) == 4
+    assert re.search(r"c-stat__value[^>]*>4<", stats)
+    assert re.search(r"c-stat__value[^>]*>1<", stats)
+
+
+def test_no_resolution_section_without_the_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = label_replies()
+
+    html = get_dashboard(new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)).text
+
+    assert RESOLUTION_ANCHOR not in html
+
+
+def test_no_resolution_section_without_jira(new_jira_client: JiraClientFactory):
+    html = get_dashboard(new_jira_client(configured=False, agent_label=AGENT_LABEL)).text
+
+    assert RESOLUTION_ANCHOR not in html
+
+
+def test_resolution_section_shows_dashes_and_alert_when_resolved_search_fails(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    data = label_replies()
+    data[TICKETS_RESOLVED] = httpx.Response(500)
+    fake_jira.search_by_jql = data
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    html = get_dashboard(client).text
+
+    rows = resolution_rows(html)
+    assert rows[1][1:] == [ui_messages.EMPTY_CELL_TEXT] * 3
+    assert "c-alert c-alert--danger" in html.split(RESOLUTION_ANCHOR, 1)[1]
+
+
+def test_resolution_section_with_a_warm_cache_makes_no_new_search(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = label_replies()
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+    get_dashboard(client)
+    searches = len(fake_jira.requests)
+
+    get_dashboard(client)
+
+    assert len(fake_jira.requests) == searches
+
+
+def test_resolution_section_is_inside_the_results_for_htmx(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = label_replies()
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    response = client.get(
+        DASHBOARD_PATH,
+        params={"date_from": "2026-11-10", "date_to": "2026-11-10"},
+        headers={"HX-Request": "true"},
+    )
+
+    results = response.text.split('id="dashboard-results"', 1)[1]
+    assert RESOLUTION_ANCHOR in results
+    assert resolution_rows(response.text)[1][:2] == ["Resueltos por agentes", "1"]
