@@ -17,11 +17,14 @@
 - Criterio 3: `Una fecha inválida o un rango inválido responde 400 sin HTMX y 200 con forms.alert("danger") dentro de los resultados con HX-Request, sin consultar Jira.`
 - Criterio 4: `El formulario lleva hx-get, hx-trigger="change", hx-select y hx-target sobre el contenedor de resultados y hx-push-url="true", y el botón Filtrar está dentro de <noscript>.`
 - Criterio 5: `Las cifras se calculan con las secciones de get_summary_issues sin búsquedas nuevas a Jira: con la caché caliente, abrir /dashboard no hace ninguna búsqueda.`
-- Criterio 6: `Para un mismo rango, la suma de Tickets resueltos es igual a «Tickets resueltos» de /stats, la de Historias resueltas a «Historias finalizadas» y la de Tickets abiertos a «Tickets pendientes»; los desestimados no cuentan en ninguna columna.`
-- Criterio 7: `Las filas usan el nombre del catálogo o, si no existe, el de Jira, siguen el orden de person_order_key, omiten a quien tiene todo en 0, incluyen «Sin asignar» si tiene datos y terminan en una fila Total con th scope="row" que suma las filas.`
+- Criterio 6: `Para un mismo rango y si todos los asignados son personas activas del catálogo, la suma de Tickets resueltos es igual a «Tickets resueltos» de /stats, la de Historias resueltas a «Historias finalizadas» y la de Tickets abiertos a «Tickets pendientes»; los desestimados no cuentan en ninguna columna.`
+- Criterio 7: `Las filas son solo las personas activas del catálogo con cuenta de Jira (con su nombre del catálogo; sin filas para personas de fuera del catálogo ni inactivas, ni sus tickets en «Sin asignar»), siguen el orden de person_order_key, omiten a quien tiene todo en 0, incluyen «Sin asignar» si tiene datos y terminan en una fila Total con th scope="row" que suma las filas.`
 - Criterio 8: `Sin JIRA_JQL_HISTORY las columnas de historias muestran «—» y STORIES_NOT_CONFIGURED_TEXT; si una sección falla solo sus columnas muestran «—» con forms.alert("danger"); sin Jira se muestra JIRA_NOT_CONFIGURED_TEXT.`
 - Criterio 9: `La plantilla usa tables.table, no cuenta ni suma, está en MIGRATED_TEMPLATES y pasa test_template_classes; static/app.css está recompilado y test_build_css pasa.`
 - Criterio 10: `Pruebas en TDD (commit rojo y luego verde) con cobertura mayor o igual a 80 % del diff; ruff, ruff format --check y mypy src pasan; README.md y AGENTS.md documentan la página nueva.`
+
+## Corrección (dashboard-por-persona-c1)
+- Criterios 6 y 7 acotados: el Dashboard solo muestra personas activas del catálogo y «Sin asignar»; el Total suma las filas visibles.
 
 ## Qué se hizo
 - `test(dashboard-por-persona-E1): 🔴 dashboard por persona: actividad, vista, ruta y menú`

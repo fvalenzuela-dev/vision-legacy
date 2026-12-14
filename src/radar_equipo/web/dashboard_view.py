@@ -2,6 +2,8 @@
 
 Everything here is pure. The figures come from ``team_summary.build_person_activity`` and a
 section that cannot be used shows the empty-cell text in its column, also in the total row.
+The rows are the admitted people (active in the catalog) and "Sin asignar"; the total row sums
+those visible rows.
 """
 
 from dataclasses import dataclass

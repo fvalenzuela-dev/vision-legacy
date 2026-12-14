@@ -72,7 +72,9 @@ def show_dashboard(
             context,
             status_code=issue_filters.error_status_code(request),
         )
-    activity = build_person_activity(issues, date_from, date_to, catalog_account_names(session))
+    activity = build_person_activity(
+        issues, date_from, date_to, catalog_account_names(session, active_only=True)
+    )
     context = _context(
         date_from=date_from.isoformat(),
         date_to=date_to.isoformat(),

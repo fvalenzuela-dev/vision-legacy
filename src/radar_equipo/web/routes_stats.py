@@ -88,11 +88,19 @@ def run_for_range[T](
     return query(date_from, date_to)
 
 
-def catalog_account_names(session: Session) -> dict[str, str]:
-    """Return the catalog names of the people linked to Jira, by Jira account id."""
+def catalog_account_names(session: Session, *, active_only: bool = False) -> dict[str, str]:
+    """Return the catalog names of the people linked to Jira, by Jira account id.
+
+    Args:
+        session: Database session.
+        active_only: When true, inactive people are left out.
+
+    Returns:
+        The catalog name of each person with a Jira account, by account id.
+    """
     return {
         person.jira_account_id: person.name
-        for person in catalog.list_people(session)
+        for person in catalog.list_people(session, active_only=active_only)
         if person.jira_account_id
     }
 

@@ -281,6 +281,11 @@ def _is_unassigned(issue: JiraIssue) -> bool:
     return not issue.assignee_account_id and not issue.assignee_name
 
 
+def _is_listed(issue: JiraIssue, people: Mapping[str, str]) -> bool:
+    """Tell whether an issue is unassigned or assigned to an account present in ``people``."""
+    return _is_unassigned(issue) or issue.assignee_account_id in people
+
+
 def _unassigned_todo_count(open_stories: SummarySection) -> int:
     """Count the open stories in the to-do category that nobody has taken."""
     return sum(
@@ -578,14 +583,16 @@ def build_person_activity(
     """Split the open and resolved tickets and stories by person.
 
     Uses the same rules as ``build_team_summary``: resolved means resolved in the period in
-    Santiago time, dismissed issues never count, and the person is the catalog name, else the
-    Jira name, else "Sin asignar". A section that is not usable adds nothing.
+    Santiago time, dismissed issues never count, and the person is the catalog name. Issues
+    assigned to an account that is not in ``people`` (outside the catalog, inactive or with no
+    account) get no row and do not fall into "Sin asignar", which holds only the issues with
+    neither assignee account nor name. A section that is not usable adds nothing.
 
     Args:
         issues: The four summary sections.
         date_from: First day of the period.
         date_to: Last day of the period.
-        people: Catalog names by Jira account id.
+        people: Names of the admitted people by Jira account id.
 
     Returns:
         The rows of the people ordered by ``person_order_key`` over the sum of their figures, the
@@ -600,7 +607,8 @@ def build_person_activity(
     figures: dict[str, list[int]] = defaultdict(lambda: [0] * len(columns))
     for index, column in enumerate(columns):
         for issue in column:
-            figures[_person_name(issue, people)][index] += 1
+            if _is_listed(issue, people):
+                figures[_person_name(issue, people)][index] += 1
     rows = [PersonActivity(name, *counts) for name, counts in figures.items()]
     unassigned = next((row for row in rows if row.name == ui_messages.UNASSIGNED_HEADING), None)
     named = sorted(
