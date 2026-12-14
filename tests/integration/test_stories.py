@@ -41,7 +41,7 @@ EPIC_PARENT = {
     "fields": {"summary": "Big epic", "issuetype": {"hierarchyLevel": 1}},
 }
 OPEN = JiraFilter.OPEN
-EXPECTED_PAYLOAD_VERSION = 8
+EXPECTED_PAYLOAD_VERSION = 9
 
 
 class Clock:
@@ -270,7 +270,7 @@ def test_comment_unseen_follows_the_last_comment_author(
     assert only_ticket(view).comment_unseen is unseen
 
 
-def test_the_payload_version_is_eight_in_the_stored_snapshot(session: Session):
+def test_the_payload_version_is_nine_in_the_stored_snapshot(session: Session):
     make_service(session, FakeJira()).get_stories(OPEN, None, None)
 
     row = session.scalars(select(JiraSnapshot)).one()

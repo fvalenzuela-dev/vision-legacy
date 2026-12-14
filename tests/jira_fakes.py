@@ -44,6 +44,7 @@ def issue_json(
     parent: dict[str, Any] | None = None,
     labels: Any = None,
     reporter: Any = None,
+    deployed: str | None = None,
 ) -> dict[str, Any]:
     """Build a Jira issue as returned by the search endpoint.
 
@@ -51,7 +52,8 @@ def issue_json(
     ``comment``, ``parent``, ``labels`` and ``reporter`` are the raw ``issuelinks``, ``comment``,
     ``parent``, ``labels`` and ``reporter`` fields, left out when ``None``. ``status_category`` is
     the key of the status category (``new``, ``indeterminate`` or ``done``) and ``resolved`` the
-    raw ``resolutiondate``.
+    raw ``resolutiondate``. ``deployed`` adds a changelog with one move to «En Deploy» created at
+    that moment (no changelog when ``None``).
     """
     assignee: dict[str, Any] | None = None
     if account_id is not None:
@@ -79,7 +81,14 @@ def issue_json(
         fields["issuelinks"] = links
     if comment is not None:
         fields["comment"] = comment
-    return {"key": issue_key, "fields": fields}
+    raw: dict[str, Any] = {"key": issue_key, "fields": fields}
+    if deployed is not None:
+        raw["changelog"] = {
+            "histories": [
+                {"created": deployed, "items": [{"field": "status", "toString": "En Deploy"}]}
+            ]
+        }
+    return raw
 
 
 def comment_json(

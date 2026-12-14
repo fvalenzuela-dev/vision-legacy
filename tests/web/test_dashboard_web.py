@@ -1,6 +1,7 @@
 """The dashboard page: filters, per-person table, totals that match the stats, and the menu."""
 
 import datetime as dt
+import json
 import re
 from collections.abc import Callable
 from typing import Any
@@ -476,3 +477,73 @@ def test_mail_ticket_resolved_by_an_agent_falls_in_the_mail_agents_row(
     rows = resolution_rows(get_dashboard(client).text)
 
     assert rows[3][:3] == ["Bloqueo de mail", "Resueltos por agentes", "1"]
+
+
+DEPLOYED_ON_THE_10TH = "2026-11-10T09:00:00.000-0300"
+RESOLUTION_WARNING = "c-alert c-alert--warning"
+
+
+def deploy_all(data: dict[str, Any]) -> dict[str, Any]:
+    for raw in data[TICKETS_RESOLVED]["issues"]:
+        raw["changelog"] = issue_json("X", deployed=DEPLOYED_ON_THE_10TH)["changelog"]
+    return data
+
+
+def resolution_section(html: str) -> str:
+    return html.split(RESOLUTION_ANCHOR, 1)[1].split("</section>", 1)[0]
+
+
+def test_resolution_section_explains_the_measure_and_warns_about_missing_deploys(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = label_replies()
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    section = resolution_section(get_dashboard(client).text)
+
+    assert ui_messages.DASHBOARD_RESOLUTION_HINT in section
+    assert "creación" in section
+    assert "«En Deploy»" in section
+    assert RESOLUTION_WARNING in section
+    assert "5 tickets no tienen fecha de paso a «En Deploy»" in section
+
+
+def test_resolution_section_measures_up_to_the_first_deploy_and_has_no_warning(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = deploy_all(label_replies())
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    html = get_dashboard(client).text
+
+    rows = resolution_rows(html)
+    assert rows[5][2:] == ["1", "8 d 23 h", "8 d 23 h"]
+    assert RESOLUTION_WARNING not in resolution_section(html)
+
+
+def test_resolution_section_requests_the_changelog_of_the_resolved_tickets_only(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = label_replies()
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL, agent_label=AGENT_LABEL)
+
+    get_dashboard(client)
+
+    expanded = [
+        json.loads(request.content)["jql"]
+        for request in fake_jira.requests
+        if json.loads(request.content).get("expand") == "changelog"
+    ]
+    assert len(expanded) == 1
+    assert expanded[0].startswith(TICKETS_RESOLVED)
+
+
+def test_no_resolution_hint_or_warning_without_the_label(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = label_replies()
+
+    html = get_dashboard(new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)).text
+
+    assert ui_messages.DASHBOARD_RESOLUTION_HINT not in html
+    assert "no tienen fecha de paso" not in html

@@ -3347,3 +3347,75 @@ def test_a_reporter_part_that_is_not_non_empty_text_is_none_and_the_others_are_k
     issue = parsed_issue(reporter={**REPORTER, field: value})
 
     assert reporter_fields(issue) == expected
+
+
+DEPLOY_NEWER = "2026-12-03T10:00:00.000-0300"
+DEPLOY_OLDER = "2026-12-01T09:00:00.000-0300"
+
+
+def status_history(created: Any, to_string: str, field: str = "status") -> dict[str, Any]:
+    return {"created": created, "items": [{"field": field, "toString": to_string}]}
+
+
+def with_changelog(changelog: Any) -> httpx.Response:
+    raw = issue_json("OPS-1")
+    raw["changelog"] = changelog
+    return httpx.Response(200, json={"issues": [raw]})
+
+
+def deployed_of(changelog: Any) -> str | None:
+    fake = FakeJira([with_changelog(changelog)])
+    return make_client(fake).search_issues(JQL, with_changelog=True).issues[0].deployed
+
+
+def test_search_without_the_changelog_flag_sends_no_expand():
+    fake = FakeJira([page(["OPS-1"])])
+
+    make_client(fake).search_issues(JQL)
+
+    assert "expand" not in fake.body(0)
+
+
+def test_search_with_the_changelog_flag_sends_expand_on_every_page():
+    fake = FakeJira([page(["OPS-1"], token="t2"), page(["OPS-2"])])
+
+    make_client(fake).search_issues(JQL, with_changelog=True)
+
+    assert [fake.body(index)["expand"] for index in range(2)] == ["changelog", "changelog"]
+
+
+def test_deployed_is_the_oldest_move_to_en_deploy_even_if_it_comes_second():
+    histories = [
+        status_history(DEPLOY_NEWER, "En Deploy"),
+        status_history(DEPLOY_OLDER, "En Deploy"),
+        status_history("2026-12-05T10:00:00.000-0300", "Finalizado"),
+    ]
+
+    assert deployed_of({"histories": histories}) == DEPLOY_OLDER
+
+
+def test_deployed_only_counts_status_items_with_a_normalized_name():
+    histories = [
+        status_history("2026-12-02T10:00:00.000-0300", "En Deploy", field="assignee"),
+        status_history(DEPLOY_NEWER, "  EN DEPLOY "),
+    ]
+
+    assert deployed_of({"histories": histories}) == DEPLOY_NEWER
+
+
+@pytest.mark.parametrize(
+    "changelog",
+    [
+        None,
+        "text",
+        {"histories": "x"},
+        {},
+        {"histories": [{"items": [{"field": "status", "toString": "En Deploy"}]}]},
+        {"histories": [{"created": DEPLOY_OLDER}]},
+        {"histories": ["x", {"created": DEPLOY_OLDER, "items": "x"}]},
+        {"histories": [status_history(DEPLOY_OLDER, "Deploy")]},
+        {"histories": [status_history(DEPLOY_OLDER, "Listo para deploy")]},
+    ],
+)
+def test_deployed_is_none_for_a_missing_or_malformed_changelog(changelog: Any):
+    assert deployed_of(changelog) is None

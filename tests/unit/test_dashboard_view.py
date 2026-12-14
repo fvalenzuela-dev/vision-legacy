@@ -155,7 +155,7 @@ def test_duration_text(value, expected):
     assert dashboard_view.duration_text(value) == expected
 
 
-def resolution(available: bool = True) -> ResolutionTimes:
+def resolution(available: bool = True, missing_deploy: int = 0) -> ResolutionTimes:
     empty = ResolutionGroup(0, None, None)
     return ResolutionTimes(
         kinds=(
@@ -172,6 +172,7 @@ def resolution(available: bool = True) -> ResolutionTimes:
             ),
         ),
         tickets_resolved=SectionState(available=available),
+        missing_deploy=missing_deploy,
     )
 
 
@@ -220,3 +221,31 @@ def test_build_dashboard_resolution_with_failed_section_shows_dashes_and_alert()
         (row.tickets, row.median, row.mean) == (DASH, DASH, DASH)
         for row in view.resolution_times.rows
     )
+
+
+def test_build_dashboard_resolution_warns_about_tickets_without_deploy_date():
+    view = dashboard_view.build_dashboard(
+        issues(), activity([]), resolution_times=resolution(missing_deploy=2)
+    )
+
+    assert view.resolution_times is not None
+    assert view.resolution_times.warning == (
+        ui_messages.DASHBOARD_RESOLUTION_MISSING_DEPLOY_TEXT.format(count=2)
+    )
+    assert "2 tickets no tienen fecha de paso a «En Deploy»" in view.resolution_times.warning
+
+
+def test_build_dashboard_resolution_has_no_warning_without_missing_deploy():
+    view = dashboard_view.build_dashboard(issues(), activity([]), resolution_times=resolution())
+
+    assert view.resolution_times is not None
+    assert view.resolution_times.warning is None
+
+
+def test_build_dashboard_resolution_has_no_warning_when_the_section_failed():
+    view = dashboard_view.build_dashboard(
+        issues(), activity([]), resolution_times=resolution(available=False, missing_deploy=3)
+    )
+
+    assert view.resolution_times is not None
+    assert view.resolution_times.warning is None

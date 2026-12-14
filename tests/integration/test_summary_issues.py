@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 from typing import Any
 
 import httpx
@@ -48,6 +49,7 @@ TICKETS_OPEN_FRAGMENT = "(project = OPS) AND statusCategory"
 STORIES_RESOLVED_FRAGMENT = "(project = HIST) AND resolutiondate"
 STORIES_OPEN_FRAGMENT = "(project = HIST) AND statusCategory"
 TTL_MIN = 5
+OLD_PAYLOAD_VERSION = 8
 SEARCHES_WITH_HISTORY = 4
 SEARCHES_WITHOUT_HISTORY = 2
 SEARCHES_WITH_SHARED_OPEN = 3
@@ -333,3 +335,45 @@ def test_the_summary_uses_myself_once_and_searches_with_the_incidents_client(ses
 
     assert len(fake.myself_requests) == 1
     assert {request.url.path for request in fake.requests} == {SEARCH_PATH}
+
+
+def expand_of(request: httpx.Request) -> Any:
+    return json.loads(request.content).get("expand")
+
+
+def test_only_the_resolved_tickets_search_asks_for_the_changelog(session: Session):
+    fake = make_fake()
+
+    make_service(session, fake).get_summary_issues(DATE_FROM, DATE_TO)
+
+    assert [expand_of(request) for request in fake.requests] == ["changelog", None, None, None]
+
+
+def test_the_resolved_tickets_keep_the_deploy_date_through_the_cache(session: Session):
+    fake = make_fake()
+    deployed = "2026-11-10T09:00:00.000-0300"
+    fake.search_by_jql[TICKETS_RESOLVED_FRAGMENT] = {
+        "issues": [issue_json("OPS-1", deployed=deployed)]
+    }
+    service = make_service(session, fake)
+    service.get_summary_issues(DATE_FROM, DATE_TO)
+
+    cached = service.get_summary_issues(DATE_FROM, DATE_TO)
+
+    assert [issue.deployed for issue in cached.tickets_resolved.issues] == [deployed]
+    assert len(fake.requests) == SEARCHES_WITH_HISTORY
+
+
+def test_a_version_eight_snapshot_within_the_ttl_is_requested_again(session: Session):
+    fake = make_fake()
+    service = make_service(session, fake)
+    service.get_summary_issues(DATE_FROM, DATE_TO)
+    for row in session.scalars(select(JiraSnapshot)):
+        payload = json.loads(row.issues_json or "")
+        payload["version"] = OLD_PAYLOAD_VERSION
+        row.issues_json = json.dumps(payload)
+    session.commit()
+
+    service.get_summary_issues(DATE_FROM, DATE_TO)
+
+    assert len(fake.requests) == 2 * SEARCHES_WITH_HISTORY

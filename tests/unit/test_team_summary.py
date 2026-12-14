@@ -41,6 +41,7 @@ def issue(
     summary: str = "Summary",
     labels: tuple[str, ...] = (),
     created: str | None = None,
+    deployed: str | None = None,
 ) -> JiraIssue:
     return JiraIssue(
         issue_key=key,
@@ -56,6 +57,7 @@ def issue(
         epic_key=None if epic is None else "EPIC-1",
         epic_summary=epic,
         labels=labels,
+        deployed=deployed,
     )
 
 
@@ -1800,14 +1802,15 @@ HOUR = dt.timedelta(hours=1)
 
 
 def timed(key: str, hours: float, labels: tuple[str, ...] = (), status: str = "Done") -> JiraIssue:
-    """Build a ticket resolved on Friday that took ``hours`` hours."""
+    """Build a ticket resolved on Friday that reached deploy ``hours`` after its creation."""
     resolved = dt.datetime(2026, 11, 13, 15, tzinfo=dt.UTC)
-    created = resolved - dt.timedelta(hours=hours)
+    created = resolved - dt.timedelta(days=5)
     return issue(
         key,
         status=status,
         resolved=resolved.isoformat(),
         created=created.isoformat(),
+        deployed=(created + dt.timedelta(hours=hours)).isoformat(),
         labels=labels,
     )
 
@@ -1874,18 +1877,93 @@ def test_resolution_times_empty_group_has_no_figures():
     assert kind_times(result, team_summary.ResolutionKind.OTHER).agents == EMPTY_GROUP
 
 
-def test_resolution_times_skip_tickets_without_usable_dates():
-    no_created = issue("N-1", resolved=FRIDAY_RESOLVED)
-    no_zone = issue("N-2", resolved="2026-11-13T15:00:00", created="2026-11-13T10:00:00+00:00")
+def test_resolution_times_count_tickets_without_a_usable_duration_apart_from_the_figures():
+    no_created = issue("N-1", resolved=FRIDAY_RESOLVED, deployed="2026-11-13T10:00:00.000+0000")
+    no_zone = issue(
+        "N-2",
+        resolved=FRIDAY_RESOLVED,
+        created="2026-11-13T10:00:00+00:00",
+        deployed="2026-11-13T12:00:00",
+    )
     backwards = issue(
         "N-3",
         resolved=FRIDAY_RESOLVED,
         created="2026-11-14T15:00:00.000+0000",
+        deployed="2026-11-13T15:00:00.000+0000",
         labels=(MAIL_LABEL,),
     )
+    no_deploy = issue("N-4", resolved=FRIDAY_RESOLVED, created="2026-11-13T10:00:00.000+0000")
 
-    result = resolution_times(no_created, no_zone, backwards)
+    result = resolution_times(no_created, no_zone, backwards, no_deploy)
 
+    assert kind_times(result, team_summary.ResolutionKind.OTHER).people == (
+        team_summary.ResolutionGroup(3, None, None)
+    )
+    assert kind_times(result, team_summary.ResolutionKind.MAIL).people == (
+        team_summary.ResolutionGroup(1, None, None)
+    )
+
+
+def test_resolution_times_measure_creation_to_deploy_not_to_resolution():
+    created = issue(
+        "D-1",
+        resolved="2026-11-13T15:00:00.000+0000",
+        created="2026-11-10T10:00:00.000+0000",
+        deployed="2026-11-11T12:00:00.000+0000",
+    )
+
+    group = kind_times(resolution_times(created), team_summary.ResolutionKind.OTHER).people
+
+    assert group == team_summary.ResolutionGroup(
+        1, dt.timedelta(days=1, hours=2), dt.timedelta(days=1, hours=2)
+    )
+
+
+def test_resolution_times_accept_deploy_equal_to_creation():
+    same = issue(
+        "D-2",
+        resolved="2026-11-13T15:00:00.000+0000",
+        created="2026-11-10T10:00:00.000+0000",
+        deployed="2026-11-10T10:00:00.000+0000",
+    )
+
+    group = kind_times(resolution_times(same), team_summary.ResolutionKind.OTHER).people
+
+    assert group == team_summary.ResolutionGroup(1, dt.timedelta(0), dt.timedelta(0))
+
+
+def test_resolution_times_count_the_missing_deploy_and_use_only_the_valid_durations():
+    no_deploy = issue("M-1", resolved=FRIDAY_RESOLVED, created="2026-11-13T10:00:00.000+0000")
+
+    result = resolution_times(timed("P-1", 1), timed("P-2", 3), no_deploy)
+
+    assert kind_times(result, team_summary.ResolutionKind.OTHER).people == (
+        team_summary.ResolutionGroup(3, 2 * HOUR, 2 * HOUR)
+    )
+    assert result.missing_deploy == 1
+
+
+def test_resolution_times_do_not_count_a_deploy_before_creation_as_missing():
+    backwards = issue(
+        "B-1",
+        resolved=FRIDAY_RESOLVED,
+        created="2026-11-13T10:00:00.000+0000",
+        deployed="2026-11-12T10:00:00.000+0000",
+    )
+
+    result = resolution_times(backwards)
+
+    assert kind_times(result, team_summary.ResolutionKind.OTHER).people.count == 1
+    assert result.missing_deploy == 0
+
+
+def test_resolution_times_missing_deploy_ignores_dismissed_and_outside_tickets():
+    outside = issue("O-1", resolved=SATURDAY_RESOLVED.replace("11-14", "11-20"))
+    dismissed = issue("D-1", status="Desestimado", resolved=FRIDAY_RESOLVED)
+
+    result = resolution_times(outside, dismissed)
+
+    assert result.missing_deploy == 0
     assert all_groups(result) == [EMPTY_GROUP] * 6
 
 
@@ -1923,6 +2001,7 @@ def test_resolution_times_of_a_failed_section_are_empty_and_unavailable():
 
     assert [item.kind for item in result.kinds] == kind_order()
     assert all_groups(result) == [EMPTY_GROUP] * 6
+    assert result.missing_deploy == 0
     assert not result.tickets_resolved.available
 
 
