@@ -1,3 +1,4 @@
+import datetime as dt
 import inspect
 import json
 import logging
@@ -3392,6 +3393,73 @@ def test_deployed_is_the_oldest_move_to_en_deploy_even_if_it_comes_second():
     ]
 
     assert deployed_of({"histories": histories}) == DEPLOY_OLDER
+
+
+@pytest.mark.parametrize("oldest_index", [0, 1, 2])
+def test_deployed_is_the_oldest_move_wherever_it_sits_in_the_list(oldest_index: int):
+    moments = [
+        "2026-12-04T10:00:00.000-0300",
+        "2026-12-03T10:00:00.000-0300",
+        "2026-12-05T10:00:00.000-0300",
+    ]
+    moments[oldest_index] = DEPLOY_OLDER
+    histories = [status_history(moment, "En Deploy") for moment in moments]
+
+    assert deployed_of({"histories": histories}) == DEPLOY_OLDER
+
+
+def test_deployed_is_none_when_the_changelog_is_truncated_even_with_a_visible_deploy():
+    changelog = {"total": 150, "histories": [status_history(DEPLOY_NEWER, "En Deploy")]}
+
+    assert deployed_of(changelog) is None
+
+
+def test_deployed_is_none_when_the_changelog_is_truncated_without_a_visible_deploy():
+    changelog = {"total": 3, "histories": [status_history(DEPLOY_OLDER, "Finalizado")]}
+
+    assert deployed_of(changelog) is None
+
+
+def test_deployed_is_read_when_the_changelog_total_matches_the_histories_received():
+    changelog = {
+        "total": 1,
+        "maxResults": 100,
+        "histories": [status_history(DEPLOY_OLDER, "En Deploy")],
+    }
+
+    assert deployed_of(changelog) == DEPLOY_OLDER
+
+
+def test_deployed_ignores_a_total_that_is_not_an_integer():
+    changelog = {"total": "many", "histories": [status_history(DEPLOY_OLDER, "En Deploy")]}
+
+    assert deployed_of(changelog) == DEPLOY_OLDER
+
+
+@pytest.mark.parametrize("created", ["garbage", "2026-12-01T09:00:00"])
+def test_deployed_skips_a_history_date_that_is_unparseable_or_has_no_time_zone(created: str):
+    histories = [status_history(created, "En Deploy"), status_history(DEPLOY_NEWER, "En Deploy")]
+
+    assert deployed_of({"histories": histories}) == DEPLOY_NEWER
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("garbage", None),
+        ("2026-12-01T09:00:00", None),
+        (
+            "2026-12-01T09:00:00-03:00",
+            dt.datetime(2026, 12, 1, 9, tzinfo=dt.timezone(dt.timedelta(hours=-3))),
+        ),
+    ],
+)
+def test_aware_moment_parses_only_moments_with_a_time_zone(
+    text: str | None, expected: dt.datetime | None
+):
+    assert jira_client.aware_moment(text) == expected
 
 
 def test_deployed_only_counts_status_items_with_a_normalized_name():

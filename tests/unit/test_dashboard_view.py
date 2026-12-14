@@ -235,6 +235,18 @@ def test_build_dashboard_resolution_warns_about_tickets_without_deploy_date():
     assert "2 tickets no tienen fecha de paso a «En Deploy»" in view.resolution_times.warning
 
 
+def test_build_dashboard_resolution_warning_uses_the_singular_for_one_ticket():
+    view = dashboard_view.build_dashboard(
+        issues(), activity([]), resolution_times=resolution(missing_deploy=1)
+    )
+
+    assert view.resolution_times is not None
+    assert view.resolution_times.warning == (
+        "1 ticket no tiene fecha de paso a «En Deploy»: "
+        "se cuenta en Tickets, pero no en la mediana ni el promedio."
+    )
+
+
 def test_build_dashboard_resolution_has_no_warning_without_missing_deploy():
     view = dashboard_view.build_dashboard(issues(), activity([]), resolution_times=resolution())
 
