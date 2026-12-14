@@ -113,10 +113,40 @@ def test_dismissed_issues_count_nowhere_and_leave_the_person_without_a_row():
     assert result.unassigned is None
 
 
-def test_an_assignee_outside_the_catalog_uses_the_jira_name():
+def test_an_assignee_outside_the_catalog_has_no_row_and_is_not_unassigned():
     result = activity(tickets_open=ok(issue(account="acc-x", name="Zoe Jira")))
 
-    assert [figures(row) for row in result.rows] == [("Zoe Jira", 1, 0, 0, 0)]
+    assert result.rows == []
+    assert result.unassigned is None
+
+
+def test_an_assignee_with_a_name_and_no_account_has_no_row_and_is_not_unassigned():
+    result = activity(tickets_open=ok(issue(name="Pedro")))
+
+    assert result.rows == []
+    assert result.unassigned is None
+
+
+def test_a_jira_name_equal_to_a_catalog_name_does_not_add_to_that_row():
+    result = activity(
+        tickets_open=ok(
+            issue("OPS-1", account=ANA_ACCOUNT),
+            issue("OPS-2", account="acc-x", name="Ana Gómez"),
+        )
+    )
+
+    assert [figures(row) for row in result.rows] == [("Ana Gómez", 1, 0, 0, 0)]
+
+
+def test_only_the_catalog_person_shows_when_another_account_has_more_tickets():
+    result = activity(
+        tickets_open=ok(
+            issue("OPS-1", account=ANA_ACCOUNT),
+            *[issue(f"OPS-{n}", account="acc-x", name="Zoe") for n in range(2, 6)],
+        )
+    )
+
+    assert [figures(row) for row in result.rows] == [("Ana Gómez", 1, 0, 0, 0)]
 
 
 def test_unassigned_issues_go_to_their_own_field_and_not_to_the_rows():

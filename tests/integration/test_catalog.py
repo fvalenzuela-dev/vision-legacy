@@ -257,3 +257,19 @@ def test_people_grid_breaks_account_ties_by_name_ignoring_case(session: Session,
     names = grid_names(session, sort="account", order=order)
 
     assert names == ["beto", "Ca"]
+
+
+def test_catalog_account_names_can_leave_out_inactive_people(session: Session):
+    from radar_equipo.web import routes_stats
+
+    active = catalog.create_person(session, PERSON_NAME)
+    inactive = catalog.create_person(session, OTHER_PERSON_NAME)
+    set_account(session, active.id, ACCOUNT_ID)
+    set_account(session, inactive.id, "acc-inactive")
+    catalog.deactivate_person(session, inactive.id)
+
+    only_active = routes_stats.catalog_account_names(session, active_only=True)
+    everyone = routes_stats.catalog_account_names(session)
+
+    assert only_active == {ACCOUNT_ID: PERSON_NAME}
+    assert everyone == {ACCOUNT_ID: PERSON_NAME, "acc-inactive": OTHER_PERSON_NAME}

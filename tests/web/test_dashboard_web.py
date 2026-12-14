@@ -124,6 +124,12 @@ def table_rows(html: str) -> list[list[str]]:
     ]
 
 
+def register_person(session: Session, name: str, account_id: str):
+    person = catalog.create_person(session, name)
+    set_account(session, person.id, account_id)
+    return person
+
+
 def get_dashboard(client: TestClient, status: int = OK_STATUS, **params: str):
     response = client.get(DASHBOARD_PATH, params=params or WEEK)
     assert response.status_code == status
@@ -144,11 +150,10 @@ def test_default_range_is_the_current_week_and_the_table_has_the_five_columns(
     assert "c-app-header" in response.text
 
 
-def test_rows_use_catalog_and_jira_names_with_unassigned_after_and_total_last(
+def test_rows_use_active_catalog_people_with_unassigned_after_and_total_last(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
-    ana = catalog.create_person(session, "Ana Pérez")
-    set_account(session, ana.id, ANA_ACCOUNT)
+    register_person(session, "Ana Pérez", ANA_ACCOUNT)
     fake_jira.search_by_jql = replies()
 
     response = get_dashboard(new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL))
@@ -156,12 +161,42 @@ def test_rows_use_catalog_and_jira_names_with_unassigned_after_and_total_last(
     rows = table_rows(response.text)[1:]
     assert rows == [
         ["Ana Pérez", "1", "1", "1", "0"],
-        ["Zoe", "1", "1", "0", "0"],
         [ui_messages.UNASSIGNED_HEADING, "1", "1", "0", "1"],
-        [ui_messages.TOTAL_HEADING, "3", "3", "1", "1"],
+        [ui_messages.TOTAL_HEADING, "2", "2", "1", "1"],
     ]
+    assert "Zoe" not in response.text
     assert '<th scope="row"' in response.text
     assert "c-stats-total-row" in response.text
+
+
+def test_an_inactive_catalog_person_has_no_row_under_any_name(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    register_person(session, "Ana Pérez", ANA_ACCOUNT)
+    zoe = register_person(session, "Zoe Catálogo", ZOE_ACCOUNT)
+    catalog.deactivate_person(session, zoe.id)
+    fake_jira.search_by_jql = replies()
+
+    response = get_dashboard(new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL))
+
+    assert [row[0] for row in table_rows(response.text)[1:]] == [
+        "Ana Pérez",
+        ui_messages.UNASSIGNED_HEADING,
+        ui_messages.TOTAL_HEADING,
+    ]
+    assert "Zoe" not in response.text
+
+
+def test_stats_keeps_the_catalog_name_of_an_inactive_person(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
+):
+    zoe = register_person(session, "Zoe Catálogo", ZOE_ACCOUNT)
+    catalog.deactivate_person(session, zoe.id)
+    fake_jira.search_by_jql = replies()
+
+    response = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL).get(STATS_PATH, params=WEEK)
+
+    assert "Zoe Catálogo" in response.text
 
 
 @pytest.mark.parametrize("params", INVALID_RANGES)
@@ -219,8 +254,10 @@ def test_a_second_request_with_the_same_range_makes_no_new_search(
 
 
 def test_totals_match_the_cards_of_the_stats_page(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
+    register_person(session, "Ana Pérez", ANA_ACCOUNT)
+    register_person(session, "Zoe Catálogo", ZOE_ACCOUNT)
     fake_jira.search_by_jql = replies()
     client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)
 
@@ -239,8 +276,10 @@ def test_totals_match_the_cards_of_the_stats_page(
 
 
 def test_total_of_open_tickets_equals_the_pending_card_of_the_stats_page(
-    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
+    register_person(session, "Ana Pérez", ANA_ACCOUNT)
+    register_person(session, "Zoe Catálogo", ZOE_ACCOUNT)
     fake_jira.search_by_jql = replies()
     client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)
 
