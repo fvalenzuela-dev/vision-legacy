@@ -49,6 +49,7 @@ def activity(
     tickets_open: SummarySection | None = None,
     stories_resolved: SummarySection | None = None,
     stories_open: SummarySection | None = None,
+    people: dict[str, str] | None = None,
 ) -> team_summary.ActivityByPerson:
     issues = SummaryIssues(
         tickets_resolved=tickets_resolved or ok(),
@@ -56,7 +57,9 @@ def activity(
         stories_resolved=stories_resolved or ok(),
         stories_open=stories_open or ok(),
     )
-    return team_summary.build_person_activity(issues, DATE_FROM, DATE_TO, PEOPLE)
+    return team_summary.build_person_activity(
+        issues, DATE_FROM, DATE_TO, PEOPLE if people is None else people
+    )
 
 
 def figures(row: team_summary.PersonActivity) -> tuple[str, int, int, int, int]:
@@ -169,13 +172,15 @@ def test_unassigned_is_none_when_nobody_without_assignee_has_data():
 
 
 def test_rows_follow_the_person_order_key_by_the_sum_of_their_figures():
+    names = {"acc-small": "Small", "acc-big": "Big", "acc-beta": "beta", "acc-alpha": "Alpha"}
     result = activity(
         tickets_open=ok(
-            *[issue(f"OPS-{n}", name="Small") for n in range(3)],
-            *[issue(f"OPS-{n + 10}", name="Big") for n in range(5)],
-            issue("OPS-30", name="beta"),
-            issue("OPS-31", name="Alpha"),
-        )
+            *[issue(f"OPS-{n}", account="acc-small") for n in range(3)],
+            *[issue(f"OPS-{n + 10}", account="acc-big") for n in range(5)],
+            issue("OPS-30", account="acc-beta"),
+            issue("OPS-31", account="acc-alpha"),
+        ),
+        people=names,
     )
 
     assert [row.name for row in result.rows] == ["Big", "Small", "Alpha", "beta"]
