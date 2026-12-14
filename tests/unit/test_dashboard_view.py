@@ -1,5 +1,6 @@
 """Tests for ``dashboard_view.build_dashboard``: formatting, dashes, total and notices."""
 
+from radar_equipo.jira.client import JiraIssue
 from radar_equipo.jira.incidents import (
     IncidentsStatus,
     SummaryIssues,
@@ -125,3 +126,59 @@ def test_without_jira_there_is_only_the_problem_text():
     assert view.problem == ui_messages.JIRA_NOT_CONFIGURED_TEXT
     assert view.rows == []
     assert view.total is None
+
+
+BASE_URL = "https://jira.example/"
+
+
+def open_issue(key: str, created: str | None = "2026-11-19T10:21:54.473-0500") -> JiraIssue:
+    return JiraIssue(
+        issue_key=key,
+        summary=f"Summary of {key}",
+        status="En QA",
+        assignee_account_id=None,
+        assignee_name=None,
+        priority=None,
+        created=created,
+        updated=None,
+        resolved=None,
+    )
+
+
+def test_unassigned_rows_are_written_with_url_kind_and_santiago_date():
+    sections = issues(
+        tickets_open=SummarySection(status=IncidentsStatus.OK, issues=[open_issue("OPS-1")]),
+        stories_open=SummarySection(status=IncidentsStatus.OK, issues=[open_issue("HIST-1", None)]),
+    )
+
+    view = dashboard_view.build_dashboard(sections, activity([]), base_url=BASE_URL)
+
+    assert view.unassigned_rows == [
+        dashboard_view.UnassignedRow(
+            "OPS-1",
+            "https://jira.example/browse/OPS-1",
+            "Summary of OPS-1",
+            ui_messages.UNASSIGNED_KIND_TICKET,
+            "En QA",
+            "19-11-2026 12:21",
+        ),
+        dashboard_view.UnassignedRow(
+            "HIST-1",
+            "https://jira.example/browse/HIST-1",
+            "Summary of HIST-1",
+            ui_messages.UNASSIGNED_KIND_STORY,
+            "En QA",
+            "",
+        ),
+    ]
+
+
+def test_without_jira_there_are_no_unassigned_rows():
+    no_jira = SummarySection(status=IncidentsStatus.NOT_CONFIGURED, reason=SummaryReason.NO_JIRA)
+
+    view = dashboard_view.build_dashboard(
+        issues(tickets_resolved=no_jira), activity([]), base_url=BASE_URL
+    )
+
+    assert view.unassigned_rows == []
+    assert view.problem == ui_messages.JIRA_NOT_CONFIGURED_TEXT

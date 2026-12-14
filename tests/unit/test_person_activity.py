@@ -208,3 +208,88 @@ def test_sections_states_keep_the_reason_of_a_skipped_section():
 
     assert result.stories_resolved.reason is SummaryReason.NO_HISTORY_JQL
     assert result.stories_open.reason is SummaryReason.NO_HISTORY_JQL
+
+
+def created_issue(key: str, created: str | None, **kwargs) -> JiraIssue:
+    return issue(key, **kwargs).model_copy(update={"created": created})
+
+
+def unassigned_keys(issues: SummaryIssues) -> list[tuple[str, bool]]:
+    return [
+        (item.issue.issue_key, item.story) for item in team_summary.unassigned_open_issues(issues)
+    ]
+
+
+def summary(tickets_open: SummarySection, stories_open: SummarySection | None = None):
+    return SummaryIssues(
+        tickets_resolved=ok(),
+        tickets_open=tickets_open,
+        stories_resolved=ok(),
+        stories_open=stories_open or ok(),
+    )
+
+
+def test_unassigned_open_issues_skip_assigned_and_dismissed_ones():
+    tickets = ok(
+        issue("OPS-1"),
+        issue("OPS-2", account=ANA_ACCOUNT, name="Ana"),
+        issue("OPS-3", status=" Desestimado "),
+        issue("OPS-4", name="Name without account"),
+    )
+
+    assert unassigned_keys(summary(tickets)) == [("OPS-1", False)]
+
+
+def test_unassigned_open_issues_flag_stories_by_section_and_match_the_activity_row():
+    tickets = ok(issue("OPS-1"), issue("OPS-2"))
+    stories = ok(issue("HIST-1"), issue("HIST-2", account=ANA_ACCOUNT))
+    sections = summary(tickets, stories)
+
+    found = team_summary.unassigned_open_issues(sections)
+    row = team_summary.build_person_activity(sections, DATE_FROM, DATE_TO, PEOPLE).unassigned
+
+    assert row is not None
+    assert sum(1 for item in found if not item.story) == row.tickets_open == 2
+    assert sum(1 for item in found if item.story) == row.stories_open == 1
+
+
+def test_unassigned_open_issues_are_ordered_by_created_then_natural_key():
+    tickets = ok(
+        created_issue("OPS-5", "2026-12-03T10:00:00.000+0000"),
+        created_issue("OPS-10", "2026-12-02T10:00:00.000+0000"),
+        created_issue("OPS-9", "2026-12-02T10:00:00.000+0000"),
+        created_issue("OPS-4", "2026-12-01T10:00:00.000+0000"),
+    )
+
+    assert [key for key, _ in unassigned_keys(summary(tickets))] == [
+        "OPS-4",
+        "OPS-9",
+        "OPS-10",
+        "OPS-5",
+    ]
+
+
+def test_unassigned_open_issues_without_a_usable_created_go_last_by_key():
+    tickets = ok(
+        created_issue("OPS-9", None),
+        created_issue("OPS-3", "not a date"),
+        created_issue("OPS-7", "2026-12-01T10:00:00"),
+        created_issue("OPS-8", "2026-12-01T10:00:00.000+0000"),
+    )
+
+    assert [key for key, _ in unassigned_keys(summary(tickets))] == [
+        "OPS-8",
+        "OPS-3",
+        "OPS-7",
+        "OPS-9",
+    ]
+
+
+def test_an_unusable_section_adds_no_unassigned_issues():
+    failed = SummarySection(status=IncidentsStatus.ERROR, error_message="boom")
+    skipped = SummarySection(
+        status=IncidentsStatus.NOT_CONFIGURED, reason=SummaryReason.NO_HISTORY_JQL
+    )
+
+    assert unassigned_keys(summary(ok(issue("OPS-1")), failed)) == [("OPS-1", False)]
+    assert unassigned_keys(summary(ok(issue("OPS-1")), skipped)) == [("OPS-1", False)]

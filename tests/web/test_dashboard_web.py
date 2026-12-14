@@ -28,6 +28,9 @@ TICKETS_RESOLVED = "(project = OPS) AND resolutiondate"
 TICKETS_OPEN = "(project = OPS) AND statusCategory"
 STORIES_RESOLVED = "(project = HIST) AND resolutiondate"
 STORIES_OPEN = "(project = HIST) AND statusCategory"
+UNASSIGNED_SECTION_MARK = 'id="dashboard-unassigned-heading"'
+UNASSIGNED_HEADERS = ["Clave", "Resumen", "Tipo", "Estado", "Creación"]
+CREATED_TEXT = "01-11-2026 10:00"
 HEADERS = [
     "Persona",
     "Tickets abiertos",
@@ -118,9 +121,22 @@ def replies() -> dict[str, Any]:
 
 
 def table_rows(html: str) -> list[list[str]]:
+    """Return the rows of the per-person table, the section before the unassigned one."""
+    people_html = html.split(UNASSIGNED_SECTION_MARK, 1)[0]
     return [
         [TAG_PATTERN.sub("", cell).strip() for cell in CELL_PATTERN.findall(row)]
-        for row in ROW_PATTERN.findall(html)
+        for row in ROW_PATTERN.findall(people_html)
+    ]
+
+
+def unassigned_rows(html: str) -> list[list[str]]:
+    """Return the rows of the unassigned table, or an empty list when it is not drawn."""
+    if UNASSIGNED_SECTION_MARK not in html:
+        return []
+    section = html.split(UNASSIGNED_SECTION_MARK, 1)[1]
+    return [
+        [TAG_PATTERN.sub("", cell).strip() for cell in CELL_PATTERN.findall(row)]
+        for row in ROW_PATTERN.findall(section)
     ]
 
 
@@ -331,3 +347,119 @@ def test_post_is_not_allowed_and_a_foreign_host_is_rejected(new_jira_client: Jir
 
     assert posted.status_code == METHOD_NOT_ALLOWED
     assert foreign.status_code == BAD_REQUEST
+
+
+def unassigned_replies() -> dict[str, Any]:
+    """Open tickets and stories: assigned, unassigned and dismissed-unassigned ones."""
+    return {
+        TICKETS_RESOLVED: body(),
+        TICKETS_OPEN: body(
+            issue_json("OPS-30", account_id=None, status="Bloqueado"),
+            issue_json("OPS-31", ANA_ACCOUNT, "Ana"),
+            issue_json("OPS-32", account_id=None, status="Desestimado", status_category="done"),
+        ),
+        STORIES_RESOLVED: body(),
+        STORIES_OPEN: body(
+            issue_json("HIST-30", account_id=None, status="En QA"),
+            issue_json("HIST-31", ANA_ACCOUNT, "Ana"),
+        ),
+    }
+
+
+def test_the_unassigned_section_lists_open_tickets_and_stories_with_links(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = unassigned_replies()
+
+    html = get_dashboard(new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)).text
+
+    section = html.split(UNASSIGNED_SECTION_MARK, 1)[1]
+    assert html.index("dashboard-people-heading") < html.index(UNASSIGNED_SECTION_MARK)
+    assert 'class="c-stats-heading"' in html.split(UNASSIGNED_SECTION_MARK, 1)[1][:80]
+    rows = unassigned_rows(html)
+    assert rows[0] == UNASSIGNED_HEADERS
+    assert rows[1:] == [
+        ["OPS-30", "Summary of OPS-30", "Ticket", "Bloqueado", CREATED_TEXT],
+        ["HIST-30", "Summary of HIST-30", "Historia", "En QA", CREATED_TEXT],
+    ]
+    assert 'href="https://jira.example/browse/OPS-30"' in section
+    assert 'target="_blank"' in section
+    assert 'rel="noopener noreferrer"' in section
+    assert '<td class="c-ticket-summary">' in section
+
+
+def test_the_unassigned_rows_match_the_unassigned_row_of_the_people_table(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = unassigned_replies()
+
+    html = get_dashboard(new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)).text
+
+    people = {row[0]: row for row in table_rows(html)}
+    kinds = [row[2] for row in unassigned_rows(html)[1:]]
+    assert str(kinds.count("Ticket")) == people[ui_messages.UNASSIGNED_HEADING][1]
+    assert str(kinds.count("Historia")) == people[ui_messages.UNASSIGNED_HEADING][3]
+
+
+def test_the_unassigned_section_survives_a_hot_cache_and_htmx(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = unassigned_replies()
+    client = new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)
+    get_dashboard(client)
+    searches = len(fake_jira.requests)
+
+    response = client.get(
+        DASHBOARD_PATH,
+        params={"date_from": "2026-11-02", "date_to": "2026-11-08"},
+        headers={"HX-Request": "true"},
+    )
+
+    assert len(fake_jira.requests) == searches + 2
+    assert len(unassigned_rows(response.text)) == 3
+
+
+def test_without_unassigned_issues_the_section_says_so_and_draws_no_table(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = {
+        TICKETS_RESOLVED: body(),
+        TICKETS_OPEN: body(issue_json("OPS-31", ANA_ACCOUNT, "Ana")),
+        STORIES_RESOLVED: body(),
+        STORIES_OPEN: body(),
+    }
+
+    html = get_dashboard(new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)).text
+
+    assert ui_messages.NO_UNASSIGNED_TEXT in html
+    assert unassigned_rows(html) == []
+
+
+def test_without_history_jql_the_unassigned_table_has_only_tickets(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_by_jql = unassigned_replies()
+
+    html = get_dashboard(new_jira_client(now=WEDNESDAY)).text
+
+    assert [row[2] for row in unassigned_rows(html)[1:]] == ["Ticket"]
+
+
+def test_a_failed_story_search_keeps_the_ticket_rows_and_alerts(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    replies_ = unassigned_replies()
+    del replies_[STORIES_OPEN]
+    fake_jira.search_by_jql = replies_
+
+    html = get_dashboard(new_jira_client(now=WEDNESDAY, history_jql=HISTORY_JQL)).text
+
+    assert [row[0] for row in unassigned_rows(html)[1:]] == ["OPS-30"]
+    assert "c-alert--danger" in html
+
+
+def test_without_jira_the_unassigned_section_is_not_drawn(new_jira_client: JiraClientFactory):
+    html = get_dashboard(new_jira_client(configured=False, now=WEDNESDAY)).text
+
+    assert UNASSIGNED_SECTION_MARK not in html
+    assert ui_messages.JIRA_NOT_CONFIGURED_TEXT in html
