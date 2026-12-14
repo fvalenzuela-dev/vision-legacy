@@ -161,15 +161,26 @@ def _state(section: SummarySection) -> SectionState:
     )
 
 
-def _resolution_day(issue: JiraIssue) -> dt.date | None:
-    """Return the Santiago day of ``resolutiondate``, or ``None`` if it is missing or unusable."""
-    if not issue.resolved:
+LAST_MOMENT = dt.datetime.max.replace(tzinfo=dt.UTC)
+
+
+def _aware_moment(raw: str | None) -> dt.datetime | None:
+    """Parse a Jira timestamp; ``None`` if it is empty, unreadable or has no time zone."""
+    if not raw:
         return None
     try:
-        moment = dt.datetime.fromisoformat(issue.resolved)
+        moment = dt.datetime.fromisoformat(raw)
     except ValueError:
         return None
     if moment.tzinfo is None:
+        return None
+    return moment
+
+
+def _resolution_day(issue: JiraIssue) -> dt.date | None:
+    """Return the Santiago day of ``resolutiondate``, or ``None`` if it is missing or unusable."""
+    moment = _aware_moment(issue.resolved)
+    if moment is None:
         return None
     return moment.astimezone(LOCAL_TIME_ZONE).date()
 
@@ -596,15 +607,11 @@ class UnassignedIssue:
 
 def _created_order(issue: JiraIssue) -> tuple[bool, dt.datetime, tuple[str, int, str]]:
     """Return a sort key: oldest ``created`` first, then natural key; unusable dates go last."""
+    moment = _aware_moment(issue.created)
     key_order = _issue_key_order(issue.issue_key)
-    if issue.created:
-        try:
-            moment = dt.datetime.fromisoformat(issue.created)
-        except ValueError:
-            return (True, dt.datetime.max.replace(tzinfo=dt.UTC), key_order)
-        if moment.tzinfo is not None:
-            return (False, moment, key_order)
-    return (True, dt.datetime.max.replace(tzinfo=dt.UTC), key_order)
+    if moment is None:
+        return (True, LAST_MOMENT, key_order)
+    return (False, moment, key_order)
 
 
 def unassigned_open_issues(issues: SummaryIssues) -> tuple[UnassignedIssue, ...]:
