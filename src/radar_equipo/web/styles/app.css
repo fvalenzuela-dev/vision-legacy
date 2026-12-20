@@ -915,6 +915,14 @@
   .c-ticket-group + .c-ticket-group {
     margin-top: 1.5rem;
   }
+
+  #incident-results th[aria-sort="ascending"] > a::after {
+    content: " ↑";
+  }
+
+  #incident-results th[aria-sort="descending"] > a::after {
+    content: " ↓";
+  }
 }
 
 /* Incidents: the icon-only toggle of the Prioridad column. Only --c-* tokens and rem. Its color

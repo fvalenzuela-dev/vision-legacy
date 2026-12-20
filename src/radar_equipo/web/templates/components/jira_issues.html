@@ -13,7 +13,7 @@
 {%- endmacro -%}
 
 {#- Results container content: error, not-configured text, warnings and tabs. The call block
-    receives the list of issues of a tab or outside group; it is only called when the list is not
+    receives the list of issues of a tab or outside group and the tab key; it is only called when the list is not
     empty, otherwise `empty_text` is drawn. -#}
 {%- macro results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, empty_text, selected_tab=none) -%}
 {% set rows = caller %}
@@ -28,11 +28,11 @@
 {% for group in tab.groups %}
 <div class="c-ticket-group">
   <h3>{{ group.name }}</h3>
-  {% if group.tickets %}{{ rows(group.tickets) }}{% else %}<p>{{ empty_text }}</p>{% endif %}
+  {% if group.tickets %}{{ rows(group.tickets, tab.key) }}{% else %}<p>{{ empty_text }}</p>{% endif %}
 </div>
 {% endfor %}
 {% else %}
-{% if tab.tickets %}{{ rows(tab.tickets) }}{% else %}<p>{{ empty_text }}</p>{% endif %}
+{% if tab.tickets %}{{ rows(tab.tickets, tab.key) }}{% else %}<p>{{ empty_text }}</p>{% endif %}
 {% endif %}
 {% endcall %}
 {% endif %}

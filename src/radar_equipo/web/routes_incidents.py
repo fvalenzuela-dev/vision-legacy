@@ -4,6 +4,7 @@ import datetime as dt
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import partial
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
@@ -61,6 +62,7 @@ from radar_equipo.web.deps import (
     get_incident_service,
     get_settings,
 )
+from radar_equipo.web.incident_sort import SORT_FIELD, IncidentSort, SortColumn
 from radar_equipo.web.issue_filters import (
     JiraRequestError,
     RawFilters,
@@ -326,6 +328,37 @@ def _priority_enabled(settings: Settings) -> bool:
     return settings.jira_configured and settings.jira_priority_label is not None
 
 
+def _sort_header(
+    filters: IssueFilters,
+    sort: IncidentSort,
+    tab: str,
+    title: str,
+    column: SortColumn,
+    th_class: str | None = None,
+) -> tuple[str, dict[str, str | None]]:
+    """Build a header link that keeps the current filters and selects its own tab."""
+    next_value = sort.next_value(column)
+    params = {**query_params(filters), TABS_NAME: tab, SORT_FIELD: next_value}
+    url = f"{INCIDENTS_PATH}?{urlencode(params)}"
+    label = (
+        ui_messages.SORT_DESCENDING_LABEL
+        if next_value.startswith("-")
+        else ui_messages.SORT_ASCENDING_LABEL
+    )
+    return title, {
+        "href": url,
+        "hx-get": url,
+        "hx-target": "#incident-results",
+        "hx-select": "#incident-results",
+        "hx-swap": "outerHTML",
+        "hx-push-url": "true",
+        "hx-sync": "closest .c-card-stack:replace",
+        "aria-label": label.format(column=title),
+        "aria-sort": sort.aria_sort(column),
+        "th-class": th_class,
+    }
+
+
 def _render(
     request: Request,
     *,
@@ -347,7 +380,16 @@ def _render(
     any; ``status_code`` replaces the default one (400 without a view, otherwise 200).
     """
     page_context = issues_page_context(view, filters, error)
+    sort = IncidentSort.parse(
+        request.query_params.get(SORT_FIELD, ""), priority_enabled=priority_enabled
+    )
     context = {
+        "sort": sort,
+        "sort_field": SORT_FIELD,
+        "sort_column": SortColumn,
+        "sort_header": partial(_sort_header, filters, sort)
+        if isinstance(filters, IssueFilters)
+        else None,
         **page_context,
         "selected_tab": selected_tab_key(page_context["tab_items"], raw_tab),
         "tabs_name": TABS_NAME,
@@ -505,13 +547,19 @@ def _required_comment_text(raw: str) -> str:
 
 
 def _redirect_to_screen(
-    view: IncidentsView, filters: IssueFilters, raw_tab: str, path: str = INCIDENTS_PATH
+    request: Request,
+    view: IncidentsView,
+    filters: IssueFilters,
+    raw_tab: str,
+    path: str = INCIDENTS_PATH,
 ) -> RedirectResponse:
-    """Redirect to ``path`` with the filters and, if it is one of the view's tabs, the tab."""
+    """Redirect to ``path`` with the filters, sort and tab (if it exists in the view)."""
     params = query_params(filters)
     if raw_tab in [item.key for item in incident_tabs(view)]:
         params[TABS_NAME] = raw_tab
-    return RedirectResponse(f"{path}?{urlencode(params)}", status_code=status.HTTP_303_SEE_OTHER)
+    sort = IncidentSort.parse(request.query_params.get(SORT_FIELD, ""))
+    url = sort.with_sort(f"{path}?{urlencode(params)}")
+    return RedirectResponse(url, status_code=status.HTTP_303_SEE_OTHER)
 
 
 def _success_response(
@@ -530,7 +578,7 @@ def _success_response(
     be updated, in which case the page is drawn with a warning next to the success.
     """
     if cache_updated and HTMX_REQUEST_HEADER not in request.headers:
-        return _redirect_to_screen(view, filters, raw_tab)
+        return _redirect_to_screen(request, view, filters, raw_tab)
     caution = None if cache_updated else ui_messages.JIRA_CACHE_STALE_TEXT
     return _render(
         request,
@@ -955,7 +1003,9 @@ def _comment_saved_response(
     """
     if outcome.cache_updated and HTMX_REQUEST_HEADER not in request.headers:
         view = _filtered_view(service, filters)
-        return _redirect_to_screen(view, filters, page["raw_tab"], comments_path(issue_key))
+        return _redirect_to_screen(
+            request, view, filters, page["raw_tab"], comments_path(issue_key)
+        )
     result = service.get_ticket_comments(issue_key, filters)
     return _comments_response(
         request,

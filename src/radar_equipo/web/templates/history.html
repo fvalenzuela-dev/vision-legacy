@@ -47,7 +47,7 @@
   <section class="c-card" aria-labelledby="history-stories-heading">
     <h2 id="history-stories-heading">{{ ui.STORIES_CARD_TITLE }}</h2>
     <div id="history-results">
-    {% call(stories) jira_issues.results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, ui.NO_STORIES_TEXT) %}
+    {% call(stories, _tab_key) jira_issues.results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, ui.NO_STORIES_TEXT) %}
     {{ story_rows(stories) }}
     {% endcall %}
     </div>

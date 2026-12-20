@@ -24,7 +24,7 @@
 {% set spec = dialog_specs[dialog.action] %}
 {% call dialog_frame(spec.title, dialog.ticket) %}
   {% if dialog.ticket %}
-  {% set path = action_path(dialog.ticket.issue_key, dialog.action) %}
+  {% set path = sort.with_sort(action_path(dialog.ticket.issue_key, dialog.action)) %}
   <form method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#incident-results" hx-select="#incident-results"
         hx-select-oob="#incident-dialog" hx-swap="outerHTML" hx-push-url="false"
         hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
@@ -65,7 +65,7 @@
     <a href="{{ dialog.jira_url }}" target="_blank" rel="noopener noreferrer">{{ ui.COMMENTS_VIEW_ALL_LINK }}</a></p>
   {% endif %}
   {% if dialog.form %}
-  {% set path = comments_path(dialog.form.issue_key) %}
+  {% set path = sort.with_sort(comments_path(dialog.form.issue_key)) %}
   <form method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#incident-dialog" hx-select="#incident-dialog"
         hx-select-oob="#incident-results" hx-swap="outerHTML" hx-push-url="false"
         hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
@@ -83,29 +83,30 @@
   {% endif %}
 {% endcall %}
 {% endmacro %}
-{% macro ticket_rows(tickets) %}
+{% macro ticket_rows(tickets, tab_key) %}
 {% set headers = [
-  ui.KEY_HEADING,
-  {"text": ui.SUMMARY_HEADING, "class": "c-ticket-summary"},
-  ui.STATE_HEADING,
-  ui.CREATED_HEADING,
+  sort_header(tab_key, ui.KEY_HEADING, sort_column.KEY),
+  sort_header(tab_key, ui.SUMMARY_HEADING, sort_column.SUMMARY, "c-ticket-summary"),
+  sort_header(tab_key, ui.STATE_HEADING, sort_column.STATE),
+  sort_header(tab_key, ui.CREATED_HEADING, sort_column.CREATED),
   ui.ORIGIN_HEADING,
   ui.ORIGIN_STATUS_HEADING,
   ui.LINKED_HEADING,
   ui.COMMENT_HEADING,
 ] %}
 {% if actions_enabled %}{% set headers = headers + [{"text": ui.ACTIONS_HEADING, "class": "c-cell-center"}] %}{% endif %}
-{% if priority_enabled %}{% set headers = headers[:3] + [ui.PRIORITY_HEADING] + headers[3:] %}{% endif %}
+{% if priority_enabled %}{% set headers = headers[:3] + [sort_header(tab_key, ui.PRIORITY_HEADING, sort_column.PRIORITY)] + headers[3:] %}{% endif %}
 {% call tables.table(headers) %}
-    {% for ticket in tickets %}
+    {% for ticket in sort.rows(tickets) %}
     <tr>
       {{ jira_issues.key_cell(ticket) }}
       <td class="c-ticket-summary">{{ ticket.summary }}</td>
       <td class="c-nowrap">{{ ticket.status }}</td>
       {% if priority_enabled %}<td class="c-nowrap c-cell-center">
         {% set toggle_label = ui.UNPRIORITIZE_BUTTON_LABEL if ticket.prioritized else ui.PRIORITIZE_BUTTON_LABEL %}
-        <form method="post" action="{{ priority_path(ticket.issue_key) }}" class="c-inline-form"
-              hx-post="{{ priority_path(ticket.issue_key) }}" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
+        {% set path = sort.with_sort(priority_path(ticket.issue_key)) %}
+        <form method="post" action="{{ path }}" class="c-inline-form"
+              hx-post="{{ path }}" hx-target="#incident-results" hx-select="#incident-results" hx-swap="outerHTML"
               hx-push-url="false" hx-include="#incident-results input[name='incidents-tab']:checked" hx-sync="closest .c-card-stack:replace">
           {{ forms.hidden_fields(filter_fields + [("prioritized", "off" if ticket.prioritized else "on")]) }}
           <button type="submit" class="c-priority-toggle {{ 'text-caution' if ticket.prioritized else 'text-muted' }}" aria-pressed="{{ 'true' if ticket.prioritized else 'false' }}" aria-label="{{ toggle_label }}" title="{{ toggle_label }}">{{ icons.icon("check") }}</button>
@@ -126,9 +127,9 @@
       {{ jira_issues.comment_cell(ticket, ui) }}
       {% if actions_enabled %}<td class="c-nowrap c-cell-center">
         <div class="c-icon-actions">
-          {%- if ticket.can_finish %}{{ action_link(ticket, action_href(ticket.issue_key, finish_action, filters), "c-btn c-btn--success-soft c-btn--icon c-action-slot-1", "check-circle", ui.FINISH_BUTTON_LABEL) }}{% endif %}
-          {%- if ticket.can_dismiss %}{{ action_link(ticket, action_href(ticket.issue_key, dismiss_action, filters), "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2", "x-circle", ui.DISMISS_BUTTON_LABEL) }}{% endif %}
-          {{- action_link(ticket, comments_href(ticket.issue_key, filters), "c-btn c-btn--info-soft c-btn--icon c-action-slot-3", "message", ui.COMMENTS_BUTTON_LABEL) }}
+          {%- if ticket.can_finish %}{{ action_link(ticket, sort.with_sort(action_href(ticket.issue_key, finish_action, filters)), "c-btn c-btn--success-soft c-btn--icon c-action-slot-1", "check-circle", ui.FINISH_BUTTON_LABEL) }}{% endif %}
+          {%- if ticket.can_dismiss %}{{ action_link(ticket, sort.with_sort(action_href(ticket.issue_key, dismiss_action, filters)), "c-btn c-btn--danger-soft c-btn--icon c-action-slot-2", "x-circle", ui.DISMISS_BUTTON_LABEL) }}{% endif %}
+          {{- action_link(ticket, sort.with_sort(comments_href(ticket.issue_key, filters)), "c-btn c-btn--info-soft c-btn--icon c-action-slot-3", "message", ui.COMMENTS_BUTTON_LABEL) }}
         </div>
       </td>{% endif %}
     </tr>
@@ -160,10 +161,11 @@
       </form>
     </div>
     <div id="incident-results">
+    {% if sort.value %}<input type="hidden" form="incidents-filter-form" name="{{ sort_field }}" value="{{ sort.value }}">{% endif %}
     {% if notice %}{{ forms.alert("success", notice) }}{% endif %}
     {% if caution %}{{ forms.alert("warning", caution) }}{% endif %}
-    {% call(tickets) jira_issues.results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, ui.NO_TICKETS_TEXT, selected_tab) %}
-    {{ ticket_rows(tickets) }}
+    {% call(tickets, tab_key) jira_issues.results(ui, error, not_configured, not_configured_text, view, has_data, tabs_name, tab_items, outside_kind, ui.NO_TICKETS_TEXT, selected_tab) %}
+    {{ ticket_rows(tickets, tab_key) }}
     {% endcall %}
     </div>
   </section>
