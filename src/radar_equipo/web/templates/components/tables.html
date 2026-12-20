@@ -1,6 +1,6 @@
 {#- Data table with the `c-table` component, wrapped in `c-table-wrap`. The caller block draws the
     `tbody` rows. A header is a text or a `(text, attrs)` pair: the pair draws a link whose `attrs`
-    go through `|xmlattr` (which escapes them), except `aria-sort`, which belongs to the `th`. A
+    go through `|xmlattr` (which escapes them), except `aria-sort` and `th-class`, which belong to the `th`. A
     mapping `{"text": …, "class": …}` draws a plain `th` with that class (no link). A `class` in the
     table `attrs` is merged after `c-table`. Never use `|safe` here. -#}
 
@@ -21,8 +21,8 @@
 <th scope="col"{{ {"class": header.get("class")}|xmlattr }}>{{ header.text }}</th>
 {% else -%}
 {% set header_text, header_attrs = header -%}
-{% set link_attrs = dict(header_attrs|items|rejectattr(0, "equalto", "aria-sort")) -%}
-<th scope="col"{{ {"aria-sort": header_attrs.get("aria-sort")}|xmlattr }}><a{{ link_attrs|xmlattr }}>{{ header_text }}</a></th>
+{% set link_attrs = dict(header_attrs|items|rejectattr(0, "in", ("aria-sort", "th-class"))) -%}
+<th scope="col"{{ {"aria-sort": header_attrs.get("aria-sort"), "class": header_attrs.get("th-class")}|xmlattr }}><a{{ link_attrs|xmlattr }}>{{ header_text }}</a></th>
 {% endif -%}
 {% endfor -%}
 </tr>

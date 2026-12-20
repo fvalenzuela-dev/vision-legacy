@@ -127,6 +127,96 @@ def test_incidents_default_shows_one_tab_per_group_with_links_in_their_panels(
     assert "statusCategory != Done" in fake_jira.jqls()[0]
 
 
+def test_incidents_sort_link_orders_keys_and_keeps_filters_and_tab(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_body = {
+        "issues": [issue_json(f"OPS-{number}", account_id=None) for number in (10, 2, 1)]
+    }
+    client = new_jira_client()
+    params = {"date_from": WEEK_FROM, "date_to": WEEK_TO, "include_closed": "on"}
+    initial = client.get(INCIDENTS_PATH, params=params)
+
+    def key_sort_link(html: str) -> str:
+        heading = parse_elements(html, "th")[0]
+        link = next(
+            link
+            for link in parse_elements(html, "a")
+            if ("th", heading["attrs"]) in link["ancestors"]
+        )
+        assert link["attrs"]["hx-get"] == link["attrs"]["href"]
+        return link["attrs"]["href"]
+
+    ascending = client.get(key_sort_link(initial.text))
+    descending = client.get(key_sort_link(ascending.text), headers={"HX-Request": "true"})
+
+    assert dict(ascending.url.params) == {**params, "incidents-tab": "unassigned", "sort": "key"}
+    assert descending.url.params["sort"] == "-key"
+    assert re.findall(r"/browse/(OPS-\d+)", ascending.text) == ["OPS-1", "OPS-2", "OPS-10"]
+    assert re.findall(r"/browse/(OPS-\d+)", descending.text) == ["OPS-10", "OPS-2", "OPS-1"]
+    assert parse_elements(ascending.text, "th")[0]["attrs"]["aria-sort"] == "ascending"
+    assert parse_elements(descending.text, "th")[0]["attrs"]["aria-sort"] == "descending"
+    assert len(fake_jira.requests) == 1
+    sort_fields = [
+        field["attrs"]
+        for field in parse_elements(descending.text, "input")
+        if field["attrs"].get("name") == "sort"
+    ]
+    assert sort_fields == [
+        {"type": "hidden", "form": "incidents-filter-form", "name": "sort", "value": "-key"}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("sort", "keys"),
+    [
+        ("summary", ["OPS-2", "OPS-1"]),
+        ("state", ["OPS-2", "OPS-1"]),
+        ("created", ["OPS-2", "OPS-1"]),
+        ("-priority", ["OPS-2", "OPS-1"]),
+        ("invalid", ["OPS-1", "OPS-2"]),
+    ],
+)
+def test_incidents_sort_independently_within_each_outside_group(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira, sort: str, keys: list[str]
+):
+    first = issue_json("OPS-1", "acc-out", "Out", summary="Zulu", status="Waiting")
+    second = issue_json(
+        "OPS-2", "acc-out", "Out", summary="alpha", status="Open", labels=["urgent"]
+    )
+    first["fields"]["created"] = "2026-11-01T10:00:00.000-0300"
+    second["fields"]["created"] = "2026-11-01T12:00:00.000+0000"
+    fake_jira.search_body = {"issues": [first, issue_json("OPS-3", "acc-other", "Other"), second]}
+
+    response = new_jira_client(priority_label="urgent").get(
+        INCIDENTS_PATH, params={"incidents-tab": "outside", "sort": sort}
+    )
+
+    assert response.status_code == OK_STATUS
+    # The first group stays first, and only the rows of the second group change order.
+    assert re.findall(r"/browse/(OPS-\d+)", response.text) == ["OPS-3", *keys]
+    if sort == "invalid":
+        assert 'name="sort"' not in response.text
+        assert "aria-sort=" not in response.text
+
+
+def test_incidents_priority_form_keeps_sort_after_non_htmx_redirect(
+    new_jira_client: JiraClientFactory, app_url: str
+):
+    client = new_jira_client(priority_label="urgent")
+    html = client.get(INCIDENTS_PATH, params={"sort": "-priority"}).text
+    path = next(
+        form["attrs"]["action"]
+        for form in parse_elements(html, "form")
+        if form["attrs"].get("action", "").startswith("/incidents/OPS-2/priority?")
+    )
+
+    response = post_form(client, app_url, path, {"prioritized": "on"})
+
+    assert response.status_code == httpx.codes.SEE_OTHER
+    assert httpx.URL(response.headers["location"]).params["sort"] == "-priority"
+
+
 def test_incidents_rows_have_no_register_time_link(
     new_jira_client: JiraClientFactory, session: Session
 ):
@@ -1085,7 +1175,7 @@ def test_a_ticket_without_links_shows_a_dash_and_no_details(
     assert not linked_badges(html)
 
 
-def test_the_tables_add_no_script_handlers_and_only_the_action_links_carry_htmx_attributes(
+def test_tables_have_htmx_only_on_sortable_headers_and_action_links(
     new_jira_client: JiraClientFactory, fake_jira: FakeJira, session: Session
 ):
     html = linked_ticket_html(new_jira_client, fake_jira, session)
@@ -1100,7 +1190,11 @@ def test_the_tables_add_no_script_handlers_and_only_the_action_links_carry_htmx_
         parser.feed(table)
         carriers = [e for e in parser.elements if any(k.startswith("hx-") for k in e["attrs"])]
         assert carriers
-        assert all(e["tag"] == "a" and has_class(e["attrs"], "c-btn") for e in carriers)
+        assert all(
+            e["tag"] == "a"
+            and (has_class(e["attrs"], "c-btn") or any(tag == "th" for tag, _ in e["ancestors"]))
+            for e in carriers
+        )
 
 
 def test_the_template_does_not_count_nor_use_safe():
