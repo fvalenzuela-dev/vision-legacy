@@ -127,6 +127,38 @@ def test_incidents_default_shows_one_tab_per_group_with_links_in_their_panels(
     assert "statusCategory != Done" in fake_jira.jqls()[0]
 
 
+def test_incidents_sort_link_orders_keys_and_keeps_filters_and_tab(
+    new_jira_client: JiraClientFactory, fake_jira: FakeJira
+):
+    fake_jira.search_body = {
+        "issues": [issue_json(f"OPS-{number}", account_id=None) for number in (10, 2, 1)]
+    }
+    client = new_jira_client()
+    params = {"date_from": WEEK_FROM, "date_to": WEEK_TO, "include_closed": "on"}
+    initial = client.get(INCIDENTS_PATH, params=params)
+
+    def key_sort_link(html: str) -> str:
+        heading = parse_elements(html, "th")[0]
+        return parse_elements(html, "a")[
+            next(
+                index
+                for index, link in enumerate(parse_elements(html, "a"))
+                if ("th", heading["attrs"]) in link["ancestors"]
+            )
+        ]["attrs"]["href"]
+
+    ascending = client.get(key_sort_link(initial.text))
+    descending = client.get(key_sort_link(ascending.text), headers={"HX-Request": "true"})
+
+    assert dict(ascending.url.params) == {**params, "incidents-tab": "unassigned", "sort": "key"}
+    assert descending.url.params["sort"] == "-key"
+    assert re.findall(r"/browse/(OPS-\d+)", ascending.text) == ["OPS-1", "OPS-2", "OPS-10"]
+    assert re.findall(r"/browse/(OPS-\d+)", descending.text) == ["OPS-10", "OPS-2", "OPS-1"]
+    assert parse_elements(ascending.text, "th")[0]["attrs"]["aria-sort"] == "ascending"
+    assert parse_elements(descending.text, "th")[0]["attrs"]["aria-sort"] == "descending"
+    assert len(fake_jira.requests) == 1
+
+
 def test_incidents_rows_have_no_register_time_link(
     new_jira_client: JiraClientFactory, session: Session
 ):
